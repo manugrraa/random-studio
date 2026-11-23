@@ -38,6 +38,26 @@ function Partes({ parts, alto }) {
     : <span key={i}>{p.text || p.alt}</span>);
 }
 
+// miembros y regalos: lo que dice la etiqueta y el texto del mensaje destacado (chat y registro de regalos)
+function etiquetaEvento(a) {
+  const n = Number(a.count || a.value) || 1;
+  if (a.kind === "gift") return `Regala ${n} ${n === 1 ? "membresía" : "membresías"}`;
+  if (a.kind === "member" || a.kind === "giftReceived") return a.regalada || a.kind === "giftReceived" ? "Miembro regalado" : "Nuevo miembro";
+  if (a.kind === "memberMilestone") return `Miembro ${a.months || "?"} ${Number(a.months) === 1 ? "mes" : "meses"}`;
+  if (a.kind === "superchat" || a.kind === "sticker" || a.kind === "tip") return [a.amount, a.currency].filter(Boolean).join(" ") || "Donación";
+  if (a.kind === "gems") return "Regalo " + String(a.text || "").replace(/^ha enviado\s*/i, "");
+  return a.kind;
+}
+function textoEvento(a) {
+  const n = Number(a.count || a.value) || 1;
+  if (a.kind === "gift") return `¡Ha regalado ${n} ${n === 1 ? "membresía" : "membresías"}!`;
+  if (a.kind === "member" && (a.regalada || a.de)) return a.de ? `Ha recibido una membresía regalada por @${a.de}` : "Ha recibido una membresía regalada";
+  if (a.kind === "giftReceived") return a.message || a.text || "Ha recibido una membresía regalada";
+  if (a.kind === "member") return "¡Se ha hecho miembro!";
+  if (a.kind === "memberMilestone") return a.text || "Aniversario de miembro";
+  return a.text || a.message || "";
+}
+
 /* Los mensajes del chat por el mismo WebSocket que los overlays (solo los lee: la moderación va por Studio) */
 function useMensajes() {
   const [msgs, setMsgs] = useState([]);
@@ -67,6 +87,16 @@ function useMensajes() {
             donacion: { tipo: a.kind, importe: [a.amount, a.currency].filter(Boolean).join(" ") } };
           setMsgs(l => l.some(x => x.id === m.id) ? l : [...l, m].slice(-MAX));
         }
+        // (23/11, él: "cuando lo regalen, que salga en mi chat… destacado, para saber quién ha regalado"): miembros
+        // nuevos, membresías regaladas (quién regala y quién la recibe) y aniversarios, como un mensaje destacado
+        else if (d.type === "alert" && d.alert && ["gift", "member", "memberMilestone"].includes(d.alert.kind) && !d.alert.test) {
+          const a = d.alert;
+          const m = { id: "alerta:" + a.id, platform: a.platform || "youtube", platformId: "alerta-" + a.id, timestamp: a.timestamp || Date.now(),
+            author: { id: (a.user && a.user.id) || "", name: (a.user && a.user.name) || "Alguien", avatar: a.user && a.user.avatar, roles: [], nameParts: a.user && a.user.nameParts },
+            parts: (a.parts && a.parts.length) ? a.parts : [{ type: "text", text: textoEvento(a) }],
+            donacion: { tipo: a.kind === "member" && a.regalada ? "regalada" : a.kind, importe: etiquetaEvento(a) } };
+          setMsgs(l => l.some(x => x.id === m.id) ? l : [...l, m].slice(-MAX));
+        }
       };
     };
     abrir();
@@ -83,17 +113,19 @@ function Mensaje({ m, tam, puede, onAccion, ocupado }) {
   const intocable = roles.includes("owner") || roles.includes("moderator") || roles.includes("bot");
   const mini = { padding: "3px 7px", fontSize: 11.5, borderRadius: 7, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text-2)", cursor: "pointer", whiteSpace: "nowrap" };
   const don = m.donacion || (m.superchat ? { tipo: "superchat", importe: m.superchat.amount } : null);
-  const ICONO_DON = { superchat: "💰", tip: "💸", gems: "💎", sticker: "🎟️" };
+  const ICONO_DON = { superchat: "💰", tip: "💸", gems: "💎", sticker: "🎟️", gift: "🎁", regalada: "🎁", member: "🟢", memberMilestone: "⭐" };
+  const COLOR_DON = { gift: "#c084fc", regalada: "#c084fc", member: "#2ba640", memberMilestone: "#2ba640" };
+  const cDon = don && (COLOR_DON[don.tipo] || "#D4AF37"), rgb = cDon && [1, 3, 5].map(i => parseInt(cDon.slice(i, i + 2), 16)).join(",");
   return (
     <div onMouseEnter={() => setHover(true)} onMouseLeave={() => { setHover(false); setMenu(""); }}
       style={{ position: "relative", display: "flex", gap: 8, padding: don ? "8px 10px" : "5px 10px", alignItems: "flex-start", opacity: ocupado ? 0.5 : 1,
-        background: don ? "linear-gradient(90deg, rgba(212,175,55,0.28), rgba(212,175,55,0.10))" : hover ? "rgba(255,255,255,0.04)" : "transparent",
-        borderLeft: don ? "3px solid #D4AF37" : "3px solid transparent", margin: don ? "3px 0" : 0 }}>
+        background: don ? `linear-gradient(90deg, rgba(${rgb},0.28), rgba(${rgb},0.10))` : hover ? "rgba(255,255,255,0.04)" : "transparent",
+        borderLeft: don ? "3px solid " + cDon : "3px solid transparent", margin: don ? "3px 0" : 0 }}>
       {a.avatar ? <img src={abs(a.avatar)} alt="" style={{ width: tam * 1.7, height: tam * 1.7, borderRadius: "50%", flex: "none", marginTop: 1 }} onError={ev => { ev.currentTarget.style.visibility = "hidden"; }}/>
         : <span style={{ width: tam * 1.7, height: tam * 1.7, borderRadius: "50%", flex: "none", background: colorDe(a), opacity: 0.6 }}/>}
       <div style={{ fontSize: tam, lineHeight: 1.35, minWidth: 0, overflowWrap: "anywhere" }}>
         <span style={{ fontSize: tam * 0.75, color: "var(--text-3)", marginRight: 6 }}>{hora(m.timestamp)}</span>
-        {don && <span style={{ display: "inline-block", fontSize: tam * 0.8, fontWeight: 800, color: "#0e0e0e", background: "#D4AF37", borderRadius: 6, padding: "1px 7px", marginRight: 6 }}>{ICONO_DON[don.tipo] || "💰"} {don.importe || "Donación"}</span>}
+        {don && <span style={{ display: "inline-block", fontSize: tam * 0.8, fontWeight: 800, color: "#0e0e0e", background: cDon, borderRadius: 6, padding: "1px 7px", marginRight: 6 }}>{ICONO_DON[don.tipo] || "💰"} {don.importe || "Donación"}</span>}
         <b style={{ color: colorDe(a), marginRight: 6 }}>
           {roles.includes("owner") ? "👑 " : roles.includes("moderator") ? <span title="Moderador" style={{ display: "inline-flex", verticalAlign: "-0.12em", marginRight: 4 }}>
             <svg viewBox="0 0 24 24" width={tam * 0.95} height={tam * 0.95}><path fill="#5e84f1" d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/></svg></span> : ""}<Partes parts={a.nameParts || [{ type: "text", text: a.name }]} alto={tam * 1.1}/>
@@ -214,6 +246,45 @@ function Escribir({ puede, toast, tam }) {
     </div>);
 }
 
+/* (23/11, él: "que arriba haya una pestañita con el registro de regalos para yo estar también atento… ayer se hicieron
+   miembros y regalaron miembro y no lo pude ver"): el registro de actividad del chat (el mismo del panel de OBS), solo
+   lo que es dinero o membresías: quién regala, quién la recibe, miembros nuevos, aniversarios, gemas y Super Chats. */
+const KINDS_REGALO = ["gift", "giftReceived", "member", "memberMilestone", "gems", "superchat", "sticker", "tip"];
+function RegistroRegalos() {
+  const [items, setItems] = useState(null);
+  useEffect(() => {
+    let ws = null, vivo = true, t = null;
+    const abrir = () => {
+      if (!vivo) return;
+      try { ws = new WebSocket(WS_CHAT); } catch (e) { t = setTimeout(abrir, 3000); return; }
+      ws.onopen = () => { try { ws.send(JSON.stringify({ cmd: "panelHello" })); } catch (e) {} };
+      ws.onclose = () => { if (vivo) t = setTimeout(abrir, 3000); };
+      ws.onerror = () => {};
+      ws.onmessage = ev => {
+        let d; try { d = JSON.parse(ev.data); } catch (e) { return; }
+        if (d.type === "activityHistory") setItems((d.items || []).filter(x => KINDS_REGALO.includes(x.kind)));
+        else if (d.type === "activity" && d.item && KINDS_REGALO.includes(d.item.kind)) setItems(l => [...(l || []).filter(x => x.id !== d.item.id), d.item]);
+      };
+    };
+    abrir();
+    return () => { vivo = false; clearTimeout(t); try { ws && ws.close(); } catch (e) {} };
+  }, []);
+  if (items === null) return <div style={{ padding: 20, color: "var(--text-3)", fontSize: 13 }}>Conectando con el RandomChat…</div>;
+  const lista = items.slice().sort((a, b) => (Number(b.at || b.timestamp) || 0) - (Number(a.at || a.timestamp) || 0));
+  const dia = ts => { const d = new Date(Number(ts) || Date.now()); return d.toDateString() === new Date().toDateString() ? "Hoy" : d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }); };
+  let ultimo = "";
+  return (
+    <div style={{ height: "100%", overflow: "auto", padding: "6px 0" }}>
+      {!lista.length && <div style={{ padding: 20, color: "var(--text-3)", fontSize: 13 }}>Todavía no hay regalos ni miembros.</div>}
+      {lista.map(a => { const dd = dia(a.at || a.timestamp), cab = dd !== ultimo; ultimo = dd;
+        return <React.Fragment key={a.id}>
+          {cab && <div style={{ padding: "10px 12px 4px", fontSize: 11, fontWeight: 700, letterSpacing: 0.4, color: "var(--text-3)", textTransform: "uppercase" }}>{dd}</div>}
+          <Mensaje tam={14} puede={false} onAccion={() => {}} m={{ id: a.id, timestamp: Number(a.at || a.timestamp) || 0, author: { ...(a.user || {}), roles: ["bot"] },
+            parts: [{ type: "text", text: textoEvento(a) }], donacion: { tipo: a.kind === "giftReceived" || (a.kind === "member" && a.regalada) ? "regalada" : a.kind, importe: etiquetaEvento(a) } }}/>
+        </React.Fragment>; })}
+    </div>);
+}
+
 export function ChatApp() {
   const [toast, toastNode] = useToast();
   const [pestana, setPestana] = useState(() => ls("rds_chatwin_pestana", "chat"));
@@ -231,7 +302,7 @@ export function ChatApp() {
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: "var(--bg)", color: "var(--text)", position: "relative" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6, padding: compacto ? "3px 6px" : "7px 10px", borderBottom: "1px solid var(--border)", background: "var(--bg-2)", flexWrap: "wrap" }}>
-        {!compacto && <>{tab("chat", "💬 Chat en directo")}{tab("ajustes", "⚙️ Ajustes")}</>}
+        {!compacto && <>{tab("chat", "💬 Chat en directo")}{tab("regalos", "🎁 Regalos")}{tab("ajustes", "⚙️ Ajustes")}</>}
         <span style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
           {!compacto && <label title="Transparencia de la ventana" style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12, color: "var(--text-3)" }}>
             ◐<input type="range" min={0.3} max={1} step={0.05} value={opacidad} onChange={ev => ajustar({ opacidad: Number(ev.target.value) })} style={{ width: 80 }}/></label>}
@@ -242,7 +313,7 @@ export function ChatApp() {
         </span>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: pestana === "ajustes" && !compacto ? "auto" : "hidden", padding: pestana === "ajustes" && !compacto ? "16px 20px" : 0, position: "relative" }}>
-        {pestana === "ajustes" && !compacto ? <RandomChatView toast={toast} enVentana/> : <ChatEnDirecto toast={toast} compacto={compacto}/>}
+        {pestana === "ajustes" && !compacto ? <RandomChatView toast={toast} enVentana/> : pestana === "regalos" && !compacto ? <RegistroRegalos/> : <ChatEnDirecto toast={toast} compacto={compacto}/>}
       </div>
       {toastNode}
     </div>);
