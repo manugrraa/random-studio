@@ -151,6 +151,12 @@ export async function comprobarAcceso() {
   return auto ? { auto: auto.id } : { lista: PERFILES, dispositivo: j.dispositivo };
 }
 
+/** (29-11, Fase 4) pasar directamente a otro perfil (el selector de la barra lateral), sin la pantalla de perfiles. */
+export function irAPerfil(id) {
+  try { localStorage.setItem(K_PERFIL, id); localStorage.setItem("rs_perfil_volver", id); } catch (e) {}
+  location.reload();
+}
+
 export function cambiarPerfil() {
   try { localStorage.removeItem(K_SIEMPRE); } catch (e) {}
   location.reload();

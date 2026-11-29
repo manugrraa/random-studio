@@ -99,6 +99,10 @@ export function BrutosView({ toast }) {
   const [grabacion, setGrabacion] = useState("");
   const [filtroCarpetas, setFiltroCarpetas] = useState("todas");
   const [mas, setMas] = useState(false);
+  // (29-11, Fase 4) en el móvil: una cosa cada vez, con pestañas (Vídeos · Carpetas · Cola)
+  const [estrecho, setEstrecho] = useState(() => window.matchMedia && window.matchMedia("(max-width: 760px)").matches);
+  useEffect(() => { if (!window.matchMedia) return; const m = window.matchMedia("(max-width: 760px)"); const h = () => setEstrecho(m.matches); m.addEventListener("change", h); return () => m.removeEventListener("change", h); }, []);
+  const [pestana, setPestana] = useState("videos");
   useEffect(() => { try { localStorage.setItem("rds_brutos_mostrar", mostrar); } catch (e) {} }, [mostrar]);
   const [nombrando, setNombrando] = useState(null);       // nombre de la carpeta nueva que se está escribiendo
   const [plegados, setPlegados] = useState(() => new Set(JSON.parse(ls("rds_brutos_plegados", "[]"))));
@@ -342,9 +346,15 @@ export function BrutosView({ toast }) {
         <div style={{ padding: "18px 20px", border: "1px dashed var(--border)", borderRadius: 14, color: "var(--text-2)", fontSize: 13.5, lineHeight: 1.6 }}>
           No hay brutos en <b>{raiz}</b>. Pon la carpeta de tus brutos en <b>Configuración → Carpetas → «Vídeos en bruto»</b>: cada subcarpeta (un día) sale aquí con sus vídeos.</div>)}
 
+      {estrecho && <div style={{ display: "flex", gap: 6 }}>
+        {[["videos", "Vídeos"], ["carpetas", "Carpetas " + est.carpetas.length], ["cola", "Cola " + est.carpetas.filter(c => c.estado === "en cola" || c.estado === "montando").length]].map(([k, t]) =>
+          <button key={k} onClick={() => { setPestana(k); if (k === "cola") setFiltroCarpetas("cola"); else if (k === "carpetas") setFiltroCarpetas("todas"); }}
+            style={{ flex: 1, padding: "10px 6px", borderRadius: 10, fontSize: 13, fontWeight: 800, border: pestana === k ? "none" : "1px solid var(--border)",
+              background: pestana === k ? "var(--text)" : "var(--card-2)", color: pestana === k ? "var(--bg)" : "var(--text)" }}>{t}</button>)}
+      </div>}
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
         {/* ---- los días y sus brutos ---- */}
-        <div style={{ flex: "1 1 520px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ flex: "1 1 520px", minWidth: 0, display: estrecho && pestana !== "videos" ? "none" : "flex", flexDirection: "column", gap: 12 }}>
           {sel.size > 0 && (
             <div style={{ position: "sticky", top: 0, zIndex: 3, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "10px 12px", borderRadius: 12,
               background: "var(--bg-2)", border: "1px solid rgba(212,175,55,0.5)", boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}>
@@ -416,7 +426,7 @@ export function BrutosView({ toast }) {
         </div>
 
         {/* ---- las carpetas (cada una, un vídeo) ---- */}
-        <div style={{ flex: "0 1 380px", minWidth: 300, display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ flex: estrecho ? "1 1 100%" : "0 1 380px", minWidth: estrecho ? 0 : 300, display: estrecho && pestana === "videos" ? "none" : "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <b style={{ fontFamily: "'Sora'", fontSize: 15 }}>Carpetas de montaje</b>
             <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>cada una, un vídeo</span>
