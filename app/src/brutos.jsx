@@ -525,6 +525,11 @@ function DetalleCarpeta({ c, porRel, ponerCar, montar, aCola, enPC, ocupado, mon
       <label style={{ fontSize: 12, color: "var(--text-2)", display: "flex", flexDirection: "column", gap: 4 }}>Título del vídeo (nombre del archivo)
         <input value={tit.titulo} onChange={e => setTit({ ...tit, titulo: e.target.value })} onBlur={() => tit.titulo !== (c.titulo || "") && ponerCar({ titulo: tit.titulo })}
           placeholder="Lo decide la IA" style={campo} /></label>
+      {/* (29-11, él: «que en cada vídeo se pueda seleccionar si se le hace miniatura o no… predeterminadamente que no») */}
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-2)", cursor: "pointer" }}>
+        <input type="checkbox" checked={!!c.miniatura} onChange={e => ponerCar({ miniatura: e.target.checked })} />
+        Hacer miniatura <span style={{ color: "var(--text-3)", fontSize: 11.5 }}>(apagado: el vídeo sale sin portada)</span>
+      </label>
       <div style={{ fontSize: 12, color: "var(--text-2)", display: "flex", flexDirection: "column", gap: 6 }}>Título arriba (en el vídeo)
         <div style={{ display: "flex", gap: 6 }}>
           {[["ia", "Lo decide la IA"], ["suyo", "El mío"], ["ninguno", "Sin título"]].map(([m, n]) =>

@@ -89,6 +89,9 @@ async function unaVuelta() {
       ? { estado: "montado", resultado: fin.resultado || null, error: null, cola: { ...(otra.cola || {}), terminado: new Date().toISOString() } }
       : { estado: "error", error: (r && r.error) || (fin && fin.error) || "El montaje no acabó", cola: { ...(otra.cola || {}), terminado: new Date().toISOString() } });
     anotar("cola: «" + c.nombre + "» " + (r && r.ok ? "montado" : "con error"));
+    // (29-11) aviso al móvil: el vídeo está listo para revisar (o falló)
+    try { const { avisar } = await import("./avisos"); avisar(r && r.ok ? "🎬 Vídeo montado · " + n.nombre : "⚠️ El montaje falló · " + n.nombre,
+      r && r.ok ? "«" + c.nombre + "» está listo para revisar en el RandomEditor" : "«" + c.nombre + "»: " + String((r && r.error) || "mira Brutos").slice(0, 160), "cola" + c.id); } catch (e) {}
     return;                                     // una carpeta por vuelta
   }
 }

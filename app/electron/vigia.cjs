@@ -3,7 +3,7 @@
  * programa de forma síncrona, TODO se congela mientras tanto. Este vigía:
  *   · mide cuánto tarda cada petición (ipcMain.handle) y cuántas veces se llama;
  *   · cada 100 ms mira si el proceso se ha quedado parado (retraso del reloj) y apunta qué peticiones estaban en marcha;
- *   · cada minuto guarda el resumen en <datos de Studio>/rendimiento.json (para arreglarlo con datos, no a ciegas).
+ *   · cada minuto guarda el resumen en <datos de Studio>/vigia_tirones.json (para arreglarlo con datos, no a ciegas).
  * Se carga lo primero en main.cjs (antes de que se registren las peticiones). No cambia nada de lo que hace la app. */
 const { app, ipcMain } = require("electron");
 const fs = require("fs");
@@ -42,7 +42,7 @@ setInterval(() => {
 const largas = [];
 ipcMain.on("vigia-largas", (e, lista) => { if (Array.isArray(lista)) for (const x of lista.slice(0, 50)) { largas.push(x); if (largas.length > 300) largas.shift(); } });
 
-const archivo = () => path.join(app.getPath("userData"), "rendimiento.json");
+const archivo = () => path.join(app.getPath("userData"), "vigia_tirones.json");   // (¡no «rendimiento.json»: ahí va el modo del RandomEditor!)
 function guardar() {
   try {
     const peticiones = [...stats.entries()].map(([canal, s]) => ({ canal, veces: s.n, media_ms: Math.round(s.total / s.n), max_ms: Math.round(s.max), lentas: s.lentas, total_s: Math.round(s.total / 100) / 10 }))
