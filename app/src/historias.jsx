@@ -7,6 +7,7 @@ import { driveConectado, driveConectar, driveDesconectar, driveToken } from "./d
 import { esAdmin, useRolEquipo } from "./admin";
 import { UsoClaude, UsoCuentas, usoDeEquipos } from "./uso_claude";
 import { alTimbre } from "./timbre";
+import { analizarCompetencia } from "./competencia";
 import { AccionesDeVista } from "./base";
 import { VideoDrive } from "./drive_video";
 import { Recopilaciones } from "./recopilaciones";
@@ -572,6 +573,16 @@ function Ideas({ toast, onCreada }) {
   const [animeF, setAnimeF] = useState("");
   const [orden, setOrden] = useState("nuevas");
   useEffect(() => { try { localStorage.setItem("rds_ideas_tipo", tipoF); } catch (e) {} }, [tipoF]);
+  // (29-11) análisis semanal de la competencia (Gelo y Custerk): se rehace solo al abrir Ideas si tiene más de 7 días
+  const [comp, setComp] = useState(null);
+  const [analizando, setAnalizando] = useState(false);
+  const analizar = async (forzar) => {
+    setAnalizando(true);
+    try { const c = await analizarCompetencia(forzar); setComp(c); if (forzar && c) toast("Análisis de la competencia al día: " + c.canales.map(k => k.nombre + " " + k.videos.length).join(" · ")); }
+    catch (e) { if (forzar) toast(e.message); }
+    setAnalizando(false);
+  };
+  useEffect(() => { analizar(false); }, []);
   const cargar = useCallback(async () => { const r = await SF().estudioIdeas(); setIdeas(r.ideas); setGenerando(r.generando); }, []);
   useEffect(() => {
     cargar();
@@ -626,7 +637,9 @@ function Ideas({ toast, onCreada }) {
           style={{ flex: "1 1 280px", fontSize: 13, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
         <button onClick={generar} disabled={generando} className="grad-gold" style={{ ...botonOro, opacity: generando ? 0.6 : 1 }}>{generando ? "Claude está pensando…" : "💡 Generar 5 ideas"}</button>
         {generando && <div style={{ flexBasis: "100%" }}><Barra /></div>}
-        <div style={{ flexBasis: "100%", fontSize: 11.5, color: "var(--text-3)" }}>Cada tanda: 2 de anime, 2 de miedo (que acaban bien) y 1 aleatoria. Nunca repite una idea del registro de usadas ({usadas}) ni las historias que ya existen.</div>
+        <div style={{ flexBasis: "100%", fontSize: 11.5, color: "var(--text-3)" }}>Cada tanda: 2 de anime, 2 de miedo (que acaban bien) y 1 aleatoria. Nunca repite una idea del registro de usadas ({usadas}) ni las historias que ya existen.
+          {" "}Competencia (Gelo y Custerk): {analizando ? "analizando…" : comp ? `${comp.canales.reduce((a, k) => a + k.videos.length, 0)} vídeos, mirados ${(() => { const d = Math.floor((Date.now() - new Date(comp.fecha).getTime()) / 86400000); return d <= 0 ? "hoy" : d === 1 ? "ayer" : "hace " + d + " días"; })()}` : "sin analizar"}
+          {" "}<button onClick={() => analizar(true)} disabled={analizando} style={{ fontSize: 11.5, fontWeight: 700, color: "var(--gold)" }}>{analizando ? "…" : "Analizar ahora"}</button></div>
       </div>
       <div style={{ display: "flex", gap: 14, alignItems: "flex-start", flexWrap: "wrap" }}>
         <nav style={{ flex: "0 0 220px", display: "flex", flexDirection: "column", gap: 1, ...tarjeta, padding: 8 }}>

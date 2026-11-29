@@ -1444,6 +1444,25 @@ function repetida(tit, registro) {
 }
 function registroAnotar(t) { try { require("./registro.cjs").anotar("ideas", t); } catch (e) {} }
 
+/* (29-11, Fase 5, Manu: «un análisis semanal de lo que ya han hecho los canales parecidos, para no hacer lo mismo»):
+ * la ventana lee cada semana los últimos vídeos de Gelo (@Gelo2MC) y Custerk (@CusterkBloxy) con la sesión de YouTube de
+ * RandomHistorias y los guarda aquí; al generar ideas, Claude los recibe como «ya lo han hecho otros» y se filtran igual. */
+const competenciaArchivo = () => path.join(estudioDir(), "competencia.json");
+const leerCompetencia = () => { try { return JSON.parse(fs.readFileSync(competenciaArchivo(), "utf8")); } catch (e) { return null; } };
+ipcMain.handle("estudio-competencia", async () => ({ ok: true, competencia: leerCompetencia() }));
+ipcMain.handle("estudio-competencia-guardar", async (e, datos) => {
+  if (!datos || !Array.isArray(datos.canales)) return { ok: false, error: "datos no válidos" };
+  const limpio = { fecha: new Date().toISOString(), canales: datos.canales.slice(0, 10).map(c => ({ handle: String(c.handle || "").slice(0, 60), nombre: String(c.nombre || "").slice(0, 80),
+    videos: (Array.isArray(c.videos) ? c.videos : []).slice(0, 200).map(v => ({ titulo: String(v.titulo || "").slice(0, 200), fecha: String(v.fecha || "").slice(0, 30), id: String(v.id || "").slice(0, 20) })) })) };
+  escribirJson(competenciaArchivo(), limpio);
+  registroAnotar("ideas: análisis de la competencia guardado (" + limpio.canales.map(c => c.nombre + " " + c.videos.length).join(", ") + ")");
+  return { ok: true, competencia: limpio };
+});
+function titulosCompetencia() {
+  const c = leerCompetencia();
+  return c ? c.canales.flatMap(k => k.videos.map(v => v.titulo + " (" + k.nombre + ")")) : [];
+}
+
 ipcMain.handle("estudio-ideas", async () => ({ ok: true, ideas: leerIdeas(), generando: !!ideasProc }));
 
 ipcMain.handle("estudio-ideas-generar", async (e, cuantas, pista, comentarios) => {
@@ -1456,18 +1475,19 @@ ipcMain.handle("estudio-ideas-generar", async (e, cuantas, pista, comentarios) =
 juego, un personaje o un pueblo, y convierte los mejores en ideas con las mismas reglas de siempre (si ninguno sirve, dilo
 y propón menos). En cada idea que salga de un comentario añade el campo "de" con el nombre de quien la sugirió y el campo
 "comentario" con su frase tal cual:\n` + coms.map(c => "- @" + String(c.autor || "alguien").slice(0, 40) + ": " + String(c.texto).replace(/\s+/g, " ").slice(0, 220)).join("\n") : "";
-  const registro = registroUsadas();
+  const registro = registroUsadas(), competencia = titulosCompetencia();
   const prompt = instrucciones("reglas") + "\n\n---\n\n" + instrucciones("ideas") + `\n\nPropón ${n} ideas.` + (pista ? `\nPista del usuario: ${String(pista).slice(0, 500)}` : "")
     + deComentarios + `\nFecha de hoy: ${new Date().toISOString().slice(0, 10)}.`
     // (29-11, Fase 5, Manu: «un registro de ideas usadas para no repetir… no quiero que se repita la misma idea dos veces»):
     // Claude recibe el REGISTRO (ideas creadas, en la cola o descartadas y los títulos de las historias que existen) y, al
     // volver, se quitan las que se parezcan demasiado a algo del registro. Cada idea de anime lleva el nombre de su anime.
     + `\n\nCada idea lleva "tipo" ("anime", "miedo" o "aleatoria") y, si es de anime, "anime" con el nombre del anime tal cual se conoce (p. ej. "Dragon Ball", "Attack on Titan", "Demon Slayer"). Un mismo anime da para muchas historias distintas: busca en su lore.`
-    + (registro.length ? `\n\nREGISTRO DE IDEAS USADAS (NO repitas ninguna ni hagas una muy parecida: misma premisa, mismo giro o el mismo personaje haciendo lo mismo):\n` + registro.slice(0, 250).map(x => "- " + x).join("\n") : "");
+    + (registro.length ? `\n\nREGISTRO DE IDEAS USADAS (NO repitas ninguna ni hagas una muy parecida: misma premisa, mismo giro o el mismo personaje haciendo lo mismo):\n` + registro.slice(0, 250).map(x => "- " + x).join("\n") : "")
+    + (competencia.length ? `\n\nYA LO HAN HECHO OTROS CANALES (análisis semanal de la competencia: NO hagas la misma historia que ellos; busca otro ángulo):\n` + competencia.slice(0, 150).map(x => "- " + x).join("\n") : "");
   ideasProc = claude.generar(prompt, { cwd: raiz(), herramientas: "lectura", segundos: 900 })
     .then(txt => {
       const todas = extraerJson(txt).map((x, i) => ({ id: "i" + Date.now().toString(36) + i, fecha: new Date().toISOString(), estado: "nueva", ...x }));
-      const nuevas = todas.filter(x => !repetida(x.titulo, registro));
+      const nuevas = todas.filter(x => !repetida(x.titulo, registro) && !repetida(x.titulo, competencia));
       if (nuevas.length < todas.length) registroAnotar("ideas: quitadas " + (todas.length - nuevas.length) + " repetidas del registro de usadas");
       escribirJson(ideasArchivo(), [...nuevas, ...leerIdeas()]);
       try { sender.send("estudio-ideas-listas", { ok: true, n: nuevas.length }); } catch (x) {}

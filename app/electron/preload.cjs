@@ -113,6 +113,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   claudeElegir: (cuenta, cuando, paso) => ipcRenderer.invoke("claude-elegir", cuenta, cuando, paso),
   // v3.30: el estudio de Historias (ideas, etapas, revisiones y notas)
   estudioIdeas: () => ipcRenderer.invoke("estudio-ideas"),
+  estudioCompetencia: () => ipcRenderer.invoke("estudio-competencia"),   // (29-11) análisis semanal de la competencia
+  estudioCompetenciaGuardar: (d) => ipcRenderer.invoke("estudio-competencia-guardar", d),
   estudioIdeasGenerar: (n, pista, comentarios) => ipcRenderer.invoke("estudio-ideas-generar", n, pista, comentarios),
   estudioIdeaPoner: (id, cambios) => ipcRenderer.invoke("estudio-idea-poner", id, cambios),
   estudioBorrar: (id) => ipcRenderer.invoke("estudio-borrar", id),
