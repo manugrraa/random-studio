@@ -2,7 +2,7 @@ import React from "react";
 const { useState, useEffect, useRef } = React;
 import { AVATAR_HISTORIAS, AVATAR_RDR } from "./perfiles_img";
 import { YT_BACKEND, googleElegirCuenta, ytCanjear } from "./datos";
-import { fijarPerfilEnUso } from "./perfil_estado";
+import { fijarPerfilEnUso, fijarTiposPerfil } from "./perfil_estado";
 import { accesoApi, olvidarEquipo } from "./seguridad";
 
 /* ============================ PERFILES (v3.21; v3.30 cuentas con permiso) ============================
@@ -29,7 +29,10 @@ async function cargarLocales() {
   try { if (window.studioFS && window.studioFS.localesLeer) LOCALES = ((await window.studioFS.localesLeer()) || {}).perfiles || []; } catch (e) {}
 }
 function ponerPerfiles(lista) {
-  const cuentas = lista.map(p => ({ ...p, lema: LEMAS[p.id] || "Canal de YouTube",
+  fijarTiposPerfil(lista);
+  const nNeg = (id) => lista.filter(x => x.padre === id).length;
+  const cuentas = lista.map(p => ({ ...p, lema: p.tipo === "empresa" ? `Empresa · ${nNeg(p.id)} ${nNeg(p.id) === 1 ? "negocio" : "negocios"}`
+    : p.tipo === "negocio" ? "Negocio" : (LEMAS[p.id] || "Canal de YouTube"),
     avatar: RESPALDO[p.id] || inicial(p.nombre), activo: p.permiso === "aprobado" }));
   const conPermiso = cuentas.some(p => p.activo);
   PERFILES.splice(0, PERFILES.length, ...cuentas, ...(conPermiso ? LOCALES.map(p => ({ ...p, local: true, lema: "Perfil local · este equipo",
@@ -82,11 +85,18 @@ export function usarPerfilPuesto(id) {
 
 /** Prepara el perfil ANTES de montar la app: almacén aparte y, en el escritorio, datos y carpetas del perfil. */
 export async function entrarEnPerfil(id) {
+  // 29-11 (ReachIt): un negocio usa la sesión de Google de su empresa (es la misma cuenta)
+  const pp = PERFILES.find(x => x.id === id);
+  if (pp && pp.tipo === "negocio" && pp.padre) {
+    const t = leer(clavePerfil(pp.padre, "rds_yt_tokens"));
+    if (t && !leer(clavePerfil(id, "rds_yt_tokens"))) guardar(clavePerfil(id, "rds_yt_tokens"), t);
+  }
   _sesion = id;
   fijarPerfilEnUso(id);
   separarAlmacen(id);
   const p = PERFILES.find(x => x.id === id);
-  try { if (window.studioFS && window.studioFS.perfilPoner) await window.studioFS.perfilPoner(id, p ? (p.local ? { nombre: p.nombre, local: true } : { nombre: p.nombre, canal: p.canal_id }) : null); } catch (e) {}
+  try { if (window.studioFS && window.studioFS.perfilPoner) await window.studioFS.perfilPoner(id, p ? (p.local ? { nombre: p.nombre, local: true }
+    : p.tipo === "negocio" || p.tipo === "empresa" ? { nombre: p.nombre, local: true, empresa: p.tipo === "empresa" ? p.id : p.padre } : { nombre: p.nombre, canal: p.canal_id }) : null); } catch (e) {}
 }
 
 // ------------------------------------------------------------------ fotos de perfil
@@ -231,6 +241,8 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
   const [, refrescar] = useState(0);
   const [menu, setMenu] = useState(null);
   const [creando, setCreando] = useState(null);        // v3.40: el perfil local que se está creando { nombre, brutos }
+  const [empresaAbierta, setEmpresaAbierta] = useState(null);   // 29-11 (ReachIt): la empresa cuyos negocios se ven
+  const [creandoEmpresa, setCreandoEmpresa] = useState(null);   // nombre de la empresa nueva
   const subir = useRef(null);
   const antes = useRef(new Set(PERFILES.filter(p => p.activo).map(p => p.id)));
   const size = Math.min(160, Math.max(108, Math.round(window.innerWidth / 7.5)));
@@ -265,7 +277,8 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
       const t = await ytCanjear(code);
       if (t && t.baneado) { setBloqueo(""); return; }
       if (!t || !t.access_token) throw new Error("No se pudo completar el inicio de sesión con Google");
-      const j = await accesoApi(YT_BACKEND, "solicitar", t.access_token);
+      let empresa = null; try { empresa = localStorage.getItem("rs_empresa_pendiente"); localStorage.removeItem("rs_empresa_pendiente"); } catch (e) {}
+      const j = await accesoApi(YT_BACKEND, "solicitar", t.access_token, empresa ? { tipo: "empresa", empresa } : null);
       if (j.baneado) { setBloqueo(j.ip || ""); return; }
       // la sesión de Google se queda guardada en ESE perfil
       guardar(clavePerfil(j.perfil.id, "rds_yt_tokens"), JSON.stringify(t));
@@ -274,6 +287,13 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
     setOcupado("");
   }
 
+  const nuevaEmpresa = async () => {
+    const nombre = (creandoEmpresa || "").trim();
+    if (nombre.length < 2) { setError("Ponle un nombre a la empresa"); return; }
+    try { localStorage.setItem("rs_empresa_pendiente", nombre); } catch (e) {}
+    setCreandoEmpresa(null);
+    await nuevaCuenta();
+  };
   const nuevaCuenta = async () => {
     if (ocupado) return;
     setError("");
@@ -289,8 +309,9 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
     nuevaCuenta();
   };
 
-  const elegir = (p) => {
+  const elegir = (p, entrar) => {
     if (!p || !p.activo || saliendo) return;
+    if (p.tipo === "empresa" && !entrar && empresaAbierta !== p.id) { setEmpresaAbierta(p.id); setMenu(null); return; }
     try { localStorage.setItem(K_PERFIL, p.id); localStorage.setItem(K_SIEMPRE, siempre ? "1" : "0"); } catch (e) {}
     setSaliendo(p.id);
     setTimeout(() => entrarEnPerfil(p.id).then(() => onElegir(p.id)), 420);
@@ -302,7 +323,7 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
     return () => window.removeEventListener("click", cerrar);
   }, []);
   useEffect(() => {
-    const f = (e) => { if (e.key === "Enter" && !menu) elegir(lista.find(p => p.activo)); };
+    const f = (e) => { if (e.key === "Escape" && empresaAbierta) setEmpresaAbierta(null); if (e.key === "Enter" && !menu) elegir(lista.find(p => p.activo)); };
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
   });
@@ -345,15 +366,19 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
   if (bloqueo !== null) return <PantallaBloqueo ip={bloqueo} />;
 
   const rechazado = disp && disp.estado === "revocado";
+  const empresaVista = empresaAbierta && lista.find(p => p.id === empresaAbierta);
+  const vistos = empresaVista ? lista.filter(p => p.padre === empresaVista.id) : lista.filter(p => p.tipo !== "negocio");
   const primera = lista.find(p => p.activo);
 
   return (
     <Fondo saliendo={saliendo}>
       <div style={{ position: "relative", textAlign: "center", animation: "rsp-entra .6s ease both" }}>
         <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: "clamp(26px,4vw,40px)", letterSpacing: "-.03em" }}>
-          {lista.length ? "¿Con qué cuenta entras?" : "Bienvenido a RandomStudio"}</div>
+          {empresaVista ? empresaVista.nombre : lista.length ? "¿Con qué cuenta entras?" : "Bienvenido a RandomStudio"}</div>
         <div style={{ fontSize: 14, color: "#A3A3A3", marginTop: 8, maxWidth: 520, lineHeight: 1.5 }}>
-          {lista.length ? (lista.some(p => p.local) ? "Cada perfil es una cuenta de Google o un perfil local de este equipo" : "Cada perfil es una cuenta de Google con su canal de YouTube")
+          {empresaVista ? <>Elige el negocio · <button className="rsp-op" style={{ display: "inline", color: "#FFD700" }} onClick={() => setEmpresaAbierta(null)}>← Volver</button>
+            {" · "}<button className="rsp-op" style={{ display: "inline", color: "#FFD700" }} onClick={() => elegir(empresaVista, true)} title="Los apartados de todos sus negocios y crear negocios nuevos">⚙ Ajustes de {empresaVista.nombre}</button></>
+            : lista.length ? (lista.some(p => p.local) ? "Cada perfil es una cuenta de Google o un perfil local de este equipo" : "Cada perfil es una cuenta de Google con su canal de YouTube")
             : "Inicia sesión con tu cuenta de Google. El portátil tendrá que darte permiso antes de entrar."}</div>
       </div>
 
@@ -365,11 +390,13 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
         </div>)}
 
       <div style={{ position: "relative", display: "flex", gap: "clamp(22px,5vw,52px)", marginTop: 40, flexWrap: "wrap", justifyContent: "center" }}>
-        {lista.map((p, i) => {
+        {empresaVista && !vistos.length && <div style={{ fontSize: 13, color: "#A3A3A3", maxWidth: 360, textAlign: "center" }}>
+          Todavía no tiene negocios: entra en «⚙ Ajustes de {empresaVista.nombre}» y créalos en Configuración.</div>}
+        {vistos.map((p, i) => {
           const bloq = !p.activo;
           return (
             <div key={p.id} role="button" tabIndex={bloq ? -1 : 0} onClick={() => elegir(p)} className={"rsp-carta" + (bloq ? " bloq" : "")}
-              title={bloq ? "Esperando permiso del portátil" : "Entrar como " + p.nombre}
+              title={bloq ? "Esperando permiso del portátil" : p.tipo === "empresa" ? "Ver los negocios de " + p.nombre : "Entrar como " + p.nombre}
               style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, cursor: bloq ? "default" : "pointer", position: "relative",
                 animation: `rsp-entra .6s ease ${0.12 + i * 0.1}s both`, outline: "none", width: size + 30 }}>
               <div className="rsp-avatar" style={{ position: "relative", borderRadius: size * 0.2, boxShadow: abriendo === p.id ? "0 0 0 3px #22C55E, 0 0 60px rgba(34,197,94,.5)" : "0 0 0 1px #2a2a2a",
@@ -414,7 +441,7 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
 
         {/* añadir un perfil: con una cuenta de Google o (v3.40, solo si este equipo ya tiene permiso) uno LOCAL sin Google.
             Él: "haz que el + para crear otro perfil te dé la opción de crear un perfil con una cuenta de Google o local" */}
-        <div role="button" tabIndex={0} onClick={(e) => { if (ocupado) return; if (!puedeLocal) { nuevaCuenta(); return; } e.stopPropagation(); setMenu(m => m === "+" ? null : "+"); }}
+        {!empresaVista && <div role="button" tabIndex={0} onClick={(e) => { if (ocupado) return; if (!puedeLocal) { nuevaCuenta(); return; } e.stopPropagation(); setMenu(m => m === "+" ? null : "+"); }}
           className="rsp-carta rsp-nueva" title={puedeLocal ? "Añadir un perfil: con una cuenta de Google o local" : "Iniciar sesión con otra cuenta de Google"}
           style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, cursor: ocupado ? "wait" : "pointer", width: size + 30, position: "relative",
             animation: `rsp-entra .6s ease ${0.12 + lista.length * 0.1}s both`, outline: "none" }}>
@@ -436,8 +463,10 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
                 Cuenta de Google<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Con su canal de YouTube</div></button>
               <button className="rsp-op" onClick={() => { setMenu(null); setCreando(c => c || { nombre: "", brutos: "" }); }}>
                 Perfil local<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Sin Google · solo en este equipo</div></button>
+              <button className="rsp-op" onClick={() => { setMenu(null); setCreandoEmpresa("ReachIt"); }}>
+                Empresa<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Una cuenta de Google con varios negocios · en la nube</div></button>
             </div>)}
-        </div>
+        </div>}
       </div>
       <input ref={subir} type="file" accept="image/*" style={{ display: "none" }} onChange={elegirFoto} />
 
@@ -457,6 +486,19 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button className="rsp-op" onClick={() => { setCreando(null); setError(""); }}>Cancelar</button>
             <button className="rsp-op" onClick={crearLocal} style={{ background: "linear-gradient(135deg,#FFD700,#D4AF37)", color: "#000" }}>{creando.renombrar ? "Guardar" : "Crear perfil"}</button>
+          </div>
+        </div>)}
+
+      {creandoEmpresa !== null && (
+        <div onClick={(e) => e.stopPropagation()} style={{ position: "relative", marginTop: 30, width: "min(460px, 100%)", background: "#141414", border: "1px solid #3a3119",
+          borderRadius: 14, padding: 18, display: "flex", flexDirection: "column", gap: 12, animation: "rsp-entra .25s ease both", textAlign: "left" }}>
+          <div style={{ fontFamily: "'Sora'", fontWeight: 700, fontSize: 16 }}>Nueva empresa</div>
+          <div style={{ fontSize: 12.5, color: "#A3A3A3", lineHeight: 1.5 }}>Se entra con la cuenta de Google de su Drive. Vive en la nube: se abre desde el portátil, el ordenador y el móvil, y dentro tendrá sus negocios.</div>
+          <input autoFocus value={creandoEmpresa} onChange={(e) => setCreandoEmpresa(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") nuevaEmpresa(); }}
+            placeholder="Nombre (p. ej. ReachIt)" style={{ background: "#0b0b0b", border: "1px solid #2a2a2a", borderRadius: 9, padding: "10px 12px", color: "#F5F5F5", fontSize: 14 }} />
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <button className="rsp-op" onClick={() => { setCreandoEmpresa(null); setError(""); }}>Cancelar</button>
+            <button className="rsp-op" onClick={nuevaEmpresa} style={{ background: "linear-gradient(135deg,#FFD700,#D4AF37)", color: "#000" }}>Iniciar sesión con Google</button>
           </div>
         </div>)}
 

@@ -5,6 +5,7 @@ import { RankingView } from "./ranking";
 import { DirectosView, ClipsView } from "./clon";
 import { BrutosView } from "./brutos";
 import { esLocal, perfilActual as perfilDeAhora } from "./perfiles";
+import { tipoPerfil } from "./perfil_estado";
 import { ConvertidorView } from "./convertidor";
 import { HistoriasView } from "./historias";
 import { ordenarTabs, useModulosOff, useOrdenModulos } from "./modulos";
@@ -813,7 +814,8 @@ export function App() {
     {id:"directos", desc:"VODs para clipear", label:"Directos", icon:Icons.live, primary:true, grupo:"produccion", pc:true},
     {id:"clips", desc:"Cribar y montar los clips", label:"Clips", icon:Icons.scissors, primary:true, grupo:"produccion", pc:true},
     // v3.40 (Carental): los brutos del perfil, para cribarlos, juntarlos en carpetas y que el clon los monte (perfiles locales)
-    ...(esLocal(perfilDeAhora()) ? [{id:"brutos", desc:"Grabaciones en bruto", label:"Brutos", icon:Icons.camera, primary:true, grupo:"produccion", pc:true}] : []),
+    // 29-11: también en los negocios de una empresa (ReachIt)
+    ...(esLocal(perfilDeAhora()) || tipoPerfil(perfilDeAhora()) === "negocio" ? [{id:"brutos", desc:"Grabaciones en bruto", label:"Brutos", icon:Icons.camera, primary:true, grupo:"produccion", pc:true}] : []),
     {id:"editor", desc:"Edición en su propia ventana", label:"RandomEditor", icon:Icons.edit, grupo:"produccion", pc:true},
     {id:"ranking", desc:"Qué Short subir primero", label:"Ranking de Shorts", icon:Icons.chart, primary:true, grupo:"produccion", pc:true},
     {id:"historias", desc:"De la idea al Short, con Claude", label:"RandomHistorias", icon:Icons.camera, primary:true, grupo:"produccion", pc:true},

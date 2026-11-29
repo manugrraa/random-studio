@@ -7,6 +7,7 @@
  * Cada petición a la nube lleva X-Disp-Id + X-Disp-Ts + X-Disp-Firma (firma de "MÉTODO\nruta\nts"),
  * y el servidor la comprueba con la clave pública (rderandom-backend/lib/seguridad.js).
  */
+import { cabeceraPerfil } from "./perfil_estado";
 
 const DB = "rs-seguridad", STORE = "llave", ID_KEY = "rs_disp_id";
 let _llave = null;            // { id, privada, publicaJwk }
@@ -62,7 +63,7 @@ async function firmar(metodo, ruta) {
   const ts = String(Date.now());
   const msg = new TextEncoder().encode(`${metodo.toUpperCase()}\n${ruta}\n${ts}`);
   const firma = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privada, msg);
-  return { "X-Disp-Id": k.id, "X-Disp-Ts": ts, "X-Disp-Firma": b64(firma) };
+  return { "X-Disp-Id": k.id, "X-Disp-Ts": ts, "X-Disp-Firma": b64(firma), ...cabeceraPerfil() };
 }
 
 /** Cabeceras firmadas para una petición (vacías si el equipo aún no está dado de alta). */
@@ -130,9 +131,9 @@ export async function seguridadApi(backend, token, metodo, cuerpo) {
 
 // ------------------------------------------------------------------ v3.30: pantalla de perfiles
 /** /api/acceso: «estado» (qué perfiles puede abrir este equipo) o «solicitar» (pedir entrar con una cuenta). */
-export async function accesoApi(backend, accion, token) {
+export async function accesoApi(backend, accion, token, extra) {
   const k = await llave();
-  const cuerpo = { accion };
+  const cuerpo = { ...(extra || {}), accion };
   if (accion === "solicitar" && !k.id) { cuerpo.nombre = nombrePorDefecto(); cuerpo.clave_publica = k.publicaJwk; }
   const r = await fetch(backend + "/api/acceso", {
     method: "POST",

@@ -12,15 +12,64 @@ const EVENTO = "rs-modulos";
 const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k) || "null") || def; } catch (e) { return def; } };
 const avisar = () => window.dispatchEvent(new Event(EVENTO));
 
-export const modulosOff = () => new Set(leer(K, []));
+/* 29-11 (ReachIt): en una EMPRESA y sus NEGOCIOS los apartados van en la nube (iguales en el portátil, el ordenador y el
+ * móvil). Los de la empresa los heredan todos sus negocios; un negocio puede encender («on») o apagar («off») alguno más.
+ * De partida, una empresa solo lleva Brutos, RandomEditor y Convertidor (más Configuración, Administración y Papelera). */
+const OFF_EMPRESA = ["calendar", "kanban", "tasks", "scheduled", "stats", "directos", "clips", "ranking", "historias", "randomchat", "agent"];
+const perfilYEmpresa = () => {
+  const p = PERFILES.find(x => x.id === perfilActual());
+  if (!p || (p.tipo !== "empresa" && p.tipo !== "negocio")) return null;
+  const e = p.tipo === "empresa" ? p : PERFILES.find(x => x.id === p.padre);
+  return e ? { p, e } : null;
+};
+const offEmpresa = (e) => new Set((e.apartados && e.apartados.off) || OFF_EMPRESA);
+export const modulosOff = () => {
+  const pe = perfilYEmpresa();
+  if (!pe) return new Set(leer(K, []));
+  const off = offEmpresa(pe.e);
+  if (pe.p !== pe.e && pe.p.apartados) { for (const x of pe.p.apartados.off || []) off.add(x); for (const x of pe.p.apartados.on || []) off.delete(x); }
+  return off;
+};
+async function guardarEnNube(perfil, apartados) {
+  perfil.apartados = apartados;
+  avisar();
+  try {
+    const [{ cloudToken, YT_BACKEND }, { accesoApi }, { comoPerfil }] = await Promise.all([import("./datos"), import("./seguridad"), import("./perfil_estado")]);
+    const pe = perfilYEmpresa();
+    const token = await cloudToken();
+    await comoPerfil(pe.e.id, () => accesoApi(YT_BACKEND, "negocio", token, { que: "editar", id: perfil.id, apartados }));
+  } catch (e) { window.dispatchEvent(new CustomEvent("rs-toast", { detail: "No se pudieron guardar los apartados en la nube: " + (e.message || e) })); }
+}
 export function ponerModulo(id, encendido) {
+  const pe = perfilYEmpresa();
+  if (pe) {
+    const a = { off: [], on: [], orden: [], ...(pe.p.apartados || {}) };
+    if (pe.p === pe.e) {
+      const off = offEmpresa(pe.e); encendido ? off.delete(id) : off.add(id);
+      return void guardarEnNube(pe.p, { ...a, off: [...off] });
+    }
+    const deEmpresa = offEmpresa(pe.e).has(id);   // el negocio solo guarda lo que cambia respecto a su empresa
+    const on = new Set(a.on), off = new Set(a.off);
+    on.delete(id); off.delete(id);
+    if (encendido && deEmpresa) on.add(id);
+    if (!encendido && !deEmpresa) off.add(id);
+    return void guardarEnNube(pe.p, { ...a, on: [...on], off: [...off] });
+  }
   const off = modulosOff();
   encendido ? off.delete(id) : off.add(id);
   try { localStorage.setItem(K, JSON.stringify([...off])); } catch (e) {}
   avisar();
 }
-export const ordenModulos = () => leer(K_ORDEN, []);
-export function ponerOrden(ids) { try { ids ? localStorage.setItem(K_ORDEN, JSON.stringify(ids)) : localStorage.removeItem(K_ORDEN); } catch (e) {} avisar(); }
+export const ordenModulos = () => {
+  const pe = perfilYEmpresa();
+  if (!pe) return leer(K_ORDEN, []);
+  return (pe.p.apartados && pe.p.apartados.orden && pe.p.apartados.orden.length ? pe.p.apartados.orden : (pe.e.apartados && pe.e.apartados.orden)) || [];
+};
+export function ponerOrden(ids) {
+  const pe = perfilYEmpresa();
+  if (pe) return void guardarEnNube(pe.p, { off: [], on: [], ...(pe.p.apartados || {}), orden: ids || [] });
+  try { ids ? localStorage.setItem(K_ORDEN, JSON.stringify(ids)) : localStorage.removeItem(K_ORDEN); } catch (e) {} avisar();
+}
 
 function useEvento(leerFn) {
   const [v, setV] = useState(leerFn);
@@ -79,7 +128,10 @@ export function ModulosPanel({ modulos, toast, Fila }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>
-          Arrastra para cambiar el orden y apaga lo que no uses en <b style={{ color: "var(--text)" }}>{nombre}</b>. No se borra nada.
+          {(() => { const pe = perfilYEmpresa(); return pe ? (pe.p === pe.e
+            ? <>Los apartados de <b style={{ color: "var(--text)" }}>todos los negocios de {nombre}</b> (cada negocio puede cambiar alguno en su propia Configuración). Se guardan en la nube.</>
+            : <>Los apartados de <b style={{ color: "var(--text)" }}>{nombre}</b>: de partida, los de {pe.e.nombre}; lo que cambies aquí vale solo para este negocio. Se guardan en la nube.</>)
+            : <>Arrastra para cambiar el orden y apaga lo que no uses en <b style={{ color: "var(--text)" }}>{nombre}</b>. No se borra nada.</>; })()}
           <span style={{ color: "var(--gold)", fontWeight: 700 }}> {encendidos} de {lista.length} activados.</span>
         </div>
         <span style={{ flex: 1 }} />
@@ -114,5 +166,57 @@ export function ModulosPanel({ modulos, toast, Fila }) {
             })}
           </div>
         </div>))}
+    </div>);
+}
+
+
+/* 29-11 (ReachIt): los negocios de la empresa (solo dentro del perfil de la empresa): crear y renombrar. */
+export function NegociosPanel({ toast }) {
+  const pe = perfilYEmpresa();
+  const [, rep] = useState(0);
+  const [nuevo, setNuevo] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  if (!pe || pe.p !== pe.e) return null;
+  const negocios = PERFILES.filter(x => x.padre === pe.e.id);
+  const llamar = async (cuerpo) => {
+    const [{ cloudToken, YT_BACKEND }, { accesoApi }, { comoPerfil }] = await Promise.all([import("./datos"), import("./seguridad"), import("./perfil_estado")]);
+    const token = await cloudToken();
+    return comoPerfil(pe.e.id, () => accesoApi(YT_BACKEND, "negocio", token, cuerpo));
+  };
+  const crear = async () => {
+    const nombre = nuevo.trim();
+    if (nombre.length < 2 || ocupado) return;
+    setOcupado(true);
+    try {
+      const j = await llamar({ que: "crear", nombre });
+      PERFILES.push({ ...j.perfil, activo: true, lema: "Negocio", avatar: null });
+      setNuevo(""); toast("Negocio «" + nombre + "» creado: sale en la pantalla de perfiles, dentro de " + pe.e.nombre); rep(n => n + 1);
+    } catch (e) { toast(e.message || String(e)); }
+    setOcupado(false);
+  };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>Cada negocio tiene sus brutos, sus carpetas y sus vídeos. Todos entran con la cuenta de Google de {pe.e.nombre} y usan su permiso en cada equipo.</div>
+      {negocios.map(n => <FilaNegocio key={n.id} n={n} llamar={llamar} toast={toast} />)}
+      {!negocios.length && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Todavía no hay negocios.</div>}
+      <div style={{ display: "flex", gap: 8 }}>
+        <input value={nuevo} onChange={e => setNuevo(e.target.value)} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") crear(); }} placeholder="Nombre del negocio (p. ej. Carental)"
+          style={{ flex: 1, minWidth: 0, background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 9, padding: "9px 11px", color: "var(--text)", fontSize: 13 }} />
+        <button onClick={crear} disabled={ocupado || nuevo.trim().length < 2} style={{ fontSize: 12.5, fontWeight: 800, color: "#000", background: "var(--gold)", borderRadius: 9, padding: "8px 14px", opacity: ocupado || nuevo.trim().length < 2 ? .5 : 1 }}>{ocupado ? "Creando…" : "Crear negocio"}</button>
+      </div>
+    </div>);
+}
+function FilaNegocio({ n, llamar, toast }) {
+  const [nombre, setNombre] = useState(n.nombre);
+  const guardar = async () => {
+    const v = nombre.trim();
+    if (v.length < 2 || v === n.nombre) { setNombre(n.nombre); return; }
+    try { await llamar({ que: "editar", id: n.id, nombre: v }); n.nombre = v; toast("Nombre cambiado"); } catch (e) { toast(e.message || String(e)); setNombre(n.nombre); }
+  };
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card-2)" }}>
+      <span style={{ width: 28, height: 28, borderRadius: 8, background: "var(--bg-2)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, color: "var(--gold)" }}>{(n.nombre || "?")[0].toUpperCase()}</span>
+      <input value={nombre} onChange={e => setNombre(e.target.value)} onBlur={guardar} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); }}
+        title="Cambia el nombre y pulsa Intro" style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", color: "var(--text)", fontSize: 13.5, fontWeight: 700 }} />
     </div>);
 }

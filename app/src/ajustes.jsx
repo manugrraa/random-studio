@@ -8,7 +8,8 @@ import { ingresosEstimadosActivos } from "./youtube";
 import { SeguridadPanel } from "./acceso";
 import { PERFILES, cambiarPerfil, perfilActual } from "./perfiles";
 import { CarpetasPanel } from "./carpetas";
-import { ModulosPanel } from "./modulos";
+import { ModulosPanel, NegociosPanel } from "./modulos";
+import { tipoPerfil } from "./perfil_estado";
 import { AlmacenPanel } from "./almacen";
 import { activarAvisos, avisosPosibles, desactivarAvisos, enPantallaInicio, esIphone, estadoAvisos, probarAviso } from "./avisos";
 
@@ -26,6 +27,7 @@ const GUIA_ATAJOS = [
 const SECCIONES = [
   { id: "cuenta", icono: Icons.link, titulo: "Cuenta y conexiones", ayuda: "Con qué perfil estás, Google y Drive" },
   { id: "apartados", icono: Icons.kanban, titulo: "Apartados", ayuda: "Qué sale en la barra y en qué orden" },
+  { id: "negocios", icono: Icons.kanban, titulo: "Negocios", ayuda: "Los negocios de esta empresa", empresa: true },
   { id: "apariencia", icono: Icons.sun, titulo: "Apariencia", ayuda: "Tema y cómo se ven las tarjetas" },
   { id: "objetivos", icono: Icons.chart, titulo: "Objetivos e ingresos", ayuda: "Meta mensual, Shorts al día y RPM" },
   { id: "carpetas", icono: Icons.inbox, titulo: "Carpetas", ayuda: "De dónde se coge y a dónde va todo", escritorio: true },
@@ -99,7 +101,7 @@ export function ConfigView({ modulos, goals, setGoals, theme, setTheme, cardsExp
   const [colorMes, setColorMesCfg] = useState(()=>{ try { return localStorage.getItem("rds_obj_color_mes")!=="0"; } catch(e){ return true; } });
   const [carpeta, setCarpeta] = useState(()=>{ try { return localStorage.getItem("rds_video_folder")||""; } catch(e){ return ""; } });
   const esEscritorio = !!(typeof window!=="undefined" && window.studioFS);
-  const secciones = SECCIONES.filter(x => !x.escritorio || esEscritorio);
+  const secciones = SECCIONES.filter(x => (!x.escritorio || esEscritorio) && (!x.empresa || tipoPerfil() === "empresa"));
   const [sec, setSec0] = useState(()=>{ try { const v = localStorage.getItem("rds_config_seccion"); return secciones.some(x=>x.id===v) ? v : "cuenta"; } catch(e){ return "cuenta"; } });
   const setSec = (v) => { setSec0(v); try { localStorage.setItem("rds_config_seccion", v); } catch(e){} };
   const fileRef = useRef(null);
@@ -179,6 +181,7 @@ export function ConfigView({ modulos, goals, setGoals, theme, setTheme, cardsExp
             </Tarjeta>
           </>)}
 
+          {actual.id === "negocios" && <Tarjeta><div style={{ padding: "14px 0" }}><NegociosPanel toast={toast} /></div></Tarjeta>}
           {actual.id === "apartados" && <Tarjeta><div style={{ padding: "14px 0" }}><ModulosPanel modulos={modulos} toast={toast} /></div></Tarjeta>}
 
           {actual.id === "apariencia" && (
