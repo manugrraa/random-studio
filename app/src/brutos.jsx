@@ -1,5 +1,6 @@
 import React from "react";
 import { PanelTarea, SelectorModelo, useTarea, boton } from "./clon";
+import { AccionesDeVista } from "./base";
 import { driveConectado, driveConectar, driveCorreo, driveToken } from "./datos";
 import { PERFILES, perfilActual } from "./perfiles";
 import { tipoPerfil } from "./perfil_estado";
@@ -85,6 +86,7 @@ function Terminados({ toast, drive, perfil, onConectar }) {
     </div>);
 }
 
+const selector = { background: "var(--card-2)", border: "1px solid var(--border)", borderRadius: 9, padding: "7px 10px", color: "var(--text)", fontSize: 12.5, fontWeight: 600, cursor: "pointer" };
 export function BrutosView({ toast }) {
   const enPC = !!(window.studioFS && window.studioFS.brutosEstado);
   const [dias, setDias] = useState(null);
@@ -92,7 +94,12 @@ export function BrutosView({ toast }) {
   const [est, setEst] = useState({ descartados: [], carpetas: [] });
   const [sel, setSel] = useState(new Set());
   const [abierta, setAbierta] = useState(null);           // id de la carpeta abierta a la derecha
-  const [verDesc, setVerDesc] = useState(false);
+  // (29-11, Fase 4) filtros en desplegables: qué grabación y qué clips se ven (antes: «Ver también los descartados»)
+  const [mostrar, setMostrar] = useState(() => ls("rds_brutos_mostrar", "sinusar"));
+  const [grabacion, setGrabacion] = useState("");
+  const [filtroCarpetas, setFiltroCarpetas] = useState("todas");
+  const [mas, setMas] = useState(false);
+  useEffect(() => { try { localStorage.setItem("rds_brutos_mostrar", mostrar); } catch (e) {} }, [mostrar]);
   const [nombrando, setNombrando] = useState(null);       // nombre de la carpeta nueva que se está escribiendo
   const [plegados, setPlegados] = useState(() => new Set(JSON.parse(ls("rds_brutos_plegados", "[]"))));
   const [viendo, setViendo] = useState(null);             // bruto que se está viendo
@@ -264,28 +271,42 @@ export function BrutosView({ toast }) {
   const totalBrutos = (dias || []).reduce((a, d) => a + d.brutos.length, 0);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 22 }}>Brutos</div>
-          <div style={{ fontSize: 12.5, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 560 }} title={raiz}>
-            {raiz || "…"}{dias ? ` · ${dias.length} días · ${totalBrutos} brutos · ${est.descartados.length} descartados` : ""}</div>
-        </div>
-        <span style={{ flex: 1 }} />
+      {/* (29-11, Fase 4) sin título repetido: el título está en la cabecera; aquí sus acciones (portal) y una barra de filtros */}
+      <AccionesDeVista>
         {negocio && <button onClick={() => abrirCarpetaDrive([])} title="La carpeta de Drive donde subes los brutos de este negocio (cada subcarpeta = una grabación)"
           style={boton(!(est.drive && est.drive.id))}>{est.drive && est.drive.id ? "📁 " + est.drive.nombre : "Elegir carpeta de Drive"}</button>}
-        {enPC && <SelectorModelo clave="rds_modelo_brutos" />}
-        {enPC && negocio && <button onClick={() => { ponerMontador(!montador); toast(!montador ? "Este equipo monta la cola de ReachIt (esté en el perfil que esté)" : "Este equipo ya no monta la cola"); }}
-          title="El PC que monta lo que se manda a la cola desde cualquier dispositivo (el que esté siempre encendido)" style={boton(montador)}>{montador ? "✓ Este PC monta la cola" : "Que este PC monte la cola"}</button>}
         <button onClick={() => listar()} disabled={cargando} style={boton(false)}>{cargando ? "Buscando…" : "Actualizar"}</button>
-        {enPC && !(negocio && est.drive && est.drive.id) && <button onClick={() => raiz && window.studioFS.clonAbrir(raiz)} style={boton(false)}>Abrir carpeta</button>}
-        {drive
-          ? <>
-              <span title={`Los vídeos montados se suben solos a Drive (RandomStudio/${perfil}/<mes>)`} style={{ fontSize: 12, color: "#4ade80", fontWeight: 700 }}>
-                ● Drive{correo ? " · " + correo : " conectado"}</span>
-              <button onClick={carpetaDrive} title="Ábrela en Drive y compártela con tus compañeros: ahí aparece cada vídeo terminado" style={boton(false)}>Carpeta en Drive</button>
-              <button onClick={conectarDrive} title="Conectar otra cuenta de Google" style={{ ...boton(false), padding: "6px 9px" }}>Cambiar</button>
-            </>
-          : <button onClick={conectarDrive} title="Solo pide permiso para Drive: los vídeos terminados se suben solos a RandomStudio/<perfil>" style={boton(false)}>Conectar Drive</button>}
+        <span style={{ position: "relative" }}>
+          <button onClick={() => setMas(m => !m)} aria-label="Más opciones" title="Más opciones" style={{ ...boton(mas), padding: "6px 11px", fontSize: 16, lineHeight: 1 }}>⋯</button>
+          {mas && <div onMouseLeave={() => setMas(false)} style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 30, width: 300, background: "var(--bg-2)", border: "1px solid var(--border)",
+            borderRadius: 12, padding: 10, boxShadow: "0 18px 50px rgba(0,0,0,.55)", display: "flex", flexDirection: "column", gap: 8 }}>
+            {enPC && <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-2)" }}>IA del montaje <span style={{ flex: 1 }} /><SelectorModelo clave="rds_modelo_brutos" /></div>}
+            {enPC && negocio && <button onClick={() => { ponerMontador(!montador); toast(!montador ? "Este equipo monta la cola de ReachIt (esté en el perfil que esté)" : "Este equipo ya no monta la cola"); }}
+              title="El PC que monta lo que se manda a la cola desde cualquier dispositivo (el que esté siempre encendido)" style={boton(montador)}>{montador ? "✓ Este PC monta la cola" : "Que este PC monte la cola"}</button>}
+            {enPC && !(negocio && est.drive && est.drive.id) && <button onClick={() => raiz && window.studioFS.clonAbrir(raiz)} style={boton(false)}>Abrir la carpeta de brutos</button>}
+            {enPC && (drive
+              ? <>
+                  <span style={{ fontSize: 12, color: "#4ade80", fontWeight: 700 }}>● Drive de los terminados{correo ? " · " + correo : ""}</span>
+                  <div style={{ display: "flex", gap: 6 }}><button onClick={carpetaDrive} style={{ ...boton(false), flex: 1 }}>Carpeta en Drive</button><button onClick={conectarDrive} style={boton(false)}>Cambiar</button></div>
+                </>
+              : <button onClick={conectarDrive} title="Solo pide permiso para Drive: los vídeos terminados se suben solos a RandomStudio/<perfil>" style={boton(false)}>Conectar Drive de los terminados</button>)}
+          </div>}
+        </span>
+      </AccionesDeVista>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <select value={grabacion} onChange={e => setGrabacion(e.target.value)} aria-label="Grabación" style={selector}>
+          <option value="">Grabación: todas</option>
+          {(dias || []).map(d => <option key={d.rel || "_"} value={d.rel || "_"}>{d.nombre}</option>)}
+        </select>
+        <select value={mostrar} onChange={e => setMostrar(e.target.value)} aria-label="Qué clips se ven" style={selector}>
+          <option value="sinusar">Mostrar: sin usar</option>
+          <option value="todos">Mostrar: todos (sin descartados)</option>
+          <option value="carpeta">Mostrar: los que están en una carpeta</option>
+          <option value="descartados">Mostrar: descartados ({est.descartados.length})</option>
+        </select>
+        <span style={{ flex: 1 }} />
+        <span style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 520 }} title={raiz}>
+          {raiz || "…"}{dias ? ` · ${totalBrutos} vídeos · ${est.descartados.length} descartados` : ""}</span>
       </div>
 
       {eligiendoDrive && (
@@ -353,8 +374,10 @@ export function BrutosView({ toast }) {
               <button onClick={() => { setSel(new Set()); setNombrando(null); }} style={{ ...boton(false), marginLeft: "auto" }}>Quitar selección</button>
             </div>)}
           {dias === null && <div style={{ color: "var(--text-3)", fontSize: 13 }}>Buscando los brutos…</div>}
-          {(dias || []).map(d => {
-            const visibles = d.brutos.filter(b => verDesc || !desc.has(b.rel));
+          {(dias || []).filter(d => !grabacion || (d.rel || "_") === grabacion).map(d => {
+            const visibles = d.brutos.filter(b => mostrar === "descartados" ? desc.has(b.rel) : desc.has(b.rel) ? false
+              : mostrar === "sinusar" ? !enCarpeta[b.rel] : mostrar === "carpeta" ? !!enCarpeta[b.rel] : true);
+            if (!visibles.length && mostrar !== "todos") return null;
             const plegado = plegados.has(d.rel);
             return (
               <div key={d.rel || "_"} style={{ border: "1px solid var(--border)", borderRadius: 14, background: "var(--card-2)", overflow: "hidden" }}>
@@ -389,16 +412,25 @@ export function BrutosView({ toast }) {
                   </div>)}
               </div>);
           })}
-          {est.descartados.length > 0 && <label style={{ fontSize: 12.5, color: "var(--text-2)", display: "flex", gap: 8, alignItems: "center", cursor: "pointer" }}>
-            <input type="checkbox" checked={verDesc} onChange={e => setVerDesc(e.target.checked)} />Ver también los descartados ({est.descartados.length})</label>}
+
         </div>
 
         {/* ---- las carpetas (cada una, un vídeo) ---- */}
         <div style={{ flex: "0 1 380px", minWidth: 300, display: "flex", flexDirection: "column", gap: 10 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".08em" }}>Carpetas · cada una, un vídeo</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <b style={{ fontFamily: "'Sora'", fontSize: 15 }}>Carpetas de montaje</b>
+            <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>cada una, un vídeo</span>
+          </div>
+          {est.carpetas.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {[["todas", "Todas", est.carpetas.length], ["cola", "En cola", est.carpetas.filter(c => c.estado === "en cola" || c.estado === "montando").length],
+              ["revisar", "Montadas", est.carpetas.filter(c => c.estado === "montado").length], ["sin", "Sin montar", est.carpetas.filter(c => !c.estado || c.estado === "nuevo" || c.estado === "error").length]]
+              .map(([k, t, n]) => <button key={k} onClick={() => setFiltroCarpetas(k)} style={{ fontSize: 11.5, fontWeight: 800, borderRadius: 99, padding: "5px 10px",
+                border: filtroCarpetas === k ? "1px solid var(--gold)" : "1px solid var(--border)", background: filtroCarpetas === k ? "var(--gold)" : "transparent", color: filtroCarpetas === k ? "#000" : "var(--text-2)" }}>{t} {n}</button>)}
+          </div>}
           {!est.carpetas.length && <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.6, border: "1px dashed var(--border)", borderRadius: 12, padding: 12 }}>
             Elige los brutos de un mismo vídeo (clic en cada uno) y pulsa <b>Nueva carpeta con ellos</b>. Después, <b>Montar con IA</b>.</div>}
-          {est.carpetas.map(c => {
+          {est.carpetas.filter(c => filtroCarpetas === "todas" ? true : filtroCarpetas === "cola" ? (c.estado === "en cola" || c.estado === "montando")
+            : filtroCarpetas === "revisar" ? c.estado === "montado" : (!c.estado || c.estado === "nuevo" || c.estado === "error")).map(c => {
             const [txt, col] = ESTADOS[montando === c.id ? "montando" : (c.estado === "montando" && !montando ? "error" : c.estado)] || ESTADOS.nuevo;
             const abiertaEsta = abierta === c.id;
             return (
@@ -411,7 +443,19 @@ export function BrutosView({ toast }) {
                     <div style={{ fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.nombre}</div>
                     <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{c.clips.length} clip(s) · <span style={{ color: col, fontWeight: 700 }}>{txt}</span>{c.drive ? " · ☁ Drive" : ""}</div>
                   </div>
+                  {negocio && (!c.estado || c.estado === "nuevo" || c.estado === "error") && c.clips.length > 0 && !abiertaEsta &&
+                    <button onClick={(e) => { e.stopPropagation(); mandarACola(c); }} style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>Mandar a montar</button>}
                 </div>
+                {/* (29-11) sus clips en pequeño: se quita uno con su «×» sin abrir la carpeta */}
+                {!abiertaEsta && c.clips.length > 0 && c.estado !== "montando" && <div style={{ display: "flex", gap: 6, padding: "0 12px 10px", flexWrap: "wrap" }}>
+                  {c.clips.slice(0, 8).map(r => { const b = porRel[r]; return (
+                    <span key={r} title={b ? nom(b) : r} style={{ position: "relative", width: 30, height: 48, borderRadius: 5, background: "#1a1a1a", overflow: "visible", flex: "none" }}>
+                      {b && b.mini && <img src={/^https?:/.test(b.mini) ? b.mini : fileUrl(b.mini)} referrerPolicy="no-referrer" alt="" style={{ width: 30, height: 48, objectFit: "cover", borderRadius: 5, display: "block" }} />}
+                      <button aria-label="Quitar este clip de la carpeta" title="Quitar de la carpeta" onClick={(e) => { e.stopPropagation(); cambiar({ tipo: "carpeta", carpeta: { id: c.id, clips: c.clips.filter(x => x !== r) } }); }}
+                        style={{ position: "absolute", right: -5, top: -5, width: 16, height: 16, borderRadius: 99, background: "#2a2a2a", color: "#fff", fontSize: 10, lineHeight: "16px", padding: 0, border: "1px solid #444" }}>×</button>
+                    </span>); })}
+                  {c.clips.length > 8 && <span style={{ fontSize: 11, color: "var(--text-3)", alignSelf: "center" }}>+{c.clips.length - 8}</span>}
+                </div>}
                 {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}

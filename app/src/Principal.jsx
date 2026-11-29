@@ -1174,6 +1174,11 @@ export function App() {
         </div>
       )}
 
+      {/* (29-11, Fase 4) navegación de abajo en el móvil: los 4 primeros apartados del perfil + «Más» (el menú lateral) */}
+      <nav className="nav-movil" aria-label="Apartados">
+        {tabs.filter(t => t.grupo !== "abajo").slice(0, 4).map(t => <button key={t.id} className={view === t.id ? "activo" : ""} onClick={() => setView(t.id)}><span className="ico">{t.icon}</span>{t.label}</button>)}
+        <button onClick={() => setMenuOpen(true)}><span className="ico">{Icons.menu}</span>Más</button>
+      </nav>
       {/* MENÚ LATERAL (móvil) */}
       {menuOpen && (
         <div onClick={()=>setMenuOpen(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:900,backdropFilter:"blur(2px)"}}>

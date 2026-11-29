@@ -241,4 +241,12 @@
     .app-titulo .ico { width:30px; height:30px; }
     .rs-acciones { flex-basis:100%; justify-content:flex-start; }
     .rs-acciones:empty { flex-basis:0; }
+    /* (29-11, Fase 4) en el móvil, navegación abajo como en una app; el menú lateral queda para «Más» */
+    .nav-movil { display:flex !important; }
+    .app-col { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
   }
+  .nav-movil { display:none; position:fixed; left:0; right:0; bottom:0; z-index:800; background:var(--bg-2); border-top:1px solid var(--border);
+    padding:6px 4px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  .nav-movil button { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; font-size:10.5px; font-weight:700; color:var(--text-3); padding:4px 0; min-height:44px; }
+  .nav-movil button.activo { color:var(--gold); }
+  .nav-movil button .ico { display:flex; }

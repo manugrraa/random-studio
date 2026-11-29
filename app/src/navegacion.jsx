@@ -41,7 +41,9 @@ export function BarraLateral({ tabs, view, setView, plegada, setPlegada, estado,
         </button>
         {!plegada && <div style={{minWidth:0}}>
           <div style={{fontFamily:"'Sora'",fontWeight:700,fontSize:15,letterSpacing:"-.01em",lineHeight:1.15}}>Random<span className="gold-text">Studio</span></div>
-          <div style={{fontSize:11,color:"var(--text-3)",fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{perfil.nombre}</div>
+          {/* (29-11, Fase 4) en un negocio: «Empresa › Negocio», para saber siempre dónde estás */}
+          <div style={{fontSize:11,color:"var(--text-3)",fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+            {perfil.tipo === "negocio" && perfil.padre ? ((PERFILES.find(p => p.id === perfil.padre) || {}).nombre || "") + " › " : ""}<b style={{color:"var(--text-2)"}}>{perfil.nombre}</b></div>
         </div>}
       </div>
       <nav>
