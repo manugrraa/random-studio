@@ -96,7 +96,7 @@ export async function entrarEnPerfil(id) {
   separarAlmacen(id);
   const p = PERFILES.find(x => x.id === id);
   try { if (window.studioFS && window.studioFS.perfilPoner) await window.studioFS.perfilPoner(id, p ? (p.local ? { nombre: p.nombre, local: true }
-    : p.tipo === "negocio" || p.tipo === "empresa" ? { nombre: p.nombre, local: true, empresa: p.tipo === "empresa" ? p.id : p.padre } : { nombre: p.nombre, canal: p.canal_id }) : null); } catch (e) {}
+    : p.tipo === "negocio" || p.tipo === "empresa" ? { nombre: p.nombre } : { nombre: p.nombre, canal: p.canal_id }) : null); } catch (e) {}
 }
 
 // ------------------------------------------------------------------ fotos de perfil
@@ -311,6 +311,12 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
 
   const elegir = (p, entrar) => {
     if (!p || !p.activo || saliendo) return;
+    // 29-11: la primera vez (sin la sesión de Google de la empresa en este equipo) se inicia sesión y el servidor la enlaza
+    const pe = p.tipo === "empresa" ? p : p.tipo === "negocio" ? lista.find(x => x.id === p.padre) : null;
+    if (pe && !leer(clavePerfil(pe.id, "rds_yt_tokens"))) {
+      try { localStorage.setItem("rs_empresa_pendiente", pe.nombre); } catch (e) {}
+      nuevaCuenta(); return;
+    }
     if (p.tipo === "empresa" && !entrar && empresaAbierta !== p.id) { setEmpresaAbierta(p.id); setMenu(null); return; }
     try { localStorage.setItem(K_PERFIL, p.id); localStorage.setItem(K_SIEMPRE, siempre ? "1" : "0"); } catch (e) {}
     setSaliendo(p.id);
