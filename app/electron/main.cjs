@@ -2,6 +2,7 @@
    Guarda los datos en un archivo local (con copia diaria) y gestiona el
    login de Google en una ventana propia, sin depender de la web. */
 const { app, BrowserWindow, ipcMain, shell, dialog, nativeTheme, Menu } = require("electron");
+require("./vigia.cjs");   // (29/11) vigía de tirones: mide qué peticiones bloquean el proceso principal (rendimiento.json)
 const fs = require("fs");
 const path = require("path");
 // el icono de las ventanas (y de la barra de tareas); va dentro del paquete (build.files)
@@ -759,8 +760,19 @@ app.whenReady().then(() => {
 // v3.45.5: en el ordenador (el equipo sin el RandomChat de origen), mientras Studio esté abierto la pantalla no se apaga
 // ni se bloquea por inactividad, y el equipo no se suspende (él: "que el ordenador no se bloquee la pantalla cuando esté
 // abierto el RandomStudio"). Se suelta solo al cerrar la app. En el portátil, Windows sigue como siempre.
+// 29/11 (él: "al tener Roblox Studio delante, cuando acaba una historia… se suspende"): además se pide «no suspender» aparte,
+// se comprueba cada 5 min que los dos bloqueos siguen puestos (si no, se vuelven a poner) y cada suspensión y vuelta queda
+// en el registro de Studio, con lo que había abierto, para ver qué la provoca.
 app.whenReady().then(() => {
-  if (require("./chatlocal.cjs").espejo && !process.env.STUDIO_CAPTURA) require("electron").powerSaveBlocker.start("prevent-display-sleep");
+  if (!require("./chatlocal.cjs").espejo || process.env.STUDIO_CAPTURA) return;
+  const { powerSaveBlocker, powerMonitor } = require("electron");
+  const ids = {};
+  const poner = () => { for (const t of ["prevent-display-sleep", "prevent-app-suspension"]) if (ids[t] == null || !powerSaveBlocker.isStarted(ids[t])) ids[t] = powerSaveBlocker.start(t); };
+  poner();
+  setInterval(poner, 5 * 60000);
+  const anotar = (tipo, txt) => { try { require("./registro.cjs").anotar(tipo, txt, { bloqueos: Object.values(ids).map(i => powerSaveBlocker.isStarted(i)), inactivo_s: powerMonitor.getSystemIdleTime() }); } catch (e) {} };
+  powerMonitor.on("suspend", () => anotar("energia", "el equipo se va a suspender"));
+  powerMonitor.on("resume", () => { anotar("energia", "el equipo ha vuelto de la suspensión"); poner(); });
 });
 app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 app.on("window-all-closed", () => app.quit());

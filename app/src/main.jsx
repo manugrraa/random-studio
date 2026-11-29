@@ -8,6 +8,15 @@ import { PantallaBloqueo, PantallaPerfiles, comprobarAcceso, entrarEnPerfil, usa
 import { AvisoActualizacion, publicarSiToca } from "./actualizar";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
 
+// (29/11) vigía de tirones de la ventana: cada tarea larga (>100 ms con la página congelada) con el apartado abierto
+try {
+  const pend = [];
+  new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.duration > 100) pend.push({ at: new Date().toISOString(), ms: Math.round(e.duration),
+    ventana: location.hash.slice(0, 20) || "principal", apartado: (document.querySelector("[data-apartado]") || {}).dataset?.apartado || document.title }); })
+    .observe({ type: "longtask", buffered: true });
+  setInterval(() => { if (pend.length && window.studioFS && window.studioFS.vigiaLargas) window.studioFS.vigiaLargas(pend.splice(0)); }, 30000);
+} catch (e) {}
+
 // v3.14: la misma página sirve a las dos ventanas; la del RandomEditor se abre con #editor
 // v3.21: antes de la app, la pantalla para elegir perfil (canal)
 // v3.30: el servidor decide qué cuentas puede abrir este equipo (las pendientes salen con candado)

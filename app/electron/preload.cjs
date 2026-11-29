@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   redGuardarTmp: (p) => ipcRenderer.invoke("red-guardar-tmp", p),
   redAudioTrozo: (ruta, k, L, tempo) => ipcRenderer.invoke("red-audio-trozo", ruta, k, L, tempo),
   pruebaPerfil: (accion) => ipcRenderer.invoke("prueba-perfil", accion),
+  vigiaLargas: (lista) => ipcRenderer.send("vigia-largas", lista),   // (29/11) tareas largas de la ventana → rendimiento.json
   redElegirArchivos: () => ipcRenderer.invoke("red-elegir-archivos"),
   redElegirDestino: (nombre) => ipcRenderer.invoke("red-elegir-destino", nombre),
   // v3.14: el RandomEditor en su propia ventana

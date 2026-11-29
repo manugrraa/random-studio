@@ -276,16 +276,28 @@ const revMs = (c) => {
   const ms = (f) => { try { return Math.round(fs.statSync(f).mtimeMs); } catch (e) { return 0; } };
   return { voces: ms(path.join(c, "audio", "mezcla.wav")), animatic: ms(path.join(c, "animatic.mp4")) };
 };
-ipcMain.handle("historias-lista", async () => {
+// 29/11 (vigía de tirones: tardaba 1,7 s y congelaba TODA la app mientras leía cada historia): la lista se lee
+// cediendo el turno entre historia e historia (las demás peticiones no esperan) y dos peticiones a la vez comparten
+// la misma lectura en vez de hacerla dos veces.
+let _listaEnCurso = null;
+const ceder = () => new Promise(r => setImmediate(r));
+async function leerLista() {
   if (!existe(histDir())) return { ok: false, error: "No encuentro " + histDir() + " (Ajustes → Carpetas)" };
   const ids = fs.readdirSync(histDir()).filter(n => /^\d{2}_[\w-]+$/.test(n)).sort().reverse();
-  return { ok: true, raiz: raiz(), historias: ids.map(id => {
+  const historias = [];
+  for (const id of ids) {
     try {
       const est = estudioDe(carpetaDe(id));
-      return { ...resumen(id), etapas: etapasDe(id).map(x => ({ id: x.id, estado: x.estado })), legado: !est.creado,
-        drive: est.drive || null, driveRevision: est.driveRevision || {}, revMs: revMs(carpetaDe(id)) };
-    } catch (e) { return { id, error: e.message }; }
-  }) };
+      historias.push({ ...resumen(id), etapas: etapasDe(id).map(x => ({ id: x.id, estado: x.estado })), legado: !est.creado,
+        drive: est.drive || null, driveRevision: est.driveRevision || {}, revMs: revMs(carpetaDe(id)) });
+    } catch (e) { historias.push({ id, error: e.message }); }
+    await ceder();
+  }
+  return { ok: true, raiz: raiz(), historias };
+}
+ipcMain.handle("historias-lista", () => {
+  if (!_listaEnCurso) _listaEnCurso = leerLista().finally(() => { _listaEnCurso = null; });
+  return _listaEnCurso;
 });
 
 ipcMain.handle("historias-detalle", async (e, id) => {
