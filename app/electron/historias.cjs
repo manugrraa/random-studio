@@ -1428,6 +1428,22 @@ function extraerJson(txt) {
   throw new Error("Claude no devolvió ideas en el formato esperado");
 }
 
+// (29-11, Fase 5) el registro de usadas: títulos de las ideas creadas, en la cola o descartadas y de las historias que existen
+function registroUsadas() {
+  const out = [];
+  for (const i of leerIdeas()) if (["usada", "en_cola", "descartada"].includes(i.estado) && i.titulo) out.push(i.titulo + (i.resumen ? " — " + String(i.resumen).slice(0, 90) : ""));
+  try { for (const id of fs.readdirSync(histDir()).filter(n => /^\d{2}_/.test(n))) { const t = titulo(path.join(histDir(), id)); if (t) out.push(t); } } catch (e) {}
+  return [...new Set(out)];
+}
+const palabras = (t) => new Set(String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(w => w.length > 3));
+/** ¿Se parece demasiado a algo del registro? (más de la mitad de sus palabras con chicha en común) */
+function repetida(tit, registro) {
+  const a = palabras(tit);
+  if (!a.size) return false;
+  return registro.some(r => { const b = palabras(String(r).split(" — ")[0]); if (!b.size) return false; let c = 0; for (const w of a) if (b.has(w)) c++; return c / Math.min(a.size, b.size) > 0.6; });
+}
+function registroAnotar(t) { try { require("./registro.cjs").anotar("ideas", t); } catch (e) {} }
+
 ipcMain.handle("estudio-ideas", async () => ({ ok: true, ideas: leerIdeas(), generando: !!ideasProc }));
 
 ipcMain.handle("estudio-ideas-generar", async (e, cuantas, pista, comentarios) => {
@@ -1440,11 +1456,19 @@ ipcMain.handle("estudio-ideas-generar", async (e, cuantas, pista, comentarios) =
 juego, un personaje o un pueblo, y convierte los mejores en ideas con las mismas reglas de siempre (si ninguno sirve, dilo
 y propón menos). En cada idea que salga de un comentario añade el campo "de" con el nombre de quien la sugirió y el campo
 "comentario" con su frase tal cual:\n` + coms.map(c => "- @" + String(c.autor || "alguien").slice(0, 40) + ": " + String(c.texto).replace(/\s+/g, " ").slice(0, 220)).join("\n") : "";
+  const registro = registroUsadas();
   const prompt = instrucciones("reglas") + "\n\n---\n\n" + instrucciones("ideas") + `\n\nPropón ${n} ideas.` + (pista ? `\nPista del usuario: ${String(pista).slice(0, 500)}` : "")
-    + deComentarios + `\nFecha de hoy: ${new Date().toISOString().slice(0, 10)}.`;
+    + deComentarios + `\nFecha de hoy: ${new Date().toISOString().slice(0, 10)}.`
+    // (29-11, Fase 5, Manu: «un registro de ideas usadas para no repetir… no quiero que se repita la misma idea dos veces»):
+    // Claude recibe el REGISTRO (ideas creadas, en la cola o descartadas y los títulos de las historias que existen) y, al
+    // volver, se quitan las que se parezcan demasiado a algo del registro. Cada idea de anime lleva el nombre de su anime.
+    + `\n\nCada idea lleva "tipo" ("anime", "miedo" o "aleatoria") y, si es de anime, "anime" con el nombre del anime tal cual se conoce (p. ej. "Dragon Ball", "Attack on Titan", "Demon Slayer"). Un mismo anime da para muchas historias distintas: busca en su lore.`
+    + (registro.length ? `\n\nREGISTRO DE IDEAS USADAS (NO repitas ninguna ni hagas una muy parecida: misma premisa, mismo giro o el mismo personaje haciendo lo mismo):\n` + registro.slice(0, 250).map(x => "- " + x).join("\n") : "");
   ideasProc = claude.generar(prompt, { cwd: raiz(), herramientas: "lectura", segundos: 900 })
     .then(txt => {
-      const nuevas = extraerJson(txt).map((x, i) => ({ id: "i" + Date.now().toString(36) + i, fecha: new Date().toISOString(), estado: "nueva", ...x }));
+      const todas = extraerJson(txt).map((x, i) => ({ id: "i" + Date.now().toString(36) + i, fecha: new Date().toISOString(), estado: "nueva", ...x }));
+      const nuevas = todas.filter(x => !repetida(x.titulo, registro));
+      if (nuevas.length < todas.length) registroAnotar("ideas: quitadas " + (todas.length - nuevas.length) + " repetidas del registro de usadas");
       escribirJson(ideasArchivo(), [...nuevas, ...leerIdeas()]);
       try { sender.send("estudio-ideas-listas", { ok: true, n: nuevas.length }); } catch (x) {}
     })

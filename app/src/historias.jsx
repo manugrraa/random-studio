@@ -566,8 +566,12 @@ function Ideas({ toast, onCreada }) {
   const [ideas, setIdeas] = useState(null);
   const [generando, setGenerando] = useState(false);
   const [pista, setPista] = useState("");
+  // (29-11, Fase 5) cada categoría es un APARTADO (y dentro de Anime, un apartado por anime); los filtros, en desplegables
   const [filtro, setFiltro] = useState("todas");
-  const [tipoF, setTipoF] = useState("");
+  const [tipoF, setTipoF] = useState(() => { try { return localStorage.getItem("rds_ideas_tipo") || "anime"; } catch (e) { return "anime"; } });
+  const [animeF, setAnimeF] = useState("");
+  const [orden, setOrden] = useState("nuevas");
+  useEffect(() => { try { localStorage.setItem("rds_ideas_tipo", tipoF); } catch (e) {} }, [tipoF]);
   const cargar = useCallback(async () => { const r = await SF().estudioIdeas(); setIdeas(r.ideas); setGenerando(r.generando); }, []);
   useEffect(() => {
     cargar();
@@ -598,27 +602,59 @@ function Ideas({ toast, onCreada }) {
     }
     setEnviando(x => { const y = { ...x }; delete y[i.id]; return y; });
   };
-  const vis = (ideas || []).filter(i => (filtro === "todas" ? !["descartada", "usada"].includes(i.estado) : i.estado === filtro) && (!tipoF || tipoIdea(i) === tipoF));
+  const deEstado = (i) => filtro === "todas" ? !["descartada", "usada"].includes(i.estado) : i.estado === filtro;
+  const nombreAnime = (i) => String(i.anime || "").trim() || "Otros animes";
+  const lista = ideas || [];
+  const cuenta = (f) => lista.filter(i => deEstado(i) && f(i)).length;
+  const animes = [...new Set(lista.filter(i => tipoIdea(i) === "anime").map(nombreAnime))].sort((a, b) => a === "Otros animes" ? 1 : b === "Otros animes" ? -1 : a.localeCompare(b, "es"));
+  const vis = lista.filter(i => deEstado(i) && (tipoF === "*" || (tipoF === "" ? !tipoIdea(i) : tipoIdea(i) === tipoF)) && (tipoF !== "anime" || !animeF || nombreAnime(i) === animeF))
+    .slice().sort((a, b) => orden === "viejas" ? String(a.fecha).localeCompare(String(b.fecha)) : orden === "guardadas" ? (b.estado === "guardada") - (a.estado === "guardada") || String(b.fecha).localeCompare(String(a.fecha)) : String(b.fecha).localeCompare(String(a.fecha)));
+  const usadas = lista.filter(i => i.estado === "usada" || i.estado === "en_cola").length;
+  const apartado = (k, txt, n, color, sub) => (
+    <button key={k + (sub || "")} onClick={() => { setTipoF(k); setAnimeF(sub || ""); }}
+      style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, width: "100%", textAlign: "left", borderRadius: 9,
+        padding: sub !== undefined ? "6px 10px 6px 22px" : "9px 10px", fontSize: sub !== undefined ? 12.5 : 13.5, fontWeight: sub !== undefined ? 600 : 800,
+        background: tipoF === k && (sub === undefined ? !animeF || k !== "anime" : animeF === sub) ? (sub !== undefined || k !== "anime" || !animeF ? "rgba(212,175,55,.12)" : "transparent") : "transparent",
+        color: sub !== undefined ? "var(--text-2)" : (color || "var(--text)") }}>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{txt}</span><span style={{ color: "var(--text-3)", fontWeight: 600 }}>{n}</span>
+    </button>);
+  const selIdeas = { background: "var(--card-2)", border: "1px solid var(--border)", borderRadius: 9, padding: "7px 10px", color: "var(--text)", fontSize: 12.5, fontWeight: 600 };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ ...tarjeta, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-        <input value={pista} onChange={e => setPista(e.target.value)} placeholder="(opcional) Una pista: tema, fiesta, algo que quieras probar…"
+        <input value={pista} onChange={e => setPista(e.target.value)} placeholder="(opcional) Una pista: tema, fiesta, un anime, algo que quieras probar…"
           style={{ flex: "1 1 280px", fontSize: 13, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
         <button onClick={generar} disabled={generando} className="grad-gold" style={{ ...botonOro, opacity: generando ? 0.6 : 1 }}>{generando ? "Claude está pensando…" : "💡 Generar 5 ideas"}</button>
         {generando && <div style={{ flexBasis: "100%" }}><Barra /></div>}
-        <div style={{ flexBasis: "100%", fontSize: 11.5, color: "var(--text-3)" }}>Cada tanda: 2 de anime, 2 de miedo (que acaban bien) y 1 aleatoria. Con nuestro criterio de siempre: lo que te gustó, lo que funciona en Gelo y Custerk, fechas de temporada y tus notas de los Shorts anteriores. Se quedan guardadas.</div>
+        <div style={{ flexBasis: "100%", fontSize: 11.5, color: "var(--text-3)" }}>Cada tanda: 2 de anime, 2 de miedo (que acaban bien) y 1 aleatoria. Nunca repite una idea del registro de usadas ({usadas}) ni las historias que ya existen.</div>
       </div>
-      <div style={{ display: "flex", gap: 6 }}>
-        {[["todas", "Por mirar"], ["guardada", "⭐ Guardadas"], ["usada", "Ya creadas"], ["descartada", "Descartadas"]].map(([k, t]) => (
-          <button key={k} onClick={() => setFiltro(k)} className={"rh-tab" + (filtro === k ? " on" : "")} style={{ fontSize: 12 }}>{t}</button>))}
-      </div>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {[["", "Todos los tipos"], ...Object.entries(TIPOS_IDEA).map(([k, t]) => [k, t.txt])].map(([k, t]) => {
-          const c = TIPOS_IDEA[k], on = tipoF === k;
-          return <button key={k || "todos"} onClick={() => setTipoF(k)} style={{ fontSize: 11.5, fontWeight: 700, borderRadius: 99, padding: "4px 12px",
-            color: c ? c.color : "var(--text-2)", border: "1px solid " + (on ? (c ? c.color : "var(--gold)") : "var(--border)"), background: on ? (c ? c.fondo : "var(--card-2)") : "transparent" }}>{t}</button>;
-        })}
-      </div>
+      <div style={{ display: "flex", gap: 14, alignItems: "flex-start", flexWrap: "wrap" }}>
+        <nav style={{ flex: "0 0 220px", display: "flex", flexDirection: "column", gap: 1, ...tarjeta, padding: 8 }}>
+          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", color: "var(--text-3)", padding: "4px 10px 6px" }}>CATEGORÍAS</div>
+          {apartado("anime", "Anime", cuenta(i => tipoIdea(i) === "anime"), TIPOS_IDEA.anime.color)}
+          {tipoF === "anime" && animes.map(a => apartado("anime", a, cuenta(i => tipoIdea(i) === "anime" && nombreAnime(i) === a), null, a))}
+          {Object.entries(TIPOS_IDEA).filter(([k]) => k !== "anime").map(([k, t]) => apartado(k, t.txt.charAt(0) + t.txt.slice(1).toLowerCase(), cuenta(i => tipoIdea(i) === k), t.color))}
+          {lista.some(i => !tipoIdea(i)) && apartado("", "Sin categoría", cuenta(i => !tipoIdea(i)))}
+          {apartado("*", "Todas", cuenta(() => true))}
+        </nav>
+        <div style={{ flex: "1 1 480px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <b style={{ fontFamily: "'Sora'", fontSize: 17 }}>{tipoF === "*" ? "Todas" : tipoF === "" ? "Sin categoría" : tipoF === "anime" && animeF ? animeF : (TIPOS_IDEA[tipoF] || { txt: "" }).txt.charAt(0) + (TIPOS_IDEA[tipoF] || { txt: "" }).txt.slice(1).toLowerCase()}</b>
+            <span style={{ fontSize: 12, color: "var(--text-3)" }}>{vis.length} {vis.length === 1 ? "idea" : "ideas"}</span>
+            <span style={{ flex: 1 }} />
+            <select value={filtro} onChange={e => setFiltro(e.target.value)} aria-label="Estado de las ideas" style={selIdeas}>
+              <option value="todas">Estado: por mirar</option>
+              <option value="guardada">Estado: ⭐ guardadas</option>
+              <option value="en_cola">Estado: en la cola</option>
+              <option value="usada">Estado: ya creadas (registro de usadas)</option>
+              <option value="descartada">Estado: descartadas</option>
+            </select>
+            <select value={orden} onChange={e => setOrden(e.target.value)} aria-label="Orden" style={selIdeas}>
+              <option value="nuevas">Orden: más nuevas</option>
+              <option value="viejas">Orden: más antiguas</option>
+              <option value="guardadas">Orden: guardadas primero</option>
+            </select>
+          </div>
       {!ideas && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Cargando…</div>}
       {ideas && !vis.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>Nada por aquí todavía.</div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 12 }}>
@@ -645,6 +681,8 @@ function Ideas({ toast, onCreada }) {
                   : <button onClick={() => poner(i, "nueva")} style={botonSec}>Recuperar</button>}
               </div>)}
           </div>))}
+      </div>
+        </div>
       </div>
     </div>);
 }
@@ -1283,7 +1321,7 @@ export function HistoriasRemoto({ toast, incrustado }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 900, margin: "0 auto", width: "100%" }}>
       <style>{CSS}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        {!incrustado && <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 22 }}>Random<span className="gold-text">Historias</span></div>}
+        {/* (29-11, Fase 4) sin título repetido: ya está en la cabecera */}
         {!incrustado && usoDeEquipos(equipos) && <UsoClaude uso={usoDeEquipos(equipos)} />}
         <span style={{ flex: 1 }} />
         <div style={{ display: "flex", gap: 4 }}>
