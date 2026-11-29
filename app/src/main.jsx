@@ -7,6 +7,7 @@ import { ChatApp } from "./chatventana";
 import { PantallaBloqueo, PantallaPerfiles, comprobarAcceso, entrarEnPerfil, usarPerfilPuesto } from "./perfiles";
 import { AvisoActualizacion, publicarSiToca } from "./actualizar";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
+import { iniciarCola } from "./cola_reachit";   // (29-11) ReachIt: el montador de la cola (solo trabaja en el PC marcado)
 
 // (29/11) vigía de tirones de la ventana: cada tarea larga (>100 ms con la página congelada) con el apartado abierto
 try {
@@ -40,7 +41,7 @@ function Inicio() {
     comprobarAcceso().then(r => {
       // v3.40.1: las historias siguen en marcha en cualquier perfil (y en esta pantalla): el escritorio publica su estado,
       // recoge órdenes y coge pedidos desde que se abre, con la sesión de RandomHistorias
-      if (!r.bloqueado && window.studioFS && !esEditor && !esChat) { iniciarRemotoEscritorio(); iniciarTrabajador(); }
+      if (!r.bloqueado && window.studioFS && !esEditor && !esChat) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); }
       const auto = r.auto || (vueltaGoogle && (r.lista || []).find(p => p.activo && p.id === localStorage.getItem("rs_perfil")) || {}).id;
       if (!r.bloqueado && auto && !codigoEntrar) entrarEnPerfil(auto).then(() => { setPerfil(auto); setEstado(r); });
       else setEstado(r);

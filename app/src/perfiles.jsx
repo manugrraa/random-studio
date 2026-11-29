@@ -30,6 +30,8 @@ async function cargarLocales() {
 }
 function ponerPerfiles(lista) {
   fijarTiposPerfil(lista);
+  // 29-11: la cuenta de Claude de cada perfil, al proceso principal (la usa al lanzar Claude y el clon)
+  try { if (window.studioFS && window.studioFS.claudePorPerfil) window.studioFS.claudePorPerfil(Object.fromEntries(lista.filter(p => p.ia).map(p => [p.id, p.ia]))); } catch (e) {}
   const nNeg = (id) => lista.filter(x => x.padre === id).length;
   const cuentas = lista.map(p => ({ ...p, lema: p.tipo === "empresa" ? `Empresa · ${nNeg(p.id)} ${nNeg(p.id) === 1 ? "negocio" : "negocios"}`
     : p.tipo === "negocio" ? "Negocio" : (LEMAS[p.id] || "Canal de YouTube"),

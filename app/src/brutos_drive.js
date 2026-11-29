@@ -47,8 +47,8 @@ const brutoDe = (f, carpeta) => ({
   mini: f.thumbnailLink ? f.thumbnailLink.replace(/=s\d+$/, "=s400") : null, fecha: f.createdTime,
 });
 /** Los brutos de la carpeta de un negocio, agrupados por subcarpeta (cada grabación), como los del disco. */
-export async function driveBrutos(raiz) {
-  const token = await cloudToken();
+export async function driveBrutos(raiz, tokenDado) {
+  const token = tokenDado || await cloudToken();
   const subs = await todos(`'${raiz}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`, "id,name,createdTime", token);
   const sueltos = (await todos(`'${raiz}' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`, CAMPOS_VIDEO, token)).filter(esVideo);
   const dias = await Promise.all(subs.map(async s => {

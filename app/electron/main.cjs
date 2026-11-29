@@ -263,7 +263,9 @@ const CLON_DIR = process.env.RANDOMCLON_DIR || "E:\\A RdeRandom\\RandomClon";
 // v3.27 (1/11): los procesos del clon, el ranking y el convertidor usan las CARPETAS DEL PERFIL activo
 // (RS_CARPETAS = su carpetas.json; lo lee RandomClon/perfil_carpetas.py)
 const perfilC = () => require("./carpetas.cjs");
-const envPerfil = () => ({ ...process.env, PYTHONIOENCODING: "utf-8", RS_CARPETAS: perfilC().archivoCarpetas() });
+// (29-11) con la cuenta de Claude del perfil (la del perfil abierto, o la del que se pida: la cola de montaje de ReachIt
+// monta un negocio aunque el Studio esté en otro perfil)
+const envPerfil = (perfil) => require("./claude.cjs").entornoClaude({ PYTHONIOENCODING: "utf-8", RS_CARPETAS: perfilC().archivoCarpetas(perfil || undefined) }, undefined, perfil || undefined);
 // rutas que se pueden abrir: las del clon y las de cualquier carpeta del perfil
 const dePerfil = r => !!r && (r.startsWith(CLON_DIR) || Object.values(perfilC().carpetasDe()).some(c => c && r.toLowerCase().startsWith(String(c).toLowerCase())));
 const RANKING_PY = () => path.join(CLON_DIR, "ranking_studio.py");
@@ -1033,6 +1035,7 @@ if (process.env.STUDIO_CAPTURA) ipcMain.handle("prueba-perfil", async (e, accion
   const dts = profile.timeDeltas || []; (profile.samples || []).forEach((id, i) => { const n = porId.get(id); const k = (n.callFrame.functionName || "(anónima)") + " " + (n.callFrame.url || "").split("/").pop() + ":" + n.callFrame.lineNumber; propio.set(k, (propio.get(k) || 0) + (dts[i] || 0) / 1000); });
   return [...propio.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, ms]) => [k, Math.round(ms)]);
 });          // (16/11) RandomEditor: el sonido del visor en trozos para el reloj de Web Audio
+require("./cola.cjs");           // (29-11) ReachIt: el montador de la cola de los negocios
 require("./redes.cjs");          // (5/11) Instagram y TikTok: preparar y subir la copia del vídeo
 require("./vigilante.cjs");      // (5/11) vigilante de seguridad: Defender, TeamViewer, Tailscale y escritorio remoto
 require("./recopilaciones.cjs"); // (5/11) recopilaciones de 12 historias: grupo, ideas, intro/outro, miniatura y montaje

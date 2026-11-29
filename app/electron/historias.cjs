@@ -837,7 +837,7 @@ function lanzarAgente(sender, id, etapa, prompt, alTerminar) {
   // (v3.50) escribir la escena no usa Studio: rodar.py se niega a fotos/revisar/final (RH_SIN_STUDIO) para no pisar al
   // que está en Studio; lo comprueba la etapa «escena» cuando Studio quede libre
   const env = claude.entornoClaude({ PYTHONIOENCODING: "utf-8", RH_ENTREGAS: listasDir(), ELEVENLABS_API_KEY: claveEleven(), FISH_API_KEY: claveFish(),
-    ...(etapa === "escribir" ? { RH_SIN_STUDIO: "1" } : {}), ...(etapa === "escena" ? { RH_ETAPA_ESCENA: "1" } : {}) });
+    ...(etapa === "escribir" ? { RH_SIN_STUDIO: "1" } : {}), ...(etapa === "escena" ? { RH_ETAPA_ESCENA: "1" } : {}) }, undefined, "randomhistorias");   // (29-11) la cuenta de Claude de RandomHistorias
   // (v3.51) cada vez que empieza la escena, sus rondas de fotos vuelven a 0 (historia.py las limita: 2 libres, 2 cortas)
   if (etapa === "escena") { try { fs.unlinkSync(path.join(carpetaDe(id), "planos_fotos", "_rondas.json")); } catch (x) {} }
   const proc = spawn(exe, args, { cwd: raiz(), env, windowsHide: true });
@@ -1939,5 +1939,5 @@ function liberarStudio(t, sender) {
   if (tarea === t) tarea = null;
   try { sacarDeCola(sender || (t && t.sender)); } catch (e) {}
 }
-module.exports = { etapasDe, reservarStudio, liberarStudio, emitir, claveFish, urlArchivo };
+module.exports = { etapasDe, reservarStudio, liberarStudio, emitir, claveFish, urlArchivo, ocupadaHistorias: () => !!(tarea || fondo || empaquetando) };   // (29-11) la cola de ReachIt espera mientras hay una historia en marcha
 

@@ -104,6 +104,9 @@ contextBridge.exposeInMainWorld("studioFS", {
   claudeUso: (forzar) => ipcRenderer.invoke("claude-uso", forzar),   // v3.40.6: el marcador de uso de Claude
   // (4.11.0) varias cuentas de Claude por equipo y la elegida (desde cualquier panel de administrador)
   claudeCuentas: () => ipcRenderer.invoke("claude-cuentas"),
+  claudePorPerfil: (mapa) => ipcRenderer.invoke("claude-por-perfil", mapa),   // (29-11) la cuenta de Claude de cada perfil
+  colaMontar: (perfil, nombre, carpeta, token, items, modelo) => ipcRenderer.invoke("cola-montar", perfil, nombre, carpeta, token, items, modelo),
+  colaOcupada: () => ipcRenderer.invoke("cola-ocupada"),
   claudeCuentaGuardar: (nombre, token) => ipcRenderer.invoke("claude-cuenta-guardar", nombre, token),
   claudeCuentaProbar: (nombre) => ipcRenderer.invoke("claude-cuenta-probar", nombre),
   claudeCuentaRenombrar: (de, a) => ipcRenderer.invoke("claude-cuenta-renombrar", de, a),

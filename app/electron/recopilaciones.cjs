@@ -214,7 +214,7 @@ function lanzarIntroOutro(nn, sender) {
     "--allowedTools", "Bash", "Read", "Write", "Edit", "MultiEdit", "Glob", "Grep", "TodoWrite"];
   if (!claude.rutaBash()) { args.splice(args.indexOf("Read"), 0, "PowerShell"); args.push("--append-system-prompt", claude.GUIA_POWERSHELL); }
   const fish = h.claveFish();
-  const env = claude.entornoClaude({ PYTHONIOENCODING: "utf-8", RH_ENTREGAS: entregas(), ...(fish ? { FISH_API_KEY: fish } : {}) });
+  const env = claude.entornoClaude({ PYTHONIOENCODING: "utf-8", RH_ENTREGAS: entregas(), ...(fish ? { FISH_API_KEY: fish } : {}) }, undefined, "randomhistorias");   // (29-11) la cuenta de Claude de RandomHistorias
   const proc = spawn(exe, args, { cwd: raiz(), env, windowsHide: true });
   t.proc = proc;
   const yo = { etapa: "introoutro", inicio: Date.now(), accion: "Pensando…", t };

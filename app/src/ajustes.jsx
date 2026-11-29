@@ -8,7 +8,7 @@ import { ingresosEstimadosActivos } from "./youtube";
 import { SeguridadPanel } from "./acceso";
 import { PERFILES, cambiarPerfil, perfilActual } from "./perfiles";
 import { CarpetasPanel } from "./carpetas";
-import { ModulosPanel, NegociosPanel } from "./modulos";
+import { IaPerfilPanel, ModulosPanel, NegociosPanel } from "./modulos";
 import { tipoPerfil } from "./perfil_estado";
 import { AlmacenPanel } from "./almacen";
 import { activarAvisos, avisosPosibles, desactivarAvisos, enPantallaInicio, esIphone, estadoAvisos, probarAviso } from "./avisos";
@@ -28,6 +28,7 @@ const SECCIONES = [
   { id: "cuenta", icono: Icons.link, titulo: "Cuenta y conexiones", ayuda: "Con qué perfil estás, Google y Drive" },
   { id: "apartados", icono: Icons.kanban, titulo: "Apartados", ayuda: "Qué sale en la barra y en qué orden" },
   { id: "negocios", icono: Icons.kanban, titulo: "Negocios", ayuda: "Los negocios de esta empresa", empresa: true },
+  { id: "ia", icono: Icons.kanban, titulo: "IA del perfil", ayuda: "Con qué cuenta de Claude trabaja este perfil" },
   { id: "apariencia", icono: Icons.sun, titulo: "Apariencia", ayuda: "Tema y cómo se ven las tarjetas" },
   { id: "objetivos", icono: Icons.chart, titulo: "Objetivos e ingresos", ayuda: "Meta mensual, Shorts al día y RPM" },
   { id: "carpetas", icono: Icons.inbox, titulo: "Carpetas", ayuda: "De dónde se coge y a dónde va todo", escritorio: true },
@@ -181,6 +182,7 @@ export function ConfigView({ modulos, goals, setGoals, theme, setTheme, cardsExp
             </Tarjeta>
           </>)}
 
+          {actual.id === "ia" && <Tarjeta><div style={{ padding: "14px 0" }}><IaPerfilPanel toast={toast} /></div></Tarjeta>}
           {actual.id === "negocios" && <Tarjeta><div style={{ padding: "14px 0" }}><NegociosPanel toast={toast} /></div></Tarjeta>}
           {actual.id === "apartados" && <Tarjeta><div style={{ padding: "14px 0" }}><ModulosPanel modulos={modulos} toast={toast} /></div></Tarjeta>}
 

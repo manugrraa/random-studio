@@ -220,3 +220,44 @@ function FilaNegocio({ n, llamar, toast }) {
         title="Cambia el nombre y pulsa Intro" style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", color: "var(--text)", fontSize: 13.5, fontWeight: 700 }} />
     </div>);
 }
+
+
+/* 29-11 (él: «que el uso de Claude funcione por perfiles… y que se pueda cambiar en el momento»): la cuenta de Claude de
+ * ESTE perfil. Se guarda en la nube y llega a todos los equipos (también se cambia desde el móvil). «La del equipo» = la
+ * elección de siempre de cada equipo (Administración → Claude). */
+export function IaPerfilPanel({ toast }) {
+  const p = PERFILES.find(x => x.id === perfilActual()) || {};
+  const [ia, setIa] = useState(p.ia || "auto");
+  const [aqui, setAqui] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => { if (window.studioFS && window.studioFS.claudeCuentas) window.studioFS.claudeCuentas().then(r => setAqui((r && r.cuentas || []).map(c => c.nombre))).catch(() => setAqui([])); else setAqui(null); }, []);
+  const nombres = [...new Set(["maggi", "claudie", ...(aqui || []), ...PERFILES.map(x => x.ia).filter(Boolean)])];
+  const poner = async (v) => {
+    if (ocupado) return;
+    setOcupado(true);
+    try {
+      const [{ YT_BACKEND }, { accesoApi }] = await Promise.all([import("./datos"), import("./seguridad")]);
+      await accesoApi(YT_BACKEND, "ia", null, { perfil: p.id, ia: v });
+      p.ia = v === "auto" ? null : v; setIa(v);
+      try { if (window.studioFS && window.studioFS.claudePorPerfil) window.studioFS.claudePorPerfil(Object.fromEntries(PERFILES.filter(x => x.ia).map(x => [x.id, x.ia]))); } catch (e) {}
+      toast(v === "auto" ? "Este perfil usa la cuenta de cada equipo" : "Este perfil usa la cuenta de Claude «" + v + "» en todos los equipos");
+    } catch (e) { toast(e.message || String(e)); }
+    setOcupado(false);
+  };
+  const cap = (n) => n.charAt(0).toUpperCase() + n.slice(1);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontSize: 12.5, color: "var(--text-2)", lineHeight: 1.5 }}>Con qué cuenta de Claude trabaja <b style={{ color: "var(--text)" }}>{p.nombre || "este perfil"}</b> (guiones, montajes, subtítulos…) en todos los equipos. Cámbiala cuando una cuenta vaya más gastada que la otra.</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {["auto", ...nombres].map(n => {
+          const on = ia === n, falta = n !== "auto" && aqui && !aqui.includes(n);
+          return <button key={n} onClick={() => poner(n)} disabled={ocupado}
+            title={falta ? "Este equipo todavía no tiene el permiso de esta cuenta: aquí se usará la del equipo hasta que lo añadas (Administración → Claude)" : ""}
+            style={{ fontSize: 13, fontWeight: 800, borderRadius: 10, padding: "9px 14px", border: "1px solid " + (on ? "var(--gold)" : "var(--border)"),
+              background: on ? "var(--gold)" : "var(--card-2)", color: on ? "#000" : "var(--text)", opacity: ocupado ? .6 : 1 }}>
+            {n === "auto" ? "La del equipo" : cap(n)}{falta ? " ⚠" : ""}</button>;
+        })}
+      </div>
+      {aqui && aqui.length === 0 && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Este equipo no tiene ninguna cuenta de Claude guardada (Administración → Claude).</div>}
+    </div>);
+}

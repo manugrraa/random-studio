@@ -5,6 +5,7 @@ import { PERFILES, perfilActual } from "./perfiles";
 import { tipoPerfil } from "./perfil_estado";
 import { aplicarCambio, driveBrutos, driveCarpetas, driveNombre, juntar, nubeGuardar, nubeLeer } from "./brutos_drive";
 import { cloudToken } from "./datos";
+import { esMontador, ponerMontador } from "./cola_reachit";
 const { useState, useEffect, useMemo, useRef } = React;
 
 /* ============================ BRUTOS (v3.40, Carental) ============================
@@ -20,7 +21,7 @@ const { useState, useEffect, useMemo, useRef } = React;
 const fileUrl = p => p ? "file:///" + p.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/").replace(/^([A-Za-z])%3A/, "$1:") : null;
 const mmss = s => { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const uidC = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const ESTADOS = { nuevo: ["Sin montar", "var(--text-3)"], montando: ["Montando…", "var(--gold)"], montado: ["Montado", "#4ade80"], error: ["Con error", "var(--red)"] };
+const ESTADOS = { "en cola": ["En cola ⏳", "#60a5fa"], nuevo: ["Sin montar", "var(--text-3)"], montando: ["Montando…", "var(--gold)"], montado: ["Montado", "#4ade80"], error: ["Con error", "var(--red)"] };
 const ls = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
 
 /* (5/11) TERMINADOS: los vídeos ya exportados del perfil (su carpeta de salida), para subirlos a Drive de un clic a
@@ -233,6 +234,14 @@ export function BrutosView({ toast }) {
     toast(`${rels.length} clip(s) añadidos a «${c.nombre}»`);
   };
   const ponerCar = (patch) => car && cambiar({ tipo: "carpeta", carpeta: { id: car.id, ...patch } });
+  // 29-11 (Fase 3): a la cola de la nube; la monta el PC montador aunque esté en otro perfil (y avisa al acabar)
+  const mandarACola = async (c) => {
+    if (!c.clips.length) { toast("La carpeta está vacía"); return; }
+    await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "en cola", error: null, cola: { pedido: new Date().toISOString(), desde: navigator.userAgent.includes("Mobile") ? "móvil" : "PC" } } });
+    toast("«" + c.nombre + "» en la cola: la montará el PC montador");
+  };
+  const [montador, setMontador] = useState(esMontador);
+  useEffect(() => { const h = () => setMontador(esMontador()); window.addEventListener("rs-montador", h); return () => window.removeEventListener("rs-montador", h); }, []);
   const montar = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
     if (!enPC) { toast("Montar se hace en el PC (en la Fase 3 se podrá mandar a montar desde aquí)"); return; }
@@ -265,6 +274,8 @@ export function BrutosView({ toast }) {
         {negocio && <button onClick={() => abrirCarpetaDrive([])} title="La carpeta de Drive donde subes los brutos de este negocio (cada subcarpeta = una grabación)"
           style={boton(!(est.drive && est.drive.id))}>{est.drive && est.drive.id ? "📁 " + est.drive.nombre : "Elegir carpeta de Drive"}</button>}
         {enPC && <SelectorModelo clave="rds_modelo_brutos" />}
+        {enPC && negocio && <button onClick={() => { ponerMontador(!montador); toast(!montador ? "Este equipo monta la cola de ReachIt (esté en el perfil que esté)" : "Este equipo ya no monta la cola"); }}
+          title="El PC que monta lo que se manda a la cola desde cualquier dispositivo (el que esté siempre encendido)" style={boton(montador)}>{montador ? "✓ Este PC monta la cola" : "Que este PC monte la cola"}</button>}
         <button onClick={() => listar()} disabled={cargando} style={boton(false)}>{cargando ? "Buscando…" : "Actualizar"}</button>
         {enPC && !(negocio && est.drive && est.drive.id) && <button onClick={() => raiz && window.studioFS.clonAbrir(raiz)} style={boton(false)}>Abrir carpeta</button>}
         {drive
@@ -401,7 +412,7 @@ export function BrutosView({ toast }) {
                     <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{c.clips.length} clip(s) · <span style={{ color: col, fontWeight: 700 }}>{txt}</span>{c.drive ? " · ☁ Drive" : ""}</div>
                   </div>
                 </div>
-                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} ocupado={ocupado} montando={montando === c.id}
+                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}
               </div>);
@@ -429,7 +440,7 @@ export function BrutosView({ toast }) {
     </div>);
 }
 
-function DetalleCarpeta({ c, porRel, ponerCar, montar, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
+function DetalleCarpeta({ c, porRel, ponerCar, montar, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
   const [nota, setNota] = useState(c.nota || "");
   const [tit, setTit] = useState({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" });
   useEffect(() => { setNota(c.nota || ""); setTit({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" }); }, [c.id]);
@@ -471,9 +482,12 @@ function DetalleCarpeta({ c, porRel, ponerCar, montar, ocupado, montando, subirD
         </>}
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button onClick={() => montar(c)} disabled={ocupado || !c.clips.length} style={{ ...boton(true), opacity: ocupado ? .5 : 1 }}
+        {aCola && <button onClick={() => aCola(c)} disabled={!c.clips.length || c.estado === "en cola" || c.estado === "montando"} style={{ ...boton(true), opacity: c.estado === "en cola" || c.estado === "montando" ? .5 : 1 }}
+          title="La monta el PC montador (el que está siempre encendido) aunque tú estés fuera; te sale aquí cuando esté lista">
+          {c.estado === "en cola" ? "En cola ⏳" : c.estado === "montando" ? "Montándose…" : "Mandar a montar"}</button>}
+        {enPC && <button onClick={() => montar(c)} disabled={ocupado || !c.clips.length} style={{ ...boton(!aCola), opacity: ocupado ? .5 : 1 }}
           title="Whisper + Claude: corrige los subtítulos, elige las tomas, corta, pone fichas, música y SFX, y lo exporta. Todo queda editable en el RandomEditor">
-          {montando ? "Montando…" : r ? "Volver a montar con IA" : "Montar con IA"}</button>
+          {montando ? "Montando…" : r ? "Volver a montar con IA" : aCola ? "Montar aquí ya" : "Montar con IA"}</button>}
         <button onClick={quitar} style={boton(false, true)}>Quitar carpeta</button>
       </div>
       {c.estado === "error" && c.error && <div style={{ fontSize: 12, color: "var(--red)", lineHeight: 1.5 }}>✗ {c.error}</div>}

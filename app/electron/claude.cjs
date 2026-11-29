@@ -108,6 +108,27 @@ function activaAnotada() {
   return a;
 }
 function tokenClaude() { return tokenDe(cuentaActiva().cuenta); }
+
+/* 29-11 (él: «que el uso de Claude funcione por perfiles: para Random Historias usaré Claudie, para RDeRandom Maggi, y en
+ * ReachIt iré alternando… que se pueda cambiar en el momento»): cada perfil puede llevar su cuenta (la guarda la nube y
+ * llega aquí con la lista de perfiles). Si este equipo no tiene esa cuenta, o está sin límite y el paso está encendido,
+ * se usa la del equipo de siempre (cuentaActiva). Sin cuenta en el perfil: la del equipo. */
+const porPerfilArchivo = () => path.join(app.getPath("userData"), "claude-por-perfil.json");
+let porPerfil = (() => { try { return JSON.parse(fs.readFileSync(porPerfilArchivo(), "utf8")) || {}; } catch (e) { return {}; } })();   // (se recuerda al arrancar)
+function cuentaPara(perfil) {
+  const c = perfil && porPerfil[perfil];
+  if (c) {
+    const cfg = leerCfg(), hay = cuentasAqui();
+    if (hay.includes(c) && (libre(cfg, c) || !cfg.paso)) return { cuenta: c, motivo: "la del perfil «" + perfil + "»" };
+  }
+  return activaAnotada();
+}
+ipcMain.handle("claude-por-perfil", async (e, mapa) => {
+  const m = {};
+  for (const [k, v] of Object.entries(mapa || {})) if (/^[a-z0-9-]{2,40}$/.test(k) && NOMBRE_CUENTA.test(String(v || ""))) m[k] = v;
+  if (JSON.stringify(m) !== JSON.stringify(porPerfil)) { porPerfil = m; try { fs.writeFileSync(porPerfilArchivo(), JSON.stringify(m)); } catch (x) {} registro.anotar("claude", "cuentas por perfil: " + (Object.entries(m).map(([k, v]) => k + "→" + v).join(", ") || "ninguna")); }
+  return { ok: true };
+});
 /* v3.41: Git Bash. Con él, Claude trabaja en Bash (rápido, como en el portátil); sin él, solo tiene PowerShell, que va
  * más lento y con el que fallaban muchos comandos. Se busca donde lo deja el instalador de Git (para todos o solo para
  * este usuario) y se le pasa a Claude; la pestaña «Equipos» avisa si falta y lo instala con un botón (winget). */
@@ -133,10 +154,10 @@ ipcMain.handle("instalar-git", async () => instalandoGit ? { ok: false, error: "
 }));
 
 /** El entorno para lanzar Claude: sin las variables de otra sesión de Claude, y con el permiso guardado si lo hay. */
-function entornoClaude(extra, cuenta) {
+function entornoClaude(extra, cuenta, perfil) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_AGENT_SDK|ANTHROPIC_BASE_URL)/.test(k)));
   // (4.11.0) el permiso de la cuenta elegida (o la que se pida, p. ej. al probar una); RS_CLAUDE_CUENTA dice cuál fue
-  const c = cuenta !== undefined ? cuenta : activaAnotada().cuenta;
+  const c = cuenta !== undefined ? cuenta : cuentaPara(perfil || require("./carpetas.cjs").perfilActivo()).cuenta;
   const t = tokenDe(c);
   if (t) env.CLAUDE_CODE_OAUTH_TOKEN = t;
   env.RS_CLAUDE_CUENTA = t ? c : "";
