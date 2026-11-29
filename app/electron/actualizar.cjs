@@ -65,6 +65,17 @@ async function reiniciar() {
       if (!visibles.length) { require("./registro.cjs").anotar("version", "el cierre para reiniciar se había quedado a medias: se fuerza"); app.exit(0); }
     } catch (e) {}
   }, 10000);
+  // (29-11, él: «pone guardando todo y reiniciando y no se actualiza»): la ventana principal seguía a la vista con ese
+  // mensaje, así que lo de arriba no actuaba y el Studio nuevo esperaba para siempre. A los 25 s, si ninguna ventana del
+  // RandomEditor está a la vista (la única que puede estar preguntando por cambios sin guardar), se cierra del todo.
+  setTimeout(() => {
+    try {
+      const { BrowserWindow } = require("electron");
+      const editor = BrowserWindow.getAllWindows().some(w => !w.isDestroyed() && w.isVisible() && /#editor/.test(w.webContents.getURL() || ""));
+      require("./registro.cjs").anotar("version", editor ? "reinicio esperando: el RandomEditor está abierto" : "el reinicio seguía sin cerrar a los 25 s: se fuerza");
+      if (!editor) app.exit(0);
+    } catch (e) { app.exit(0); }
+  }, 25000);
 }
 
 function dejarLista(version, archivo, sha) {
