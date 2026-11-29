@@ -815,7 +815,7 @@ export function App() {
     {id:"clips", desc:"Cribar y montar los clips", label:"Clips", icon:Icons.scissors, primary:true, grupo:"produccion", pc:true},
     // v3.40 (Carental): los brutos del perfil, para cribarlos, juntarlos en carpetas y que el clon los monte (perfiles locales)
     // 29-11: también en los negocios de una empresa (ReachIt)
-    ...(esLocal(perfilDeAhora()) || tipoPerfil(perfilDeAhora()) === "negocio" ? [{id:"brutos", desc:"Grabaciones en bruto", label:"Brutos", icon:Icons.camera, primary:true, grupo:"produccion", pc:true}] : []),
+    ...(esLocal(perfilDeAhora()) || tipoPerfil(perfilDeAhora()) === "negocio" ? [{id:"brutos", desc:"Grabaciones en bruto", label:"Brutos", icon:Icons.camera, primary:true, grupo:"produccion", pc:!(tipoPerfil(perfilDeAhora()) === "negocio")}] : []),
     {id:"editor", desc:"Edición en su propia ventana", label:"RandomEditor", icon:Icons.edit, grupo:"produccion", pc:true},
     {id:"ranking", desc:"Qué Short subir primero", label:"Ranking de Shorts", icon:Icons.chart, primary:true, grupo:"produccion", pc:true},
     {id:"historias", desc:"De la idea al Short, con Claude", label:"RandomHistorias", icon:Icons.camera, primary:true, grupo:"produccion", pc:true},

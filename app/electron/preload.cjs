@@ -185,6 +185,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   brutosEstado: () => ipcRenderer.invoke("brutos-estado"),
   brutosCambiar: (cambio) => ipcRenderer.invoke("brutos-cambiar", cambio),
   brutosDriveSubir: (id, token, perfil) => ipcRenderer.invoke("brutos-drive-subir", id, token, perfil),
+  brutosDriveBajar: (token, items) => ipcRenderer.invoke("brutos-drive-bajar", token, items),   // (29-11) ReachIt: bajar los clips de una carpeta antes de montarla
   brutosDriveCarpeta: (token, perfil) => ipcRenderer.invoke("brutos-drive-carpeta", token, perfil),
   terminadosLista: () => ipcRenderer.invoke("terminados-lista"),
   redesPreparar: (ruta) => ipcRenderer.invoke("redes-preparar", ruta),

@@ -186,4 +186,42 @@ ipcMain.handle("brutos-drive-carpeta", async (e, token, perfilNombre) => {
   catch (x) { return { error: x.message || String(x) }; }
 });
 
+/* 29-11 (ReachIt, Fase 2): antes de montar una carpeta de un negocio que trabaja desde Drive, se bajan SOLO sus clips a la
+ * carpeta de brutos del perfil, con la misma ruta relativa (subcarpeta/archivo) con la que el clon los busca. Si ya está y
+ * pesa lo mismo, no se vuelve a bajar. items: [{ id, rel, bytes }]. Progreso por «brutos-progreso» { id: "bajando", fraccion }. */
+ipcMain.handle("brutos-drive-bajar", async (e, token, items) => {
+  const sender = e.sender;
+  const raiz = carpetas.carpetasDe().bruto;
+  if (!raiz) return { error: "Este perfil no tiene carpeta de brutos (Configuración → Carpetas)" };
+  const lista = (Array.isArray(items) ? items : []).filter(x => x && /^[\w-]{10,}$/.test(String(x.id)) && typeof x.rel === "string");
+  const total = lista.reduce((a, x) => a + (Number(x.bytes) || 0), 0) || 1;
+  let hecho = 0, bajados = 0;
+  try {
+    for (const it of lista) {
+      const destino = path.resolve(raiz, it.rel);
+      if (!destino.startsWith(path.resolve(raiz) + path.sep)) throw new Error("Ruta no válida: " + it.rel);
+      try { if (fs.statSync(destino).size === Number(it.bytes)) { hecho += Number(it.bytes) || 0; continue; } } catch (x) {}
+      fs.mkdirSync(path.dirname(destino), { recursive: true });
+      const r = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(it.id) + "?alt=media&supportsAllDrives=true", { headers: { Authorization: "Bearer " + token } });
+      if (!r.ok || !r.body) throw new Error("Drive " + r.status + " al bajar " + it.rel);
+      const tmp = destino + ".bajando";
+      const out = fs.createWriteStream(tmp);
+      const lector = r.body.getReader();
+      let ultimo = 0;
+      for (;;) {
+        const { done, value } = await lector.read();
+        if (done) break;
+        if (!out.write(Buffer.from(value))) await new Promise(ok => out.once("drain", ok));
+        hecho += value.length;
+        if (Date.now() - ultimo > 250) { ultimo = Date.now(); try { sender.send("brutos-progreso", { id: "bajando", fraccion: Math.min(1, hecho / total), rel: it.rel }); } catch (x) {} }
+      }
+      await new Promise((ok, mal) => out.end(err => err ? mal(err) : ok()));
+      fs.renameSync(tmp, destino);
+      bajados++;
+    }
+    try { sender.send("brutos-progreso", null); } catch (x) {}
+    return { ok: true, bajados, total: lista.length };
+  } catch (x) { try { sender.send("brutos-progreso", null); } catch (y) {} return { error: x.message || String(x) }; }
+});
+
 module.exports = { locales };

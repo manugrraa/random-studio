@@ -2,6 +2,9 @@ import React from "react";
 import { PanelTarea, SelectorModelo, useTarea, boton } from "./clon";
 import { driveConectado, driveConectar, driveCorreo, driveToken } from "./datos";
 import { PERFILES, perfilActual } from "./perfiles";
+import { tipoPerfil } from "./perfil_estado";
+import { aplicarCambio, driveBrutos, driveCarpetas, driveNombre, juntar, nubeGuardar, nubeLeer } from "./brutos_drive";
+import { cloudToken } from "./datos";
 const { useState, useEffect, useMemo, useRef } = React;
 
 /* ============================ BRUTOS (v3.40, Carental) ============================
@@ -98,10 +101,39 @@ export function BrutosView({ toast }) {
   const [subiendo, setSubiendo] = useState(null);         // { id, fraccion }
   const perfil = (PERFILES.find(p => p.id === perfilActual()) || {}).nombre || "Perfil";
 
-  const leerEstado = async () => { const r = await window.studioFS.brutosEstado(); if (r && r.estado) { setEst(r.estado); setRaiz(r.raiz); } return r; };
-  const cambiar = async (cambio) => { const r = await window.studioFS.brutosCambiar(cambio); if (r && r.estado) setEst(r.estado); else if (r && r.error) toast(r.error); return r; };
-  const listar = async () => {
+  // 29-11 (ReachIt): en un NEGOCIO el estado vive en la nube (igual en el portátil, el ordenador y el móvil) y los brutos
+  // pueden salir de su carpeta de Drive; en el PC se sigue escribiendo estado.json, que es lo que lee el clon al montar
+  const negocio = tipoPerfil() === "negocio";
+  const estRef = useRef(est); estRef.current = est;
+  const leerEstado = async () => {
+    const local = enPC ? await window.studioFS.brutosEstado() : null;
+    if (local && local.raiz) setRaiz(local.raiz);
+    if (!negocio) { if (local && local.estado) setEst(local.estado); return local; }
+    try {
+      const nube = await nubeLeer();
+      const junto = juntar(nube, local && local.estado);
+      if (!nube || JSON.stringify(junto.carpetas) !== JSON.stringify(nube.carpetas)) await nubeGuardar(junto);   // la 1.ª vez sube lo del PC
+      setEst(junto);
+      return { ...(local || {}), estado: junto };
+    } catch (e) { toast("Nube: " + e.message); if (local && local.estado) setEst(local.estado); return local; }
+  };
+  const cambiar = async (cambio) => {
+    if (!negocio) { const r = await window.studioFS.brutosCambiar(cambio); if (r && r.estado) setEst(r.estado); else if (r && r.error) toast(r.error); return r; }
+    const nuevo = aplicarCambio(estRef.current, cambio);
+    setEst(nuevo);
+    try { await nubeGuardar(nuevo); } catch (e) { toast("No se pudo guardar en la nube: " + e.message); }
+    if (enPC && cambio.tipo !== "drive") { const r = await window.studioFS.brutosCambiar(cambio.tipo === "carpeta" ? { ...cambio, carpeta: nuevo.carpetas.find(x => x.id === cambio.carpeta.id) } : cambio); if (r && r.error) toast(r.error); }
+    return { ok: true, estado: nuevo };
+  };
+  const listar = async (drv) => {
     setCargando(true);
+    const d = drv !== undefined ? drv : estRef.current.drive;
+    if (negocio && d && d.id) {                // desde Drive: no se baja nada, solo la lista con miniaturas
+      try { setDias(await driveBrutos(d.id)); setRaiz("Drive · " + d.nombre); }
+      catch (e) { toast(e.message); setDias([]); }
+      setCargando(false); return;
+    }
+    if (!enPC) { setDias([]); setCargando(false); return; }
     try {
       const r = await window.studioFS.clonConsultar(["brutos"]);
       const ev = (r.eventos || []).find(e => e.evento === "brutos");
@@ -110,7 +142,25 @@ export function BrutosView({ toast }) {
     } catch (e) { toast(e.message); setDias([]); }
     setCargando(false);
   };
-  useEffect(() => { if (!enPC) return; leerEstado(); listar(); }, []);
+  useEffect(() => { if (!enPC && !negocio) return; leerEstado().then(r => listar(r && r.estado ? r.estado.drive || null : null)); }, []);
+  // elegir la carpeta de Drive del negocio (navegando por sus carpetas o pegando el enlace)
+  const [eligiendoDrive, setEligiendoDrive] = useState(null);   // { ruta: [{id, nombre}], hijas: [...] | null, enlace }
+  const abrirCarpetaDrive = async (ruta) => {
+    setEligiendoDrive({ ruta, hijas: null, enlace: "" });
+    try { const h = await driveCarpetas(ruta.length ? ruta[ruta.length - 1].id : "root"); setEligiendoDrive(x => x && { ...x, hijas: h }); }
+    catch (e) { toast(e.message); setEligiendoDrive(null); }
+  };
+  const usarCarpetaDrive = async (c) => {
+    await cambiar({ tipo: "drive", drive: c });
+    setEligiendoDrive(null);
+    toast("Brutos desde Drive: " + c.nombre);
+    listar(c);
+  };
+  const usarEnlace = async (txt) => {
+    const id = (String(txt).match(/folders\/([\w-]{10,})/) || String(txt).match(/^([\w-]{20,})$/) || [])[1];
+    if (!id) { toast("Pega el enlace de la carpeta de Drive"); return; }
+    try { await usarCarpetaDrive({ id, nombre: await driveNombre(id) }); } catch (e) { toast(e.message); }
+  };
   useEffect(() => { const h = () => { setDrive(driveConectado()); setCorreo(driveCorreo()); }; window.addEventListener("rs_drive", h); return () => window.removeEventListener("rs_drive", h); }, []);
   useEffect(() => { try { localStorage.setItem("rds_brutos_plegados", JSON.stringify([...plegados])); } catch (e) {} }, [plegados]);
   useEffect(() => window.studioFS && window.studioFS.onBrutosProgreso ? window.studioFS.onBrutosProgreso(d => setSubiendo(d)) : undefined, []);
@@ -185,13 +235,21 @@ export function BrutosView({ toast }) {
   const ponerCar = (patch) => car && cambiar({ tipo: "carpeta", carpeta: { id: car.id, ...patch } });
   const montar = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
+    if (!enPC) { toast("Montar se hace en el PC (en la Fase 3 se podrá mandar a montar desde aquí)"); return; }
     try {
+      if (negocio && est.drive && est.drive.id) {
+        const items = c.clips.map(r => porRel[r]).filter(b => b && b.driveId).map(b => ({ id: b.driveId, rel: b.rel, bytes: b.bytes }));
+        if (items.length < c.clips.length) { toast("Hay clips de esta carpeta que ya no están en Drive"); return; }
+        toast(`Bajando ${items.length} clip(s) de Drive para montar «${c.nombre}»…`);
+        const r = await window.studioFS.brutosDriveBajar(await cloudToken(), items);
+        if (!r || r.error) { toast("Drive: " + ((r && r.error) || "no se pudo bajar")); return; }
+      }
       await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "montando", error: null } });
       await lanzar(["brutosmontar", c.id, "--perfil", perfil, "--modelo", ls("rds_modelo_brutos", "claude-opus-5-5")]);
     } catch (e) { toast(e.message); }
   };
 
-  if (!enPC) return <div style={{ padding: "18px 20px", border: "1px dashed var(--border)", borderRadius: 14, color: "var(--text-2)", fontSize: 13.5 }}>
+  if (!enPC && !negocio) return <div style={{ padding: "18px 20px", border: "1px dashed var(--border)", borderRadius: 14, color: "var(--text-2)", fontSize: 13.5 }}>
     Los brutos se montan en el PC, que es donde están los vídeos y tu Claude. Ábrelo desde RandomStudio de escritorio.</div>;
 
   const totalBrutos = (dias || []).reduce((a, d) => a + d.brutos.length, 0);
@@ -204,9 +262,11 @@ export function BrutosView({ toast }) {
             {raiz || "…"}{dias ? ` · ${dias.length} días · ${totalBrutos} brutos · ${est.descartados.length} descartados` : ""}</div>
         </div>
         <span style={{ flex: 1 }} />
-        <SelectorModelo clave="rds_modelo_brutos" />
-        <button onClick={listar} disabled={cargando} style={boton(false)}>{cargando ? "Buscando…" : "Actualizar"}</button>
-        <button onClick={() => raiz && window.studioFS.clonAbrir(raiz)} style={boton(false)}>Abrir carpeta</button>
+        {negocio && <button onClick={() => abrirCarpetaDrive([])} title="La carpeta de Drive donde subes los brutos de este negocio (cada subcarpeta = una grabación)"
+          style={boton(!(est.drive && est.drive.id))}>{est.drive && est.drive.id ? "📁 " + est.drive.nombre : "Elegir carpeta de Drive"}</button>}
+        {enPC && <SelectorModelo clave="rds_modelo_brutos" />}
+        <button onClick={() => listar()} disabled={cargando} style={boton(false)}>{cargando ? "Buscando…" : "Actualizar"}</button>
+        {enPC && !(negocio && est.drive && est.drive.id) && <button onClick={() => raiz && window.studioFS.clonAbrir(raiz)} style={boton(false)}>Abrir carpeta</button>}
         {drive
           ? <>
               <span title={`Los vídeos montados se suben solos a Drive (RandomStudio/${perfil}/<mes>)`} style={{ fontSize: 12, color: "#4ade80", fontWeight: 700 }}>
@@ -217,9 +277,34 @@ export function BrutosView({ toast }) {
           : <button onClick={conectarDrive} title="Solo pide permiso para Drive: los vídeos terminados se suben solos a RandomStudio/<perfil>" style={boton(false)}>Conectar Drive</button>}
       </div>
 
+      {eligiendoDrive && (
+        <div style={{ border: "1px solid rgba(212,175,55,0.5)", borderRadius: 14, background: "var(--card-2)", padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 13 }}>
+            <b>Carpeta de Drive:</b>
+            <button onClick={() => abrirCarpetaDrive([])} style={boton(false)}>Mi unidad</button>
+            {eligiendoDrive.ruta.map((c, i) => <React.Fragment key={c.id}><span style={{ color: "var(--text-3)" }}>›</span>
+              <button onClick={() => abrirCarpetaDrive(eligiendoDrive.ruta.slice(0, i + 1))} style={boton(false)}>{c.nombre}</button></React.Fragment>)}
+            <span style={{ flex: 1 }} />
+            {eligiendoDrive.ruta.length > 0 && <button onClick={() => usarCarpetaDrive(eligiendoDrive.ruta[eligiendoDrive.ruta.length - 1])} style={boton(true)}>Usar «{eligiendoDrive.ruta[eligiendoDrive.ruta.length - 1].nombre}»</button>}
+            <button onClick={() => setEligiendoDrive(null)} style={boton(false)}>Cerrar</button>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {eligiendoDrive.hijas === null ? <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Leyendo Drive…</span>
+              : !eligiendoDrive.hijas.length ? <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>No tiene carpetas dentro.</span>
+              : eligiendoDrive.hijas.map(h => <button key={h.id} onClick={() => abrirCarpetaDrive([...eligiendoDrive.ruta, { id: h.id, nombre: h.name }])} style={boton(false)}>📁 {h.name}</button>)}
+          </div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <input value={eligiendoDrive.enlace} onChange={e => setEligiendoDrive({ ...eligiendoDrive, enlace: e.target.value })} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") usarEnlace(eligiendoDrive.enlace); }}
+              placeholder="…o pega el enlace de la carpeta de Drive" style={{ flex: 1, minWidth: 0, background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 9px", color: "var(--text)", fontSize: 12.5 }} />
+            <button onClick={() => usarEnlace(eligiendoDrive.enlace)} style={boton(false)}>Usar enlace</button>
+          </div>
+          <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Cada subcarpeta (una grabación) sale como un grupo. Nada se descarga hasta que mandas a montar una carpeta: entonces el PC baja solo sus clips.</div>
+        </div>)}
+      {subiendo && subiendo.id === "bajando" && <div style={{ fontSize: 12.5, color: "var(--gold)" }}>Bajando de Drive para montar… {Math.round((subiendo.fraccion || 0) * 100)} %</div>}
+
       {tarea && tarea.args[0] === "brutosmontar" && <PanelTarea tarea={tarea} onCerrar={cerrarTarea} />}
 
-      <Terminados toast={toast} drive={drive} perfil={perfil} onConectar={conectarDrive} />
+      {enPC && <Terminados toast={toast} drive={drive} perfil={perfil} onConectar={conectarDrive} />}
 
       {dias && !dias.length && !cargando && (
         <div style={{ padding: "18px 20px", border: "1px dashed var(--border)", borderRadius: 14, color: "var(--text-2)", fontSize: 13.5, lineHeight: 1.6 }}>
@@ -279,7 +364,7 @@ export function BrutosView({ toast }) {
                         <div key={b.rel} onClick={(e) => elegir(b.rel, e)} onDoubleClick={() => setViendo(b)} title={`${nom(b)}${(est.nombres || {})[b.rel] ? " (" + b.nombre + ")" : ""} · ${mmss(b.dur)} · ${b.mb} MB\nClic: elegir · Doble clic: verlo`}
                           style={{ position: "relative", borderRadius: 10, overflow: "hidden", cursor: "pointer", aspectRatio: "9/16", background: "#000",
                             outline: on ? "2px solid var(--gold)" : "1px solid var(--border)", opacity: fuera ? 0.38 : 1 }}>
-                          {b.mini && <img src={fileUrl(b.mini)} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
+                          {b.mini && <img src={/^https?:/.test(b.mini) ? b.mini : fileUrl(b.mini)} referrerPolicy="no-referrer" alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
                           <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "18px 6px 5px", background: "linear-gradient(transparent, rgba(0,0,0,0.85))", fontSize: 11 }}>
                             <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700 }}><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{nom(b)}</span><span>{mmss(b.dur)}</span></div>
                             {cs && <div style={{ color: "var(--gold)", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>▸ {cs.join(", ")}</div>}
@@ -327,7 +412,12 @@ export function BrutosView({ toast }) {
       {viendo && (
         <div onClick={() => setViendo(null)} style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div onClick={e => e.stopPropagation()} style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center" }}>
-            <video src={fileUrl(viendo.ruta)} controls autoPlay style={{ maxHeight: "80vh", maxWidth: "90vw", borderRadius: 12, background: "#000" }} />
+            {viendo.driveId
+              ? <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+                  {viendo.mini && <img src={viendo.mini.replace(/=s\d+$/, "=s1000")} referrerPolicy="no-referrer" alt="" style={{ maxHeight: "70vh", maxWidth: "90vw", borderRadius: 12, background: "#000" }} />}
+                  <button onClick={() => window.open("https://drive.google.com/file/d/" + viendo.driveId + "/view", "_blank")} style={boton(true)}>▶ Verlo en Drive (sin descargarlo)</button>
+                </div>
+              : <video src={fileUrl(viendo.ruta)} controls autoPlay style={{ maxHeight: "80vh", maxWidth: "90vw", borderRadius: 12, background: "#000" }} />}
             <div style={{ display: "flex", gap: 8 }}>
               <b style={{ alignSelf: "center", marginRight: 8 }}>{nom(viendo)} · {mmss(viendo.dur)}</b>
               {viendo.rel && <button onClick={() => { elegir(viendo.rel); setViendo(null); }} style={boton(sel.has(viendo.rel))}>{sel.has(viendo.rel) ? "Elegido ✓" : "Elegir"}</button>}
