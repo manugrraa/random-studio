@@ -8,6 +8,7 @@ import { bancoApi, cargarDoc, guardar, hayNuevoEnNube, juntarConNube, olvidarAqu
 import { abrirDelServidor, descifrarDatos } from "./cripto";
 import { Boton, Campo, Entrada, Logo, Tarjeta, VERDE, ROJO, Ventana } from "./ui";
 import { Cuentas, EditarMov, EditarSub, Informes, Inicio, Movimientos, Suscripciones } from "./vistas";
+import { AvisosTarjeta, Metas } from "./vistas3";
 const { useState, useEffect, useRef, useCallback } = React;
 
 const BLOQUEO_MS = 5 * 60000;          // sin tocar nada 5 min (o 2 min en segundo plano): se bloquea
@@ -23,6 +24,7 @@ const ESTILOS = `
 .rc-rejilla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .rc-abajo{display:none}
 .rc-mas{position:fixed;right:20px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:18px;background:${VERDE}!important;color:#04150a!important;font-size:30px!important;font-weight:800!important;box-shadow:0 10px 30px rgba(34,197,94,.35);z-index:30}
+@media (max-width: 460px){ .rc-sync-txt{display:none} }
 @media (max-width: 820px){
   .rc-lado{display:none}
   .rc-rejilla{grid-template-columns:minmax(0,1fr)}
@@ -35,7 +37,7 @@ const ESTILOS = `
 @media (min-width: 821px){ .rc-solo-movil > *{display:none} .rc-fondo-ventana{align-items:center!important} .rc-ventana{border-radius:20px!important} }
 `;
 const VISTAS = [
-  { id: "inicio", nombre: "Inicio", ic: "🏠" }, { id: "movs", nombre: "Movimientos", corto: "Movs", ic: "📋" }, { id: "subs", nombre: "Suscripciones", corto: "Suscrip.", ic: "🔁" },
+  { id: "inicio", nombre: "Inicio", ic: "🏠" }, { id: "movs", nombre: "Movimientos", corto: "Movs", ic: "📋" }, { id: "subs", nombre: "Suscripciones", corto: "Suscrip.", ic: "🔁" }, { id: "metas", nombre: "Metas", ic: "🎯" },
   { id: "informes", nombre: "Informes", ic: "📊" }, { id: "cuentas", nombre: "Cuentas", ic: "🏦" }, { id: "ajustes", nombre: "Ajustes", ic: "⚙️" },
 ];
 
@@ -173,6 +175,17 @@ export function CashApp() {
     desconectar: async () => { setBancoOcupado(true); try { await bancoApi({ accion: "desconectar" }); await traerBanco({ sinLeer: true }); toast("BBVA desconectado"); } catch (e) { toast("❌ " + e.message); } setBancoOcupado(false); },
   };
 
+  useEffect(() => {
+    if (fase !== "abierto" || !est) return;
+    const t = setTimeout(() => {
+      const lista = M.recordatorios(est), h = JSON.stringify(lista);
+      let antes = ""; try { antes = localStorage.getItem("rc_rec_huella") || ""; } catch (e) {}
+      if (h === antes) return;
+      bancoApi({ accion: "recordatorios", lista }).then(() => { try { localStorage.setItem("rc_rec_huella", h); } catch (e) {} }).catch(() => {});
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [fase, est]);
+
   const ir = (v, args) => { setVista(v); setVistaArgs(args || null); try { localStorage.setItem("rc_vista", v); } catch (e) {} window.scrollTo(0, 0); };
   const ponerOculto = () => { setOculto(o => { try { localStorage.setItem("rc_oculto", o ? "0" : "1"); } catch (e) {} return !o; }); };
 
@@ -202,8 +215,9 @@ export function CashApp() {
         <header className="rc-cabecera">
           <span className="rc-solo-movil" style={{ flex: 1 }}><Logo tam={19} /></span>
           <span style={{ fontSize: 12, color: sync === "sin" ? ROJO : "var(--text-3)" }} title={sync === "sin" ? "Se guarda en este dispositivo y se subirá al volver la conexión" : "Cifrado y sincronizado"}>
-            {sync === "guardando" ? "Guardando…" : sync === "sin" ? "● Sin conexión" : "🔒 Sincronizado"}</span>
+            {sync === "guardando" ? "⏳" : sync === "sin" ? "●" : "🔒"}<span className="rc-sync-txt">{sync === "guardando" ? " Guardando…" : sync === "sin" ? " Sin conexión" : " Sincronizado"}</span></span>
           <Boton peque tipo="nada" onClick={ponerOculto} title={oculto ? "Enseñar las cifras" : "Ocultar las cifras"}>{oculto ? "🙈" : "👁"}</Boton>
+          <span className="rc-solo-movil" style={{ display: "contents" }}><Boton peque tipo="nada" onClick={() => ir("cuentas")} title="Cuentas">🏦</Boton><Boton peque tipo="nada" onClick={() => ir("ajustes")} title="Ajustes">⚙️</Boton></span>
           <Boton peque tipo="nada" onClick={bloquear} title="Bloquear">🔒</Boton>
         </header>
         <main className="rc-contenido">
@@ -212,14 +226,14 @@ export function CashApp() {
           {vista === "movs" && <Movimientos est={est} oculto={oculto} abrirMov={setMov} />}
           {vista === "subs" && <Suscripciones est={est} oculto={oculto} abrirSub={setSub} cambiar={cambiar} />}
           {vista === "informes" && <Informes est={est} oculto={oculto} />}
+          {vista === "metas" && <Metas est={est} oculto={oculto} cambiar={cambiar} />}
           {vista === "cuentas" && <Cuentas key={JSON.stringify(vistaArgs)} est={est} oculto={oculto} cambiar={cambiar} toast={toast} inicial={vistaArgs} banco={bancoAcciones} />}
           {vista === "ajustes" && <Ajustes est={est} cambiar={cambiar} toast={toast} cabecera={cabecera} clave={clave} guardarYa={guardarYa} bloquear={bloquear} />}
         </main>
       </div>
       {est.cuentas.some(c => !c.borrado) && <button className="rc-mas" onClick={() => setMov({})} title="Apuntar un movimiento">+</button>}
       <nav className="rc-abajo">
-        {VISTAS.filter(v => v.id !== "ajustes").map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><span className="ic">{v.ic}</span>{v.corto || v.nombre}</button>)}
-        <button className={vista === "ajustes" ? "on" : ""} onClick={() => ir("ajustes")}><span className="ic">⚙️</span>Ajustes</button>
+        {VISTAS.filter(v => v.id !== "ajustes" && v.id !== "cuentas").map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><span className="ic">{v.ic}</span>{v.corto || v.nombre}</button>)}
       </nav>
       {mov && <EditarMov est={est} mov={mov} onCerrar={() => setMov(null)} onGuardar={guardarMov} onBorrar={(m) => { cambiar(e => M.borrar(e, "movs", m.id), "Movimiento borrado"); setMov(null); }} />}
       {sub && <EditarSub est={est} sub={sub} onCerrar={() => setSub(null)} onGuardar={(s) => { cambiar(e => M.poner(e, "subs", s), "Guardada"); setSub(null); }} onBorrar={(s) => { cambiar(e => M.borrar(e, "subs", s.id), "Suscripción borrada"); setSub(null); }} />}
@@ -285,12 +299,7 @@ function Ajustes({ est, cambiar, toast, cabecera, clave, guardarYa, bloquear }) 
   const enApp = !!window.studioFS;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 640 }}>
-      <Tarjeta titulo="Avisos">
-        <Campo etiqueta={"Avisarme de un cobro " + dias + " día" + (dias === 1 ? "" : "s") + " antes"}>
-          <input type="range" min="1" max="10" value={dias} onChange={e => cambiar(x => ({ ...x, ajustes: { ...x.ajustes, avisoDias: Number(e.target.value), cambio: Date.now() } }))} style={{ accentColor: VERDE }} />
-        </Campo>
-        <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Salen en Inicio. Los avisos al móvil llegan en la siguiente fase.</span>
-      </Tarjeta>
+      <AvisosTarjeta est={est} cambiar={cambiar} toast={toast} />
       <Tarjeta titulo="Seguridad">
         <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>Todo está cifrado con tu PIN antes de salir de este dispositivo. La nube del Studio solo guarda un bloque ilegible y solo lo dan a tus equipos administradores. RandomCash <b>no puede mover dinero</b>: solo lee y apunta.</span>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

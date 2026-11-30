@@ -2,6 +2,7 @@
 import React from "react";
 import * as M from "./modelo";
 import { aMovimientos, CAMPOS, entender, leerArchivo, meter } from "./importar";
+import { PreguntarClaude, RarosTarjeta, ResumenTarjeta } from "./vistas3";
 import { BarrasMeses, Boton, Campo, Chips, Cifra, colorImporte, conSigno, Dona, Entrada, GraficaSaldo, ROJO, ROJO_SUAVE, Selector, Tarjeta, Vacio, Ventana, VERDE, VERDE_SUAVE } from "./ui";
 const { useState, useMemo, useRef } = React;
 const { euros, hoy } = M;
@@ -48,6 +49,7 @@ export function Inicio({ est, oculto, ir, abrirMov, abrirSub, cambiar }) {
         <GraficaSaldo puntos={pts} oculto={oculto} />
       </Tarjeta>
 
+      <RarosTarjeta est={est} oculto={oculto} cambiar={cambiar} abrirMov={abrirMov} />
       {avisos.length > 0 && <Tarjeta titulo="Avisos" style={{ gridColumn: "1 / -1" }}>
         {avisos.map((a, i) => <button key={i} onClick={() => abrirSub(a.sub)} style={{ textAlign: "left", display: "flex", gap: 10, alignItems: "center", padding: "9px 11px", borderRadius: 11,
           background: a.tipo === "pronto" ? "var(--card-2)" : ROJO_SUAVE, color: "var(--text)", fontSize: 13.5 }}>
@@ -77,6 +79,7 @@ export function Inicio({ est, oculto, ir, abrirMov, abrirSub, cambiar }) {
           </div></div> : <span style={{ fontSize: 13, color: "var(--text-3)" }}>Aún no hay gastos este mes.</span>}
       </Tarjeta>
 
+      <ResumenTarjeta est={est} oculto={oculto} />
       <Tarjeta titulo="Últimos movimientos" style={{ gridColumn: "1 / -1" }} accion={<Boton peque tipo="nada" onClick={() => ir("movs")}>Ver todos ›</Boton>}>
         {est.movs.filter(m => !m.borrado).slice(0, 6).map(m => <FilaMov key={m.id} est={est} m={m} oculto={oculto} onClick={() => abrirMov(m)} />)}
         {!est.movs.length && <Vacio emoji="📥" texto="Importa el Excel de movimientos del BBVA o apunta uno con el botón +."><Boton tipo="verde" onClick={() => ir("cuentas")}>Importar Excel</Boton></Vacio>}
@@ -319,6 +322,7 @@ export function Informes({ est, oculto }) {
   };
   return (
     <div className="rc-rejilla">
+      <PreguntarClaude est={est} />
       <Tarjeta titulo="Mes a mes" style={{ gridColumn: "1 / -1" }} accion={<Boton peque onClick={exportar}>Exportar a Excel</Boton>}>
         <BarrasMeses datos={datos} oculto={oculto} elegido={mes} onElegir={setMes} />
         <div style={{ display: "flex", gap: 14, fontSize: 12, color: "var(--text-3)" }}><span><b style={{ color: VERDE }}>■</b> entró</span><span><b style={{ color: ROJO }}>■</b> salió</span><span>Toca un mes para verlo</span></div>

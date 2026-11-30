@@ -230,15 +230,18 @@ export function juntar(a, b) {
   return { v: 1, cuentas: lista(a.cuentas, b.cuentas), movs: lista(a.movs, b.movs).sort((p, q) => q.fecha.localeCompare(p.fecha)), subs: lista(a.subs, b.subs),
     reglas: lista((a.reglas || []).map(r => ({ ...r, id: "r:" + r.patron })), (b.reglas || []).map(r => ({ ...r, id: "r:" + r.patron }))).map(({ id, ...r }) => r),
     categorias: cats.length ? cats : CATEGORIAS.map(c => ({ ...c })),
-    ajustes: (a.ajustes && b.ajustes) ? ((a.ajustes.cambio || 0) >= (b.ajustes.cambio || 0) ? a.ajustes : b.ajustes) : (a.ajustes || b.ajustes), borrados };
+    ajustes: (a.ajustes && b.ajustes) ? ((a.ajustes.cambio || 0) >= (b.ajustes.cambio || 0) ? a.ajustes : b.ajustes) : (a.ajustes || b.ajustes), borrados,
+    // (fase 3) huchas por id; presupuestos enteros, gana la copia que los cambió la última
+    huchas: lista(a.huchas, b.huchas),
+    ...((a.presupuestosCambio || 0) >= (b.presupuestosCambio || 0) ? { presupuestos: a.presupuestos || {}, presupuestosCambio: a.presupuestosCambio || 0 } : { presupuestos: b.presupuestos || {}, presupuestosCambio: b.presupuestosCambio || 0 }) };
 }
 export function borrar(est, clave, id) {
-  return { ...est, [clave]: est[clave].filter(x => x.id !== id), borrados: { ...(est.borrados || {}), [id]: Date.now() } };
+  return { ...est, [clave]: (est[clave] || []).filter(x => x.id !== id), borrados: { ...(est.borrados || {}), [id]: Date.now() } };
 }
 export function poner(est, clave, obj) {
   const it = { ...obj, id: obj.id || nuevoId(), cambio: Date.now() };
-  const hay = est[clave].some(x => x.id === it.id);
-  return { ...est, [clave]: hay ? est[clave].map(x => x.id === it.id ? it : x) : [it, ...est[clave]] };
+  const l = est[clave] || [], hay = l.some(x => x.id === it.id);
+  return { ...est, [clave]: hay ? l.map(x => x.id === it.id ? it : x) : [it, ...l] };
 }
 
 // ------------------------------------------------------------------ (fase 2) lo que llega del BBVA por el servidor
@@ -278,4 +281,100 @@ export function aplicarBanco(est, datos) {
   }
   e.movs.sort((a, b) => b.fecha.localeCompare(a.fecha));
   return { est: e, nuevos, emparejados };
+}
+
+// ------------------------------------------------------------------ (fase 3) presupuestos y huchas
+/** Presupuestos del mes: { cat, tope, gastado, pct } de cada categoría con tope (est.presupuestos = { cat: tope }). */
+export function presupuestosMes(est, mes = hoy().slice(0, 7)) {
+  const r = resumenMes(est, mes);
+  return Object.entries(est.presupuestos || {}).filter(([, t]) => Number(t) > 0)
+    .map(([cat, tope]) => { const g = r.porCat[cat] || 0; return { cat, tope: Number(tope), gastado: g, pct: Math.round(g / Number(tope) * 100) }; })
+    .sort((a, b) => b.pct - a.pct);
+}
+/** Lo ahorrado en una hucha y lo que conviene apartar al mes para llegar a tiempo. */
+export function estadoHucha(h) {
+  const ahorrado = (h.aportes || []).reduce((a, x) => a + Number(x.importe || 0), 0);
+  const falta = Math.max(0, Number(h.meta || 0) - ahorrado);
+  let alMesH = null, meses = null;
+  if (h.fecha && falta > 0) { meses = Math.max(1, Math.round(diasEntre(hoy(), h.fecha) / 30.44)); alMesH = Math.ceil(falta / meses * 100) / 100; }
+  return { ahorrado, falta, pct: h.meta ? Math.min(100, Math.round(ahorrado / h.meta * 100)) : 0, alMes: alMesH, meses, hecha: falta <= 0 && Number(h.meta) > 0 };
+}
+
+// ------------------------------------------------------------------ (fase 3) inteligencia con cálculos (nada sale del dispositivo)
+const mediana = (l) => { const s = l.slice().sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+/** Gastos fuera de lo normal de los últimos 30 días: muy por encima de lo que suele costar ese comercio o esa categoría. */
+export function gastosRaros(est) {
+  const desde = enDias(-30), out = [];
+  const gastos = (est.movs || []).filter(m => !m.borrado && m.importe < 0 && !esTraspaso(est, m) && m.categoria !== "efectivo");
+  for (const m of gastos.filter(x => x.fecha >= desde)) {
+    if (m.revisado) continue;
+    const v = -m.importe, k = claveConcepto(m.concepto);
+    const mismos = gastos.filter(x => x.id !== m.id && claveConcepto(x.concepto) === k).map(x => -x.importe);
+    const cat = gastos.filter(x => x.id !== m.id && x.categoria === m.categoria).map(x => -x.importe);
+    const ref = mismos.length >= 2 ? mediana(mismos) : cat.length >= 4 ? mediana(cat) : null;
+    if (ref != null && v >= 25 && v > ref * 2.5) out.push({ mov: m, normal: ref, veces: Math.round(v / ref * 10) / 10, porComercio: mismos.length >= 2 });
+    else if (ref == null && v >= 150) out.push({ mov: m, normal: null, veces: null });
+  }
+  return out.sort((a, b) => a.mov.importe - b.mov.importe).slice(0, 5);
+}
+/** Resumen del mes en frases cortas (el mes pasado los primeros 5 días; si no, cómo va este). */
+export function resumenInteligente(est) {
+  const d = aFecha(hoy()), pasado = d.getDate() <= 5;
+  const mes = pasado ? fechaISO(new Date(d.getFullYear(), d.getMonth() - 1, 1)).slice(0, 7) : hoy().slice(0, 7);
+  const antD = aFecha(mes + "-01"); antD.setMonth(antD.getMonth() - 1);
+  const r = resumenMes(est, mes), a = resumenMes(est, fechaISO(antD).slice(0, 7));
+  const frases = [];
+  if (!r.sale && !r.entra) return { mes, pasado, frases };
+  if (a.sale > 0) {
+    const p = Math.round((r.sale - a.sale) / a.sale * 100);
+    frases.push({ t: (pasado ? "Gastaste " : "Llevas gastado ") + euros(r.sale) + (Math.abs(p) >= 3 ? (p > 0 ? ", un " + p + " % más" : ", un " + -p + " % menos") + " que el mes anterior" + (pasado ? "" : " entero") : ", como el mes anterior"), malo: p > 10 && pasado });
+  } else frases.push({ t: (pasado ? "Gastaste " : "Llevas gastado ") + euros(r.sale) });
+  if (r.entra) frases.push({ t: "Entraron " + euros(r.entra) + (r.entra >= r.sale ? " y sobraron " + euros(r.entra - r.sale) : " y faltaron " + euros(r.sale - r.entra)), malo: r.entra < r.sale, bueno: r.entra >= r.sale });
+  const cambios = Object.keys({ ...r.porCat, ...a.porCat }).map(c => ({ c, dif: (r.porCat[c] || 0) - (a.porCat[c] || 0) })).filter(x => Math.abs(x.dif) >= 15).sort((x, y) => Math.abs(y.dif) - Math.abs(x.dif));
+  if (pasado && cambios[0]) { const k = catDe(est, cambios[0].c); frases.push({ t: k.emoji + " " + k.nombre + ": " + (cambios[0].dif > 0 ? "+" : "−") + euros(Math.abs(cambios[0].dif)) + " que el mes anterior", malo: cambios[0].dif > 0, bueno: cambios[0].dif < 0 }); }
+  const top = Object.entries(r.porCat).sort((x, y) => y[1] - x[1])[0];
+  if (top && r.sale) { const k = catDe(est, top[0]); frases.push({ t: "Donde más: " + k.emoji + " " + k.nombre + " (" + euros(top[1]) + ", " + Math.round(top[1] / r.sale * 100) + " %)" }); }
+  const subsMes = subsActivas(est).filter(s => s.tipo !== "ingreso").reduce((x, s) => x + alMes(s), 0);
+  if (subsMes && r.entra) frases.push({ t: "Las suscripciones se llevan el " + Math.round(subsMes / r.entra * 100) + " % de lo que entra", malo: subsMes / r.entra > 0.3 });
+  for (const p of presupuestosMes(est, mes).filter(p => p.pct >= 100)) { const k = catDe(est, p.cat); frases.push({ t: k.emoji + " " + k.nombre + ": te pasaste del presupuesto (" + euros(p.gastado) + " de " + euros(p.tope) + ")", malo: true }); }
+  return { mes, pasado, frases };
+}
+
+// ------------------------------------------------------------------ (fase 3) avisos al móvil: lo que se deja saber al servidor
+/** Los avisos de los próximos 40 días (él eligió que el servidor sepa fecha, nombre e importe de los cobros, nada más).
+ *  Un aviso por día (a las 9:00 de España) que junta los cobros que toca avisar ese día. */
+export function recordatorios(est) {
+  const diasAntes = (est.ajustes && est.ajustes.avisoDias) || 3;
+  const porDia = {};
+  for (const c of cobrosHasta(est, enDias(40 + diasAntes))) {
+    if (c.importe >= 0) continue;
+    let aviso = fechaISO(new Date(aFecha(c.fecha).getTime() - diasAntes * 86400000));
+    if (aviso < hoy()) { if (c.fecha < hoy()) continue; aviso = hoy(); }      // ya no da tiempo a avisar antes: entra en el de hoy
+    (porDia[aviso] = porDia[aviso] || []).push(c);
+  }
+  const out = [];
+  for (const [dia, cs] of Object.entries(porDia)) {
+    const total = cs.reduce((a, c) => a - c.importe, 0);
+    const cuando = (f) => { const n = diasEntre(dia, f); return n === 0 ? "hoy" : n === 1 ? "mañana" : "el " + aFecha(f).toLocaleDateString("es-ES", { weekday: "long", day: "numeric" }); };
+    const ultimo = cs[cs.length - 1].fecha;
+    const prevSaldo = saldoTotal(est) + cobrosHasta(est, ultimo).reduce((a, x) => a + x.importe, 0);
+    const titulo = cs.length === 1 ? "💳 " + cs[0].sub.nombre + " te cobra " + cuando(cs[0].fecha) : "💳 " + cs.length + " cobros en los próximos días";
+    const cuerpo = cs.map(c => c.sub.nombre + ": " + euros(-c.importe) + " (" + cuando(c.fecha) + ")").join(" · ") + (cs.length > 1 ? " · Total " + euros(total) : "")
+      + (prevSaldo < 0 ? " · ⚠️ Según la previsión no te llega: faltan " + euros(-prevSaldo) : "");
+    out.push({ id: dia, dia, titulo: titulo.slice(0, 80), cuerpo: cuerpo.slice(0, 240) });
+  }
+  return out.sort((a, b) => a.dia.localeCompare(b.dia)).slice(0, 40);
+}
+
+// ------------------------------------------------------------------ (fase 3) lo que se le pasa a Claude cuando él pregunta
+export function datosParaClaude(est) {
+  const desde = enDias(-400);
+  const cuentas = est.cuentas.filter(c => !c.borrado).map(c => c.nombre + ": " + euros(saldoCuenta(est, c.id))).join("; ");
+  const subs = subsActivas(est).map(s => s.nombre + " " + euros(s.importe) + " " + s.cada + (s.tipo === "ingreso" ? " (ingreso)" : "") + (s.estado === "quitar" ? " (quiere quitarla)" : "")).join("; ");
+  const pres = presupuestosMes(est).map(p => catDe(est, p.cat).nombre + " " + euros(p.gastado) + " de " + euros(p.tope)).join("; ");
+  const huchas = (est.huchas || []).filter(h => !h.borrado).map(h => { const e = estadoHucha(h); return h.nombre + ": " + euros(e.ahorrado) + " de " + euros(h.meta) + (h.fecha ? " para " + h.fecha : ""); }).join("; ");
+  const movs = (est.movs || []).filter(m => !m.borrado && m.fecha >= desde).sort((a, b) => a.fecha.localeCompare(b.fecha))
+    .map(m => [m.fecha, m.importe.toFixed(2), catDe(est, m.categoria).nombre, String(m.concepto).replace(/[;\n]/g, " ").slice(0, 60)].join(";")).join("\n");
+  return "Hoy es " + hoy() + ". Dinero total: " + euros(saldoTotal(est)) + ". Cuentas: " + (cuentas || "—") + ".\nSuscripciones y fijos: " + (subs || "—") + ".\nPresupuestos de este mes: " + (pres || "—")
+    + ".\nHuchas: " + (huchas || "—") + ".\n\nMovimientos (fecha;importe en €, negativo = gasto;categoría;concepto):\n" + movs;
 }

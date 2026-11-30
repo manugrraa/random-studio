@@ -48,7 +48,7 @@ export function Campo({ etiqueta, children, ayuda }) {
   return <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>
     {etiqueta}{children}{ayuda && <span style={{ fontWeight: 400, color: "var(--text-3)", fontSize: 12 }}>{ayuda}</span>}</label>;
 }
-export const estiloInput = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 15, width: "100%", boxSizing: "border-box", fontFamily: "inherit" };
+export const estiloInput = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 15, width: "100%", boxSizing: "border-box", fontFamily: "inherit", minWidth: 0 };
 export const Entrada = (p) => <input {...p} style={{ ...estiloInput, ...(p.style || {}) }} onKeyDown={e => { e.stopPropagation(); p.onKeyDown && p.onKeyDown(e); }} />;
 export const Selector = ({ children, ...p }) => <select {...p} style={{ ...estiloInput, ...(p.style || {}) }}>{children}</select>;
 

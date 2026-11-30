@@ -77,11 +77,36 @@ nada). Para repetirlas: una página `prueba_cash.html` que ponga `window.__rcNub
    `Get-Content "<ruta del .pem>" -Raw | npx wrangler@4.169.1 secret put EB_PRIVATE_KEY --config "…\wrangler.toml"`
 5. RandomCash → Cuentas → «Conectar con el BBVA». Cada ~180 días: Desconectar y Conectar (avisa 14 días antes).
 
+## Fase 3 (30-11): metas, inteligencia y avisos al móvil
+Decisiones suyas: los avisos dicen **fecha, nombre e importe** (el servidor sabe SOLO eso de los cobros de los próximos ~40
+días); la inteligencia es **con cálculos en el dispositivo y Claude cuando él lo pida**.
+- **Metas** (pestaña nueva; `vistas3.jsx`): presupuestos al mes por categoría (`est.presupuestos = { cat: tope }` +
+  `presupuestosCambio`; barras, «te quedan / te has pasado», media de los 3 meses anteriores al ponerlos) y **huchas**
+  (`est.huchas`: meta, fecha opcional, aportes ±; dice cuánto apartar al mes). Solo llevan la cuenta: no mueven dinero.
+- **Inteligencia sin IA** (`modelo.resumenInteligente`, `modelo.gastosRaros`): en Inicio, «🧠 Cómo va/fue <mes>» (del 1 al 5
+  cuenta el mes pasado) y «👀 Ojo con esto» (presupuestos ≥ 80 % y gastos > 2,5 veces lo normal de ese comercio o categoría;
+  «Está bien» los marca `revisado`).
+- **Pregúntale a Claude** (Informes, SOLO en el PC: `window.studioFS.claude` → `claude-generar`): se le pasa la pregunta +
+  `modelo.datosParaClaude` (saldos, suscripciones, presupuestos, huchas y movimientos de ~13 meses) con un sistema que le
+  prohíbe recomendar inversiones/productos o dar asesoría fiscal definitiva. En el móvil se explica que es del PC.
+- **Avisos al móvil** (`modelo.recordatorios`, `vistas3.AvisosTarjeta`, `api/cash.js`):
+  - RandomCash calcula un aviso por día (a `ajustes.avisoDias` días de cada cobro; si ya no da tiempo, entra en el de hoy)
+    con título y texto ya escritos (y «⚠️ no te llega» si la previsión sale negativa) y lo manda (`recordatorios`) 4 s
+    después de cada cambio, solo si cambió (`rc_rec_huella`).
+  - Ajustes → «Activar avisos en este móvil»: service worker `sw.js` (ahora acepta `icono`), VAPID de `/api/avisos?clave=1`,
+    `avisos-suscribir` guarda la suscripción en la fila de `cash_banco` (`avisosSubs`, máx. 6), NO en `avisos_subs` (su
+    `perfil_id` exige un perfil real). Manda uno de prueba.
+  - El reloj `"0 7,8 * * *"` (UTC) solo actúa si en Madrid son las 9 → `enviarRecordatorios()`: manda los del día y apunta
+    `avisados`.
+  - En iPhone solo funciona desde el icono de RandomCash en la pantalla de inicio.
+- Pruebas (30-11): 14 de lógica (presupuestos, hucha 6 meses, gasto raro ×13, «Está bien», resumen, recordatorios con
+  1/3 días y «no te llega», datos para Claude, juntar huchas y presupuestos, estados viejos) y la interfaz en el móvil (Metas,
+  Inicio, Informes con Claude simulado, Ajustes; ninguna pantalla se sale de los 375 px).
+
 ## Fases
 1. (4.19.0) Esto.
 2. (4.21.0) BBVA automático por el servidor: ver arriba.
-3. Presupuestos, huchas, hucha de Hacienda, inteligencia (resúmenes, preguntas), **avisos al móvil días antes de cada
-   cobro** y, cuando MDM crezca, asesoría de autónomos (ver memoria `randomcash`).
+3. (4.22.0) Metas, inteligencia y avisos: ver arriba. Queda para cuando MDM crezca: hucha de Hacienda y asesoría de autónomos.
 
 ## Trampas
 - Las pantallas usan `est` ya descifrado; nunca guardar `est` fuera de `nube.guardar` (iría en claro).
