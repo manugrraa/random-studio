@@ -3,7 +3,7 @@
  * SOLO LECTURA del dinero: aquí no hay nada que pueda mover un euro. Manual: app/manuales/randomcash.md */
 import React from "react";
 import * as M from "./modelo";
-import { abrirCaja, cambiarPin, crearCaja } from "./cripto";
+import { abrirCaja, abrirConFaceId, activarFaceId, cambiarPin, crearCaja, hayFaceId, puedeFaceId, quitarFaceId } from "./cripto";
 import { bancoApi, cargarDoc, guardar, hayNuevoEnNube, juntarConNube, olvidarAqui, traerNube } from "./nube";
 import { abrirDelServidor, descifrarDatos } from "./cripto";
 import { Boton, Campo, Entrada, Logo, Tarjeta, VERDE, ROJO, Ventana } from "./ui";
@@ -57,6 +57,10 @@ export function CashApp() {
   const [mov, setMov] = useState(null), [sub, setSub] = useState(null);
   // (fase 2) el BBVA automático: lo que el servidor leyó llega en paquetes cifrados para esta caja
   const [banco, setBanco] = useState(null), [bancoError, setBancoError] = useState(""), [bancoOcupado, setBancoOcupado] = useState(false), [esperandoBanco, setEsperandoBanco] = useState(false);
+  // (30-11) en el móvil el BBVA se abre con un enlace que toca él: Safari bloquea abrir ventanas después de esperar al servidor
+  const [urlBanco, setUrlBanco] = useState("");
+  const esperandoRef = useRef(false);
+  useEffect(() => { esperandoRef.current = esperandoBanco; if (!esperandoBanco) setUrlBanco(""); }, [esperandoBanco]);
 
   useEffect(() => { document.title = "RandomCash"; }, []);
   const toast = useCallback((t) => { setToastTxt(t); clearTimeout(toast._t); toast._t = setTimeout(() => setToastTxt(""), 3200); }, []);
@@ -91,15 +95,20 @@ export function CashApp() {
   }, [guardarYa, toast]);
 
   // 3) abrir con el PIN
-  const abrir = async (pin, porCodigo) => {
-    const k = await abrirCaja(doc.cabecera, pin, porCodigo);
+  const abrir = async (pin, porCodigo, kDirecta) => {
+    const k = kDirecta || await abrirCaja(doc.cabecera, pin, porCodigo);
     clave.current = k; cabecera.current = doc.cabecera;
     let e = doc.datos ? await descifrarDatos(k, doc.datos) : M.estadoVacio();
     if (nubeDoc && nubeDoc !== doc) { e = await juntarConNube(k, e, nubeDoc); estRef.current = e; setEst(e); guardarYa(); }
     else { estRef.current = e; setEst(e); }
     setFase("abierto"); setAviso("");
     if (porCodigo) setTimeout(() => toast("Abierto con el código de recuperación: ve a Ajustes y pon un PIN nuevo"), 300);
+    else if (!kDirecta && !window.studioFS && !hayFaceId()) puedeFaceId().then(si => {
+      let dicho = false; try { dicho = localStorage.getItem("rc_faceid_dicho") === "1"; if (si) localStorage.setItem("rc_faceid_dicho", "1"); } catch (e) {}
+      if (si && !dicho) setTimeout(() => toast("🙂 Puedes abrir RandomCash con Face ID: actívalo en Ajustes"), 800);
+    });
   };
+  const abrirFaceId = async () => abrir(null, false, await abrirConFaceId(doc.cabecera));
   const crear = async (pin) => {
     const c = await crearCaja(pin);
     clave.current = c.clave; cabecera.current = c.cabecera;
@@ -118,7 +127,7 @@ export function CashApp() {
     if (fase !== "abierto") return;
     let ultimo = Date.now(), oculta = 0;
     const toque = () => { ultimo = Date.now(); };
-    const vis = () => { if (document.hidden) oculta = Date.now(); else { if (oculta && Date.now() - oculta > 2 * 60000) bloquear(); oculta = 0; mirar(); } };
+    const vis = () => { if (document.hidden) oculta = Date.now(); else { if (oculta && Date.now() - oculta > (esperandoRef.current ? 15 : 2) * 60000) bloquear(); oculta = 0; mirar(); } };
     const mirar = async () => { if (document.hidden || !clave.current) return; if (await hayNuevoEnNube()) { const e = await traerNube(clave.current, estRef.current).catch(() => null); if (e && clave.current) { estRef.current = e; setEst(e); setSync("ok"); } } };
     const t = setInterval(() => { if (Date.now() - ultimo > BLOQUEO_MS) bloquear(); }, 15000);
     const t2 = setInterval(mirar, 45000);
@@ -158,14 +167,14 @@ export function CashApp() {
     return () => clearInterval(t);
   }, [fase, traerBanco]);
   const bancoAcciones = {
-    estado: banco, error: bancoError, ocupado: bancoOcupado, esperando: esperandoBanco,
+    estado: banco, error: bancoError, ocupado: bancoOcupado, esperando: esperandoBanco, urlBanco,
     conectar: async () => {
       setBancoOcupado(true);
       try {
         const r = await bancoApi({ accion: "conectar", pub: cabecera.current.pub });
-        window.open(r.url, "_blank", "noopener");
+        if (window.studioFS) window.open(r.url, "_blank", "noopener"); else setUrlBanco(r.url);
         setEsperandoBanco(true);
-        const fin = Date.now() + 10 * 60000;
+        const fin = Date.now() + 15 * 60000;
         const mirar = async () => { const x = await traerBanco({ sinLeer: true }); if (x && x.conectado) { setEsperandoBanco(false); toast("🏦 BBVA conectado"); return; } if (Date.now() < fin && clave.current) setTimeout(mirar, 5000); else setEsperandoBanco(false); };
         setTimeout(mirar, 6000);
       } catch (e) { toast("❌ " + e.message); }
@@ -194,7 +203,7 @@ export function CashApp() {
     {fase === "error" && <Tarjeta style={{ maxWidth: 420 }}><Logo /><div style={{ color: ROJO, fontSize: 14 }}>{aviso}</div><Boton tipo="verde" onClick={cargar}>Reintentar</Boton></Tarjeta>}
     {fase === "crear" && <CrearPin onCrear={crear} />}
     {fase === "codigo" && <EnseñarCodigo codigo={codigo} onListo={() => { setCodigo(""); setFase("abierto"); }} />}
-    {fase === "bloqueado" && <PantallaPin onAbrir={abrir} aviso={aviso} />}
+    {fase === "bloqueado" && <PantallaPin onAbrir={abrir} onFaceId={abrirFaceId} aviso={aviso} />}
   </div></>;
 
   const guardarMov = (m, aprenderCat) => {
@@ -242,40 +251,62 @@ export function CashApp() {
 }
 
 // ------------------------------------------------------------------ PIN
-function PantallaPin({ onAbrir, aviso }) {
+// (30-11) El PIN va en un formulario de verdad (usuario «RandomCash» + contraseña): así el llavero del iPhone ofrece
+// guardarlo y lo rellena con Face ID. Y si Face ID está activado en este dispositivo, se abre con la cara sin escribir nada.
+const usuarioOculto = <input type="text" name="username" autoComplete="username" value="RandomCash" readOnly tabIndex={-1} aria-hidden="true"
+  style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none", left: 0, top: 0 }} />;
+const esCancelado = (e) => /NotAllowed|AbortError|cancel/i.test(String(e && ((e.name || "") + " " + (e.message || ""))));
+function PantallaPin({ onAbrir, onFaceId, aviso }) {
   const [pin, setPin] = useState(""), [error, setError] = useState(""), [abriendo, setAbriendo] = useState(false), [porCodigo, setPorCodigo] = useState(false);
-  const abrir = async () => {
+  const [conCara, setConCara] = useState(() => hayFaceId());
+  const abrir = async (ev) => {
+    if (ev && ev.preventDefault) ev.preventDefault();
     if (!pin || abriendo) return; setAbriendo(true); setError("");
     try { await onAbrir(pin, porCodigo); } catch (e) { setError(e.message); setPin(""); }
     setAbriendo(false);
   };
+  const cara = async (callado) => {
+    if (abriendo) return; setAbriendo(true); setError("");
+    try { await onFaceId(); } catch (e) { if (!esCancelado(e) && !callado) setError(e.message); if (!hayFaceId()) setConCara(false); setAbriendo(false); }
+  };
+  // al aparecer, prueba Face ID directamente (si el navegador lo deja sin tocar nada; si no, queda el botón)
+  useEffect(() => { if (conCara) cara(true); }, []); // eslint-disable-line
   return (
     <Tarjeta style={{ width: "min(380px, 100%)", alignItems: "center", textAlign: "center", padding: 26 }}>
       <Logo tam={28} />
-      <span style={{ fontSize: 13.5, color: "var(--text-2)" }}>{porCodigo ? "Escribe tu código de recuperación" : "Escribe tu PIN"}</span>
-      <Entrada autoFocus type={porCodigo ? "text" : "password"} inputMode={porCodigo ? "text" : "numeric"} autoComplete="off" value={pin} onChange={e => setPin(e.target.value)}
-        onKeyDown={e => { if (e.key === "Enter") abrir(); }} placeholder={porCodigo ? "XXXX-XXXX-…" : "••••••"} style={{ textAlign: "center", fontSize: porCodigo ? 16 : 24, letterSpacing: porCodigo ? 1 : 6 }} />
-      {error && <span style={{ color: ROJO, fontSize: 13 }}>{error}</span>}
-      {aviso && <span style={{ color: "#F59E0B", fontSize: 12.5 }}>{aviso}</span>}
-      <Boton tipo="verde" style={{ width: "100%" }} disabled={!pin || abriendo} onClick={abrir}>{abriendo ? "Abriendo…" : "Abrir"}</Boton>
-      <button onClick={() => { setPorCodigo(p => !p); setPin(""); setError(""); }} style={{ fontSize: 12.5, color: "var(--text-3)" }}>{porCodigo ? "Usar mi PIN" : "¿Olvidaste el PIN? Usar el código de recuperación"}</button>
+      {conCara && !porCodigo && <Boton tipo="verde" style={{ width: "100%", fontSize: 16 }} disabled={abriendo} onClick={() => cara(false)}>{abriendo ? "Abriendo…" : "🙂 Abrir con Face ID"}</Boton>}
+      <form onSubmit={abrir} autoComplete="on" style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%", alignItems: "center", position: "relative" }}>
+        {!porCodigo && usuarioOculto}
+        <span style={{ fontSize: 13.5, color: "var(--text-2)" }}>{porCodigo ? "Escribe tu código de recuperación" : conCara ? "o escribe tu PIN" : "Escribe tu PIN"}</span>
+        <Entrada key={porCodigo ? "cod" : "pin"} autoFocus={!conCara} type={porCodigo ? "text" : "password"} name={porCodigo ? "codigo" : "password"} autoComplete={porCodigo ? "off" : "current-password"}
+          value={pin} onChange={e => setPin(e.target.value)} placeholder={porCodigo ? "XXXX-XXXX-…" : "••••••"}
+          style={{ width: "100%", boxSizing: "border-box", textAlign: "center", fontSize: porCodigo ? 16 : 24, letterSpacing: porCodigo ? 1 : 6 }} />
+        {error && <span style={{ color: ROJO, fontSize: 13 }}>{error}</span>}
+        {aviso && <span style={{ color: "#F59E0B", fontSize: 12.5 }}>{aviso}</span>}
+        <Boton type="submit" tipo={conCara && !porCodigo ? "normal" : "verde"} style={{ width: "100%" }} disabled={!pin || abriendo}>{abriendo ? "Abriendo…" : "Abrir"}</Boton>
+      </form>
+      <button type="button" onClick={() => { setPorCodigo(p => !p); setPin(""); setError(""); }} style={{ fontSize: 12.5, color: "var(--text-3)" }}>{porCodigo ? "Usar mi PIN" : "¿Olvidaste el PIN? Usar el código de recuperación"}</button>
     </Tarjeta>);
 }
 
 function CrearPin({ onCrear }) {
   const [a, setA] = useState(""), [b, setB] = useState(""), [creando, setCreando] = useState(false), [error, setError] = useState("");
   const ok = a.length >= 6 && a === b;
-  const crear = async () => { if (!ok) return; setCreando(true); try { await onCrear(a); } catch (e) { setError(e.message); setCreando(false); } };
+  const crear = async (ev) => { if (ev && ev.preventDefault) ev.preventDefault(); if (!ok || creando) return; setCreando(true); try { await onCrear(a); } catch (e) { setError(e.message); setCreando(false); } };
   return (
     <Tarjeta style={{ width: "min(420px, 100%)", padding: 26, gap: 14 }}>
       <div style={{ textAlign: "center" }}><Logo tam={28} /></div>
       <span style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>Crea tu <b>PIN de RandomCash</b>. Con él se cifra todo: ni la nube, ni GitHub, ni nadie puede ver tus cifras sin él. Lo pedirá en cada equipo y al volver tras unos minutos.</span>
-      <Campo etiqueta="PIN (mínimo 6; mejor números y letras)"><Entrada type="password" autoFocus value={a} onChange={e => setA(e.target.value)} autoComplete="new-password" /></Campo>
-      <Campo etiqueta="Repítelo"><Entrada type="password" value={b} onChange={e => setB(e.target.value)} onKeyDown={e => { if (e.key === "Enter") crear(); }} autoComplete="new-password" /></Campo>
-      {a && a.length < 6 && <span style={{ color: "#F59E0B", fontSize: 12.5 }}>Al menos 6 caracteres.</span>}
-      {b && a !== b && <span style={{ color: ROJO, fontSize: 12.5 }}>No coinciden.</span>}
-      {error && <span style={{ color: ROJO, fontSize: 12.5 }}>{error}</span>}
-      <Boton tipo="verde" disabled={!ok || creando} onClick={crear}>{creando ? "Creando tu caja fuerte…" : "Crear RandomCash"}</Boton>
+      <form onSubmit={crear} autoComplete="on" style={{ display: "flex", flexDirection: "column", gap: 14, position: "relative" }}>
+        {usuarioOculto}
+        <Campo etiqueta="PIN (mínimo 6; mejor números y letras)"><Entrada type="password" name="password" autoFocus value={a} onChange={e => setA(e.target.value)} autoComplete="new-password" /></Campo>
+        <Campo etiqueta="Repítelo"><Entrada type="password" name="password2" value={b} onChange={e => setB(e.target.value)} autoComplete="new-password" /></Campo>
+        {a && a.length < 6 && <span style={{ color: "#F59E0B", fontSize: 12.5 }}>Al menos 6 caracteres.</span>}
+        {b && a !== b && <span style={{ color: ROJO, fontSize: 12.5 }}>No coinciden.</span>}
+        {error && <span style={{ color: ROJO, fontSize: 12.5 }}>{error}</span>}
+        <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>En el iPhone, deja que el llavero lo guarde: luego te lo rellena con Face ID.</span>
+        <Boton type="submit" tipo="verde" disabled={!ok || creando}>{creando ? "Creando tu caja fuerte…" : "Crear RandomCash"}</Boton>
+      </form>
     </Tarjeta>);
 }
 
@@ -300,12 +331,13 @@ function Ajustes({ est, cambiar, toast, cabecera, clave, guardarYa, bloquear }) 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 640 }}>
       <AvisosTarjeta est={est} cambiar={cambiar} toast={toast} />
+      {!enApp && <FaceIdTarjeta cabecera={cabecera} clave={clave} toast={toast} />}
       <Tarjeta titulo="Seguridad">
         <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>Todo está cifrado con tu PIN antes de salir de este dispositivo. La nube del Studio solo guarda un bloque ilegible y solo lo dan a tus equipos administradores. RandomCash <b>no puede mover dinero</b>: solo lee y apunta.</span>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Boton onClick={() => setPin(true)}>Cambiar el PIN</Boton>
           <Boton onClick={bloquear}>🔒 Bloquear ahora</Boton>
-          <Boton tipo="rojo" onClick={() => { if (window.confirm("Se borra la copia de RandomCash de ESTE dispositivo (la de la nube se queda). ¿Seguro?")) { olvidarAqui(); bloquear(); } }}>Olvidar en este dispositivo</Boton>
+          <Boton tipo="rojo" onClick={() => { if (window.confirm("Se borra la copia de RandomCash de ESTE dispositivo (la de la nube se queda). ¿Seguro?")) { olvidarAqui(); quitarFaceId(); bloquear(); } }}>Olvidar en este dispositivo</Boton>
         </div>
       </Tarjeta>
       <Tarjeta titulo={enApp ? "En el móvil" : "Icono en el móvil"}>
@@ -320,14 +352,41 @@ function Ajustes({ est, cambiar, toast, cabecera, clave, guardarYa, bloquear }) 
       {pin && <CambiarPinVentana onCerrar={() => setPin(false)} onCambiar={async (nuevo) => { cabecera.current = await cambiarPin(cabecera.current, clave.current, nuevo); await guardarYa(); toast("🔑 PIN cambiado en todos tus equipos"); setPin(false); }} />}
     </div>);
 }
+function FaceIdTarjeta({ cabecera, clave, toast }) {
+  const [puede, setPuede] = useState(null), [activo, setActivo] = useState(() => hayFaceId()), [yendo, setYendo] = useState(false), [error, setError] = useState("");
+  useEffect(() => { puedeFaceId().then(setPuede); }, []);
+  const activar = async () => {
+    setYendo(true); setError("");
+    try { await activarFaceId(cabecera.current, clave.current); setActivo(true); toast("🙂 Face ID activado en este dispositivo"); }
+    catch (e) { setError(esCancelado(e) ? "Cancelado." : e.message); }
+    setYendo(false);
+  };
+  if (puede === null) return null;
+  return (
+    <Tarjeta titulo="🙂 Face ID">
+      {!puede && <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>Este dispositivo no tiene Face ID ni huella para la web. Usa el PIN: el gestor de contraseñas te lo puede guardar y rellenar.</span>}
+      {puede && !activo && <>
+        <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>Abre RandomCash con la cara, sin escribir el PIN. Solo en este dispositivo: tu PIN y el código de recuperación siguen valiendo igual. Para activarlo te pedirá Face ID una o dos veces.</span>
+        <Boton tipo="verde" disabled={yendo} onClick={activar} style={{ alignSelf: "flex-start" }}>{yendo ? "Activando…" : "Activar Face ID"}</Boton>
+      </>}
+      {puede && activo && <>
+        <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>✅ Activado en este dispositivo. Al abrir RandomCash te pedirá la cara; si algo falla, siempre puedes usar el PIN.</span>
+        <Boton peque tipo="nada" style={{ alignSelf: "flex-start" }} onClick={() => { quitarFaceId(); setActivo(false); toast("Face ID quitado de este dispositivo"); }}>Quitar Face ID de aquí</Boton>
+      </>}
+      {error && <span style={{ color: ROJO, fontSize: 12.5 }}>{error}</span>}
+    </Tarjeta>);
+}
 function CambiarPinVentana({ onCerrar, onCambiar }) {
   const [a, setA] = useState(""), [b, setB] = useState(""), [yendo, setYendo] = useState(false);
   const ok = a.length >= 6 && a === b;
   return (
     <Ventana titulo="Cambiar el PIN" onCerrar={onCerrar}>
-      <Campo etiqueta="PIN nuevo (mínimo 6)"><Entrada type="password" autoFocus value={a} onChange={e => setA(e.target.value)} autoComplete="new-password" /></Campo>
-      <Campo etiqueta="Repítelo"><Entrada type="password" value={b} onChange={e => setB(e.target.value)} autoComplete="new-password" /></Campo>
-      <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Tu código de recuperación sigue valiendo.</span>
-      <Boton tipo="verde" disabled={!ok || yendo} onClick={async () => { setYendo(true); await onCambiar(a); }}>{yendo ? "Cambiando…" : "Cambiar"}</Boton>
+      <form onSubmit={async (ev) => { ev.preventDefault(); if (!ok || yendo) return; setYendo(true); await onCambiar(a); }} autoComplete="on" style={{ display: "flex", flexDirection: "column", gap: 12, position: "relative" }}>
+        {usuarioOculto}
+        <Campo etiqueta="PIN nuevo (mínimo 6)"><Entrada type="password" name="password" autoFocus value={a} onChange={e => setA(e.target.value)} autoComplete="new-password" /></Campo>
+        <Campo etiqueta="Repítelo"><Entrada type="password" name="password2" value={b} onChange={e => setB(e.target.value)} autoComplete="new-password" /></Campo>
+        <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Tu código de recuperación sigue valiendo, y Face ID también. Si el llavero te pregunta, dile que actualice la contraseña.</span>
+        <Boton type="submit" tipo="verde" disabled={!ok || yendo}>{yendo ? "Cambiando…" : "Cambiar"}</Boton>
+      </form>
     </Ventana>);
 }

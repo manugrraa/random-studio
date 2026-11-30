@@ -83,6 +83,57 @@ export async function descifrarDatos(clave, o) {
   return JSON.parse(dec.decode(b));
 }
 
+/* ------------------------------------------------------------------ FACE ID (30-11)
+ * Una llave de acceso (passkey) de ESTE dispositivo con la extensión PRF: al pasar Face ID/huella, el sistema da 32 bytes
+ * secretos que solo salen con esa llave y esa sal. Con ellos (HKDF) se envuelve la clave de datos y se guarda SOLO aquí
+ * (localStorage «rc_faceid»). Sin la cara no se abre; el PIN y el código de recuperación siguen valiendo igual. */
+const FID = "rc_faceid";
+const leerFid = () => { try { return JSON.parse(localStorage.getItem(FID) || "null"); } catch (e) { return null; } };
+export const hayFaceId = () => !!leerFid();
+export const quitarFaceId = () => { try { localStorage.removeItem(FID); } catch (e) {} };
+export async function puedeFaceId() {
+  if (!window.PublicKeyCredential || !navigator.credentials || !window.isSecureContext) return false;
+  try { return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (e) { return false; }
+}
+const huellaCaja = (cab) => String(cab && cab.creada || "") + ":" + String(cab && cab.pub && cab.pub.n || "").slice(0, 24);
+async function clavePrf(salida) {
+  const base = await sutil().importKey("raw", salida, "HKDF", false, ["deriveKey"]);
+  return sutil().deriveKey({ name: "HKDF", hash: "SHA-256", salt: enc.encode("RandomCash-FaceID-1"), info: enc.encode("clave de datos") }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+const sinPrf = () => new Error("Este dispositivo no deja abrir RandomCash con Face ID (hace falta iOS 18 o más nuevo). Usa el PIN: el llavero del iPhone te lo rellena.");
+async function pedirPrf(id, sal) {
+  const a = await navigator.credentials.get({ publicKey: { challenge: azar(32), rpId: location.hostname, allowCredentials: [{ type: "public-key", id }],
+    userVerification: "required", timeout: 60000, extensions: { prf: { eval: { first: sal } } } } });
+  const r = (a && a.getClientExtensionResults && a.getClientExtensionResults()) || {};
+  const p = r.prf && r.prf.results && r.prf.results.first;
+  if (!p) throw sinPrf();
+  return new Uint8Array(p);
+}
+/** Activa Face ID en este dispositivo (la caja tiene que estar abierta). Puede pedir la cara dos veces. */
+export async function activarFaceId(cabecera, clave) {
+  const sal = azar(32);
+  const cred = await navigator.credentials.create({ publicKey: {
+    rp: { name: "RandomCash", id: location.hostname }, user: { id: azar(16), name: "RandomCash", displayName: "RandomCash" },
+    challenge: azar(32), pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
+    timeout: 60000, extensions: { prf: { eval: { first: sal } } } } });
+  const ext = (cred.getClientExtensionResults && cred.getClientExtensionResults()) || {};
+  if (!ext.prf || ext.prf.enabled === false) throw sinPrf();
+  const id = new Uint8Array(cred.rawId);
+  const salida = ext.prf.results && ext.prf.results.first ? new Uint8Array(ext.prf.results.first) : await pedirPrf(id, sal);
+  const env = await cifrarCon(await clavePrf(salida), new Uint8Array(await sutil().exportKey("raw", clave)));
+  localStorage.setItem(FID, JSON.stringify({ id: aB64(id), sal: aB64(sal), ...env, caja: huellaCaja(cabecera), creado: new Date().toISOString() }));
+}
+/** Abre la caja con Face ID: devuelve la clave de datos. */
+export async function abrirConFaceId(cabecera) {
+  const g = leerFid();
+  if (!g) throw new Error("Face ID no está activado en este dispositivo");
+  if (g.caja !== huellaCaja(cabecera)) { quitarFaceId(); throw new Error("Face ID era de otra caja: entra con el PIN y vuelve a activarlo en Ajustes"); }
+  const salida = await pedirPrf(deB64(g.id), deB64(g.sal));
+  try { return await importarClave(await descifrarCon(await clavePrf(salida), g)); }
+  catch (e) { throw new Error("Face ID no ha podido abrir RandomCash: entra con el PIN y vuelve a activarlo"); }
+}
+
 /** (fase 2) Lo que el servidor deje cifrado con la clave pública: { k (clave AES envuelta con RSA), iv, ct }. */
 export async function abrirDelServidor(cabecera, clave, paquete) {
   const priv = JSON.parse(dec.decode(await descifrarCon(clave, cabecera.privEnc)));

@@ -21,10 +21,10 @@ export function Tarjeta({ titulo, accion, children, style, pad = 16 }) {
     </section>);
 }
 
-export function Boton({ children, onClick, tipo = "normal", disabled, style, title, peque }) {
+export function Boton({ children, onClick, tipo = "normal", disabled, style, title, peque, type = "button" }) {
   const t = { verde: { background: VERDE, color: "#04150a", border: "1px solid " + VERDE }, rojo: { background: ROJO_SUAVE, color: ROJO, border: "1px solid rgba(248,113,113,.35)" },
     normal: { background: "var(--card-2)", color: "var(--text)", border: "1px solid var(--border)" }, nada: { background: "transparent", color: "var(--text-2)", border: "1px solid transparent" } }[tipo];
-  return <button onClick={onClick} disabled={disabled} title={title}
+  return <button type={type} onClick={onClick} disabled={disabled} title={title}
     style={{ ...t, borderRadius: 11, padding: peque ? "6px 10px" : "10px 14px", fontSize: peque ? 12.5 : 14, fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? .5 : 1, whiteSpace: "nowrap", ...style }}>{children}</button>;
 }
 

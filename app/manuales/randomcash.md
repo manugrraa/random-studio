@@ -103,6 +103,24 @@ días); la inteligencia es **con cálculos en el dispositivo y Claude cuando él
   1/3 días y «no te llega», datos para Claude, juntar huchas y presupuestos, estados viejos) y la interfaz en el móvil (Metas,
   Inicio, Informes con Claude simulado, Ajustes; ninguna pantalla se sale de los 375 px).
 
+## Face ID, llavero y el BBVA en el móvil (4.28.0, 30-11)
+Lo pidió él tras el alta en Enable Banking (EB_APP_ID y EB_PRIVATE_KEY ya puestos por él el 30-11).
+- **BBVA en el iPhone**: `window.open` después de esperar al servidor lo bloquea Safari (se quedaba en «Esperando al BBVA…»
+  sin abrir nada). Ahora en la web `conectar` guarda la URL (`urlBanco`) y `BancoTarjeta` enseña un enlace «Abrir el BBVA →»
+  que toca él; en el PC (`window.studioFS`) se sigue abriendo solo. Mientras espera al banco, el bloqueo en segundo plano
+  pasa de 2 a 15 min. La página de vuelta (`api/cash.js` `pagina`) dice «ya puedes cerrar esta página».
+- **Llavero del iPhone**: el PIN va en `<form>` con un usuario oculto «RandomCash» (`autocomplete=username`) y
+  `current-password` / `new-password`; así Safari ofrece guardarlo y lo rellena con Face ID. `Boton` lleva `type`
+  («button» por defecto) para no enviar formularios sin querer.
+- **Face ID** (`cripto.js`: `activarFaceId`, `abrirConFaceId`, `hayFaceId`, `quitarFaceId`, `puedeFaceId`): una passkey de
+  plataforma con la extensión **PRF**; los 32 bytes que da al pasar la cara (HKDF) envuelven la clave de datos y eso se guarda
+  SOLO en ese dispositivo (`localStorage.rc_faceid`: id, sal, iv, ct, huella de la caja). Ajustes → «🙂 Face ID» (no en la
+  app de PC). Al bloquear, la pantalla del PIN lo intenta sola y, si el navegador pide un toque, queda «Abrir con Face ID».
+  Si la caja cambia, se borra solo; cambiar el PIN no lo rompe (la clave de datos es la misma). Hace falta iOS 18+.
+- Pruebas (30-11, móvil 375 px con una passkey simulada que hace PRF con HMAC): crear PIN con Enter, «Abrir el BBVA» como
+  enlace, activar Face ID (create + get), abrir solo al bloquear, botón cuando pide toque, PRF equivocado → error y el PIN
+  sigue valiendo.
+
 ## Fases
 1. (4.19.0) Esto.
 2. (4.21.0) BBVA automático por el servidor: ver arriba.

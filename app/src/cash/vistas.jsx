@@ -89,8 +89,11 @@ export function Inicio({ est, oculto, ir, abrirMov, abrirSub, cambiar }) {
 
 function Bienvenida({ ir }) {
   return <Tarjeta style={{ maxWidth: 560, margin: "20px auto" }}>
-    <Vacio emoji="👋" texto="Empieza creando tu cuenta del BBVA con el dinero que tienes hoy. Luego importa el Excel de movimientos para ver de dónde viene y a dónde va.">
-      <Boton tipo="verde" onClick={() => ir("cuentas", { nueva: true })}>Crear mi primera cuenta</Boton>
+    <Vacio emoji="👋" texto="Conecta tu BBVA y RandomCash crea la cuenta sola, con su saldo y tus movimientos. Si prefieres, créala a mano e importa el Excel de bbva.es.">
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+        <Boton tipo="verde" onClick={() => ir("cuentas")}>🏦 Conectar mi BBVA</Boton>
+        <Boton onClick={() => ir("cuentas", { nueva: true })}>Crear a mano</Boton>
+      </div>
     </Vacio>
   </Tarjeta>;
 }
@@ -472,7 +475,7 @@ function Importar({ est, cuenta, onCerrar, cambiar, toast }) {
 
 // ================================================================== (fase 2) EL BBVA AUTOMÁTICO
 const haceTxt = (iso) => { if (!iso) return "nunca"; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "ahora mismo" : m < 60 ? "hace " + m + " min" : m < 1440 ? "hace " + Math.round(m / 60) + " h" : "hace " + Math.round(m / 1440) + " días"; };
-export function BancoTarjeta({ estado, error, ocupado, conectar, leer, desconectar, esperando }) {
+export function BancoTarjeta({ estado, error, ocupado, conectar, leer, desconectar, esperando, urlBanco }) {
   const e = estado;
   const quedan = e && e.validaHasta ? Math.ceil((Date.parse(e.validaHasta) - Date.now()) / 86400000) : null;
   const pedirDesconectar = () => { if (window.confirm("¿Desconectar el BBVA? Lo ya leído se queda; dejarán de entrar movimientos nuevos.")) desconectar(); };
@@ -486,8 +489,10 @@ export function BancoTarjeta({ estado, error, ocupado, conectar, leer, desconect
       </>}
       {e && e.configurado && !e.conectado && <>
         <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.6 }}>{e.caducada ? "El permiso del BBVA caducó (dura unos 180 días). Vuelve a conectarlo: es un momento." : "Conecta tu BBVA en solo lectura. Se abrirá la página del BBVA: entra y confírmalo con la app del BBVA. Luego vuelve aquí."}</span>
-        <Boton tipo="verde" disabled={ocupado} onClick={conectar}>{esperando ? "Esperando al BBVA…" : ocupado ? "Abriendo…" : "Conectar con el BBVA"}</Boton>
-        {esperando && <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Cuando el BBVA te diga que está hecho, esto se actualiza solo.</span>}
+        {urlBanco
+          ? <a href={urlBanco} target="_blank" rel="noopener noreferrer" style={{ display: "block", textAlign: "center", background: VERDE, color: "#04150a", fontWeight: 800, fontSize: 15, padding: "12px 14px", borderRadius: 11, textDecoration: "none" }}>Abrir el BBVA →</a>
+          : <Boton tipo="verde" disabled={ocupado || esperando} onClick={conectar}>{esperando ? "Esperando al BBVA…" : ocupado ? "Preparando…" : "Conectar con el BBVA"}</Boton>}
+        {esperando && <span style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.55 }}>{urlBanco ? "Toca «Abrir el BBVA», entra y confírmalo con la app del BBVA. Cuando te diga que está hecho, cierra esa página y vuelve aquí: se actualiza solo." : "Cuando el BBVA te diga que está hecho, esto se actualiza solo."}</span>}
       </>}
       {e && e.conectado && <>
         {(e.cuentas || []).map(c => <div key={c.uid} style={{ display: "flex", gap: 8, fontSize: 14 }}><span>✅</span><span style={{ flex: 1 }}>{c.nombre} {c.iban}</span></div>)}
