@@ -26,7 +26,15 @@ export const PERFILES = [];
 let LOCALES = [];
 export const esLocal = (id) => /^local-/.test(String(id || ""));
 async function cargarLocales() {
-  try { if (window.studioFS && window.studioFS.localesLeer) LOCALES = ((await window.studioFS.localesLeer()) || {}).perfiles || []; } catch (e) {}
+  // (4.27.1) dos intentos: si el primero falla o llega sin respuesta, no se queda la lista sin los locales
+  for (let i = 0; i < 2; i++) {
+    try {
+      if (!(window.studioFS && window.studioFS.localesLeer)) return;
+      const r = await window.studioFS.localesLeer();
+      if (r && Array.isArray(r.perfiles)) { LOCALES = r.perfiles; return; }
+    } catch (e) {}
+    await new Promise(ok => setTimeout(ok, 400));
+  }
 }
 function ponerPerfiles(lista) {
   fijarTiposPerfil(lista);
@@ -267,6 +275,10 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
       setLista([...PERFILES]); setDisp(j.dispositivo || null); setError("");
     } catch (e) { setError("Sin conexión con el servidor"); }
   };
+
+  // (30-11, 4.27.1, él: «¿por qué el RandomVerso ya no está?») tras un reinicio para actualizar, la pantalla salió sin los
+  // perfiles locales aunque perfiles_locales.json estaba entero: se vuelve a mirar al poco de abrirla (locales y cuentas)
+  useEffect(() => { const t = setTimeout(actualizar, 1500); return () => clearTimeout(t); }, []);
 
   // con alguna cuenta esperando permiso, se comprueba sola cada 4 s
   const hayPendientes = lista.some(p => !p.activo);
