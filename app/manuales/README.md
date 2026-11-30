@@ -15,6 +15,7 @@ pruebas, trampas conocidas, historial corto de versiones.
 | RandomEditor (motor, visor, línea de tiempo) | (pendiente: ver memoria randomeditor-motor-nuevo) |
 | RandomChat y alertas | [randomchat-alertas.md](randomchat-alertas.md) |
 | Brutos de un negocio (MDM): Drive, terminados, perfiles locales | [brutos-negocios.md](brutos-negocios.md) |
+| RandomCash (sus cuentas, cifradas; ventana en PC y cash.html en el móvil) | [randomcash.md](randomcash.md) |
 | Redes (Instagram, TikTok, YouTube) | (pendiente) |
 | Nube (Supabase, backend Vercel) | (pendiente) |
 

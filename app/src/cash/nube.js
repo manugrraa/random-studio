@@ -3,7 +3,13 @@
  * Código: <MAIN>-cash. El servidor solo lo deja leer/escribir a los equipos administradores (portátil, ordenador, móvil).
  * Copia en este dispositivo (localStorage «rc_doc», también cifrada) para abrirlo sin conexión; lo pendiente se sube al volver.
  * Al guardar: si la nube cambió desde la última vez (otro equipo), se baja, se descifra y se JUNTA antes de subir. */
-import { cloudFecha, cloudLoad, cloudSave, MAIN_SYNC_CODE } from "../datos";
+import { cloudFecha as cfReal, cloudLoad as clReal, cloudSave as csReal, MAIN_SYNC_CODE } from "../datos";
+
+// solo en desarrollo (vite): una nube falsa en memoria para probar sin tocar la de verdad (no existe en la versión publicada)
+const falsa = () => import.meta.env.DEV && typeof window !== "undefined" && window.__rcNubeFalsa;
+const cloudLoad = (c) => falsa() ? falsa().load(c) : clReal(c);
+const cloudFecha = (c) => falsa() ? falsa().fecha(c) : cfReal(c);
+const cloudSave = (c, d) => falsa() ? falsa().save(c, d) : csReal(c, d);
 import { cifrarDatos, descifrarDatos } from "./cripto";
 import { juntar } from "./modelo";
 
@@ -55,7 +61,10 @@ async function guardarYa(cabecera, clave, estado) {
       const r = await cloudLoad(CODIGO);
       if (r && r.data && r.data.datos) {
         final = await juntarConNube(clave, estado, r.data);
-        docFinal = { cabecera: r.data.cabecera && r.data.cabecera.creada === cabecera.creada ? r.data.cabecera : cabecera, datos: await cifrarDatos(clave, final), cambio: Date.now() };
+        // la cabecera (el PIN) que gane es la del último cambio de PIN, venga de donde venga
+        const rc = r.data.cabecera;
+        const cab = rc && rc.creada === cabecera.creada && (rc.pinCambio || 0) > (cabecera.pinCambio || 0) ? rc : cabecera;
+        docFinal = { cabecera: cab, datos: await cifrarDatos(clave, final), cambio: Date.now() };
         guardarLocal(docFinal);
       }
     }

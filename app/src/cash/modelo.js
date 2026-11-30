@@ -57,8 +57,9 @@ export function estadoVacio() {
 export function claveConcepto(t) {
   return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/\b(pago|compra|cargo|recibo|adeudo|transferencia|en|de|del|la|el|con|tarj(eta)?|card|ref(erencia)?|n[oº]|num|sepa|cuota|bizum|enviado|recibido|a favor|devolucion)\b/g, " ")
-    .replace(/\d{2}[\/.-]\d{2}([\/.-]\d{2,4})?/g, " ").replace(/\*+\d+|\d{4,}|x{4,}\d*/g, " ").replace(/[^a-z ]+/g, " ")
-    .replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ");
+    .replace(/\d{2}[\/.-]\d{2}([\/.-]\d{2,4})?/g, " ").replace(/\*+\d+|\d{4,}|x{4,}\d*/g, " ")
+    .replace(/\b(?=\w*\d)[a-z0-9]{4,}\b/g, " ")          // referencias con letras y números (P2F3A1B2C3)
+    .replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim().split(" ").filter(w => w.length > 1).slice(0, 3).join(" ");
 }
 
 /** Categoría para un movimiento nuevo: primero lo que él enseñó (reglas), luego lo sabido, luego por el signo. */
@@ -191,7 +192,8 @@ export function detectarSuscripciones(est) {
   return out.sort((a, b) => (b.confianza === "alta") - (a.confianza === "alta") || b.importe - a.importe);
 }
 export function nombreBonito(concepto) {
-  const k = claveConcepto(concepto) || String(concepto || "").slice(0, 24);
+  const k0 = claveConcepto(concepto) || String(concepto || "").slice(0, 24);
+  const k = k0.split(" ").filter(w => !/^(com|es|net|spain|espana|sl|sa|sau|subscription|suscripcion|payment|eu|ltd|inc|telecom|services?)$/.test(w)).join(" ") || k0;
   return k.split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
 
@@ -203,12 +205,12 @@ export function avisosSubs(est) {
     const ms = vivos(est.movs).filter(m => m.importe < 0 && claveConcepto(m.concepto) === s.patron).sort((a, b) => a.fecha.localeCompare(b.fecha));
     if (ms.length >= 2) {
       const a = -ms[ms.length - 2].importe, b = -ms[ms.length - 1].importe;
-      if (b > a * 1.02 && b - a >= 0.5) out.push({ tipo: "sube", sub: s, texto: s.nombre + " ha subido de " + a.toFixed(2) + " € a " + b.toFixed(2) + " €" });
+      if (b > a * 1.02 && b - a >= 0.5) out.push({ tipo: "sube", sub: s, texto: s.nombre + " ha subido de " + euros(a) + " a " + euros(b) });
       const [x, y] = ms.slice(-2);
       if (diasEntre(x.fecha, y.fecha) <= 5 && Math.abs(x.importe - y.importe) < 0.01 && s.cada !== "semana") out.push({ tipo: "doble", sub: s, texto: s.nombre + ": dos cobros iguales en " + diasEntre(x.fecha, y.fecha) + " días (¿cobro repetido?)" });
     }
     const p = proximoReal(s), dias = diasEntre(hoy(), p);
-    if (s.tipo !== "ingreso" && dias >= 0 && dias <= ((est.ajustes && est.ajustes.avisoDias) || 3)) out.push({ tipo: "pronto", sub: s, texto: s.nombre + " cobra " + (dias === 0 ? "hoy" : dias === 1 ? "mañana" : "en " + dias + " días") + ": " + Number(s.importe).toFixed(2) + " €" });
+    if (s.tipo !== "ingreso" && dias >= 0 && dias <= ((est.ajustes && est.ajustes.avisoDias) || 3)) out.push({ tipo: "pronto", sub: s, texto: s.nombre + " cobra " + (dias === 0 ? "hoy" : dias === 1 ? "mañana" : "en " + dias + " días") + ": " + euros(s.importe) });
     if (s.prueba && s.prueba >= hoy() && diasEntre(hoy(), s.prueba) <= 5) out.push({ tipo: "prueba", sub: s, texto: "La prueba gratis de " + s.nombre + " acaba " + (diasEntre(hoy(), s.prueba) === 0 ? "hoy" : "en " + diasEntre(hoy(), s.prueba) + " días") });
   }
   return out;

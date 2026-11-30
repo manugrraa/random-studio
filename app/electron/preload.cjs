@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   redElegirDestino: (nombre) => ipcRenderer.invoke("red-elegir-destino", nombre),
   // v3.14: el RandomEditor en su propia ventana
   abrirEditor: (req) => ipcRenderer.invoke("editor-abrir", req || {}),
+  abrirCash: () => ipcRenderer.invoke("cash-abrir"),   // (30-11) RandomCash en su ventana
   editorProgramar: (ruta) => ipcRenderer.invoke("editor-programar", ruta),
   onIrAProgramar: (cb) => { const h = (e, r) => cb(r); ipcRenderer.on("ir-a-programar", h); return () => ipcRenderer.removeListener("ir-a-programar", h); },
   editorListo: () => ipcRenderer.invoke("editor-listo"),

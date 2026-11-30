@@ -595,6 +595,21 @@ function abrirEditor(req) {
   return editorWin;
 }
 ipcMain.handle("editor-abrir", async (e, req) => { abrirEditor(req); return true; });
+// 30-11: RandomCash (sus cuentas, cifradas) en su propia ventana, con la sesión del perfil de la ventana principal
+let cashWin = null;
+ipcMain.handle("cash-abrir", async (e) => {
+  if (cashWin && !cashWin.isDestroyed()) { if (cashWin.isMinimized()) cashWin.restore(); cashWin.show(); cashWin.focus(); return true; }
+  let perfil = "";
+  try { perfil = await e.sender.executeJavaScript("localStorage.getItem('rs_perfil') || ''"); } catch (x) {}
+  cashWin = new BrowserWindow({ width: 1240, height: 860, minWidth: 380, minHeight: 600, backgroundColor: "#09090B", title: "RandomCash", show: false, autoHideMenuBar: true, icon: ICONO,
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false } });
+  cashWin.once("ready-to-show", () => { try { cashWin.show(); } catch (x) {} });
+  cashWin.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "cash", query: { perfil: String(perfil || "") } });
+  cashWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  cashWin.webContents.on("will-navigate", (ev, u) => { if (!u.startsWith("file:")) ev.preventDefault(); });
+  cashWin.on("closed", () => { cashWin = null; });
+  return true;
+});
 // 8/11 (fase 3): «Programar en redes» desde el editor: la ventana principal va al programador con ese vídeo resaltado
 ipcMain.handle("editor-programar", async (e, ruta) => {
   if (!mainWindow) return false;

@@ -84,7 +84,9 @@ export function App() {
   const [view, setView0] = useState(()=>{ try { const v = localStorage.getItem("rds_vista")||"calendar"; return v==="editor" ? "clips" : v==="randomchat" && chatEnVentana ? "calendar" : v; } catch(e){ return "calendar"; } });
   // v3.14: el RandomEditor es su propia ventana: «RandomEditor» la abre (o la trae delante) y no cambia de apartado
   // 2/11: el RandomChat igual (su ventana se mueve y se encoge donde él quiera)
-  const setView = v => { if(v==="editor"){ abrirEnEditor(); return; } if(v==="randomchat" && chatEnVentana){ window.studioFS.chatVentana(); return; } setView0(v); };
+  const setView = v => { if(v==="editor"){ abrirEnEditor(); return; }
+    // 30-11: RandomCash, en su ventana (PC) o en su página (móvil, con su propio icono)
+    if(v==="cash"){ if(window.studioFS && window.studioFS.abrirCash) window.studioFS.abrirCash(); else location.href = "cash.html"; return; } if(v==="randomchat" && chatEnVentana){ window.studioFS.chatVentana(); return; } setView0(v); };
   useEffect(()=>{ try { localStorage.setItem("rds_vista", view); } catch(e){} },[view]);
   const [plegada, setPlegada] = useState(()=>{ try { return localStorage.getItem("rds_barra_plegada")==="1"; } catch(e){ return false; } });
   useEffect(()=>{ try { localStorage.setItem("rds_barra_plegada", plegada?"1":"0"); } catch(e){} },[plegada]);
@@ -849,6 +851,7 @@ export function App() {
     {id:"convertidor", desc:"YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
     {id:"randomchat", desc:"El chat de los directos, en su propia ventana", label:"RandomChat", icon:Icons.chat, grupo:"produccion", pc:true},
     {id:"agent", desc:"Plantillas para Claude", label:"Agente", icon:Icons.sparkles, grupo:"asistente"},
+    ...(esAdmin(rolEquipo) ? [{id:"cash", desc:"Tus cuentas, cifradas", label:"RandomCash", icon:Icons.chart, grupo:"asistente"}] : []),
     ...(esAdmin(rolEquipo) ? [{id:"admin", desc:"Equipos, cuentas y accesos", label:"Administración", icon:Icons.shield, grupo:"abajo", badge:solicitudes}] : []),
     {id:"config", desc:"Cuenta, apartados y ajustes", label:"Configuración", icon:Icons.gear, grupo:"abajo"},
     {id:"trash", desc:"Vídeos borrados", label:"Papelera", icon:Icons.trash, badge:trash.length, grupo:"abajo"},

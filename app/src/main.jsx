@@ -4,6 +4,7 @@ import "./styles.css";
 import { App } from "./Principal";
 import { EditorApp } from "./editor/EditorApp";
 import { ChatApp } from "./chatventana";
+import { CashApp } from "./cash/CashApp";
 import { PantallaBloqueo, PantallaPerfiles, comprobarAcceso, entrarEnPerfil, usarPerfilPuesto } from "./perfiles";
 import { AvisoActualizacion, publicarSiToca } from "./actualizar";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
@@ -25,8 +26,16 @@ try {
 const esEditor = location.hash === "#editor";
 // 2/11: el RandomChat también en su propia ventana (#randomchat)
 const esChat = location.hash === "#randomchat";
+// 30-11: RandomCash (sus cuentas). En el PC, su ventana (#cash); en el móvil, cash.html (su propio icono). Tras volver de
+// Google (que siempre vuelve a la raíz), sessionStorage recuerda que se estaba entrando en RandomCash.
+let esCash = location.hash === "#cash" || /cash\.html$/i.test(location.pathname);
+try {
+  if (esCash) sessionStorage.setItem("rc_app", "1");
+  else if (sessionStorage.getItem("rc_app") === "1" && /[?&#](code|access_token|state|error)=/.test(location.search + location.hash)) esCash = true;   // vuelta de Google
+  else sessionStorage.removeItem("rc_app");
+} catch (e) {}
 const q = new URLSearchParams(location.search);
-if (esChat) usarPerfilPuesto(q.get("perfil"));     // (el perfil de la ventana principal: su sesión de YouTube)
+if (esChat || (esCash && q.get("perfil"))) usarPerfilPuesto(q.get("perfil"));     // (el perfil de la ventana principal: su sesión de YouTube)
 // vuelta de Google al pedir entrar con una cuenta (pantalla de perfiles)
 const codigoEntrar = q.get("state") === "rs_entrar" ? q.get("code") : null;
 if (codigoEntrar) history.replaceState(null, "", location.pathname);
@@ -42,7 +51,7 @@ function Inicio() {
     comprobarAcceso().then(r => {
       // v3.40.1: las historias siguen en marcha en cualquier perfil (y en esta pantalla): el escritorio publica su estado,
       // recoge órdenes y coge pedidos desde que se abre, con la sesión de RandomHistorias
-      if (!r.bloqueado && window.studioFS && !esEditor && !esChat) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); }
+      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); }
       const auto = r.auto || (vueltaGoogle && (r.lista || []).find(p => p.activo && p.id === localStorage.getItem("rs_perfil")) || {}).id;
       if (!r.bloqueado && auto && !codigoEntrar) entrarEnPerfil(auto).then(() => { setPerfil(auto); setEstado(r); });
       else setEstado(r);
@@ -54,8 +63,11 @@ function Inicio() {
   if (estado.bloqueado) return <PantallaBloqueo ip={estado.ip}/>;
   // el aviso de versión nueva también en la pantalla de cuentas (encima de todo)
   if (!perfil) return <><div style={{ position: "fixed", top: "env(safe-area-inset-top, 0px)", left: 0, right: 0, zIndex: 10000 }}><AvisoActualizacion/></div>
+    {esCash && <div style={{ textAlign: "center", padding: "calc(14px + env(safe-area-inset-top, 0px)) 16px 0", fontFamily: "Sora, sans-serif", fontWeight: 800, fontSize: 20 }}>
+      <span style={{ color: "#fff" }}>Random</span><span style={{ color: "#22C55E" }}>Cash</span>
+      <div style={{ fontFamily: "Inter, sans-serif", fontWeight: 500, fontSize: 13, color: "var(--text-2)", marginTop: 6 }}>Entra con tu cuenta del Studio para abrir tus cuentas</div></div>}
     <PantallaPerfiles onElegir={setPerfil} codigo={codigoEntrar} inicial={estado}/></>;
-  return <App/>;
+  return esCash ? <CashApp/> : <App/>;
 }
 
 // v3.37.5: cada botón «se hunde» un momento al pulsarlo, aunque el toque sea muy corto (en el móvil :active casi no se ve)
@@ -67,4 +79,4 @@ document.addEventListener("pointerdown", (e) => {
 }, { passive: true });
 document.addEventListener("touchstart", () => {}, { passive: true });   // iOS: sin esto no aplica :active
 
-ReactDOM.createRoot(document.getElementById("root")).render(esEditor ? <EditorApp/> : esChat ? <ChatApp/> : <Inicio/>);
+ReactDOM.createRoot(document.getElementById("root")).render(esEditor ? <EditorApp/> : esChat ? <ChatApp/> : (esCash && q.get("perfil")) ? <CashApp/> : <Inicio/>);

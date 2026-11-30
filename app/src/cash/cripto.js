@@ -70,7 +70,7 @@ export async function abrirCaja(cabecera, secreto, porCodigo) {
 export async function cambiarPin(cabecera, clave, pinNuevo) {
   const cruda = new Uint8Array(await sutil().exportKey("raw", clave));
   const sal = azar(16);
-  return { ...cabecera, iter: ITER, pin: { sal: aB64(sal), ...(await cifrarCon(await derivar(pinNuevo, sal, ITER), cruda)) } };
+  return { ...cabecera, iter: ITER, pinCambio: Date.now(), pin: { sal: aB64(sal), ...(await cifrarCon(await derivar(pinNuevo, sal, ITER), cruda)) } };
 }
 
 export async function cifrarDatos(clave, obj) {
