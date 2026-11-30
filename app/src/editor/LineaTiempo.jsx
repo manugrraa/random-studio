@@ -611,7 +611,8 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
               {pi.tipo==="audio" && <button onClick={()=>onPista("ducking", pi.id)} title={pi.ducking ? "Baja sola cuando se habla (auto ducking): pulsa para quitarlo" : "Bajar sola cuando se habla (auto ducking, para la música)"}
                 className={"rd-ico"+(pi.ducking?" on":"")} style={{width:24,height:24,fontSize:10.5,fontWeight:800}}>↘</button>}
               <button onClick={()=>onPista("bloqueada", pi.id)} title={pi.bloqueada ? "Pista bloqueada" : "Bloquear la pista"} className={"rd-ico"+(pi.bloqueada?" on":"")} style={{width:24,height:24}}>{pi.bloqueada ? "🔒" : "🔓"}</button>
-              {pi.tipo!=="video" && !pi.clips.length && (pi.tipo==="texto" || pi.tipo==="subtitulos" || proyecto.pistas.filter(x=>x.tipo==="audio").length>1) &&
+              {/* (4.26) también las de vídeo vacías (menos la principal) */}
+              {!pi.clips.length && pi.id!=="v1" && (pi.tipo!=="audio" || proyecto.pistas.filter(x=>x.tipo==="audio").length>1) &&
                 <button onClick={()=>onPista("quitar", pi.id)} title="Quitar la pista vacía" className="rd-ico" style={{width:20,height:24}}>×</button>}
             </div>))}
         </div>

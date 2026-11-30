@@ -295,6 +295,22 @@ export const tcLargo = (t, fps=30) => { t = Math.max(0, t||0); const f = Math.ro
    proyecto se ponen en orden (los que monta la IA o vienen de fuera): cada clip lleva el tipo de su pista (los textos,
    su tramo virtual desde TEXTO0) y en una pista nunca hay dos clips a la vez: lo que se pisa va a otra pista del mismo
    tipo (las de vídeo y texto, ENCIMA, para que se siga viendo igual). La principal no se toca. */
+/* 30-11 (4.26, él: «antes las pistas vacías se eliminaban solas y eso me encanta»): una pista que se queda VACÍA tras un
+   cambio (se le quitó o movió lo último) desaparece. Nunca la principal ni una bloqueada, y siempre queda una de audio
+   (para soltar música). Con `todas`, también las que ya estaban vacías (al abrir un proyecto). Las pistas nuevas que se
+   añaden a mano (vacías desde el principio) se quedan hasta que se usen y se vacíen. */
+export function quitarVaciadas(antes, despues, todas = false) {
+  const tenia = new Map((antes ? antes.pistas : []).map(x=>[x.id, x.clips.length]));
+  let audios = despues.pistas.filter(x=>x.tipo==="audio").length;
+  const ps = despues.pistas.filter(pi=>{
+    if(pi.clips.length || pi.id==="v1" || pi.bloqueada) return true;
+    if(!todas && !(tenia.get(pi.id) > 0)) return true;
+    if(pi.tipo==="audio"){ if(audios <= 1) return true; audios--; }
+    return false;
+  });
+  return ps.length === despues.pistas.length ? despues : {...despues, pistas: ps};
+}
+
 export function normalizar(p, limpiarSubs = true) {
   const out = [], usados = new Set((p.pistas || []).map(x=>x.id));
   for(const pi of p.pistas || []){

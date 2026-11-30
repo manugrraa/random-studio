@@ -44,3 +44,12 @@ con clips; la principal siempre sale). Se guarda en el PROYECTO como `p.subs_pis
 `clon/subtitulos.py` › `transcribir`: usa `p["subs_pista"]`; si no, la de id `v1` (antes cogía la PRIMERA pista de vídeo de
 la lista, que podía ser una vacía de encima y daba «la pista principal está vacía»). Los cortes de las tarjetas salen de los
 clips de esa pista.
+
+### 4.26 (30-11): se escucha EL MONTAJE (sin huecos)
+Él: «los subtítulos eran lo más fuerte y ahora dejan muchos huecos». Causa: `palabras_de` transcribía el ARCHIVO entero (un
+directo de 2,5 min) y luego recortaba por clips; Whisper (con VAD) se saltaba frases enteras de los trozos usados (en su
+«RandomVerso - Actualización V0.2»: 56 palabras de 90). Ahora `clon/subtitulos.py` › `_palabras_montaje`: si la pista
+escuchada dura ≤ 10 min, ffmpeg monta su sonido como suena en la línea de tiempo (atrim + velocidad + adelay + amix; sin los
+clips silenciados, salvo que lo estén todos) y Whisper escucha eso: las palabras salen ya en tiempo de la línea de tiempo.
+Caché `transcripciones/montaje_<md5>.json` por montaje (cambiar un corte = volver a escuchar, unos segundos en un Short).
+Pistas de más de 10 min: como antes (archivo a archivo).

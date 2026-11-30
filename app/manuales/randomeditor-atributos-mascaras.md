@@ -63,6 +63,13 @@ y para abajo»; «cuando la máscara se va por la derecha no puedes recuperarla:
 - Prueba: `prueba_capas.mjs` (scratchpad del 30-11) y una exportación de 3 s con la cámara (máscara 0-738) en la principal y
   el fondo en una pista debajo.
 
+## Pistas vacías (4.26)
+Él: «antes las pistas vacías se eliminaban solas». `modelo.js` › `quitarVaciadas(antes, despues, todas)`: en `poner` (cada
+cambio) y al acabar un arrastre (`alGesto("fin")`) se quita la pista que se ha quedado vacía por ese cambio; al abrir un
+proyecto, todas las vacías. Nunca la principal (v1) ni una bloqueada, y siempre queda una de audio. Las que se añaden a mano
+(vacías desde el principio) se quedan hasta que se usen. Durante el arrastre no se quitan (las filas no se mueven bajo el
+ratón). Y el × de «Quitar la pista vacía» sale también en las de vídeo.
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,
@@ -77,4 +84,5 @@ En la ventana de pruebas (sin foco) `blur()` no dispara: probar los campos con E
 
 ## Historial
 - 4.23.0 (30-11): atributos, máscaras y predefinidas.
+- 4.26.0 (30-11): pistas vacías fuera solas; subtítulos escuchando el montaje.
 - 4.24.0 (30-11): capas en el orden de la línea de tiempo (visor y exportación), grupos entre pistas, visor-lienzo.

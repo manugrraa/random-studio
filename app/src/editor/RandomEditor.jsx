@@ -69,7 +69,7 @@ export function RandomEditor({ toast }) {
   // (8/11, fallo: escribir un texto y luego pulsar un botón desordenaba el deshacer) un gesto abierto se cierra antes
   const cerrarGesto = () => { const g = gesto.current; if(!g) return; gesto.current = null; if(g !== pRef.current){ pasado.current = [...pasado.current.slice(-150), g]; futuro.current = []; } };
   const horas = useRef(new WeakMap());      // (8/11, historial) cuándo se llegó a cada estado
-  const poner = nuevo => { if(nuevo === pRef.current) return; cerrarGesto(); horas.current.set(nuevo, Date.now()); pasado.current = [...pasado.current.slice(-150), pRef.current]; futuro.current = []; pRef.current = nuevo; sucio.current = true; repintar(x=>x+1); };
+  const poner = nuevo => { if(nuevo === pRef.current) return; cerrarGesto(); nuevo = M.quitarVaciadas(pRef.current, nuevo); horas.current.set(nuevo, Date.now()); pasado.current = [...pasado.current.slice(-150), pRef.current]; futuro.current = []; pRef.current = nuevo; sucio.current = true; repintar(x=>x+1); };
   // (8/11, fase 2: clips CONECTADOS, Final Cut) lo que hay encima de un clip de la principal se mueve con él
   const conectadosRef = useRef(true);
   const conectados = (antes, despues) => conectadosRef.current ? M.conectar(antes, despues) : despues;
@@ -84,7 +84,7 @@ export function RandomEditor({ toast }) {
   const alGesto = (fase, nuevo) => {
     if(fase === "inicio") gesto.current = pRef.current;
     else if(fase === "durante"){ const n = M.ordenar(M.rejilla(nuevo)); pRef.current = M.rejilla(gesto.current ? conectados(gesto.current, n) : n); sucio.current = true; repintar(x=>x+1); }
-    else { const g = gesto.current; gesto.current = null; if(g && g !== pRef.current){ horas.current.set(pRef.current, Date.now()); pasado.current = [...pasado.current.slice(-150), g]; futuro.current = []; repintar(x=>x+1); } }
+    else { const g = gesto.current; gesto.current = null; if(g && g !== pRef.current){ pRef.current = M.quitarVaciadas(g, pRef.current); horas.current.set(pRef.current, Date.now()); pasado.current = [...pasado.current.slice(-150), g]; futuro.current = []; repintar(x=>x+1); } }
   };
 
   const reloj = useRef(crearReloj()).current;
@@ -634,7 +634,7 @@ export function RandomEditor({ toast }) {
     if(!callado) toast("Proyecto guardado");
     return r.ruta;
   };
-  const cargarProyecto = pr => { pRef.current = M.ordenar(M.rejilla(M.normalizar({...M.nuevoProyecto(), ...pr}))); pasado.current = []; futuro.current = []; sucio.current = false; setSel(new Set()); repintar(x=>x+1); setTimeout(()=>{ ir(0); ajustar(); }, 60); };
+  const cargarProyecto = pr => { pRef.current = M.quitarVaciadas(null, M.ordenar(M.rejilla(M.normalizar({...M.nuevoProyecto(), ...pr}))), true); pasado.current = []; futuro.current = []; sucio.current = false; setSel(new Set()); repintar(x=>x+1); setTimeout(()=>{ ir(0); ajustar(); }, 60); };
   const abrir = async nombre => {
     if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Abrir otro proyecto igualmente?")) return;
     const r = await window.studioFS.redAbrir(nombre); if(r.error){ toast(r.error); return; } cargarProyecto(r.proyecto);
