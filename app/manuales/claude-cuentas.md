@@ -19,7 +19,7 @@ esperar (la historia se reintenta en 1 min con la otra). Solo si TODAS están si
   - Permisos por cuenta: `userData/claude-<cuenta>.token` (cifrados con safeStorage; nunca van al servidor).
   - Elección y límites: `userData/claude-cuentas.json` `{ elegida, cuando, limites: { cuenta: hasta }, migrada }`.
   - `cuentaActiva()` decide la cuenta; `entornoClaude(extra, cuenta)` pone su permiso en `CLAUDE_CODE_OAUTH_TOKEN` y el
-    nombre en `RS_CLAUDE_CUENTA`; `limiteDe(texto, cuenta)` aparta la cuenta que llegó al límite.
+    nombre en `RS_CLAUDE_CUENTA`; `limiteDe(texto, cuenta, perfil)` aparta la cuenta que llegó al límite (30-11: solo reintenta en 1 min si la próxima tarea de ESE perfil irá con otra cuenta libre; `generar(prompt, {perfil})` gasta de la cuenta de ese perfil, las ideas de RandomHistorias pasan "randomhistorias").
   - `leerUso()` lee el uso de cada cuenta (`uso.cuentas`); arriba va el de la activa (compatible con antes).
   - IPC: `claude-cuentas`, `claude-cuenta-guardar`, `claude-cuenta-probar`, `claude-cuenta-renombrar`, `claude-elegir`.
   - Migración: el `claude.token` de antes pasa a ser la cuenta «maggi» (se puede renombrar en Ajustes).

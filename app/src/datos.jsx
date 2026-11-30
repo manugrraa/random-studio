@@ -293,20 +293,26 @@ export async function googleElegirCuenta(scope){
   window.location.href = authUrl;
   return null;
 }
-export async function ytRefreshWithToken(){
-  const t = ytGetTokens();
-  if(!t || !t.refresh_token) return false;
-  try {
-    const res = await fetch(YT_BACKEND + "/api/auth/refresh", {
-      method:"POST", headers:{ "Content-Type":"application/json", ...(await cabecerasEquipo("POST", "/api/auth/refresh")) },
-      body: JSON.stringify({ refreshToken: t.refresh_token })
-    });
-    const data = await res.json().catch(()=>({}));
-    if(res.status===401){ ytClearTokens(); return false; } // refresh token revocado de verdad
-    if(!res.ok || !data.success || !data.access_token) return false;
-    ytSaveTokens({ ...t, access_token: data.access_token, expires_at: Date.now() + (data.expires_in||3600)*1000 });
-    return true;
-  } catch(e){ return false; }
+// (30-11) UNA renovación a la vez (antes, al caducar el token cada hora, 4-7 partes de la app pedían a la vez) y con tope
+let _refrescando = null;
+export function ytRefreshWithToken(){
+  if(_refrescando) return _refrescando;
+  _refrescando = (async () => {
+    const t = ytGetTokens();
+    if(!t || !t.refresh_token) return false;
+    try {
+      const res = await fetch(YT_BACKEND + "/api/auth/refresh", {
+        method:"POST", headers:{ "Content-Type":"application/json", ...(await cabecerasEquipo("POST", "/api/auth/refresh")) },
+        body: JSON.stringify({ refreshToken: t.refresh_token }), ...conTope(15000)
+      });
+      const data = await res.json().catch(()=>({}));
+      if(res.status===401){ ytClearTokens(); return false; } // refresh token revocado de verdad
+      if(!res.ok || !data.success || !data.access_token) return false;
+      ytSaveTokens({ ...(ytGetTokens() || t), access_token: data.access_token, expires_at: Date.now() + (data.expires_in||3600)*1000 });
+      return true;
+    } catch(e){ return false; }
+  })().finally(() => { _refrescando = null; });
+  return _refrescando;
 }
 
 // Inicia el login de Google con flujo de CÓDIGO (access_type=offline → refresh token
@@ -362,7 +368,8 @@ export function ytSilentRefresh(){
         const h = new URLSearchParams(String(hash||"").replace(/^#/,""));
         const at = h.get("access_token");
         if(at){
-          ytSaveTokens({ access_token: at, expires_at: Date.now() + (parseInt(h.get("expires_in")||"3600",10))*1000 });
+          // (30-11) sin perder el refresh_token: antes se borraba y a la hora la sesión caducaba sin arreglo («Sin conexión» fijo)
+          ytSaveTokens({ ...(ytGetTokens() || {}), access_token: at, expires_at: Date.now() + (parseInt(h.get("expires_in")||"3600",10))*1000 });
           return true;
         }
         return false;
@@ -391,7 +398,7 @@ export function ytSilentRefresh(){
         const data = ev.data || {};
         if(data.type === "yt_silent_token"){
           if(data.access_token){
-            ytSaveTokens({ access_token: data.access_token, expires_at: Date.now() + (parseInt(data.expires_in||"3600",10))*1000 });
+            ytSaveTokens({ ...(ytGetTokens() || {}), access_token: data.access_token, expires_at: Date.now() + (parseInt(data.expires_in||"3600",10))*1000 });
             cleanup(true);
           } else cleanup(false);
         }
@@ -412,7 +419,9 @@ export async function ytEnsureToken(){
   if(!ytIsConnected()) return false;
   // Con refresh token la renovación es silenciosa y no caduca nunca
   if(await ytRefreshWithToken()) return true;
-  // Respaldo del flujo antiguo (iframe con prompt=none)
+  // Respaldo del flujo antiguo (iframe con prompt=none): solo sin refresh_token (con él, la silenciosa no aporta y antes lo borraba)
+  const t = ytGetTokens();
+  if(t && t.refresh_token) return false;
   return await ytSilentRefresh();
 }
 
@@ -1055,7 +1064,9 @@ export function mergeById(localArr, remoteArr, localTombs, remoteTombs) {
     if(!item || !item.id) return;
     const prev = byId[item.id];
     const ts = item.updatedAt || item.createdAt || 0;
-    if(!prev || ts > (prev.updatedAt || prev.createdAt || 0)) byId[item.id] = item;
+    const pts = prev ? (prev.updatedAt || prev.createdAt || 0) : 0;
+    // (30-11) en empate decide el contenido (igual en los dos equipos): antes cada uno se quedaba con lo suyo y se pisaban en bucle
+    if(!prev || ts > pts || (ts === pts && JSON.stringify(item) > JSON.stringify(prev))) byId[item.id] = item;
   };
   (localArr||[]).forEach(i=>consider(i,false));
   (remoteArr||[]).forEach(i=>consider(i,true));

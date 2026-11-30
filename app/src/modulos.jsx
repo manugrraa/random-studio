@@ -34,10 +34,10 @@ async function guardarEnNube(perfil, apartados) {
   perfil.apartados = apartados;
   avisar();
   try {
-    const [{ cloudToken, YT_BACKEND }, { accesoApi }, { comoPerfil }] = await Promise.all([import("./datos"), import("./seguridad"), import("./perfil_estado")]);
+    const [{ cloudToken, YT_BACKEND }, { accesoApi }] = await Promise.all([import("./datos"), import("./seguridad")]);
     const pe = perfilYEmpresa();
     const token = await cloudToken();
-    await comoPerfil(pe.e.id, () => accesoApi(YT_BACKEND, "negocio", token, { que: "editar", id: perfil.id, apartados }));
+    await accesoApi(YT_BACKEND, "negocio", token, { que: "editar", id: perfil.id, apartados }, pe.e.id);
   } catch (e) { window.dispatchEvent(new CustomEvent("rs-toast", { detail: "No se pudieron guardar los apartados en la nube: " + (e.message || e) })); }
 }
 export function ponerModulo(id, encendido) {
@@ -179,9 +179,9 @@ export function NegociosPanel({ toast }) {
   if (!pe || pe.p !== pe.e) return null;
   const negocios = PERFILES.filter(x => x.padre === pe.e.id);
   const llamar = async (cuerpo) => {
-    const [{ cloudToken, YT_BACKEND }, { accesoApi }, { comoPerfil }] = await Promise.all([import("./datos"), import("./seguridad"), import("./perfil_estado")]);
+    const [{ cloudToken, YT_BACKEND }, { accesoApi }] = await Promise.all([import("./datos"), import("./seguridad")]);
     const token = await cloudToken();
-    return comoPerfil(pe.e.id, () => accesoApi(YT_BACKEND, "negocio", token, cuerpo));
+    return accesoApi(YT_BACKEND, "negocio", token, cuerpo, pe.e.id);
   };
   const crear = async () => {
     const nombre = nuevo.trim();

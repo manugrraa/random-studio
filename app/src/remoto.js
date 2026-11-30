@@ -36,15 +36,20 @@ export async function remotoApi(metodo, cuerpo) {
   }
   return remotoLlamar(metodo, cuerpo, "");
 }
+// (30-11) sin respuesta en 20 s, la llamada se corta: con el servidor lento, las vueltas de 20 s se amontonaban
+const conTope = () => { try { return AbortSignal.timeout(20000); } catch (e) { return undefined; } };
+// (30-11) el error lleva el código HTTP (p. ej. 404: el pedido ya no existe)
+const errorDe = (j, r) => { const e = new Error(j.error || ("Error " + r.status)); e.status = r.status; return e; };
 async function remotoLlamar(metodo, cuerpo, q) {
   const token = await tokenTrabajo();
   const r = await fetch(YT_BACKEND + "/api/remoto" + q, {
     method: metodo,
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo(metodo, "/api/remoto")) },
     body: metodo === "GET" ? undefined : JSON.stringify(cuerpo || {}),
+    signal: conTope(),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  if (!r.ok || !j.success) throw errorDe(j, r);
   if (j.timbre) fijarTimbre(j.timbre);
   return j;
 }
@@ -91,6 +96,9 @@ let _toast = null, _base = null, _kitVivo = null, _kitPropio = null, _basePendie
 let _kitPendiente = false, _otros = [], _igualarAhora = null, _publicarPronto = null;
 // (10-11) lo último que se publicó (para no repetir el estado entero si no cambió) y si el servidor sabe de «latidos»
 const _publicado = { firma: "", cuando: 0, latido: null };
+// (30-11) subidas a Drive (Short, voces, animatic) que fallaron: «id:que» → { n, hasta }. Se reintentan a los 10 min, 20, 40…
+// (máx. 6 h); antes se repetían cada ~20 s sin fin
+const _frenoDrive = {};
 let _recogido = 0;
 const publicarYa = () => { try { _publicarPronto && _publicarPronto(); } catch (e) {} };
 const miKitHuella = () => ((_kitVivo && _kitVivo.huella) || "") + "/" + ((_kitPropio && _kitPropio.huella) || "");
@@ -106,9 +114,10 @@ export function iniciarRemotoEscritorio(t) {
   _iniciado = true;
   let subiendo = false;
 
-  const publicar = async () => {
+  // (devuelve false si el servidor no contestó: lo usa el freno de «publicar», más abajo)
+  const publicarUna = async () => {
     if (!navigator.onLine) return;
-    try { await tokenTrabajo(); } catch (e) { return; }
+    try { await tokenTrabajo(); } catch (e) { return false; }
     const [l0, t, aj, id] = await Promise.all([s.historiasLista(), s.historiasTareaEstado(), s.estudioAjustes(), s.estudioIdeas()]);
     // sin el proyecto de historias (p. ej. el ordenador antes de prepararlo) se publica igual: así se ve que está encendido
     const l = l0 && l0.ok ? l0 : { ok: true, historias: [] };
@@ -117,20 +126,28 @@ export function iniciarRemotoEscritorio(t) {
     if (kEnt !== _kEntregadas) { const primera = _kEntregadas === null; _kEntregadas = kEnt; if (!primera) sincronizarTerminadas(true); }
     // Drive: el Short entregado (si está activado) y lo que espera revisión de voces o animatic, de uno en uno
     if (!subiendo && driveConectadoTrabajo()) {
-      const lista = aj.ajustes.driveAuto && l.historias.find(h => !h.legado && h.entregada && !h.drive);
+      const frenada = (h, q) => ((_frenoDrive[h.id + ":" + q] || {}).hasta || 0) > Date.now();
+      const lista = aj.ajustes.driveAuto && l.historias.find(h => !h.legado && h.entregada && !h.drive && !frenada(h, "short"));
       const pend = lista ? { h: lista, que: "short" } : null;
       // (v3.43.3) también si la de Drive es más vieja que la del disco (tras pedir cambios), y el animatic de TODAS las
       // historias aunque no esté en revisión: así se ve dentro de la app desde cualquier equipo y desde el móvil
       const vieja = (h, q) => { const d = (h.driveRevision || {})[q]; return !d || !!(h.revMs && h.revMs[q] && Date.parse(d.fecha) < h.revMs[q]); };
       const rev = !pend && l.historias.map(h => ({ h, e: (h.etapas || []).find(x => x.estado === "revisar" && (x.id === "voces" || x.id === "animatic")) }))
-        .find(x => x.e && vieja(x.h, x.e.id));
-      const anim = !pend && !rev && l.historias.find(h => h.revMs && h.revMs.animatic && vieja(h, "animatic"));
+        .find(x => x.e && vieja(x.h, x.e.id) && !frenada(x.h, x.e.id));
+      const anim = !pend && !rev && l.historias.find(h => h.revMs && h.revMs.animatic && vieja(h, "animatic") && !frenada(h, "animatic"));
       const tarea = pend || (rev && { h: rev.h, que: rev.e.id }) || (anim && { h: anim, que: "animatic" });
       if (tarea) {
         subiendo = true;
+        const clave = tarea.h.id + ":" + tarea.que;
+        const fallo = (err) => {
+          if (/Ya se est[áa] subiendo/i.test(err)) return;
+          const n = ((_frenoDrive[clave] || {}).n || 0) + 1, espera = Math.min(6 * 3600000, 10 * 60000 * 2 ** (n - 1));
+          _frenoDrive[clave] = { n, hasta: Date.now() + espera };
+          anotar("drive", "no se pudo subir " + tarea.que + " de " + tarea.h.id + " a Drive (vez " + n + "): " + err + " · se reintenta en " + Math.round(espera / 60000) + " min");
+        };
         driveTokenTrabajo().then(dt => s.estudioDriveSubir(tarea.h.id, dt, perfilDrive(), tarea.que))
-          .then(r => { if (r.ok && tarea.que === "short" && toast) toast("☁️ «" + tarea.h.titulo + "» ya está en tu Drive"); })
-          .catch(() => {}).finally(() => { subiendo = false; });
+          .then(r => { if (r && r.ok) { delete _frenoDrive[clave]; if (tarea.que === "short" && toast) toast("☁️ «" + tarea.h.titulo + "» ya está en tu Drive"); } else fallo((r && r.error) || "?"); })
+          .catch((e) => fallo((e && e.message) || String(e))).finally(() => { subiendo = false; });
       }
     }
     // avisos al móvil: lo que acaba de cambiar desde la última vuelta (se recuerda para no repetir tras reiniciar)
@@ -207,8 +224,13 @@ export function iniciarRemotoEscritorio(t) {
     /* (10-11, Vercel pausó el servidor: 12 GB/mes de «Fast Origin Transfer», casi todo esto) el estado entero (~44 KB) solo
      * se manda cuando CAMBIA algo que se vea; si no, un «sigo vivo» de unos bytes (o, con el servidor de antes, el estado
      * entero cada 60 s: «en línea» dura 90 s). Las líneas del registro de la tarea no cuentan como cambio. */
+    // (30-11) sin el disco a la décima ni los tiempos del render (render.en cambia en cada plano): se publicaban ~44 KB cada
+    // 20 s. Del render solo cuenta el plano
+    const soloPlano = (r) => (r ? { plano: r.plano } : null);
     const firma = JSON.stringify({ ...datos, ts: 0, claudeUso: null,
-      tarea: datos.tarea ? { ...datos.tarea, ultimas: null, acciones: null, paso: null, accion: null } : null,
+      capacidad: { ...datos.capacidad, disco: datos.capacidad.disco == null ? null : Math.round(Number(datos.capacidad.disco)) },
+      fondo: datos.fondo ? { ...datos.fondo, render: soloPlano(datos.fondo.render) } : null,
+      tarea: datos.tarea ? { ...datos.tarea, ultimas: null, acciones: null, paso: null, accion: null, render: soloPlano(datos.tarea.render) } : null,
       ligeras: (datos.ligeras || []).map(x => ({ id: x.id, etapa: x.etapa })) });
     const hace = Date.now() - _publicado.cuando;
     if (firma === _publicado.firma && hace < 5 * 60000) {
@@ -217,12 +239,23 @@ export function iniciarRemotoEscritorio(t) {
         const lt = await remotoApi("POST", { accion: "latido" }).catch(e => (/no v[aá]lid|desconocid|400/i.test(e.message) ? { viejo: true } : null));
         if (lt && !lt.viejo) { _publicado.cuando = Date.now(); if (lt.otros) { _otros = lt.otros; vigilarOtros(_otros); igualarBase(_otros, t).catch(() => {}); } if (aj.origen) bajarEntregas().catch(() => {}); return; }
         if (lt && lt.viejo) _publicado.latido = false;
-        else return;
+        else return false;
       }
     }
     const r = await remotoApi("POST", { accion: "publicar", datos }).catch(() => null);
     if (r) { _publicado.firma = firma; _publicado.cuando = Date.now(); _otros = r.otros || []; vigilarOtros(_otros); igualarBase(_otros, t).catch(() => {}); }
     if (aj.origen) bajarEntregas().catch(() => {});
+    return !!r;
+  };
+  // (30-11) una sola publicación a la vez (cada 20 s y con el servidor lento se solapaban) y, si el servidor falla, freno:
+  // 20 s·2^fallos, como mucho 5 min
+  let publicando = false, fallosPub = 0, pubTras = 0;
+  const publicar = async () => {
+    if (publicando || Date.now() < pubTras) return;
+    publicando = true;
+    try { if ((await publicarUna()) === false) throw new Error("sin servidor"); fallosPub = 0; pubTras = 0; }
+    catch (e) { fallosPub++; pubTras = Date.now() + Math.min(5 * 60000, 20000 * 2 ** fallosPub); }
+    finally { publicando = false; }
   };
   // v3.43.3: el portátil guarda TODAS las historias terminadas en Vídeos RDR\Editados\RandomHistorias\<TÍTULO>\: las que
   // termina otro equipo (y sube a Drive) las baja de allí. Se mira cada 2 min, de una en una.
@@ -331,7 +364,7 @@ export function iniciarRemotoEscritorio(t) {
       if (ok && !(b.instaladaKit && b.instaladaKit.huella === ok.kitVivo.huella)) pend.push({ cual: "kit", o: ok });
       if (!pend.length) { _basePendiente = null; return; }
       // ocupado ahora: se instala en el primer hueco entre etapas (la vuelta del trabajador)
-      if (t && t.activa) { _basePendiente = pend; return; }     // (v3.49.1) con un render de fondo SÍ se instala: cada acto carga el kit al empezar
+      if (t && (t.activa || (t.ligeras || []).length)) { _basePendiente = pend; return; }     // (v3.49.1) con un render de fondo SÍ se instala: cada acto carga el kit al empezar (30-11: con ligeras de Claude, no)
       await instalarPaquetes(pend);
     } finally { baseOcupada = false; }
   };
@@ -355,10 +388,18 @@ export function iniciarRemotoEscritorio(t) {
   s.onHistoriasProgreso && s.onHistoriasProgreso((d) => { if (["fin", "terminado", "espera", "driveListo"].includes(d.tipo)) publicarPronto(); });
   alCambiarDisponible(publicarPronto);
 
-  const recoger = async () => {
-    if (!navigator.onLine) return;
+  // (30-11) una sola recogida a la vez; si suena el timbre mientras tanto, se repite al acabar. Si el servidor falla, freno
+  // (20 s·2^fallos, máx. 5 min), salvo cuando la pide el timbre («ya»)
+  let recogiendo = false, otraVez = false, fallosRec = 0, recTras = 0;
+  const recoger = async (ya) => {
+    if (recogiendo) { if (ya) otraVez = true; return; }
+    if (!navigator.onLine || (!ya && Date.now() < recTras)) return;
+    recogiendo = true;
+    try { await recogerUna(); } finally { recogiendo = false; if (otraVez) { otraVez = false; setTimeout(() => recoger(true), 500); } }
+  };
+  const recogerUna = async () => {
     _recogido = Date.now();
-    let r; try { r = await remotoApi("POST", { accion: "recoger" }); } catch (e) { return; }
+    let r; try { r = await remotoApi("POST", { accion: "recoger" }); fallosRec = 0; recTras = 0; } catch (e) { fallosRec++; recTras = Date.now() + Math.min(5 * 60000, 20000 * 2 ** fallosRec); return; }
     for (const o of r.ordenes || []) {
       let ok = true, txt = "";
       try { const x = await ejecutar(o); if (x && x.ok === false) { ok = false; txt = x.error || ""; } }
@@ -386,7 +427,7 @@ export function iniciarRemotoEscritorio(t) {
   // v3.41: con el timbre, las órdenes llegan al instante; las vueltas de siempre quedan de respaldo, más espaciadas
   const kitOido = {};
   alTimbre((d) => {
-    if (d.que === "orden") recoger();
+    if (d.que === "orden") recoger(true);
     // (20-11) la lista compartida de terminadas cambió (también suena con lo que pone este equipo: solo trae lo nuevo)
     if (d.que === "terminadas") setTimeout(() => sincronizarTerminadas(true), 1500);
     // (3-11) otro equipo publica con otra huella del kit: me pongo al día al momento
@@ -395,7 +436,8 @@ export function iniciarRemotoEscritorio(t) {
   // (10-11) publicar mira cada 20 s, pero solo llama al servidor si algo cambió (o el latido de cada minuto); las órdenes
   // llegan al momento por el timbre: la vuelta de respaldo, cada minuto
   setInterval(publicar, 20000);
-  setInterval(() => { if (!timbreConectado() || Date.now() - _recogido > 55000) recoger(); }, 20000);
+  // (30-11) con el timbre conectado, la vuelta de respaldo cada 5 min (las órdenes llegan por el timbre); sin él, como antes
+  setInterval(() => { if (!timbreConectado() || Date.now() - _recogido > 5 * 60000) recoger(); }, 20000);
   // (20-11) la lista compartida de terminadas: al poco de arrancar, al bajar un Short y, de respaldo, cada 10 min
   setTimeout(() => sincronizarTerminadas(true), 15000);
   setInterval(() => sincronizarTerminadas(false), 10 * 60000);
@@ -426,9 +468,10 @@ export async function pedidosApi(metodo, cuerpo) {
     method: metodo,
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo(metodo, "/api/pedidos")) },
     body: metodo === "GET" ? undefined : JSON.stringify(cuerpo || {}),
+    signal: conTope(),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  if (!r.ok || !j.success) throw errorDe(j, r);
   if (j.timbre) fijarTimbre(j.timbre);
   return j;
 }
@@ -698,7 +741,7 @@ async function pasarAlPortatil(pid, id, para) {
   // v3.45.11: cada paso queda escrito en el pedido (se ve en la cola y desde el otro equipo): antes, si algo fallaba, la
   // historia se quedaba «esperando» sin que nadie supiera por qué
   // (19-11) el último motivo vuelve como error: el detalle del pedido se pisa en la vuelta siguiente y no se veía por qué falló
-  let motivo = "";
+  let motivo = "", rvPrev = null;
   const nota = (det) => { motivo = det; return pedidosApi("POST", { accion: "estado", id: Number(pid), estado: "trabajando", detalle: "➡️ pasar al otro equipo: " + det }).catch(() => {}); };
   const no = () => ({ traspasado: false, error: motivo ? "No se pudo pasar: " + motivo : undefined });
   const c = await pedidosApi("POST", { accion: "fase_blender", id: Number(pid), consulta: true, ...(para ? { para } : {}) });
@@ -711,6 +754,7 @@ async function pasarAlPortatil(pid, id, para) {
     const g = await pedidosApi("GET");
     const ped = (g.pedidos || []).find(x => Number(x.id) === Number(pid));
     const rv = ped && ped.args && ped.args.relevo;
+    rvPrev = rv || null;
     if (!para && rv && rv.archivo && rv.fecha && s.estudioCambiadoDesde && ["escribir", "escena", "animatic"].includes(rv.etapa)) {
       const ch = await s.estudioCambiadoDesde(id, rv.fecha);
       if (ch && ch.ok && !ch.cambiado) { await nota("uso la copia que ya está en Drive"); return pedidosApi("POST", { accion: "fase_blender", id: Number(pid), relevo: { archivo: rv.archivo, md5: rv.md5, tam: rv.tam } }); }
@@ -723,6 +767,10 @@ async function pasarAlPortatil(pid, id, para) {
   await nota("subiendo la copia a Drive…");
   const up = await s.estudioRelevoSubir(id, await driveTokenTrabajo());
   if (!up || !up.ok) { await nota("no se pudo subir a Drive: " + ((up && up.error) || "?")); return no(); }
+  // (30-11) la copia nueva (mismo nombre en Drive) se apunta YA en el pedido: si el pase no salía, el pedido se quedaba con el
+  // md5 de la anterior y el equipo que la recibía la rechazaba («no es idéntica»)
+  await pedidosApi("POST", { accion: "relevo", id: Number(pid), relevo: { archivo: up.archivo, md5: up.md5, tam: up.tam, etapa: (rvPrev && rvPrev.etapa) || "" } })
+    .catch(e => anotar("relevo", "la copia nueva de " + id + " no quedó apuntada en el pedido: " + ((e && e.message) || e)));
   const f = await pedidosApi("POST", { accion: "fase_blender", id: Number(pid), relevo: { archivo: up.archivo, md5: up.md5, tam: up.tam }, ...(para ? { para } : {}) });
   if (!f || !f.traspasado) { await nota("el servidor no la dejó pasar: " + ((f && (f.error || (f.pasar === false ? "el otro equipo ya no está disponible" : ""))) || "?")); return no(); }
   return f;
@@ -789,16 +837,32 @@ export function iniciarTrabajador(t) {
   let ocupadoCogiendo = false, ultimoAviso = {};
   let pedidosNuevos = true, reclamadoA = 0;       // (10-11) ver «coger trabajo nuevo»
   const detalles = {};
+  // (30-11) tras un fallo del servidor, 5 min antes de repetir el mismo aviso (antes, cada 15 s para siempre); y si el
+  // servidor dice que el pedido no existe, se da por cerrado
+  const frenoAviso = {}, _perdidos = new Set();
+  const pedidoPerdido = (e) => !!e && (e.status === 404 || /no existe|not found/i.test(e.message || ""));
+  const cerrarPerdido = (pid, e) => {
+    if (_perdidos.has(String(pid))) return;
+    _perdidos.add(String(pid));
+    const m = mios(); if (m[pid] && !m[pid].fin) { m[pid].fin = true; guardarMios(m); }
+    anotar("equipo", "el pedido " + pid + " ya no existe en el servidor: se da por cerrado", { error: (e && e.message) || "" });
+  };
   const avisarDetalle = (pid, det) => {
-    if (detalles[pid] === det) return;
+    if (detalles[pid] === det || (frenoAviso["d" + pid] || 0) > Date.now()) return;
     detalles[pid] = det;
-    pedidosApi("POST", { accion: "estado", id: Number(pid), estado: "trabajando", detalle: det }).catch(() => { delete detalles[pid]; });
+    pedidosApi("POST", { accion: "estado", id: Number(pid), estado: "trabajando", detalle: det }).catch((e) => {
+      if (pedidoPerdido(e)) return cerrarPerdido(pid, e);
+      delete detalles[pid]; frenoAviso["d" + pid] = Date.now() + 5 * 60000;
+    });
   };
   const avisarPedido = (id, estado, extra) => {
     const k = id + estado + (estado === "trabajando" && extra && extra.detalle ? ":" + extra.detalle : "");   // (v3.41.9) el detalle cuenta
-    if (ultimoAviso[k]) return Promise.resolve();
+    if (ultimoAviso[k] || (frenoAviso[k] || 0) > Date.now()) return Promise.resolve();
     ultimoAviso[k] = 1;
-    return pedidosApi("POST", { accion: "estado", id, estado, ...(extra || {}) }).catch(() => { delete ultimoAviso[k]; });
+    return pedidosApi("POST", { accion: "estado", id, estado, ...(extra || {}) }).catch((e) => {
+      if (pedidoPerdido(e)) return cerrarPerdido(id, e);
+      delete ultimoAviso[k]; frenoAviso[k] = Date.now() + 5 * 60000;
+    });
   };
 
   // los fallos de una etapa de una historia de la cola
@@ -824,7 +888,8 @@ export function iniciarTrabajador(t) {
     // actualizar, y esas historias se quedaban paradas para siempre)
     if (p) {
       const x = m[p];
-      x.fallos = (x.fallos || 0) + 1; x.reintentar = Date.now() + 2 * 60000; x.parada = x.fallos >= 3; guardarMios(m);
+      // (30-11) «parar»: la etapa terminó 3 veces sin dejarse hecha (historias.cjs): se para ya, sin más intentos de Opus
+      x.fallos = d.parar ? Math.max(3, (x.fallos || 0) + 1) : (x.fallos || 0) + 1; x.reintentar = Date.now() + 2 * 60000; x.parada = x.fallos >= 3; guardarMios(m);
       delete ultimoAviso[p + "trabajando"]; delete ultimoAviso[p + "fallido"];
       if (x.parada) {
         avisarPedido(Number(p), "fallido", { detalle: "se paró en " + (d.etapa || "una etapa") + " (3 intentos)" });
@@ -854,8 +919,8 @@ export function iniciarTrabajador(t) {
       if (r && r.ok) {
         await pedidosApi("POST", { accion: "relevo", id: Number(p), relevo: { archivo: r.archivo, md5: r.md5, tam: r.tam, etapa: d.etapa } });
         const m2 = mios(); if (m2[p]) { m2[p].relevo = r.archivo; guardarMios(m2); }
-      }
-    } catch (e) {}
+      } else anotar("relevo", "no se pudo subir la copia de " + d.id + " tras " + d.etapa + ": " + ((r && r.error) || "?"));
+    } catch (e) { anotar("relevo", "la copia de " + d.id + " (tras " + d.etapa + ") no quedó apuntada en el pedido: " + ((e && e.message) || e)); }   // (30-11) antes se tragaba
   });
   // v3.41: ¿alguna historia de este equipo la siguió otro mientras este estaba apagado? Entonces aquí se aparta (no se
   // borra: va a historias/_relevadas) y no se reanuda. Hasta comprobarlo, este equipo no reanuda nada.
@@ -865,9 +930,34 @@ export function iniciarTrabajador(t) {
       const r = await pedidosApi("GET");
       _soyDueno = ((r.equipos || []).find(e => e.id === r.yo) || {}).rol === "dueno";
       const m = mios(); let cambio = false;
+      const w = esperas(); let generando = null;
       for (const [pid, x] of Object.entries(m)) {
-        if (x.tipo !== "historia" || x.fin) continue;
-        const ped = (r.pedidos || []).find(q => String(q.id) === String(pid));
+        if (x.fin) continue;
+        const ped0 = (r.pedidos || []).find(q => String(q.id) === String(pid));
+        // (30-11) cancelado o hecho en el servidor (o unas ideas fallidas): fin, y ni «Reanudar todo» ni el límite lo vuelven a
+        // empezar. Las historias «fallido» no: son paradas de aquí, que una versión nueva vuelve a intentar a propósito
+        // (si lo lleva OTRO equipo, sigue lo de abajo: se aparta la copia de aquí como relevada)
+        if (ped0 && (!ped0.equipo || ped0.equipo === r.yo) && (["cancelado", "hecho"].includes(ped0.estado) || (x.tipo === "ideas" && ped0.estado === "fallido"))) {
+          x.fin = true; cambio = true;
+          if (x.historia) delete w["h:" + x.historia];
+          delete w["i:" + pid];
+          anotar("equipo", "el pedido " + pid + (x.historia ? " (" + x.historia + ")" : "") + " está «" + ped0.estado + "» en la cola: no se sigue");
+          continue;
+        }
+        // (30-11) unas ideas que se estaban pensando cuando se cerró la app se quedaban «trabajando» para siempre: al arrancar,
+        // si no se están generando ni esperan al límite, se cierran
+        if (x.tipo === "ideas") {
+          if (!revisadoRelevo && !w["i:" + pid]) {
+            if (generando === null) generando = !!(((await s.estudioIdeas().catch(() => null)) || {}).generando);
+            if (!generando) {
+              x.fin = true; cambio = true;
+              await pedidosApi("POST", { accion: "estado", id: Number(pid), estado: "fallido", detalle: "se cortó (reinicio)" }).catch(() => {});
+            }
+          }
+          continue;
+        }
+        if (x.tipo !== "historia") continue;
+        const ped = ped0;
         if (!ped || !ped.equipo || ped.equipo === r.yo) continue;
         // v3.41.2: la que pasó al portátil ya la está animando él: aquí se aparta sin avisar (es lo previsto)
         if (x.traspasada) { x.fin = true; cambio = true; if (s.estudioRelevada) await s.estudioRelevada(x.historia).catch(() => {}); continue; }
@@ -894,7 +984,7 @@ export function iniciarTrabajador(t) {
           anotar("equipo", "la historia «" + (ped.titulo || ped.id) + "» estaba atada a este equipo sin empezar: vuelve a la cola");
         } catch (e) {}
       }
-      if (cambio) guardarMios(m);
+      if (cambio) { guardarMios(m); guardarEsperas(w); }
       revisadoRelevo = true;
     } catch (e) {}
   };
@@ -905,7 +995,9 @@ export function iniciarTrabajador(t) {
     let aj, t, l;
     try { [aj, t, l] = await Promise.all([s.estudioAjustes(), s.historiasTareaEstado(), s.historiasLista()]); } catch (e) { return; }
     // v3.41.8: kit y recursos nuevos del portátil esperando: se instalan en este hueco, antes de empezar nada
-    if ((_basePendiente || _kitPendiente) && _instalarBase && !(t && t.activa)) { await _instalarBase(); return; }
+    // (30-11) tampoco con tareas ligeras de Claude en marcha (editan el kit); mientras tanto no se empieza nada nuevo, para que
+    // acaben y el kit entre
+    if ((_basePendiente || _kitPendiente) && _instalarBase && !(t && t.activa)) { if (!((t && t.ligeras) || []).length) await _instalarBase(); return; }
     const m = mios(), w = esperas();
     // (v3.51) «trabajar hasta»: lo que va después de esa etapa no se empieza ni se ofrece al otro equipo
     const ORDEN_ET = ["guion", "voces", "escribir", "escena", "animatic", "render", "montaje"];
@@ -917,8 +1009,10 @@ export function iniciarTrabajador(t) {
     if (vencida && _disponible && revisadoRelevo) {
       delete w[vencida]; guardarEsperas(w);
       const id = vencida.slice(2);
+      // (30-11) no la que su pedido ya está cerrado (p. ej. cancelada mientras esperaba al límite)
+      const suyos = Object.values(m).filter(x => x.historia === id), cerrada = suyos.length > 0 && suyos.every(x => x.fin);
       try {
-        if (vencida[0] === "h" && (l.historias || []).some(h => h.id === id)) {
+        if (vencida[0] === "h" && !cerrada && (l.historias || []).some(h => h.id === id)) {
           const pid = Object.keys(m).find(k => m[k].historia === id);
           if (pid) delete ultimoAviso[pid + "trabajando"];
           await s.estudioAvanzar(id);
@@ -941,6 +1035,7 @@ export function iniciarTrabajador(t) {
     const esperaStudio = [];
     const ordenadas = Object.entries(m).sort((a, b) => String(a[1].historia || "").localeCompare(String(b[1].historia || "")));
     for (const [pid, x] of ordenadas) {
+      if (!x.fin && _perdidos.has(String(pid))) x.fin = true;       // (30-11) el servidor ya no lo tiene
       if (x.tipo !== "historia" || !x.historia || x.fin || x.traspasada) continue;
       const h = (l.historias || []).find(y => y.id === x.historia);
       if (!h) continue;
@@ -1035,7 +1130,8 @@ export function iniciarTrabajador(t) {
     // 3) coger trabajo nuevo: solo si estoy disponible, libre y preparado
     if (!_disponible || !aj.proyecto || !aj.claude || enLimite) return;
     // (10-11, menos tráfico) a la cola se pregunta al momento si el timbre avisa de pedidos; si no, una vez por minuto
-    if (!pedidosNuevos && Date.now() - reclamadoA < 60000) return;
+    // (30-11) con el timbre conectado, cada 5 min (un pedido nuevo lo avisa el timbre y entra al momento); sin él, cada minuto
+    if (!pedidosNuevos && Date.now() - reclamadoA < (timbreConectado() ? 5 * 60000 : 60000)) return;
     pedidosNuevos = false; reclamadoA = Date.now();
     const ocupadoAqui = !!(t && t.activa);
     // v3.47.0: preparar (guion y voces) lo puede hacer cualquier equipo; rodar, solo el que tiene Roblox Studio
@@ -1097,8 +1193,17 @@ export function iniciarTrabajador(t) {
       }
       if (p.tipo === "historia") {
         const idea = (p.args && p.args.idea) || { titulo: p.titulo };
-        const c = await s.estudioCrear("p" + p.id, { nn: p.numero, idea });
+        let c; try { c = await s.estudioCrear("p" + p.id, { nn: p.numero, idea }); } catch (e) { c = { ok: false, error: e.message || String(e) }; }
+        // (30-11) falló DESPUÉS de crear la carpeta: se apunta igual (si no, a los 3 min el pedido volvía a la cola y salía otra
+        // historia repetida); el guion se reintenta solo como cualquier historia a medias
+        if (c && c.ok === false && c.id) {
+          anotar("historias", "la historia " + c.id + " se creó pero no empezó: " + (c.error || "?") + " (se reintenta sola)");
+          m[p.id] = { tipo: "historia", historia: c.id }; guardarMios(m);
+          await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: c.id, detalle: "no empezó el guion: se reintenta" }).catch(() => {});
+          return;
+        }
         if (!c || c.ok === false) {
+          anotar("historias", "no se pudo crear la historia del pedido " + p.id + ": " + ((c && c.error) || "?"));
           // si justo empezó otra cosa aquí, el pedido vuelve a la cola para otro equipo (o para este, al quedar libre)
           await pedidosApi("POST", { accion: "estado", id: p.id, estado: "fallido", detalle: (c && c.error) || "no se pudo crear" });
           if (/en marcha/.test((c && c.error) || "")) await pedidosApi("POST", { accion: "reintentar", id: p.id }).catch(() => {});
@@ -1147,11 +1252,14 @@ export function iniciarTrabajador(t) {
     if (max) pedidosApi("POST", { accion: "contador", minimo: max }).catch(() => {});
   }).catch(() => {});
   // v3.41.7: al volver a estar disponible (tras «Parar todo»), lo parado a mano sigue solo
+  // (30-11) antes se mira la cola: lo cancelado mientras estaba parado queda cerrado y no vuelve a gastar
   alCambiarDisponible((v) => {
     if (!v) return;
-    const m = mios(); let c = false;
-    for (const x of Object.values(m)) if (x.pausada) { x.pausada = false; c = true; }
-    if (c) guardarMios(m);
+    comprobarRelevos().finally(() => {
+      const m = mios(); let c = false;
+      for (const x of Object.values(m)) if (x.pausada && !x.fin) { x.pausada = false; c = true; }
+      if (c) guardarMios(m);
+    });
   });
   comprobarRelevos().then(vuelta);
   setInterval(comprobarRelevos, 3 * 60000);

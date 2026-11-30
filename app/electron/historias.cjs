@@ -105,6 +105,10 @@ const ligeras = new Map();     // id → tarea
 const todasTareas = () => [tarea, fondo, ...ligeras.values()].filter(Boolean);
 const solapar = () => ajustes().solapar !== false;
 const ocupado = () => !!(tarea || fondo);
+// (30-11) el render de fondo NO arranca mientras la tarea principal usa Roblox Studio (escena, animatic, render o una
+// recopilación): antes podían grabar dos procesos a la vez en el mismo Studio
+const tareaUsaStudio = () => !!(tarea && (USAN_STUDIO.includes(tarea.etapa) || tarea.etapa === "recopilacion"));
+const puedeFondo = () => solapar() && !fondo && !tareaUsaStudio();
 const enMarcha = (id) => (tarea && tarea.id === id ? tarea : null) || (fondo && fondo.id === id ? fondo : null) || ligeras.get(id) || null;
 
 function emitir(ev, t = tarea) {
@@ -217,7 +221,7 @@ ${errores}
 function emitir2(t, ev) { try { if (t.sender && !t.sender.isDestroyed()) t.sender.send("historias-progreso", { ...ev, id: t.id }); } catch (e) {} }
 
 function lanzar(sender, id, args, etapa, alTerminar) {
-  const deFondo = etapa === "render" && solapar() && !fondo && !(tarea && tarea.id === id);
+  const deFondo = etapa === "render" && puedeFondo() && !(tarea && tarea.id === id);
   if (tarea && !deFondo) throw new Error("Ya hay una tarea en marcha (" + tarea.id + ")");
   if (fondo && (USAN_STUDIO.includes(etapa) || fondo.id === id)) throw new Error("Roblox Studio está grabando " + fondo.id);
   const c = carpetaDe(id);
@@ -236,7 +240,10 @@ function lanzar(sender, id, args, etapa, alTerminar) {
   };
   proc.stdout.on("data", trozo);
   proc.stderr.on("data", trozo);
-  proc.on("close", (code) => {
+  // (30-11) si el proceso ni arranca (ENOENT…), «close» puede no llegar y el hueco quedaba ocupado para siempre
+  let cerrado = false;
+  const alCerrar = (code) => {
+    if (cerrado) return; cerrado = true;
     if (resto.trim()) analizarLinea(resto.trim(), t);
     const mins = t ? Math.round((Date.now() - t.inicio) / 6000) / 10 : 0;
     registro.anotar("historias", (code === 0 ? "termina " : (t && t.cancelada ? "cancelada " : "FALLA ")) + (t && t.etapa || "cadena") + " de " + id + " (" + mins + " min)" + (code !== 0 && t ? ": " + t.lineas.slice(-3).join(" | ").slice(0, 400) : ""), { codigo: code });
@@ -250,7 +257,9 @@ function lanzar(sender, id, args, etapa, alTerminar) {
     if (tarea === t) tarea = null;
     if (fondo === t) fondo = null;
     trasEtapa(t, id, code === 0, t && t.etapa);
-  });
+  };
+  proc.on("close", alCerrar);
+  proc.on("error", (e) => { t.lineas.push("!! No se pudo lanzar: " + e.message); setTimeout(() => alCerrar(-1), 2000); });
   return { ok: true };
 }
 
@@ -825,6 +834,8 @@ function describir(nombre, input) {
 function lanzarAgente(sender, id, etapa, prompt, alTerminar) {
   const ligera = LIGERAS.includes(etapa);
   if (ligera ? enMarcha(id) : tarea) throw new Error("Ya hay una tarea en marcha (" + (ligera ? id : tarea.id) + ")");
+  // (30-11) lo que usa Studio (escena, o los cambios del animatic) no empieza con un render de fondo grabando
+  if (fondo && USAN_STUDIO.includes(etapa)) throw new Error("Roblox Studio está grabando " + fondo.id);
   const exe = claude.exeClaude();
   if (!exe) throw new Error("No encuentro Claude Code en este equipo");
   const args = ["-p", "--model", claude.MODELO, "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
@@ -865,10 +876,12 @@ function lanzarAgente(sender, id, etapa, prompt, alTerminar) {
   proc.stdout.on("data", (b) => { resto += b.toString("utf-8"); const ps = resto.split(/\r?\n/); resto = ps.pop(); ps.forEach(p => p.trim() && linea(p)); });
   let err = "";
   proc.stderr.on("data", d => err += d);
-  proc.on("close", (code) => {
+  let cerrado = false;
+  const alCerrar = (code) => {
+    if (cerrado) return; cerrado = true;
     if (resto.trim()) linea(resto.trim());
     const t = yo;
-    let ok = code === 0 && !fallo;
+    let ok = code === 0 && !fallo, parar = false;
     // (v3.50) terminó «bien» pero sin dejar la etapa hecha (las voces de la 22 se relanzaron 4 veces así, ~1 min cada
     // una): se apunta qué falta y lo que respondió; la siguiente vez se le dice en el prompt, y a la segunda se para
     if (ok && /^\s*\**ERROR:/.test(final)) ok = false;
@@ -876,10 +889,12 @@ function lanzarAgente(sender, id, etapa, prompt, alTerminar) {
     if (ok && t && !t.cancelada) {
       const k = id + ":" + etapa, fal = faltanDe(etapa, carpetaDe(id));
       if (fal.length) {
+        // (30-11) la cuenta ya NO se borra al darla por fallida: volvía a 1, el «ok» siguiente ponía los fallos a 0 y la
+        // etapa (p. ej. voces sin mezcla.wav) se repetía sin fin gastando Opus. Solo se borra cuando sale hecha; a la 3.ª, se para
         const n = ((sinHacer[k] || {}).n || 0) + 1;
         sinHacer[k] = { n, faltan: fal, final: final.slice(-800) };
         registro.anotar("claude", "AVISO: " + etapa + " de " + id + " terminó sin estar hecha (vez " + n + "), falta: " + fal.join(", "), { respuesta: final.slice(-500) });
-        if (n >= 2) { ok = false; final = "Terminó dos veces sin dejar hecha la etapa (falta: " + fal.join(", ") + "). Última respuesta: " + final; delete sinHacer[k]; }
+        if (n >= 2) { ok = false; parar = n >= 3; final = "Terminó " + n + " veces sin dejar hecha la etapa (falta: " + fal.join(", ") + ")" + (parar ? ": se para hasta que la mires" : "") + ". Última respuesta: " + final; }
       } else delete sinHacer[k];
     }
     try {
@@ -888,15 +903,19 @@ function lanzarAgente(sender, id, etapa, prompt, alTerminar) {
       guardarEstudio(c, est);
     } catch (e) {}
     // v3.40.4: si se paró por el límite de Claude, se dice a qué hora reintentar (la app la retoma sola entonces)
-    const limite = ok ? 0 : claude.limiteDe(final + "\n" + err, env.RS_CLAUDE_CUENTA);   // (4.11.0) con otra cuenta con margen: 1 min
+    const limite = ok ? 0 : claude.limiteDe(final + "\n" + err, env.RS_CLAUDE_CUENTA, "randomhistorias");   // (4.11.0) con otra cuenta con margen: 1 min (30-11: la del perfil)
     if (t && t.atascada) final = "Se quedó atascada " + t.atascada + " min sin avanzar (" + (t.accion || "") + "): se cortó y se reintenta sola. " + final;
     registro.anotar("claude", (ok ? "termina " : (t && t.cancelada ? "cancelada " : "FALLA ")) + etapa + " de " + id + " (" + (t ? Math.round((Date.now() - t.inicio) / 6000) / 10 : 0) + " min, " + (t ? t.acciones.length : 0) + " acciones)" + (ok ? "" : ": " + (final || err).slice(-400)), { codigo: code, limite: limite || 0 });
     // (v3.50) escena escrita: la marca que dice que solo falta comprobarla en Studio
     if (ok && etapa === "escribir") { try { fs.writeFileSync(path.join(carpetaDe(id), ".escena_escrita"), new Date().toISOString()); fs.rmSync(path.join(carpetaDe(id), ".escena_comprobada"), { force: true }); } catch (x) {} }
-    emitir({ tipo: "fin", ok, codigo: code, etapa, informe: (final || err).slice(0, 1500), cancelada: !!(t && t.cancelada), ...(limite ? { limite } : {}) }, yo);
+    emitir({ tipo: "fin", ok, codigo: code, etapa, informe: (final || err).slice(0, 1500), cancelada: !!(t && t.cancelada), ...(limite ? { limite } : {}), ...(parar ? { parar: true } : {}) }, yo);
     if (ligera) { if (ligeras.get(id) === yo) ligeras.delete(id); } else if (tarea === yo) tarea = null;
     trasEtapa(t, id, ok, etapa);
-  });
+  };
+  proc.on("close", alCerrar);
+  // (30-11) si Claude ni arranca, se cierra la tarea limpiamente (antes el hueco quedaba ocupado y el stdin podía tumbar la app)
+  proc.on("error", (e) => { err += "\n" + e.message; setTimeout(() => alCerrar(-1), 2000); });
+  proc.stdin.on("error", () => {});
   proc.stdin.end(prompt);
   return { ok: true };
 }
@@ -1015,7 +1034,7 @@ function sacarDeCola(sender) {
     const et = s && s.etapa && s.etapa.id;
     if (enMarcha(id)) continue;
     if (fondo && USAN_STUDIO.includes(et)) continue;
-    if (tarea && !LIGERAS.includes(et) && !(et === "render" && solapar() && !fondo)) continue;
+    if (tarea && !LIGERAS.includes(et) && !(et === "render" && puedeFondo())) continue;
     cola.splice(i, 1);
     avanzar(sender, id, true);
     return;
@@ -1026,7 +1045,7 @@ function avanzar(sender, id, auto) {
   const s = siguiente(id);
   const et = s.etapa && s.etapa.id;
   // (v3.48) el render puede ir de fondo aunque haya otra tarea; lo que usa Studio espera al render de fondo
-  const libre = !enMarcha(id) && !(fondo && USAN_STUDIO.includes(et)) && (!tarea || LIGERAS.includes(et) || (et === "render" && solapar() && !fondo));
+  const libre = !enMarcha(id) && !(fondo && USAN_STUDIO.includes(et)) && (!tarea || LIGERAS.includes(et) || (et === "render" && puedeFondo()));
   if (!libre && !s.terminado && !s.espera) {
     if (!cola.includes(id) && !enMarcha(id)) cola.push(id);
     return { ok: true, cola: true, mensaje: fondo && USAN_STUDIO.includes(et) ? "En cola: Roblox Studio está grabando otra historia" : "En cola: empezará cuando termine lo que está en marcha" };
@@ -1105,13 +1124,17 @@ function huellaCarpeta(id) {
 }
 // v3.45.9: un render que pasa 30 min sin dar NINGUNA señal (cada plano escribe al empezar y al terminar; uno normal tarda
 // 1-5 min) se ha colgado: se corta y se reintenta solo a los 2 min, y los planos ya hechos se guardan
+// (30-11) y cualquier otra etapa de la cadena (un animatic colgado ocupaba el hueco para siempre): 20 min quieta, contando
+// como señal también los archivos que cambian en su carpeta (el montaje con ffmpeg escribe sin decir nada)
 setInterval(() => {
   for (const t of [tarea, fondo]) {
-    if (!t || t.tipo !== "cadena" || !t.proc || t.atascada || t.etapa !== "render") continue;
+    if (!t || t.tipo !== "cadena" || !t.proc || t.atascada) continue;
+    const render = t.etapa === "render";
+    if (!render) { const h = huellaCarpeta(t.id); if (h !== t.huellaCarpeta) { t.huellaCarpeta = h; t.actividad = Date.now(); } }
     const quieto = Date.now() - (t.actividad || t.inicio);
-    if (quieto < 30 * 60000) continue;
+    if (quieto < (render ? 30 : 20) * 60000) continue;
     t.atascada = Math.round(quieto / 60000);
-    t.lineas.push("!! Colgado: " + t.atascada + " min sin avanzar en el render (último plano: " + ((t.render || {}).plano || "ninguno") + "). Se corta y se reintenta.");
+    t.lineas.push("!! Colgado: " + t.atascada + " min sin avanzar en " + (render ? "el render (último plano: " + ((t.render || {}).plano || "ninguno") + ")" : (t.etapa || "la cadena")) + ". Se corta y se reintenta.");
     try { spawn("taskkill", ["/PID", String(t.proc.pid), "/T", "/F"], { windowsHide: true }); } catch (e) {}
   }
 }, 60000);
@@ -1173,7 +1196,8 @@ ipcMain.handle("estudio-relevo-preparar", async (e, id, conRender) => {
   // v3.41.8: se puede con otra historia en marcha (la copia es solo leer y comprimir); con esta misma, no
   if (enMarcha(id) || empaquetando) return { ok: false, error: enMarcha(id) ? "Esa historia está en marcha" : "Ya se está empaquetando otra copia (" + empaquetando + ")" };
   const r = await instantanea(null, id, "voces", !!conRender);
-  return existe(path.join(relevoDir(), id + ".tgz")) ? { ok: true } : { ok: false, error: "No se pudo preparar la copia" + (r && r.error ? ": " + r.error : "") };
+  // (30-11) solo vale la copia que se acaba de hacer: con un .tgz viejo en la carpeta se daba por buena y se subía la vieja
+  return r && r.ok && existe(path.join(relevoDir(), id + ".tgz")) ? { ok: true } : { ok: false, error: "No se pudo preparar la copia" + (r && r.error ? ": " + r.error : "") };
 });
 ipcMain.handle("estudio-relevo-subir", async (e, id, token) => {
   const f = path.join(relevoDir(), String(id) + ".tgz");
@@ -1195,13 +1219,19 @@ ipcMain.handle("estudio-relevo-recibir", async (e, id, token, archivo, md5) => {
     fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
     const r = await tar(["-xzf", f, "-C", tmp]);
     try { fs.unlinkSync(f); } catch (x) {}
-    if (!r.ok || !existe(path.join(tmp, "historias", id))) { fs.rmSync(tmp, { recursive: true, force: true }); registro.anotar("relevo", "no se pudo abrir la copia de " + id + ": " + (r.error || "vacía")); return { ok: false, error: "No se pudo abrir la copia: " + (r.error || "vacía") }; }
+    // (30-11) una copia hecha antes de renumerar (56_x → 55_x) trae historias/56_x: vale la del mismo nombre tras el número
+    let dentro = path.join(tmp, "historias", id), deNum = null;
+    if (r.ok && !existe(dentro)) { try { const otra = fs.readdirSync(path.join(tmp, "historias")).find(n => /^\d{2}_/.test(n) && n.slice(2) === id.slice(2)); if (otra) { dentro = path.join(tmp, "historias", otra); deNum = otra.slice(0, 2); } } catch (x) {} }
+    if (!r.ok || !existe(dentro)) { fs.rmSync(tmp, { recursive: true, force: true }); registro.anotar("relevo", "no se pudo abrir la copia de " + id + ": " + (r.error || "vacía")); return { ok: false, error: "No se pudo abrir la copia: " + (r.error || "vacía") }; }
     apartar(id);
-    fs.renameSync(path.join(tmp, "historias", id), path.join(histDir(), id));
+    fs.renameSync(dentro, path.join(histDir(), id));
+    if (deNum) registro.anotar("relevo", "la copia de " + id + " venía con el número de antes (" + deNum + "): se pone con el de ahora");
     registro.anotar("relevo", "recibida la copia de " + id + " de otro equipo (la local, si la había, queda en _relevadas)");
     // (v3.47.3) los módulos kit/*.py de Blender que traiga el relevo de una historia antigua ya no se ponen
     if (false) try { for (const k of fs.readdirSync(path.join(tmp, "kit"))) { const d = path.join(raiz(), "kit", k); if (k.endsWith(".py") && !existe(d)) fs.renameSync(path.join(tmp, "kit", k), d); } } catch (x) {}
-    try { for (const g of fs.readdirSync(path.join(tmp, "guiones"))) { fs.mkdirSync(path.join(raiz(), "guiones"), { recursive: true }); fs.renameSync(path.join(tmp, "guiones", g), path.join(raiz(), "guiones", g)); } } catch (x) {}
+    try { for (const g of fs.readdirSync(path.join(tmp, "guiones"))) { fs.mkdirSync(path.join(raiz(), "guiones"), { recursive: true });
+      const g2 = deNum && g.startsWith("historia-" + deNum + "-") ? "historia-" + id.slice(0, 2) + "-" + g.slice(("historia-" + deNum + "-").length) : g;
+      fs.renameSync(path.join(tmp, "guiones", g), path.join(raiz(), "guiones", g2)); } } catch (x) {}
     fs.rmSync(tmp, { recursive: true, force: true });
     return { ok: true };
   } catch (x) { return { ok: false, error: x.message }; }
@@ -1276,7 +1306,8 @@ ipcMain.handle("base-instalar", async (e, token, info, cual) => {
   if (!info || !info.archivo) return { ok: false, error: "Sin paquete" };
   // (v3.49.1) también con un render de fondo (cada acto carga el kit al empezar); nunca con Claude u otra cadena en marcha:
   // si no, el Claude de un equipo ocupado editaba archivos VIEJOS del kit y al mandarlos pisaba los nuevos (3-11)
-  if (tarea || empaquetando) { kitEsperando = true; return { ok: false, error: "Hay una tarea en marcha" }; }
+  // (30-11) ni con tareas ligeras de Claude (guion, voces, escribir): también editan archivos del kit
+  if (tarea || empaquetando || ligeras.size) { kitEsperando = true; return { ok: false, error: "Hay una tarea en marcha" }; }
   try {
     fs.mkdirSync(baseDir(), { recursive: true });
     const f = path.join(baseDir(), cual + ".tgz");
@@ -1412,6 +1443,8 @@ function discoLibre() {
 
 // ------------------------------------------------------------------ ideas
 const ideasArchivo = () => path.join(estudioDir(), "ideas.json");
+// (30-11) las ideas borradas dejan aquí su marca (id → cuándo): si no, estudio-ideas-juntar las volvía a traer de la nube
+const borradasArchivo = () => path.join(estudioDir(), "ideas_borradas.json");
 const leerIdeas = () => leerJson(ideasArchivo(), []);
 let ideasProc = null;
 
@@ -1469,10 +1502,11 @@ ipcMain.handle("estudio-ideas", async () => ({ ok: true, ideas: leerIdeas(), gen
  * Devuelve la lista junta (ya guardada en este equipo) para que la ventana la suba si ha cambiado. */
 const marcaIdea = (i) => Number(i && i.cambio) || Date.parse(i && i.fecha) || 0;
 ipcMain.handle("estudio-ideas-juntar", async (e, deNube) => {
-  const locales = leerIdeas(), porId = new Map(locales.map(i => [i.id, i]));
+  const locales = leerIdeas(), porId = new Map(locales.map(i => [i.id, i])), borradas = leerJson(borradasArchivo(), {}) || {};
   let cambiado = false;
   for (const n of Array.isArray(deNube) ? deNube : []) {
     if (!n || typeof n.id !== "string" || !n.titulo) continue;
+    if (borradas[n.id] && !(marcaIdea(n) > borradas[n.id])) continue;      // (30-11) borrada aquí: no vuelve
     const l = porId.get(n.id);
     if (!l || marcaIdea(n) > marcaIdea(l)) { porId.set(n.id, n); cambiado = true; }
   }
@@ -1500,7 +1534,7 @@ y propón menos). En cada idea que salga de un comentario añade el campo "de" c
     + `\n\nCada idea lleva "tipo" ("anime", "miedo" o "aleatoria") y, si es de anime, "anime" con el nombre del anime tal cual se conoce (p. ej. "Dragon Ball", "Attack on Titan", "Demon Slayer"). Un mismo anime da para muchas historias distintas: busca en su lore.`
     + (registro.length ? `\n\nREGISTRO DE IDEAS USADAS (NO repitas ninguna ni hagas una muy parecida: misma premisa, mismo giro o el mismo personaje haciendo lo mismo):\n` + registro.slice(0, 250).map(x => "- " + x).join("\n") : "")
     + (competencia.length ? `\n\nYA LO HAN HECHO OTROS CANALES (análisis semanal de la competencia: NO hagas la misma historia que ellos; busca otro ángulo):\n` + competencia.slice(0, 150).map(x => "- " + x).join("\n") : "");
-  ideasProc = claude.generar(prompt, { cwd: raiz(), herramientas: "lectura", segundos: 900 })
+  ideasProc = claude.generar(prompt, { cwd: raiz(), herramientas: "lectura", segundos: 900, perfil: "randomhistorias" })   // (30-11) de la cuenta de RandomHistorias
     .then(txt => {
       const todas = extraerJson(txt).map((x, i) => ({ id: "i" + Date.now().toString(36) + i, fecha: new Date().toISOString(), estado: "nueva", ...x, cambio: Date.now() }));
       const nuevas = todas.filter(x => !repetida(x.titulo, registro) && !repetida(x.titulo, competencia));
@@ -1508,7 +1542,7 @@ y propón menos). En cada idea que salga de un comentario añade el campo "de" c
       escribirJson(ideasArchivo(), [...nuevas, ...leerIdeas()]);
       try { sender.send("estudio-ideas-listas", { ok: true, n: nuevas.length }); } catch (x) {}
     })
-    .catch(err => { const limite = claude.limiteDe(err.message, err.cuenta); try { sender.send("estudio-ideas-listas", { ok: false, error: err.message, ...(limite ? { limite } : {}) }); } catch (x) {} })
+    .catch(err => { const limite = claude.limiteDe(err.message, err.cuenta, "randomhistorias"); try { sender.send("estudio-ideas-listas", { ok: false, error: err.message, ...(limite ? { limite } : {}) }); } catch (x) {} })
     .finally(() => { ideasProc = null; });
   return { ok: true };
 });
@@ -1525,6 +1559,7 @@ ipcMain.handle("estudio-idea-poner", async (e, ideaId, cambios) => {
 });
 ipcMain.handle("estudio-idea-borrar", async (e, ideaId) => {
   escribirJson(ideasArchivo(), leerIdeas().filter(x => x.id !== ideaId));
+  try { const b = leerJson(borradasArchivo(), {}) || {}; b[String(ideaId)] = Date.now(); escribirJson(borradasArchivo(), Object.fromEntries(Object.entries(b).sort((x, y) => y[1] - x[1]).slice(0, 1000))); } catch (x) {}
   return { ok: true };
 });
 
@@ -1537,6 +1572,9 @@ function slugDe(t) {
 
 // opts.nn: número que toca contando las historias de TODOS los equipos (trabajo dual); opts.idea: la idea si viene de otro equipo
 ipcMain.handle("estudio-crear", async (e, ideaId, opts) => {
+  // (30-11) nunca lanza: si falla DESPUÉS de crear la carpeta, devuelve su id (quien llama la apunta y no crea otra repetida)
+  let creada = null;
+  try {
   // (v3.50) el guion va en el hueco ligero: se puede empezar una historia nueva aunque Studio esté ocupado
   fs.mkdirSync(histDir(), { recursive: true });
   const ideas = leerIdeas();
@@ -1549,12 +1587,17 @@ ipcMain.handle("estudio-crear", async (e, ideaId, opts) => {
   const id = nn + "_" + slugDe(idea.titulo);
   const c = path.join(histDir(), id);
   fs.mkdirSync(c, { recursive: true });
+  creada = id;
   const { id: _i, estado: _e, ...datosIdea } = idea;
   guardarEstudio(c, { creado: new Date().toISOString(), idea: datosIdea, revisiones: {} });
   idea.estado = "usada"; idea.historia = id; idea.cambio = Date.now();
   escribirJson(ideasArchivo(), ideas);
   correrEtapa(e.sender, id, "guion", idea.nota || null, true);
   return { ok: true, id };
+  } catch (x) {
+    registro.anotar("historias", "no se pudo crear la historia" + (creada ? " (la carpeta " + creada + " ya está creada)" : "") + ": " + x.message);
+    return { ok: false, id: creada, error: x.message };
+  }
 });
 
 // ------------------------------------------------------------------ etapas, revisiones y notas
@@ -1566,6 +1609,7 @@ ipcMain.handle("estudio-rehacer", async (e, id, etapaId, nota) => {
   if (LIGERAS.includes(etapaId) ? enMarcha(id) : ocupado()) return { ok: false, error: "Ya hay una tarea en marcha" };
   if (!ETAPAS.some(x => x.id === etapaId)) return { ok: false, error: "Esa etapa no existe: " + etapaId };
   const c = carpetaDe(id), est = estudioDe(c);
+  delete sinHacer[id + ":" + etapaId];     // (30-11) rehacer a mano vuelve a contar desde cero
   est.revisiones = { ...(est.revisiones || {}) };
   if (est.revisiones[etapaId]) est.revisiones[etapaId] = { estado: "cambios", nota: nota || "", fecha: new Date().toISOString() };
   guardarEstudio(c, est);
@@ -1847,7 +1891,7 @@ ipcMain.handle("kit-propio-subir", async (e, token, anterior) => {
 ipcMain.handle("kit-propio-recibir", async (e, token, info) => {
   if (!info || !info.archivo) return { ok: false, error: "Sin paquete" };
   // (3-11) nunca con Claude u otra cadena en marcha (la interfaz lo repite en el primer hueco); sí con un render de fondo
-  if (tarea || empaquetando) { kitEsperando = true; return { ok: false, pendiente: true, error: "Hay una tarea en marcha" }; }
+  if (tarea || empaquetando || ligeras.size) { kitEsperando = true; return { ok: false, pendiente: true, error: "Hay una tarea en marcha" }; }   // (30-11) y las ligeras
   const tmp = path.join(baseDir(), "kit_cambios_recibidos");
   try {
     fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
@@ -1984,6 +2028,8 @@ ipcMain.handle("estudio-renumerar", async (e, de, a) => {
       fs.renameSync(path.join(g, f), path.join(g, "historia-" + nn + "-" + f.slice(("historia-" + viejo + "-").length)));
   } catch (x) {}
   try { const ideas = leerIdeas(), i = ideas.find(x => x.historia === de); if (i) { i.historia = a; i.cambio = Date.now(); escribirJson(ideasArchivo(), ideas); } } catch (x) {}
+  // (30-11) y su copia de relevo local (si no, «Seguir en…» buscaba <a>.tgz y no la encontraba)
+  try { const t0 = path.join(relevoDir(), de + ".tgz"), t1 = path.join(relevoDir(), a + ".tgz"); if (existe(t0) && !existe(t1)) fs.renameSync(t0, t1); } catch (x) {}
   { const i = cola.indexOf(de); if (i >= 0) cola[i] = a; }
   return { ok: true };
 });

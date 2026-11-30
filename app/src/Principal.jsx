@@ -20,7 +20,7 @@ import { ConfigView, GlobalSearch } from "./ajustes";
 import { BarraLateral } from "./navegacion";
 import { abrirEnEditor } from "./random_editor";
 import { APP_VERSION, DEFAULT_FORMATS, Icons, SEED, STATUSES, clone, dnd, makeVideo, setIdBase, uid, useToast } from "./base";
-import { DEFAULT_TASK_LISTS, StatStrip, bumpIdFrom, clasificarFormato, clearStore, cloudFecha, cloudLoad, cloudSave, cloudSaveUrgente, completarChecklist, ensureAuth, esFormatosV2, fireNotification, getClient, getSyncCode, loadStore, mergeById, mergeDailyArchive, mergeTaskLists, migrarFormatosV2, normalizarDatos, pruneTombs, registerNotifSW, saveStore, storeSyncCode, ytCaptureAuthFromHash, ytCheckVideos, driveConectado, driveConectar, ytExchangeCode, ytIsConnected, ytPostComment, ytSilentRefresh, ytStartAuth, ytTokenValid, ytUpdateSchedule } from "./datos";
+import { DEFAULT_TASK_LISTS, StatStrip, bumpIdFrom, clasificarFormato, clearStore, cloudFecha, cloudLoad, cloudSave, cloudSaveUrgente, completarChecklist, ensureAuth, esFormatosV2, fireNotification, getClient, getSyncCode, loadStore, mergeById, mergeDailyArchive, mergeTaskLists, migrarFormatosV2, normalizarDatos, pruneTombs, registerNotifSW, saveStore, storeSyncCode, ytCaptureAuthFromHash, ytCheckVideos, driveConectado, driveConectar, ytExchangeCode, ytIsConnected, ytPostComment, ytSilentRefresh, ytEnsureToken, ytStartAuth, ytTokenValid, ytUpdateSchedule } from "./datos";
 import { ConfirmDialog, SyncModal } from "./dialogos";
 import { CalendarView, FormatsModal, KanbanView } from "./planificacion";
 import { TasksView, dailyDayKey, weekKey } from "./tareas";
@@ -106,6 +106,11 @@ export function App() {
   useEffect(()=>{ const h = ()=>setDriveLocal(driveConectado()); window.addEventListener("rs_drive", h); return ()=>window.removeEventListener("rs_drive", h); },[]);
   const syncStatusRef = useRef("connecting");
   useEffect(()=>{ syncStatusRef.current = syncStatus; },[syncStatus]);
+  // (30-11, él: «pone todo el rato Sin conexión, no lo entiendo») el PORQUÉ del último fallo, para decirlo en el aviso
+  const [syncErr, setSyncErr] = useState("");
+  const [syncFalloA, setSyncFalloA] = useState(0);
+  const marcarOffline = (e) => { setSyncErr(String((e && e.message) || e || "")); setSyncFalloA(Date.now()); setSyncStatus("offline"); };
+  useEffect(()=>{ if(syncStatus === "online") setSyncErr(""); },[syncStatus]);
   const [showSync, setShowSync] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // Modo de sincronización: "auto" (sube y baja solo) o "manual" (solo cuando pulsas el botón)
@@ -169,6 +174,7 @@ export function App() {
   },[]);
   const [syncCode, setSyncCodeState] = useState(()=>getSyncCode());
   const [toast, toastNode] = useToast();
+  useEffect(() => { const h = (e) => toast(e.detail); window.addEventListener("rs-toast", h); return () => window.removeEventListener("rs-toast", h); }, []);   // (30-11) nadie escuchaba estos avisos
   // v3.30: el escritorio publica cómo va y atiende las órdenes del móvil (y sube los Shorts a Drive)
   useEffect(()=>{ iniciarRemotoEscritorio(toast); iniciarTrabajador(toast); iniciarVigilante(); },[]);
   useSesionChat(toast);   // v3.8.2: la sesión de YouTube llega al RandomChat esté donde esté
@@ -213,8 +219,10 @@ export function App() {
     const lv2 = esFormatosV2(s.formats), rv2 = esFormatosV2(r.formats);
     const localFmtN = Object.keys(s.formats||{}).length;
     const remoteFmtN = Object.keys(r.formats||{}).length;
+    // (30-11) en empate, el mismo resultado en los dos equipos (antes cada uno subía lo suyo y se pisaban sin parar)
     const mergedFormats = (lv2!==rv2) ? (lv2 ? s.formats : r.formats)
-      : (remoteFmtN > localFmtN ? r.formats : s.formats);
+      : remoteFmtN !== localFmtN ? (remoteFmtN > localFmtN ? r.formats : s.formats)
+      : (JSON.stringify(r.formats||{}) > JSON.stringify(s.formats||{}) ? r.formats : s.formats);
     // Vídeos que llegan de un dispositivo sin migrar (formato antiguo o tipo "largo"):
     // se reclasifican aquí mismo para que todos converjan al mismo resultado
     const arreglaV2 = (arr) => !esFormatosV2(mergedFormats) ? arr.map(completarChecklist) : arr.map(v=>{
@@ -292,7 +300,10 @@ export function App() {
   };
 
   // Sube el estado actual a la nube
-  const pushLocal = async () => {
+  // (30-11) UNA subida a la vez: el sondeo y el autoguardado podían mandar el estado entero dos veces seguidas
+  const subidaRef = useRef(null);
+  const pushLocal = () => subidaRef.current || (subidaRef.current = pushLocalUna().finally(() => { subidaRef.current = null; }));
+  const pushLocalUna = async () => {
     const s = stateRef.current;
     const huella = fp(s);
     setSyncStatus("saving");
@@ -329,7 +340,7 @@ export function App() {
       });
       if(localHuella !== remoteHuella){
         // Nosotros tenemos algo que el remoto no → subir lo nuestro (sin tocar la UI)
-        try { await pushLocal(); } catch(e){ setSyncStatus("offline"); }
+        try { await pushLocal(); } catch(e){ marcarOffline(e); }
       } else {
         // Idénticos: solo marcamos como sincronizado, sin tocar nada
         lastSyncedRef.current = localHuella;
@@ -339,7 +350,7 @@ export function App() {
     }
     // Hay novedades reales de otro dispositivo → integrarlas (sin perder lo tuyo) y republicar
     applyMerged(merged);
-    try { await pushMerged(merged); } catch(e){ setSyncStatus("offline"); }
+    try { await pushMerged(merged); } catch(e){ marcarOffline(e); }
     if(!silent) toast("Cambios de otro dispositivo integrados");
     return true;
   };
@@ -348,6 +359,7 @@ export function App() {
   const pullFromCloud = async (silent) => {
     if(pullingRef.current) return;
     pullingRef.current = true;
+    const vigia = setTimeout(() => { pullingRef.current = false; }, 60000);   // (30-11) nunca bloqueada más de 1 min
     try {
       if(!silent) setSyncStatus("connecting");
       // v3: en el sondeo, primero solo la fecha; se baja todo solo si hay algo nuevo
@@ -373,8 +385,9 @@ export function App() {
       // integrateRemote/pushLocal ya dejan el estado correcto.
       if(!silent) setSyncStatus("online");
     } catch(e) {
-      setSyncStatus("offline");
+      marcarOffline(e);
     } finally {
+      clearTimeout(vigia);
       pullingRef.current = false;
     }
   };
@@ -391,8 +404,11 @@ export function App() {
   // RE-SINCRONIZACIÓN AUTOMÁTICA: al volver a la app, al recuperar internet y cada 60s.
   // (iOS corta la conexión en segundo plano; esto la revive y trae lo que haya pasado mientras tanto.)
   useEffect(()=>{
+    let ultimoWake = 0;
     const onWake = () => {
       if(document.visibilityState === "hidden") return;
+      if(Date.now() - ultimoWake < 30000) return;   // (30-11) con dos pantallas, cada clic en la ventana pedía a la nube
+      ultimoWake = Date.now();
       pullRef.current(true);
       setRtKey(k=>k+1); // recrear el canal de tiempo real por si murió en segundo plano
     };
@@ -449,8 +465,8 @@ export function App() {
       setPendingChanges(false);
       toast("✅ Sincronización completada");
     } catch(e){
-      setSyncStatus("offline");
-      toast("❌ No se pudo sincronizar");
+      marcarOffline(e);
+      toast("❌ No se pudo sincronizar: " + ((e && e.message) || "sin respuesta"));
     } finally { setManualSyncing(false); }
   };
 
@@ -474,13 +490,17 @@ export function App() {
       // FRENO: si Supabase está fallando, esperar cada vez más (30s → 1m → 2m → 4m → máx 5m)
       // para no martillear un servidor caído (eso agrava el agotamiento de recursos).
       if(failures > 0) delay = Math.min(30000 * Math.pow(2, failures-1), 300000);
+      // (30-11) en el ESCRITORIO también con la ventana minimizada o detrás (el ordenador trabaja solo), pero más despacio
+      else if(document.visibilityState !== "visible") delay = 120000;
+      if(timer) clearTimeout(timer);
       timer = setTimeout(run, delay);
     };
     const run = async () => {
+      timer = null;     // (30-11) si no, al minimizar a mitad de una vuelta el sondeo se quedaba parado para siempre
       if(stopped) return;
       // En modo manual no bajamos datos automáticamente (cero carga al servidor).
       if(syncModeRef.current === "manual"){ schedule(); return; }
-      if(document.visibilityState === "visible"){
+      if(document.visibilityState === "visible" || window.studioFS){
         try {
           await pullRef.current(true);
           failures = 0;
@@ -497,13 +517,13 @@ export function App() {
         // Al volver: traer cambios enseguida (solo en modo auto) y reanudar el sondeo
         if(syncModeRef.current !== "manual") pullRef.current(true).catch(()=>{});
         if(!timer) schedule();
-      } else {
-        // Al ocultar: cancelar cualquier sondeo pendiente
+      } else if(!window.studioFS){
+        // Al ocultar (web y móvil): cancelar cualquier sondeo pendiente; en el escritorio sigue, más despacio
         if(timer){ clearTimeout(timer); timer = null; }
       }
     };
     document.addEventListener("visibilitychange", onVis);
-    if(document.visibilityState === "visible") schedule();
+    if(document.visibilityState === "visible" || window.studioFS) schedule();
     return ()=>{ stopped = true; if(timer) clearTimeout(timer); document.removeEventListener("visibilitychange", onVis); };
   },[]);
 
@@ -584,7 +604,7 @@ export function App() {
       setSyncStatus("online");
       setShowSync(false);
     } catch(e) {
-      setSyncStatus("offline");
+      marcarOffline(e);
       toast("No se pudo conectar con ese código");
     }
   };
@@ -622,7 +642,7 @@ export function App() {
         saveTimer.current = setTimeout(async ()=>{
           if(fp(stateRef.current) === lastSyncedRef.current){ setSyncStatus("online"); return; }
           try { await pushLocal(); }
-          catch(e) { setSyncStatus("offline"); }
+          catch(e) { marcarOffline(e); }
         }, 700);
       }
     }
@@ -943,7 +963,7 @@ export function App() {
     const check = async () => {
       if(document.visibilityState!=="visible") return;
       if(ytIsConnected() && !ytTokenValid()){
-        await ytSilentRefresh(); // renueva sin recargar ni pedir login otra vez
+        await ytEnsureToken(); // (30-11) con refresh_token; la silenciosa solo de respaldo (antes borraba el refresh_token)
       }
     };
     check();
@@ -1172,11 +1192,16 @@ export function App() {
         <div className="fade-in" style={{background:"rgba(248,113,113,0.08)",borderBottom:"1px solid rgba(248,113,113,0.25)",padding:"9px 16px",display:"flex",alignItems:"center",justifyContent:"center",gap:9,flexWrap:"wrap"}}>
           {/* v3: la nube exige la sesión de Google del canal */}
           <span style={{fontSize:12.5,color:"var(--red)",fontWeight:600}}>{ytIsConnected() ? "Sin conexión" : "Nube sin conectar"}</span>
-          <span style={{fontSize:12,color:"var(--text-2)"}}>{ytIsConnected()
-            ? "Trabajas con la copia guardada en este dispositivo. Tus cambios se conservan y se subirán solos al volver internet."
-            : "Para sincronizar, conecta tu cuenta de Google del canal. Mientras, todo se guarda en este dispositivo."}</span>
-          {ytIsConnected()
-            ? <button onClick={syncNow} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Reintentar</button>
+          <span style={{fontSize:12,color:"var(--text-2)"}}>{!ytIsConnected()
+            ? "Para sincronizar, conecta tu cuenta de Google del canal. Mientras, todo se guarda en este dispositivo."
+            : /caduc|Conecta Google/i.test(syncErr) ? "La sesión de Google ha caducado: vuelve a entrar con Google. Mientras, todo se guarda en este dispositivo."
+            : /no est[aá] disponible|no responde|saturad|50\d|52\d|fetch|abort|timeout|tiempo|network/i.test(syncErr) || !syncErr
+              ? "El servidor no responde ahora mismo. Tus cambios están guardados aquí y se suben solos en cuanto vuelva (se reintenta cada pocos minutos" + (syncFalloA ? "; último intento " + new Date(syncFalloA).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}) : "") + ")."
+              : "No se pudo sincronizar: " + syncErr + ". Tus cambios están guardados aquí."}</span>
+          {ytIsConnected() && /caduc|Conecta Google/i.test(syncErr)
+            ? <button onClick={connectGoogle} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Volver a entrar con Google</button>
+            : ytIsConnected()
+            ? <button onClick={syncNow} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Reintentar ahora</button>
             : <button onClick={connectGoogle} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Conectar Google</button>}
         </div>
       )}

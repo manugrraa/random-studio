@@ -166,7 +166,7 @@ export function UsoCuentas({ equipos }) {
             <b style={{ minWidth: 80, color: activas.has(n) ? "var(--gold)" : "var(--text)" }}>{n}</b>
             {x.ok ? <><Barra nombre="5h" v={x.cinco} /><Barra nombre="Semana" v={x.semana} /></> : <span style={{ fontSize: 12, color: "var(--text-3)" }}>sin datos{x.error ? " (" + x.error + ")" : ""}</span>}
             <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>
-              {x.limiteHasta > Date.now() ? "sin límite: vuelve " + cuando(x.limiteHasta)
+              {x.limiteHasta > Date.now() ? "en el límite: vuelve " + cuando(x.limiteHasta)
                 : x.ok && x.cinco ? "5 h: se restablece " + cuando(x.cinco.reinicio) + (x.semana ? " · semana: " + cuando(x.semana.reinicio) : "") : ""}
             </span>
             {activas.has(n) && <span className="rs-chip" style={{ color: "var(--gold)" }}>en uso</span>}

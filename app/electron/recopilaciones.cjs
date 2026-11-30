@@ -172,7 +172,7 @@ Responde SOLO con un array JSON: [{"titulo": "nombre corto de la idea", "sitio":
 "intro": "texto exacto de la voz", "outro": "texto exacto de la voz", "destellos": ["título de historia", "título"],
 "planos": "los planos en una o dos frases", "porque": "por qué engancha"}]` + (pista ? `\n\nPista de Manu: ${String(pista).slice(0, 500)}` : "");
   pensando.add(nn);
-  claude.generar(prompt, { cwd: raiz(), herramientas: "lectura", segundos: 900 })
+  claude.generar(prompt, { cwd: raiz(), herramientas: "lectura", segundos: 900, perfil: "randomhistorias" })   // (30-11) de la cuenta de RandomHistorias, no la del perfil abierto
     .then(txt => {
       const ideas = extraerLista(txt).slice(0, 6).map((x, i) => ({ ...x, id: "r" + Date.now().toString(36) + i, fecha: new Date().toISOString() }));
       const j = leerJson(jsonRec(nn), { numero: nn });

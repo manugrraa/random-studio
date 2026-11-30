@@ -52,7 +52,7 @@ export async function driveCompleto() {
     const t = await cloudToken();
     const j = await (await fetch("https://oauth2.googleapis.com/tokeninfo?access_token=" + encodeURIComponent(t))).json();
     _completo = String(j.scope || "").split(" ").includes("https://www.googleapis.com/auth/drive");
-  } catch (e) { _completo = false; }
+  } catch (e) { return false; }   // (30-11) fallo de red: no se recuerda (antes apagaba la subida de fondo hasta reiniciar)
   return _completo;
 }
 /** Vuelve a entrar con la cuenta de la empresa pidiendo Drive completo; la sesión nueva vale para la empresa y sus negocios. */

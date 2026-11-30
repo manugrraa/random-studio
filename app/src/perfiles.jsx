@@ -308,6 +308,7 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
     try {
       const code = await googleElegirCuenta();     // en la web se va a Google y vuelve
       if (code) await conCodigo(code);
+      else if (window.studioFS) { try { localStorage.removeItem("rs_empresa_pendiente"); } catch (e) {} }   // (30-11) cancelado: sin marca de empresa
     } catch (e) { setError(e.message || String(e)); }
   };
 

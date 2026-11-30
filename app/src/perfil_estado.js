@@ -10,8 +10,9 @@ let tipos = {};
 export const fijarTiposPerfil = (lista) => { tipos = {}; for (const p of lista || []) tipos[p.id] = { tipo: p.tipo || "canal", padre: p.padre || null }; };
 export const tipoPerfil = (id) => (tipos[id || actual] || {}).tipo || "canal";
 export const empresaDe = (id) => { const t = tipos[id || actual]; return t ? (t.tipo === "empresa" ? (id || actual) : t.padre) : null; };
-export const cabeceraPerfil = () => { const id = perfilCabecera(); return ["empresa", "negocio"].includes(tipoPerfil(id)) ? { "X-Perfil": id } : {}; };
-/** Hace una petición como OTRO perfil (p. ej. editar un negocio desde la empresa): mismo Google, otra cabecera. */
-let forzado = null;
-export async function comoPerfil(id, fn) { const antes = forzado; forzado = id; try { return await fn(); } finally { forzado = antes; } }
-export const perfilCabecera = () => forzado || actual;
+export const cabeceraPerfil = () => ["empresa", "negocio"].includes(tipoPerfil(actual)) ? { "X-Perfil": actual } : {};
+/* (30-11) Antes había «comoPerfil(id, fn)», que cambiaba la cabecera de TODA la app mientras duraba la petición: la cola de
+ * montaje (cada minuto) hacía que la sincronización del perfil abierto saliera con el X-Perfil de otro negocio (403 →
+ * «Sin conexión»), y si dos se cruzaban la cabecera se quedaba cambiada para siempre. Ahora quien pide como otro perfil
+ * lo dice en SU petición: cabeceraDe(id). */
+export const cabeceraDe = (id) => (id ? { "X-Perfil": id } : {});

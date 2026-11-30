@@ -192,7 +192,15 @@ ipcMain.handle("terminados-lista", async () => { try { return { ok: true, ...ter
 // a RandomStudio/<perfil> - .Terminados/<vídeo>/
 const sinPerfil = (nombre, perfilNombre) => { const pre = (perfilNombre || "") + " - "; return perfilNombre && nombre.toLowerCase().startsWith(pre.toLowerCase()) ? nombre.slice(pre.length).trim() : nombre; };
 const normal = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\.[a-z0-9]{2,4}$/, "").replace(/[^a-z0-9]+/g, " ").trim();
-ipcMain.handle("terminados-subir", async (e, id, token, perfilNombre, destino) => {
+// (30-11) el mismo vídeo nunca se sube dos veces a la vez (botón, «Subir los nuevos» y la subida de fondo podían cruzarse)
+const subiendoTerminados = new Map();
+ipcMain.handle("terminados-subir", (e, id, ...resto) => {
+  if (subiendoTerminados.has(id)) return subiendoTerminados.get(id);
+  const p = subirTerminado(e, id, ...resto).finally(() => subiendoTerminados.delete(id));
+  subiendoTerminados.set(id, p);
+  return p;
+});
+async function subirTerminado(e, id, token, perfilNombre, destino) {
   const sender = e.sender;
   try {
     const { lista } = terminadosLista();
@@ -210,8 +218,11 @@ ipcMain.handle("terminados-subir", async (e, id, token, perfilNombre, destino) =
     reg[id] = { fecha: new Date().toISOString(), tam: t.tam, carpeta: "https://drive.google.com/drive/folders/" + hechos[0].carpeta, ver: hechos[0].ver, verificado: hechos.every(h => h.verificado), destino: destino ? String(destino.nombre || "") : null };
     escribirJson(terminadosRegistro(), reg);
     return { ok: true, drive: reg[id] };
-  } catch (x) { return { error: x.message || String(x) }; }
-});
+  } catch (x) {
+    try { sender.send("terminados-progreso", { id, fraccion: -1, error: x.message || String(x) }); } catch (y) {}   // (30-11) la barra se quita
+    return { error: x.message || String(x) };
+  }
+}
 /* (30-11, él: «que detecte si ya hay archivos con esos nombres subidos y los dé por subidos… y si no está subido, que pueda
  * subir los que no están»). Mira la carpeta de Drive elegida:
  *  - un vídeo está subido si hay dentro una carpeta con su nombre o un archivo que se llame como él (también dentro de las

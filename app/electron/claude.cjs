@@ -200,22 +200,28 @@ async function comprobar(forzar) {
 }
 
 /** Ejecuta Claude con un prompt (por stdin) y devuelve el texto. */
-function generar(prompt, { sistema, cwd, modelo, segundos = 300, herramientas = false, cuenta, silencio } = {}) {
+// (30-11) «perfil»: de qué perfil se gasta (las ideas de RandomHistorias gastaban de la cuenta del perfil abierto, p. ej. Carental→Maggi)
+function generar(prompt, { sistema, cwd, modelo, segundos = 300, herramientas = false, cuenta, silencio, perfil } = {}) {
   return new Promise((ok, ko0) => {
     const exe = exeClaude();
     if (!exe) return ko0(new Error("No encuentro Claude Code en este equipo"));
-    const env = entornoClaude(undefined, cuenta);
+    const env = entornoClaude(undefined, cuenta, perfil);
     const cta = env.RS_CLAUDE_CUENTA;
     // (4.11.0) cada tarea de Claude dice con qué cuenta se hizo; y si se acabó el límite, esa cuenta queda apartada
     if (!silencio) registro.anotar("claude", "tarea de Claude (" + (modelo || MODELO) + ") con la cuenta «" + (cta || "sesión de Claude Code") + "»");
-    const ko = (e) => { e.cuenta = cta; if (!silencio && limiteDe(e.message, cta)) registro.anotar("claude", "la cuenta «" + (cta || "sesión") + "» llegó al límite"); ko0(e); };
+    const ko = (e) => { e.cuenta = cta; if (!silencio && limiteDe(e.message, cta, perfil)) registro.anotar("claude", "la cuenta «" + (cta || "sesión") + "» llegó al límite"); ko0(e); };
     const args = ["-p", "--model", modelo || MODELO, "--output-format", "text"];
     if (sistema) args.push("--append-system-prompt", String(sistema));
     if (herramientas === "lectura") args.push("--tools", "Read", "Glob", "Grep");   // solo mirar el proyecto, sin tocar nada
     else if (!herramientas) args.push("--tools", "");
     const p = spawn(exe, args, { cwd: cwd || process.env.USERPROFILE, env, windowsHide: true, shell: /\.cmd$/i.test(exe) });
     let out = "", err = "";
-    const t = setTimeout(() => { try { p.kill(); } catch (e) {} ko(new Error("Claude tardó demasiado")); }, segundos * 1000);
+    // (30-11) con shell:true, p.kill() solo mataba el cmd.exe y Claude seguía gastando: se mata el árbol entero
+    const t = setTimeout(() => {
+      try { if (process.platform === "win32") spawn("taskkill", ["/PID", String(p.pid), "/T", "/F"], { windowsHide: true }); else p.kill(); } catch (e) {}
+      ko(new Error("Claude tardó demasiado"));
+    }, segundos * 1000);
+    p.stdin.on("error", () => {});      // (30-11) si no llegó a arrancar, escribir el prompt no tumba la app
     p.stdout.on("data", d => out += d);
     p.stderr.on("data", d => err += d);
     p.on("error", e => { clearTimeout(t); ko(e); });
@@ -299,7 +305,7 @@ app.whenReady().then(() => { migrar(); activaAnotada(); setTimeout(() => comprob
 const MESES = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 /* (4.11.0) con varias cuentas: la que llegó al límite queda apartada hasta su hora y, si este equipo tiene otra con margen,
  * se reintenta en 1 min con esa (en vez de esperar horas). Sin cuenta (o sin otra), lo de siempre. */
-function limiteDe(texto, cuenta) {
+function limiteDe(texto, cuenta, perfil) {
   const hasta = limiteReal(texto);
   if (!hasta || !cuenta || (/overloaded|529|saturad/i.test(String(texto)) && !/limit/i.test(String(texto)))) return hasta;
   const cfg = leerCfg();
@@ -308,8 +314,11 @@ function limiteDe(texto, cuenta) {
     estado.cuando = 0;
     activaAnotada();
   }
-  if (!cfg.paso && cfg.elegida !== "auto") return hasta;            // (23-11) paso apagado: se espera a la elegida
-  return cuentasAqui().some(c => c !== cuenta && libre(cfg, c)) ? Date.now() + 60000 : hasta;
+  // (30-11) se reintenta en 1 min solo si la PRÓXIMA tarea (la de ese perfil) irá con OTRA cuenta libre: con la del perfil sin
+  // límite y el paso apagado, cuentaPara volvía a dar la misma y se reintentaba cada minuto durante horas
+  let siguiente = "";
+  try { siguiente = cuentaPara(perfil || require("./carpetas.cjs").perfilActivo()).cuenta; } catch (e) { siguiente = cuentaActiva().cuenta; }
+  return siguiente && siguiente !== cuenta && libre(leerCfg(), siguiente) ? Date.now() + 60000 : hasta;
 }
 function limiteReal(texto) {
   const s = String(texto || "");

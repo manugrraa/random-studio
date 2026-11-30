@@ -81,14 +81,17 @@ async function renovarUrgente() {
 function avisar() { try { window.dispatchEvent(new CustomEvent("rs-seguridad", { detail: { ...estadoEquipo } })); } catch (e) {} }
 
 /** Da de alta el equipo si hace falta y apunta el inicio de sesión. Una vez por ejecución. */
+let _holaFalloA = 0;
+const tope15 = () => { try { return { signal: AbortSignal.timeout(15000) }; } catch (e) { return {}; } };
 export function asegurarEquipo(backend, token, nombre) {
   if (_hola) return _hola;
+  if (Date.now() - _holaFalloA < 120000) return Promise.resolve(estadoEquipo);   // (30-11) tras un fallo, se reintenta a los 2 min
   _hola = (async () => {
     const k = await llave();
     if (!k.id) {
       const r = await fetch(backend + "/api/dispositivos", {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ accion: "registrar", nombre: nombre || nombrePorDefecto(), clave_publica: k.publicaJwk }),
+        body: JSON.stringify({ accion: "registrar", nombre: nombre || nombrePorDefecto(), clave_publica: k.publicaJwk }), ...tope15(),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
@@ -99,7 +102,7 @@ export function asegurarEquipo(backend, token, nombre) {
     const r = await fetch(backend + "/api/dispositivos", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await firmar("POST", "/api/dispositivos")) },
-      body: JSON.stringify({ accion: "hola" }),
+      body: JSON.stringify({ accion: "hola" }), ...tope15(),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
@@ -110,6 +113,7 @@ export function asegurarEquipo(backend, token, nombre) {
     return estadoEquipo;
   })().catch((e) => {
     _hola = null;                     // se reintenta en la siguiente sincronización
+    _holaFalloA = Date.now();
     estadoEquipo = { ...estadoEquipo, error: e.message };
     avisar();
     return estadoEquipo;
@@ -131,13 +135,13 @@ export async function seguridadApi(backend, token, metodo, cuerpo) {
 
 // ------------------------------------------------------------------ v3.30: pantalla de perfiles
 /** /api/acceso: «estado» (qué perfiles puede abrir este equipo) o «solicitar» (pedir entrar con una cuenta). */
-export async function accesoApi(backend, accion, token, extra) {
+export async function accesoApi(backend, accion, token, extra, comoPerfilId) {   // (30-11) comoPerfilId: pedir como otro perfil (X-Perfil)
   const k = await llave();
   const cuerpo = { ...(extra || {}), accion };
   if (accion === "solicitar" && !k.id) { cuerpo.nombre = nombrePorDefecto(); cuerpo.clave_publica = k.publicaJwk; }
   const r = await fetch(backend + "/api/acceso", {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...(await firmar("POST", "/api/acceso")) },
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...(await firmar("POST", "/api/acceso")), ...(comoPerfilId ? { "X-Perfil": comoPerfilId } : {}) },
     body: JSON.stringify(cuerpo),
   });
   const j = await r.json().catch(() => ({}));

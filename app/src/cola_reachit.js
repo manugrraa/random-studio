@@ -4,7 +4,7 @@
  *    esté en el perfil que esté: reserva la primera carpeta en cola, la monta (electron/cola.cjs) y apunta el resultado.
  * La sesión de Google es la de la empresa (la misma cuenta para todos sus negocios), guardada en su almacén. */
 import { almacenDe, PERFILES } from "./perfiles";
-import { comoPerfil } from "./perfil_estado";
+import { cabeceraDe } from "./perfil_estado";
 import { cabecerasEquipo } from "./seguridad";
 import { YT_BACKEND, getSyncCode } from "./datos";
 import { aplicarCambio, estadoVacio } from "./brutos_drive";
@@ -30,21 +30,18 @@ export async function tokenDeEmpresa(empresaId) {
 }
 // el código de la copia «-brutos» de OTRO perfil (getSyncCode da el del perfil abierto: «MAIN-<perfil>»)
 const codigoBrutos = (perfil) => getSyncCode().slice(0, 36) + "-" + perfil + "-brutos";   // (el código base es un uuid de 36)
+const tope = () => { try { return { signal: AbortSignal.timeout(25000) }; } catch (e) { return {}; } };
 async function leer(perfil, token) {
-  return comoPerfil(perfil, async () => {
-    const r = await fetch(YT_BACKEND + "/api/datos?code=" + encodeURIComponent(codigoBrutos(perfil)), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) } });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
-    return j.data ? { ...estadoVacio(), ...j.data } : null;
-  });
+  const r = await fetch(YT_BACKEND + "/api/datos?code=" + encodeURIComponent(codigoBrutos(perfil)), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")), ...cabeceraDe(perfil) }, ...tope() });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return j.data ? { ...estadoVacio(), ...j.data } : null;
 }
 async function guardar(perfil, token, est) {
-  return comoPerfil(perfil, async () => {
-    const r = await fetch(YT_BACKEND + "/api/datos", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo("POST", "/api/datos")) },
-      body: JSON.stringify({ code: codigoBrutos(perfil), data: { ...est, guardado: new Date().toISOString() } }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
-  });
+  const r = await fetch(YT_BACKEND + "/api/datos", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo("POST", "/api/datos")), ...cabeceraDe(perfil) },
+    body: JSON.stringify({ code: codigoBrutos(perfil), data: { ...est, guardado: new Date().toISOString() } }), ...tope() });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
 }
 /** Cambia una carpeta en la nube releyendo antes (otro equipo pudo tocar la cola). */
 async function cambiarCarpeta(perfil, token, id, patch) {

@@ -1,0 +1,240 @@
+/* RandomCash (30-11): los datos y sus cuentas (saldo, mes, previsión), las categorías que aprenden y la detección de
+ * suscripciones. Todo trabaja sobre el estado YA descifrado; nada de aquí sale del dispositivo.
+ *
+ * Estado: { v, cuentas[], movs[], subs[], reglas[], categorias[], ajustes{}, borrados{id: ms} }
+ *  - mov:   { id, cuenta, fecha "AAAA-MM-DD", importe (− gasto, + ingreso), concepto, categoria, nota, origen, huella, haciaCuenta?, cambio }
+ *  - sub:   { id, nombre, importe (positivo), tipo "gasto"|"ingreso", cada "mes"|"año"|"semana"|"trimestre", proximo "AAAA-MM-DD",
+ *             cuenta, categoria, patron, estado "activa"|"quitar"|"cancelada", url, nota, cambio }
+ *  - Cada cosa lleva «cambio» (ms): al juntar dos copias gana la más nueva; lo borrado queda en «borrados». */
+
+export const CATEGORIAS = [
+  { id: "super", nombre: "Supermercado", emoji: "🛒", color: "#4ade80", tipo: "gasto" },
+  { id: "comida", nombre: "Comer fuera", emoji: "🍔", color: "#fb923c", tipo: "gasto" },
+  { id: "subs", nombre: "Suscripciones", emoji: "🔁", color: "#a78bfa", tipo: "gasto" },
+  { id: "transporte", nombre: "Transporte", emoji: "⛽", color: "#60a5fa", tipo: "gasto" },
+  { id: "casa", nombre: "Casa y recibos", emoji: "🏠", color: "#f59e0b", tipo: "gasto" },
+  { id: "compras", nombre: "Compras", emoji: "🛍️", color: "#ec4899", tipo: "gasto" },
+  { id: "ocio", nombre: "Ocio", emoji: "🎮", color: "#22d3ee", tipo: "gasto" },
+  { id: "trabajo", nombre: "Trabajo y equipo", emoji: "💻", color: "#94a3b8", tipo: "gasto" },
+  { id: "salud", nombre: "Salud", emoji: "💊", color: "#f87171", tipo: "gasto" },
+  { id: "efectivo", nombre: "Retirada de efectivo", emoji: "🏧", color: "#a3a3a8", tipo: "gasto" },
+  { id: "comisiones", nombre: "Comisiones del banco", emoji: "🏦", color: "#ef4444", tipo: "gasto" },
+  { id: "otros", nombre: "Otros gastos", emoji: "📦", color: "#6e6e75", tipo: "gasto" },
+  { id: "youtube", nombre: "YouTube", emoji: "▶️", color: "#ef4444", tipo: "ingreso" },
+  { id: "mdm", nombre: "MDM y clientes", emoji: "💼", color: "#4ade80", tipo: "ingreso" },
+  { id: "bizum", nombre: "Bizum recibido", emoji: "📲", color: "#22d3ee", tipo: "ingreso" },
+  { id: "ingresos", nombre: "Otros ingresos", emoji: "💶", color: "#86efac", tipo: "ingreso" },
+  { id: "traspaso", nombre: "Entre mis cuentas", emoji: "🔄", color: "#6e6e75", tipo: "traspaso" },
+];
+
+/* Lo que se reconoce solo (la primera vez): palabras del concepto → categoría. Lo que él corrija se aprende (reglas). */
+const SABIDAS = [
+  [/netflix|spotify|disney|hbo|\bmax\b|prime video|amazon prime|dazn|movistar\+|apple\.com|icloud|google (one|storage|play)|youtube (premium|music)|adobe|canva|capcut|notion|dropbox|chatgpt|openai|anthropic|claude\.ai|midjourney|github|cloudflare|vercel|supabase|patreon|twitch|xbox|playstation|nintendo|steam|microsoft|office 365|discord|elevenlabs|vidiq|tubebuddy|epidemic/i, "subs"],
+  [/mercadona|carrefour|lidl|aldi|dia |eroski|alcampo|hipercor|consum|supermercado|ahorramas|bonarea|spar/i, "super"],
+  [/mcdonald|burger|kfc|telepizza|domino|glovo|just eat|uber ?eats|deliveroo|restaurante|bar |cafeteria|starbucks|taco bell|five guys|goiko|vips/i, "comida"],
+  [/repsol|cepsa|galp|bp |shell|gasolinera|petronor|renfe|metro|emt|cabify|uber|bolt|blablacar|aparcamiento|parking|peaje|alsa|vueling|ryanair|iberia/i, "transporte"],
+  [/endesa|iberdrola|naturgy|holaluz|agua|canal de isabel|alquiler|comunidad|vodafone|orange|movistar|digi|simyo|pepephone|lowi|masmovil|jazztel|o2|seguro|mapfre|mutua/i, "casa"],
+  [/amazon|aliexpress|shein|zara|primark|decathlon|el corte ingles|mediamarkt|pccomponentes|fnac|ikea|temu|wallapop/i, "compras"],
+  [/farmacia|clinica|dentista|hospital|optica|fisio/i, "salud"],
+  [/cajero|reintegro|retirada|disposicion efectivo|atm/i, "efectivo"],
+  [/comision|mantenimiento cuenta|cuota tarjeta|intereses deudores/i, "comisiones"],
+  [/cine|yelmo|cinesa|kinepolis|entradas|ticketmaster|gimnasio|gym|basic ?fit|mcfit|holmes place|padel|fifa|steam/i, "ocio"],
+];
+
+export const hoy = () => fechaISO(new Date());
+export function fechaISO(d) { const p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); }
+export const aFecha = (s) => { const [a, m, d] = String(s).split("-").map(Number); return new Date(a, (m || 1) - 1, d || 1); };
+export const diasEntre = (a, b) => Math.round((aFecha(b) - aFecha(a)) / 86400000);
+export const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+export const euros = (n, oculto) => oculto ? "•••• €" : (Number(n) || 0).toLocaleString("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const eurosCorto = (n, oculto) => oculto ? "•••" : (Math.abs(n) >= 1000 ? (n / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " k€" : Math.round(n).toLocaleString("es-ES") + " €");
+
+export function estadoVacio() {
+  return { v: 1, cuentas: [], movs: [], subs: [], reglas: [], categorias: CATEGORIAS.map(c => ({ ...c })), ajustes: { creada: hoy(), avisoDias: 3 }, borrados: {} };
+}
+
+/** El «nombre» de un comercio para agrupar y aprender: sin fechas, números de tarjeta, referencias ni palabras de relleno. */
+export function claveConcepto(t) {
+  return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/\b(pago|compra|cargo|recibo|adeudo|transferencia|en|de|del|la|el|con|tarj(eta)?|card|ref(erencia)?|n[oº]|num|sepa|cuota|bizum|enviado|recibido|a favor|devolucion)\b/g, " ")
+    .replace(/\d{2}[\/.-]\d{2}([\/.-]\d{2,4})?/g, " ").replace(/\*+\d+|\d{4,}|x{4,}\d*/g, " ").replace(/[^a-z ]+/g, " ")
+    .replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ");
+}
+
+/** Categoría para un movimiento nuevo: primero lo que él enseñó (reglas), luego lo sabido, luego por el signo. */
+export function adivinarCategoria(est, concepto, importe) {
+  const k = claveConcepto(concepto);
+  const r = k && (est.reglas || []).find(x => x.patron === k);
+  if (r) return r.categoria;
+  const t = String(concepto || "");
+  if (/bizum/i.test(t)) return importe >= 0 ? "bizum" : "otros";
+  if (/traspaso|transferencia entre|a mi cuenta|de mi cuenta/i.test(t)) return "traspaso";
+  if (importe > 0) return /google|youtube|adsense/i.test(t) ? "youtube" : "ingresos";
+  for (const [re, c] of SABIDAS) if (re.test(t)) return c;
+  return "otros";
+}
+
+/** Él corrigió la categoría de un movimiento: se aprende para los que vengan (y se aplica a los iguales sin tocar a mano). */
+export function aprender(est, mov, categoria) {
+  const k = claveConcepto(mov.concepto);
+  const ahora = Date.now();
+  const reglas = k ? [...(est.reglas || []).filter(r => r.patron !== k), { patron: k, categoria, cambio: ahora }] : est.reglas;
+  const movs = est.movs.map(m => m.id === mov.id ? { ...m, categoria, aMano: true, cambio: ahora }
+    : (k && !m.aMano && claveConcepto(m.concepto) === k && m.categoria !== categoria ? { ...m, categoria, cambio: ahora } : m));
+  return { ...est, reglas, movs };
+}
+
+export const catDe = (est, id) => (est.categorias || CATEGORIAS).find(c => c.id === id) || CATEGORIAS.find(c => c.id === "otros");
+export const esTraspaso = (est, m) => m.categoria === "traspaso" || !!m.haciaCuenta;
+
+// ------------------------------------------------------------------ saldos y meses
+const vivos = (l) => (l || []).filter(x => !x.borrado);
+export function saldoCuenta(est, cuentaId) {
+  const c = est.cuentas.find(x => x.id === cuentaId);
+  return (Number(c && c.saldoInicial) || 0) + vivos(est.movs).filter(m => m.cuenta === cuentaId).reduce((a, m) => a + Number(m.importe || 0), 0);
+}
+export const saldoTotal = (est) => vivos(est.cuentas).filter(c => !c.fuera).reduce((a, c) => a + saldoCuenta(est, c.id), 0);
+
+/** Lo que entró y salió en un mes («AAAA-MM»), sin contar lo que pasa entre sus cuentas. */
+export function resumenMes(est, mes) {
+  let entra = 0, sale = 0; const porCat = {};
+  for (const m of vivos(est.movs)) {
+    if (!m.fecha.startsWith(mes) || esTraspaso(est, m)) continue;
+    const v = Number(m.importe) || 0;
+    if (v >= 0) entra += v; else { sale += -v; porCat[m.categoria] = (porCat[m.categoria] || 0) - v; }
+  }
+  return { entra, sale, neto: entra - sale, porCat };
+}
+export const mesDe = (f) => String(f).slice(0, 7);
+export function mesesAtras(n) { const out = []; const d = new Date(); d.setDate(1); for (let i = n - 1; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); out.push(fechaISO(x).slice(0, 7)); } return out; }
+export const nombreMes = (mes, largo) => aFecha(mes + "-01").toLocaleDateString("es-ES", largo ? { month: "long", year: "numeric" } : { month: "short" });
+
+/** La evolución del dinero total, un punto por día con movimientos (desde el primero), para la gráfica. */
+export function evolucion(est) {
+  const ms = vivos(est.movs).filter(m => { const c = est.cuentas.find(x => x.id === m.cuenta); return c && !c.fuera && !c.borrado; }).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  let s = vivos(est.cuentas).filter(c => !c.fuera).reduce((a, c) => a + (Number(c.saldoInicial) || 0), 0);
+  const pts = []; let ult = null;
+  if (!ms.length) return [{ fecha: hoy(), saldo: s }];
+  pts.push({ fecha: fechaISO(new Date(aFecha(ms[0].fecha) - 86400000)), saldo: s });
+  for (const m of ms) { s += Number(m.importe) || 0; if (ult && ult.fecha === m.fecha) ult.saldo = s; else { ult = { fecha: m.fecha, saldo: s }; pts.push(ult); } }
+  if (pts[pts.length - 1].fecha !== hoy()) pts.push({ fecha: hoy(), saldo: s });
+  return pts;
+}
+
+// ------------------------------------------------------------------ suscripciones y lo que viene
+const PASOS = { semana: { d: 7 }, mes: { m: 1 }, trimestre: { m: 3 }, año: { m: 12 } };
+export function siguiente(fecha, cada) {
+  const p = PASOS[cada] || PASOS.mes, d = aFecha(fecha);
+  if (p.d) d.setDate(d.getDate() + p.d);
+  else { const dia = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() + p.m); const ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); d.setDate(Math.min(dia, ult)); }
+  return fechaISO(d);
+}
+export const alMes = (s) => ({ semana: 52 / 12, mes: 1, trimestre: 1 / 3, año: 1 / 12 }[s.cada] || 1) * (Number(s.importe) || 0);
+export const subsActivas = (est) => vivos(est.subs).filter(s => s.estado !== "cancelada");
+
+/** Pone al día la fecha del próximo cobro de cada suscripción (si ya pasó, salta a la siguiente). */
+export function proximoReal(s) { let f = s.proximo || hoy(); let n = 0; while (f < hoy() && n++ < 500) f = siguiente(f, s.cada); return f; }
+
+/** Los cobros y cobros que vienen entre hoy y «hasta» (incluido), de las suscripciones y fijos. */
+export function cobrosHasta(est, hasta) {
+  const out = [];
+  for (const s of subsActivas(est)) {
+    let f = proximoReal(s), n = 0;
+    while (f <= hasta && n++ < 400) { out.push({ fecha: f, sub: s, importe: s.tipo === "ingreso" ? Number(s.importe) : -Number(s.importe) }); f = siguiente(f, s.cada); }
+  }
+  return out.sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+export function finDeMes() { const d = new Date(); return fechaISO(new Date(d.getFullYear(), d.getMonth() + 1, 0)); }
+export function enDias(n) { const d = new Date(); d.setDate(d.getDate() + n); return fechaISO(d); }
+
+/** «Puedes gastar»: el saldo menos lo que aún se va a cobrar este mes (y más lo que aún va a entrar de fijo). */
+export function puedesGastar(est) {
+  const pend = cobrosHasta(est, finDeMes()).filter(c => c.fecha > hoy() || !cobradoYa(est, c.sub, c.fecha));
+  return saldoTotal(est) + pend.reduce((a, c) => a + c.importe, 0);
+}
+/** ¿Ese cobro de la suscripción ya está entre los movimientos? (mismo comercio, ±4 días, importe parecido) */
+export function cobradoYa(est, s, fecha) {
+  return vivos(est.movs).some(m => Math.abs(diasEntre(m.fecha, fecha)) <= 4 && Math.abs(Math.abs(m.importe) - Number(s.importe)) <= Math.max(1, Number(s.importe) * 0.2)
+    && s.patron && claveConcepto(m.concepto) === s.patron);
+}
+export function prevision(est, dias) {
+  const fin = enDias(dias);
+  return saldoTotal(est) + cobrosHasta(est, fin).filter(c => !(c.fecha === hoy() && cobradoYa(est, c.sub, c.fecha))).reduce((a, c) => a + c.importe, 0);
+}
+
+/** Busca entre los movimientos los cobros que se repiten (mensual, anual, semanal…) y aún no son suscripción. */
+export function detectarSuscripciones(est) {
+  const yaPatron = new Set(vivos(est.subs).map(s => s.patron).filter(Boolean));
+  const descartadas = new Set((est.ajustes && est.ajustes.noSubs) || []);
+  const grupos = {};
+  for (const m of vivos(est.movs)) {
+    if (m.importe >= 0 || esTraspaso(est, m) || m.categoria === "efectivo") continue;
+    const k = claveConcepto(m.concepto); if (!k || k.length < 3) continue;
+    (grupos[k] = grupos[k] || []).push(m);
+  }
+  const out = [];
+  for (const [k, ms] of Object.entries(grupos)) {
+    if (ms.length < 2 || yaPatron.has(k) || descartadas.has(k)) continue;
+    ms.sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const saltos = ms.slice(1).map((m, i) => diasEntre(ms[i].fecha, m.fecha)).filter(d => d > 2);
+    if (!saltos.length) continue;
+    const med = saltos.slice().sort((a, b) => a - b)[Math.floor(saltos.length / 2)];
+    const cada = med >= 6 && med <= 8 ? "semana" : med >= 26 && med <= 35 ? "mes" : med >= 85 && med <= 95 ? "trimestre" : med >= 350 && med <= 380 ? "año" : null;
+    if (!cada) continue;
+    const imps = ms.map(m => -m.importe), ult = ms[ms.length - 1];
+    const parecidos = imps.filter(v => Math.abs(v - imps[imps.length - 1]) <= Math.max(1.5, imps[imps.length - 1] * 0.2)).length;
+    if (parecidos < Math.max(2, Math.ceil(ms.length * 0.6))) continue;
+    const sabida = SABIDAS[0][0].test(ult.concepto);
+    out.push({ patron: k, nombre: nombreBonito(ult.concepto), importe: -ult.importe, cada, ultimo: ult.fecha, proximo: siguiente(ult.fecha, cada), cuenta: ult.cuenta,
+      categoria: sabida ? "subs" : ult.categoria, veces: ms.length, confianza: sabida ? "alta" : ms.length >= 3 ? "alta" : "media" });
+  }
+  return out.sort((a, b) => (b.confianza === "alta") - (a.confianza === "alta") || b.importe - a.importe);
+}
+export function nombreBonito(concepto) {
+  const k = claveConcepto(concepto) || String(concepto || "").slice(0, 24);
+  return k.split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+
+/** Avisos de las suscripciones: subida de precio, cobro repetido, cobro cerca. */
+export function avisosSubs(est) {
+  const out = [];
+  for (const s of subsActivas(est)) {
+    if (!s.patron) continue;
+    const ms = vivos(est.movs).filter(m => m.importe < 0 && claveConcepto(m.concepto) === s.patron).sort((a, b) => a.fecha.localeCompare(b.fecha));
+    if (ms.length >= 2) {
+      const a = -ms[ms.length - 2].importe, b = -ms[ms.length - 1].importe;
+      if (b > a * 1.02 && b - a >= 0.5) out.push({ tipo: "sube", sub: s, texto: s.nombre + " ha subido de " + a.toFixed(2) + " € a " + b.toFixed(2) + " €" });
+      const [x, y] = ms.slice(-2);
+      if (diasEntre(x.fecha, y.fecha) <= 5 && Math.abs(x.importe - y.importe) < 0.01 && s.cada !== "semana") out.push({ tipo: "doble", sub: s, texto: s.nombre + ": dos cobros iguales en " + diasEntre(x.fecha, y.fecha) + " días (¿cobro repetido?)" });
+    }
+    const p = proximoReal(s), dias = diasEntre(hoy(), p);
+    if (s.tipo !== "ingreso" && dias >= 0 && dias <= ((est.ajustes && est.ajustes.avisoDias) || 3)) out.push({ tipo: "pronto", sub: s, texto: s.nombre + " cobra " + (dias === 0 ? "hoy" : dias === 1 ? "mañana" : "en " + dias + " días") + ": " + Number(s.importe).toFixed(2) + " €" });
+    if (s.prueba && s.prueba >= hoy() && diasEntre(hoy(), s.prueba) <= 5) out.push({ tipo: "prueba", sub: s, texto: "La prueba gratis de " + s.nombre + " acaba " + (diasEntre(hoy(), s.prueba) === 0 ? "hoy" : "en " + diasEntre(hoy(), s.prueba) + " días") });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ juntar dos copias (este dispositivo y la nube)
+export function juntar(a, b) {
+  if (!a) return b; if (!b) return a;
+  const borrados = { ...(a.borrados || {}), ...(b.borrados || {}) };
+  for (const [k, v] of Object.entries(b.borrados || {})) borrados[k] = Math.max(v, (a.borrados || {})[k] || 0);
+  const lista = (x, y) => {
+    const m = new Map();
+    for (const it of [...(x || []), ...(y || [])]) { const k = it.id || it.patron; const o = m.get(k); if (!o || (it.cambio || 0) > (o.cambio || 0)) m.set(k, it); }
+    return [...m.values()].filter(it => !(borrados[it.id || it.patron] && borrados[it.id || it.patron] >= (it.cambio || 0)));
+  };
+  const cats = lista(a.categorias, b.categorias);
+  return { v: 1, cuentas: lista(a.cuentas, b.cuentas), movs: lista(a.movs, b.movs).sort((p, q) => q.fecha.localeCompare(p.fecha)), subs: lista(a.subs, b.subs),
+    reglas: lista((a.reglas || []).map(r => ({ ...r, id: "r:" + r.patron })), (b.reglas || []).map(r => ({ ...r, id: "r:" + r.patron }))).map(({ id, ...r }) => r),
+    categorias: cats.length ? cats : CATEGORIAS.map(c => ({ ...c })),
+    ajustes: (a.ajustes && b.ajustes) ? ((a.ajustes.cambio || 0) >= (b.ajustes.cambio || 0) ? a.ajustes : b.ajustes) : (a.ajustes || b.ajustes), borrados };
+}
+export function borrar(est, clave, id) {
+  return { ...est, [clave]: est[clave].filter(x => x.id !== id), borrados: { ...(est.borrados || {}), [id]: Date.now() } };
+}
+export function poner(est, clave, obj) {
+  const it = { ...obj, id: obj.id || nuevoId(), cambio: Date.now() };
+  const hay = est[clave].some(x => x.id === it.id);
+  return { ...est, [clave]: hay ? est[clave].map(x => x.id === it.id ? it : x) : [it, ...est[clave]] };
+}

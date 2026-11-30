@@ -6,7 +6,7 @@
  * perfil: 1) baja de Drive solo sus clips a la carpeta de brutos de ESE perfil, 2) la apunta en su estado.json (es lo que
  * lee el clon), 3) lanza `clon.py brutosmontar` con las carpetas y la cuenta de Claude de ese perfil, 4) devuelve cómo quedó.
  * Uno cada vez, y nunca mientras haya una historia en marcha (el Ordenador hace las historias). */
-const { ipcMain } = require("electron");
+const { ipcMain, app } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
@@ -14,6 +14,11 @@ const carpetas = require("./carpetas.cjs");
 
 const CLON_DIR = "E:\\A RdeRandom\\RandomClon";
 let enMarcha = null;           // { perfil, id, inicio, paso }
+// (30-11) el python del montaje: sin tope ni limpieza se quedaba colgado para siempre (o huérfano al cerrar la app)
+let procMontar = null;
+const TOPE_MONTAR = 2 * 3600000;
+const matarArbol = (p, sincrono) => { try { if (p && p.pid) require("child_process")[sincrono ? "spawnSync" : "spawn"]("taskkill", ["/PID", String(p.pid), "/T", "/F"], { windowsHide: true, ...(sincrono ? { timeout: 8000 } : {}) }); } catch (e) {} };
+app.on("before-quit", () => { if (procMontar) matarArbol(procMontar, true); });
 
 const leerJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { return d; } };
 const escribirJson = (f, j) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(j, null, 1)); };
@@ -66,6 +71,10 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
     const args = [path.join(CLON_DIR, "clon.py"), "brutosmontar", carpeta.id, "--perfil", String(perfilNombre || "Carental"), ...(modelo ? ["--modelo", String(modelo)] : [])];
     const codigo = await new Promise((ok) => {
       const p = spawn("python", args, { cwd: CLON_DIR, env, windowsHide: true });
+      procMontar = p;
+      const tope = setTimeout(() => { paso("cortado: más de 2 h montando"); matarArbol(p); }, TOPE_MONTAR);
+      p.on("close", () => { clearTimeout(tope); if (procMontar === p) procMontar = null; });
+      p.on("error", () => { clearTimeout(tope); if (procMontar === p) procMontar = null; });
       p.stdout.on("data", d => { const l = String(d).trim().split(/\r?\n/).pop(); if (l) { try { const j = JSON.parse(l); if (j.detalle || j.paso) paso(String(j.detalle || j.paso).slice(0, 140)); } catch (x) {} } });
       p.stderr.on("data", () => {});
       p.on("close", ok);

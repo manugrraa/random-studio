@@ -40,6 +40,7 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
   // (30-11, él: «una barrita de carga cuando le doy a subir los vídeos nuevos»): el lote que se está subiendo
   const [lote, setLote] = useState(null);             // { total, hechos, nombre }
   useEffect(() => window.studioFS && window.studioFS.onTerminadosProgreso ? window.studioFS.onTerminadosProgreso(x => {
+    if (x.fraccion < 0) { setSubiendo(s => { const n = { ...s }; delete n[x.id]; return n; }); toast("☁️ No se pudo subir: " + (x.error || "error de Drive")); return; }   // (30-11)
     setSubiendo(s => ({ ...s, [x.id]: x.fraccion }));
     if (x.fraccion >= 1) setTimeout(() => setSubiendo(s => { const n = { ...s }; delete n[x.id]; return n; }), 1500);   // (las de fondo no pasan por «subir»)
   }) : undefined, []);
@@ -78,8 +79,14 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
     finally { setSubiendo(s => { const n = { ...s }; delete n[t.id]; return n; }); leer(); }
   };
   const subirTodos = async () => {
+    if (lote || mirando) return;          // (30-11) un solo lote a la vez
     let cola = [...sin]; let n = 0;
-    if (aDestino) { await detectar(false); const r = await window.studioFS.terminadosLista(); cola = ((r && r.lista) || []).filter(t => !t.drive); if (!cola.length) return; }
+    if (aDestino) {
+      setLote({ total: cola.length, hechos: 0, nombre: "mirando Drive…" });
+      const r0 = await detectar(false);
+      // (30-11) sin permiso de Drive (o sin conexión) se para aquí: antes salía una ventana de permiso por cada vídeo
+      if (!r0) { setLote(null); toast("☁️ No se puede escribir en Drive ahora (falta el permiso o no hay conexión)"); return; }
+      const r = await window.studioFS.terminadosLista(); cola = ((r && r.lista) || []).filter(t => !t.drive); if (!cola.length) { setLote(null); return; } }
     for (let i = 0; i < cola.length; i++) { setLote({ total: cola.length, hechos: i, nombre: cola[i].nombre }); if (await subir(cola[i], false)) n++; }
     setLote(null);
     toast("☁️ " + n + " vídeo" + (n === 1 ? "" : "s") + " subido" + (n === 1 ? "" : "s") + " a Drive"); };
@@ -103,7 +110,7 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
         {(drive || aDestino) ? <>
             <button onClick={abrirCarpeta} style={boton(false)} title={aDestino ? "Drive › " + salida.nombre : "RandomStudio/" + perfil + " - .Terminados"}>Ver en Drive</button>
             {aDestino && <button onClick={() => detectar(true)} disabled={mirando} style={boton(false)} title="Mira qué vídeos ya están en la carpeta de Drive y los da por subidos (y mete en su carpeta los archivos sueltos)">{mirando ? "Mirando Drive…" : "🔍 Comprobar Drive"}</button>}
-            <button disabled={!sin.length || Object.keys(subiendo).length > 0} onClick={subirTodos} style={{ ...boton(true), opacity: sin.length ? 1 : 0.5 }}>☁️ Subir los {sin.length || ""} nuevos</button></>
+            <button disabled={!sin.length || !!lote || mirando || Object.keys(subiendo).length > 0} onClick={subirTodos} style={{ ...boton(true), opacity: sin.length ? 1 : 0.5 }}>☁️ Subir los {sin.length || ""} nuevos</button></>
           : <button onClick={onConectar} style={boton(true)}>Conectar Drive</button>}
       </div>
       {(() => {     // la barra: el lote de «Subir los nuevos» o lo que se esté subiendo solo (vídeo a vídeo)
@@ -217,8 +224,11 @@ export function BrutosView({ toast }) {
   };
   const cambiar = async (cambio) => {
     if (!negocio) { const r = await window.studioFS.brutosCambiar(cambio); if (r && r.estado) setEst(r.estado); else if (r && r.error) toast(r.error); return r; }
-    const nuevo = aplicarCambio(estRef.current, cambio);
-    setEst(nuevo);
+    setEst(aplicarCambio(estRef.current, cambio));              // se ve al momento
+    // (30-11) se aplica sobre lo que hay AHORA en la nube: el montador, el móvil u otro PC pudieron cambiarlo
+    let nuevo = aplicarCambio(estRef.current, cambio);
+    try { const fresca = await nubeLeer(); if (fresca) nuevo = aplicarCambio(fresca, cambio); } catch (e) {}
+    estRef.current = nuevo; setEst(nuevo);
     try { await nubeGuardar(nuevo); } catch (e) { toast("No se pudo guardar en la nube: " + e.message); }
     if (enPC && cambio.tipo !== "drive" && cambio.tipo !== "salida") { const r = await window.studioFS.brutosCambiar(cambio.tipo === "carpeta" ? { ...cambio, carpeta: nuevo.carpetas.find(x => x.id === cambio.carpeta.id) } : cambio); if (r && r.error) toast(r.error); }
     return { ok: true, estado: nuevo };
@@ -385,9 +395,12 @@ export function BrutosView({ toast }) {
   };
   const [montador, setMontador] = useState(esMontador);
   useEffect(() => { const h = () => setMontador(esMontador()); window.addEventListener("rs-montador", h); return () => window.removeEventListener("rs-montador", h); }, []);
+  const [preparando, setPreparando] = useState(null);   // (30-11) carpeta cuyos clips se están bajando para montar
   const montar = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
     if (!enPC) { toast("Montar se hace en el PC (en la Fase 3 se podrá mandar a montar desde aquí)"); return; }
+    if (preparando) { toast("Ya estoy preparando «" + (c.nombre || "la carpeta") + "»…"); return; }
+    setPreparando(c.id);
     try {
       if (negocio && est.drive && est.drive.id) {
         const items = c.clips.map(r => porRel[r]).filter(b => b && b.driveId).map(b => ({ id: b.driveId, rel: b.rel, bytes: b.bytes }));
@@ -397,8 +410,10 @@ export function BrutosView({ toast }) {
         if (!r || r.error) { toast("Drive: " + ((r && r.error) || "no se pudo bajar")); return; }
       }
       await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "montando", error: null } });
-      await lanzar(["brutosmontar", c.id, "--perfil", perfil, "--modelo", ls("rds_modelo_brutos", "claude-opus-5-5")]);
+      try { await lanzar(["brutosmontar", c.id, "--perfil", perfil, "--modelo", ls("rds_modelo_brutos", "claude-opus-5-5")]); }
+      catch (e) { await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "error", error: e.message } }).catch(() => {}); throw e; }   // (30-11) no se queda «montando»
     } catch (e) { toast(e.message); }
+    finally { setPreparando(null); }
   };
 
   if (!enPC && !negocio) return <div style={{ padding: "18px 20px", border: "1px dashed var(--border)", borderRadius: 14, color: "var(--text-2)", fontSize: 13.5 }}>
@@ -601,7 +616,7 @@ export function BrutosView({ toast }) {
             Elige los brutos de un mismo vídeo (clic en cada uno) y pulsa <b>Nueva carpeta con ellos</b>. Después, <b>Montar con IA</b>.</div>}
           {est.carpetas.filter(c => filtroCarpetas === "todas" ? true : filtroCarpetas === "cola" ? (c.estado === "en cola" || c.estado === "montando")
             : filtroCarpetas === "revisar" ? c.estado === "montado" : (!c.estado || c.estado === "nuevo" || c.estado === "error")).map(c => {
-            const [txt, col] = ESTADOS[montando === c.id ? "montando" : (c.estado === "montando" && !montando ? "error" : c.estado)] || ESTADOS.nuevo;
+            const [txt, col] = ESTADOS[montando === c.id ? "montando" : (c.estado === "montando" && !montando && !(negocio && c.cola) ? "error" : c.estado)] || ESTADOS.nuevo;
             const abiertaEsta = abierta === c.id;
             return (
               <div key={c.id} style={{ border: "1px solid " + (abiertaEsta ? "rgba(212,175,55,0.6)" : "var(--border)"), borderRadius: 12, background: "var(--card-2)" }}>
@@ -657,20 +672,22 @@ export function BrutosView({ toast }) {
 function DetalleCarpeta({ c, porRel, ponerCar, montar, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
   const [nota, setNota] = useState(c.nota || "");
   const [tit, setTit] = useState({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" });
-  useEffect(() => { setNota(c.nota || ""); setTit({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" }); }, [c.id]);
+  const [nomC, setNomC] = useState(c.nombre || "");   // (30-11) antes se guardaba en la nube con cada letra
+  useEffect(() => { setNota(c.nota || ""); setNomC(c.nombre || ""); setTit({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" }); }, [c.id]);
   const mover = (k, d) => { const cl = [...c.clips]; const j = k + d; if (j < 0 || j >= cl.length) return; [cl[k], cl[j]] = [cl[j], cl[k]]; ponerCar({ clips: cl }); };
   const modo = c.titulo_modo || "ninguno";   // (7/11, él: «el título lo elijo yo»)
   const campo = { width: "100%", boxSizing: "border-box", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: 9, padding: "8px 10px", color: "var(--text)", fontSize: 13 };
   const r = c.resultado;
   return (
     <div style={{ borderTop: "1px solid var(--border)", padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
-      <input value={c.nombre} onChange={e => ponerCar({ nombre: e.target.value })} style={{ ...campo, fontWeight: 700 }} title="Nombre de la carpeta" />
+      <input value={nomC} onChange={e => setNomC(e.target.value)} onBlur={() => { if (nomC.trim() && nomC !== c.nombre) ponerCar({ nombre: nomC.trim() }); }}
+        onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); }} style={{ ...campo, fontWeight: 700 }} title="Nombre de la carpeta (Intro para guardar)" />
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {c.clips.map((rel, k) => {
           const b = porRel[rel];
           return (
             <div key={rel} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
-              {b && b.mini ? <img src={fileUrl(b.mini)} alt="" onClick={() => b && setViendo(b)} style={{ width: 22, height: 38, objectFit: "cover", borderRadius: 4, cursor: "pointer" }} /> : <span style={{ width: 22 }}>?</span>}
+              {b && b.mini ? <img src={/^https?:/.test(b.mini) ? b.mini : fileUrl(b.mini)} referrerPolicy="no-referrer" alt="" onClick={() => b && setViendo(b)} style={{ width: 22, height: 38, objectFit: "cover", borderRadius: 4, cursor: "pointer" }} /> : <span style={{ width: 22 }}>?</span>}
               <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: b ? "var(--text)" : "var(--red)" }} title={rel}>{b && nombres[rel] ? <><b>{nombres[rel]}</b> <span style={{ color: "var(--text-3)" }}>{rel}</span></> : rel}{b ? ` · ${mmss(b.dur)}` : " (no está)"}</span>
               <button onClick={() => mover(k, -1)} disabled={k === 0} style={{ color: "var(--text-3)", opacity: k === 0 ? .3 : 1 }}>↑</button>
               <button onClick={() => mover(k, 1)} disabled={k === c.clips.length - 1} style={{ color: "var(--text-3)", opacity: k === c.clips.length - 1 ? .3 : 1 }}>↓</button>
@@ -704,9 +721,9 @@ function DetalleCarpeta({ c, porRel, ponerCar, montar, aCola, enPC, ocupado, mon
         {aCola && <button onClick={() => aCola(c)} disabled={!c.clips.length || c.estado === "en cola" || c.estado === "montando"} style={{ ...boton(true), opacity: c.estado === "en cola" || c.estado === "montando" ? .5 : 1 }}
           title="La monta el PC montador (el que está siempre encendido) aunque tú estés fuera; te sale aquí cuando esté lista">
           {c.estado === "en cola" ? "En cola ⏳" : c.estado === "montando" ? "Montándose…" : "Mandar a montar"}</button>}
-        {enPC && <button onClick={() => montar(c)} disabled={ocupado || !c.clips.length} style={{ ...boton(!aCola), opacity: ocupado ? .5 : 1 }}
+        {enPC && <button onClick={() => montar(c)} disabled={ocupado || preparando === c.id || !c.clips.length} style={{ ...boton(!aCola), opacity: ocupado || preparando === c.id ? .5 : 1 }}
           title="Whisper + Claude: corrige los subtítulos, elige las tomas, corta, pone fichas, música y SFX, y lo exporta. Todo queda editable en el RandomEditor">
-          {montando ? "Montando…" : r ? "Volver a montar con IA" : aCola ? "Montar aquí ya" : "Montar con IA"}</button>}
+          {montando ? "Montando…" : preparando === c.id ? "Bajando los clips…" : r ? "Volver a montar con IA" : aCola ? "Montar aquí ya" : "Montar con IA"}</button>}
         <button onClick={quitar} style={boton(false, true)}>Quitar carpeta</button>
       </div>
       {c.estado === "error" && c.error && <div style={{ fontSize: 12, color: "var(--red)", lineHeight: 1.5 }}>✗ {c.error}</div>}
