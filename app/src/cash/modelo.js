@@ -154,14 +154,11 @@ export function enDias(n) { const d = new Date(); d.setDate(d.getDate() + n); re
 
 /** «Puedes gastar»: el saldo menos lo que aún se va a cobrar este mes (y más lo que aún va a entrar de fijo). */
 export function puedesGastar(est) {
-  const pend = cobrosHasta(est, finDeMes()).filter(c => c.fecha > hoy() || !cobradoYa(est, c.sub, c.fecha));
+  const pend = cobrosHasta(est, finDeMes()).filter(c => !cobradoYa(est, c.sub, c.fecha));
   return saldoTotal(est) + pend.reduce((a, c) => a + c.importe, 0);
 }
-/** ¿Ese cobro de la suscripción ya está entre los movimientos? (mismo comercio, ±4 días, importe parecido) */
-export function cobradoYa(est, s, fecha) {
-  return vivos(est.movs).some(m => Math.abs(diasEntre(m.fecha, fecha)) <= 4 && Math.abs(Math.abs(m.importe) - Number(s.importe)) <= Math.max(1, Number(s.importe) * 0.2)
-    && s.patron && claveConcepto(m.concepto) === s.patron);
-}
+/** ¿Ese cobro de la suscripción (o ese ingreso) ya está hecho? Ver `pagoDe`. */
+export function cobradoYa(est, s, fecha) { return !!pagoDe(est, s, fecha); }
 export function prevision(est, dias) {
   const fin = enDias(dias);
   return saldoTotal(est) + cobrosHasta(est, fin).filter(c => !(c.fecha === hoy() && cobradoYa(est, c.sub, c.fecha))).reduce((a, c) => a + c.importe, 0);
@@ -424,4 +421,140 @@ export function datosParaClaude(est) {
     .map(m => [m.fecha, m.importe.toFixed(2), catDe(est, m.categoria).nombre, String(m.concepto).replace(/[;\n]/g, " ").slice(0, 60)].join(";")).join("\n");
   return "Hoy es " + hoy() + ". Dinero total: " + euros(saldoTotal(est)) + ". Cuentas: " + (cuentas || "—") + ".\nSuscripciones y fijos: " + (subs || "—") + ".\nPresupuestos de este mes: " + (pres || "—")
     + ".\nHuchas: " + (huchas || "—") + ".\n\nMovimientos (fecha;importe en €, negativo = gasto;categoría;concepto):\n" + movs;
+}
+
+
+// ------------------------------------------------------------------ (1-12) pagos enlazados y BALANCE
+// Cada suscripción (gasto) o ingreso fijo/variable tiene vencimientos (cada mes, trimestre…). Un vencimiento está «hecho»
+// cuando hay un movimiento que lo paga: enlazado a mano (m.sub + m.subFecha), marcado a mano sin movimiento (s.pagadas),
+// o encontrado solo (mismo patrón de concepto o el nombre dentro del concepto, importe parecido —cualquiera si es variable—
+// y fecha cerca). Al enlazar a mano se aprende el patrón para los siguientes (así un Bizum que se repite se reconoce solo).
+const MARGEN = { semana: 2, mes: 6, trimestre: 15, año: 20 };
+export const margenDe = (s) => MARGEN[s.cada] || 6;
+const PASO_MES = { mes: 1, trimestre: 3, año: 12 };
+/** El vencimiento número k contando desde la fecha base (sin ir arrastrando el día: 31 → 30 → 31). */
+function vencimientoK(base, cada, k) {
+  const d = aFecha(base);
+  if (cada === "semana") { d.setDate(d.getDate() + 7 * k); return fechaISO(d); }
+  const dia = d.getDate(), m = d.getMonth() + k * (PASO_MES[cada] || 1);
+  const x = new Date(d.getFullYear(), m, 1), ult = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
+  x.setDate(Math.min(dia, ult)); return fechaISO(x);
+}
+/** Los vencimientos de s entre dos fechas (incluidas). */
+export function vencimientos(s, desde, hasta) {
+  const base = s.proximo || hoy(), out = [];
+  const lim = s.cada === "semana" ? 260 : 120;
+  for (let k = -lim; k <= lim; k++) { const f = vencimientoK(base, s.cada, k); if (f > hasta) break; if (f >= desde) out.push(f); }
+  return out;
+}
+const normTxt = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+const GENERICAS = new Set(["pago", "pagos", "tarjeta", "cuota", "recibo", "bizum", "enviado", "recibido", "otros", "con", "del", "los", "las", "para", "por", "mes", "suscripcion", "plan", "premium", "fijo"]);
+export const palabrasDe = (nombre) => normTxt(nombre).split(" ").filter(w => w.length >= 3 && !GENERICAS.has(w));
+/** El movimiento (o la marca a mano) que hace el vencimiento «fecha» de s; null si aún no está. */
+export function pagoDe(est, s, fecha) {
+  const sig = s.tipo === "ingreso" ? 1 : -1, w = margenDe(s);
+  const movs = vivos(est.movs).filter(m => !m.pendiente || sig < 0);
+  const enlazado = movs.find(m => m.sub === s.id && m.subFecha === fecha);
+  if (enlazado) return enlazado;
+  if (s.pagadas && s.pagadas[fecha]) return { id: null, aMano: true, fecha: s.pagadas[fecha] === true ? fecha : s.pagadas[fecha], importe: sig * Number(s.importe || 0), concepto: "Marcada a mano" };
+  const imp = Number(s.importe) || 0;
+  // un variable (comisiones de Carental) no se queda con lo que es claramente de otro fijo (los 100 € de Carental)
+  const fijos = s.variable ? vivos(est.subs).filter(o => o.id !== s.id && o.tipo === s.tipo && !o.variable && o.estado !== "cancelada") : [];
+  const deOtroFijo = (m) => fijos.some(o => { const oi = Number(o.importe) || 0; if (Math.abs(Math.abs(m.importe) - oi) > Math.max(1, oi * 0.2)) return false;
+    if (o.patron && claveConcepto(m.concepto) === o.patron) return true; const t = " " + normTxt(m.concepto) + " "; return palabrasDe(o.nombre).some(p => t.includes(" " + p + " ")); });
+  const cerca = movs.filter(m => Math.sign(m.importe) === sig && !m.sub && !esTraspaso(est, m) && Math.abs(diasEntre(fecha, m.fecha)) <= w
+    && (s.variable ? !deOtroFijo(m) : Math.abs(Math.abs(m.importe) - imp) <= Math.max(1, imp * 0.2)));
+  const orden = (a, b) => Math.abs(diasEntre(fecha, a.fecha)) - Math.abs(diasEntre(fecha, b.fecha)) || Math.abs(Math.abs(a.importe) - imp) - Math.abs(Math.abs(b.importe) - imp);
+  let m = s.patron ? cerca.filter(x => claveConcepto(x.concepto) === s.patron).sort(orden)[0] : null;
+  if (m) return m;
+  const pal = palabrasDe(s.nombre);
+  if (pal.length) m = cerca.filter(x => { const t = " " + normTxt(x.concepto) + " "; return pal.some(p => t.includes(" " + p + " ") || (p.length >= 5 && t.includes(p))); }).sort(orden)[0];
+  return m || null;
+}
+/** Cómo va el periodo de ahora: pagada | toca | sinver | proxima (con la fecha que toca, la próxima y el pago). */
+export function estadoPago(est, s) {
+  const w = margenDe(s), h = hoy();
+  const atras = vencimientos(s, enDias(-(w + 400)), h);
+  const actual = atras[atras.length - 1] || null;
+  const prox = vencimientos(s, enDias(1), enDias(800))[0] || proximoReal(s);
+  const anterior = actual ? pagoDe(est, s, actual) : null;
+  // el de ahora está al caer: o ya llegó (por adelantado) o toca en pocos días
+  if (diasEntre(h, prox) <= w) {
+    const p = pagoDe(est, s, prox);
+    if (p) return { estado: "pagada", fecha: prox, pago: p, proxima: vencimientos(s, enDias(diasEntre(h, prox) + 1), enDias(900))[0] || prox };
+    if (!actual || anterior || diasEntre(actual, h) > w) return { estado: "toca", fecha: prox, proxima: prox, anterior: anterior ? { fecha: actual, pago: anterior } : null };
+  }
+  if (actual) {
+    const p = pagoDe(est, s, actual);
+    if (p) return { estado: "pagada", fecha: actual, pago: p, proxima: prox };
+    const d = diasEntre(actual, h);
+    if (d <= w) return { estado: "toca", fecha: actual, proxima: prox };
+    // ¿se le ha pasado? solo si hay movimientos de esa cuenta después (si no, simplemente no tenemos los datos)
+    const hayDatos = vivos(est.movs).some(m => (!s.cuenta || m.cuenta === s.cuenta) && m.fecha > actual);
+    if (d <= 40 && hayDatos) return { estado: "sinver", fecha: actual, proxima: prox };
+  }
+  return { estado: "proxima", fecha: prox, proxima: prox };
+}
+/** Los movimientos que podrían ser el pago de ese vencimiento (para enlazarlo a mano): mismo signo, ±20 días. */
+export function candidatosPago(est, s, fecha) {
+  const sig = s.tipo === "ingreso" ? 1 : -1, imp = Number(s.importe) || 0;
+  return vivos(est.movs).filter(m => Math.sign(m.importe) === sig && (!m.sub || m.sub === s.id) && !esTraspaso(est, m) && Math.abs(diasEntre(fecha, m.fecha)) <= 20)
+    .sort((a, b) => Math.abs(Math.abs(a.importe) - imp) - Math.abs(Math.abs(b.importe) - imp) || Math.abs(diasEntre(fecha, a.fecha)) - Math.abs(diasEntre(fecha, b.fecha)))
+    .slice(0, 12);
+}
+/** Enlaza a mano el movimiento m con el vencimiento «fecha» de s (y aprende su patrón si no tenía). */
+export function enlazarPago(est, s, fecha, m) {
+  const ahora = Date.now();
+  const movs = est.movs.map(x => x.id === m.id ? { ...x, sub: s.id, subFecha: fecha, cambio: ahora } : (x.sub === s.id && x.subFecha === fecha ? { ...x, sub: null, subFecha: null, cambio: ahora } : x));
+  const subs = est.subs.map(x => x.id === s.id && !x.patron ? { ...x, patron: claveConcepto(m.concepto) || undefined, cambio: ahora } : x);
+  return { ...est, movs, subs };
+}
+export function desenlazarPago(est, s, fecha) {
+  const ahora = Date.now();
+  return { ...est, movs: est.movs.map(x => x.sub === s.id && x.subFecha === fecha ? { ...x, sub: null, subFecha: null, cambio: ahora } : x),
+    subs: est.subs.map(x => x.id === s.id && x.pagadas && x.pagadas[fecha] ? { ...x, pagadas: Object.fromEntries(Object.entries(x.pagadas).filter(([k]) => k !== fecha)), cambio: ahora } : x) };
+}
+export function marcarPagada(est, s, fecha) {
+  const ahora = Date.now();
+  return { ...est, subs: est.subs.map(x => x.id === s.id ? { ...x, pagadas: { ...(x.pagadas || {}), [fecha]: hoy() }, cambio: ahora } : x) };
+}
+/** Lo que pagaron (o cobraron) en un mes las suscripciones e ingresos que encajan: { gastosFijos, ingresosFuentes, porFuente }. */
+function enlazadoEnMes(est, mes) {
+  const desde = mes + "-01", hasta = fechaISO(new Date(aFecha(desde).getFullYear(), aFecha(desde).getMonth() + 1, 0));
+  let gastosFijos = 0, ingresosFuentes = 0; const porFuente = {};
+  for (const s of vivos(est.subs)) {
+    const d0 = aFecha(desde), d1 = aFecha(hasta); d0.setDate(d0.getDate() - 20); d1.setDate(d1.getDate() + 20);
+    for (const f of vencimientos(s, fechaISO(d0), fechaISO(d1))) {
+      const p = pagoDe(est, s, f); if (!p || !p.fecha || !String(p.fecha).startsWith(mes)) continue;
+      const v = Math.abs(Number(p.importe) || 0);
+      if (s.tipo === "ingreso") { ingresosFuentes += v; porFuente[s.id] = (porFuente[s.id] || 0) + v; } else gastosFijos += v;
+    }
+  }
+  return { gastosFijos, ingresosFuentes, porFuente };
+}
+/** El BALANCE: este mes (lo que entró, lo que falta por entrar, lo que salió, lo que falta por salir) y el «mes normal». */
+export function balance(est) {
+  const h = hoy(), mes = h.slice(0, 7), fin = finDeMes();
+  const act = subsActivas(est), ingresos = act.filter(s => s.tipo === "ingreso"), gastos = act.filter(s => s.tipo !== "ingreso");
+  const r = resumenMes(est, mes);
+  const falta = (lista) => lista.flatMap(s => vencimientos(s, mes + "-01", fin).filter(f => (f >= h || diasEntre(f, h) <= margenDe(s)) && !pagoDe(est, s, f)).map(f => ({ s, fecha: f, importe: Number(s.importe) || 0 })));
+  const faltaEntra = falta(ingresos), faltaSale = falta(gastos);
+  const sum = (l) => l.reduce((a, x) => a + x.importe, 0);
+  // el mes normal: lo fijo (al mes) y la media de los 3 meses completos anteriores para lo demás
+  const fijosIn = ingresos.filter(s => !s.variable).reduce((a, s) => a + alMes(s), 0);
+  const varIn = ingresos.filter(s => s.variable).reduce((a, s) => a + alMes(s), 0);
+  const fijosOut = gastos.reduce((a, s) => a + alMes(s), 0);
+  const prev = mesesAtras(4).slice(0, 3);
+  const conDatos = prev.filter(m => vivos(est.movs).some(x => x.fecha.startsWith(m)));
+  let diaADia = 0, otrosIn = 0;
+  for (const m of conDatos) { const rm = resumenMes(est, m), en = enlazadoEnMes(est, m); diaADia += Math.max(0, rm.sale - en.gastosFijos); otrosIn += Math.max(0, rm.entra - en.ingresosFuentes); }
+  if (conDatos.length) { diaADia /= conDatos.length; otrosIn /= conDatos.length; }
+  const entraMes = fijosIn + varIn + otrosIn, saleMes = fijosOut + diaADia;
+  return { mes, entro: r.entra, salio: r.sale, faltaEntra, faltaSale, faltaEntraTotal: sum(faltaEntra), faltaSaleTotal: sum(faltaSale),
+    acabaMes: r.entra + sum(faltaEntra) - r.sale - sum(faltaSale),
+    normal: { fijosIn, varIn, otrosIn, entra: entraMes, fijosOut, diaADia, sale: saleMes, sobra: entraMes - saleMes, meses: conDatos.length } };
+}
+/** Mes a mes (los últimos n): entró, salió y lo que quedó. */
+export function mesAMes(est, n = 6) {
+  return mesesAtras(n).map(m => { const r = resumenMes(est, m); return { mes: m, entra: r.entra, sale: r.sale, neto: r.entra - r.sale }; });
 }

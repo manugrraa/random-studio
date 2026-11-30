@@ -165,6 +165,31 @@ ya resta lo retenido y el BBVA no dice de qué pago es → sale solo como «Rete
 de AYER, para calcular lo retenido se le suman al contable los movimientos anotados después de `contableFecha` (si no, lo
 gastado hoy salía como retenido). Él lo confirmó: «está perfecto», sin Excel.
 
+## Suscripciones «pagadas» y BALANCE (4.29.0, 1-12)
+Él: cada cobro de una suscripción (la PS5 es un Bizum; Spotify por tarjeta) debe darla por pagada; y quiere un balance de
+ingresos y gastos con lo que entra al mes: Carental 100 € fijos (su parte de 200) + un porcentaje cada 3 meses según coches
+vendidos (variable, lo apunta él), Telepizza Jaén 50 € fijos y lo que venga (pisos, web). Suscripciones se queda igual.
+- **Pagos enlazados** (`modelo.pagoDe / estadoPago / enlazarPago / desenlazarPago / marcarPagada / candidatosPago`):
+  cada suscripción o ingreso tiene vencimientos (`vencimientos`, sin arrastrar el día 31). Un vencimiento está hecho si hay:
+  un movimiento enlazado a mano (`m.sub`, `m.subFecha`), una marca a mano sin movimiento (`s.pagadas[fecha]`), o uno que
+  encaja solo (patrón del concepto o una palabra del nombre en el concepto; importe ±20 % —cualquiera si es variable, pero sin
+  quedarse con lo que es claramente de otro fijo—; ± `margenDe`: 2 días semanal, 6 mensual, 15 trimestral, 20 anual).
+  Enlazar a mano aprende el patrón (así el Bizum de la PS5 se reconoce solo los meses siguientes). `cobradoYa` usa esto, y
+  «Puedes gastar» ya no resta lo que se pagó por adelantado.
+- **Estados** (`vistas4.textoEstado`): ✅ pagada/cobrado el X · la próxima Y · ⏳ te cobran en N días (la anterior, hecha)
+  · ⚠️ no veo el pago del X (solo si hay movimientos de esa cuenta después) · 📅 próxima. En la lista de Suscripciones y de
+  ingresos, y dentro de cada una el `PagoPanel` (con qué se pagó, «No es este», enlazar otro, marcar sin banco, y los
+  últimos 6 periodos ✓/·).
+- **Balance** (pestaña nueva ⚖️, `vistas4.Balance` + `modelo.balance / mesAMes`): (1) este mes: ha entrado / ha salido y lo
+  que falta por llegar o cobrarse de lo fijo → «acabas el mes con ±»; (2) «Tu mes normal»: ingresos fijos + variables (al
+  mes, lo que él calcula) + otros (media 3 meses de lo que no es de una fuente) − suscripciones − día a día (media 3 meses de
+  lo gastado fuera de lo fijo) = te sobra/falta al mes; (3) «Tus ingresos» (FIJO / VARIABLE, estado y «Apuntar» lo cobrado
+  de un variable: abre un movimiento ya enlazado); (4) mes a mes, 6 meses. Los ingresos se guardan como siempre en
+  `est.subs` con `tipo: "ingreso"` (+ `variable`); Suscripciones ya no los lista, enlaza a Balance.
+- Pruebas (1-12): 21 de lógica (PS5 por Bizum enlazada y aprendida, Spotify «toca en 2 días» y pagado por adelantado,
+  ingresos fijos, marcar/desmarcar, balance 150 fijos + 200 variable, 31→28→31, el variable no se queda el fijo) y en el
+  móvil a 375 px con un BBVA simulado (PS5 ✅ 30 nov, Spotify ⏳ 3 dic, ingresos fijo + variable, balance, panel de pago).
+
 ## Fases
 1. (4.19.0) Esto.
 2. (4.21.0) BBVA automático por el servidor: ver arriba.

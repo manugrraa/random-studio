@@ -3,6 +3,7 @@ import React from "react";
 import * as M from "./modelo";
 import { aMovimientos, CAMPOS, entender, leerArchivo, meter } from "./importar";
 import { PreguntarClaude, RarosTarjeta, ResumenTarjeta } from "./vistas3";
+import { LineaEstado, PagoPanel } from "./vistas4";
 import { BarrasMeses, Boton, Campo, Chips, Cifra, colorImporte, conSigno, Dona, Entrada, GraficaSaldo, ROJO, ROJO_SUAVE, Selector, Tarjeta, Vacio, Ventana, VERDE, VERDE_SUAVE } from "./ui";
 const { useState, useMemo, useRef } = React;
 const { euros, hoy } = M;
@@ -187,7 +188,7 @@ export function EditarMov({ est, mov, onGuardar, onBorrar, onCerrar }) {
 }
 
 // ================================================================== SUSCRIPCIONES
-export function Suscripciones({ est, oculto, abrirSub, cambiar }) {
+export function Suscripciones({ est, oculto, abrirSub, cambiar, ir }) {
   const act = M.subsActivas(est).filter(s => s.tipo !== "ingreso");
   const ingresos = M.subsActivas(est).filter(s => s.tipo === "ingreso");
   const alMes = act.reduce((a, s) => a + M.alMes(s), 0);
@@ -229,7 +230,7 @@ export function Suscripciones({ est, oculto, abrirSub, cambiar }) {
             <span style={{ flex: 1, minWidth: 0 }}>
               <span style={{ display: "flex", gap: 6, alignItems: "center" }}><b style={{ fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.nombre}</b>
                 {s.estado === "quitar" && <span style={{ fontSize: 10.5, fontWeight: 800, color: ROJO, background: ROJO_SUAVE, borderRadius: 6, padding: "1px 6px" }}>QUITAR</span>}</span>
-              <span style={{ display: "block", fontSize: 12, color: d <= 3 ? "#F59E0B" : "var(--text-3)" }}>Cobra {enDiasTxt(p)} ({fechaCorta(p)}) · {CADA[s.cada]}</span>
+              <LineaEstado est={est} s={s} />
             </span>
             <span style={{ textAlign: "right" }}><b style={{ fontSize: 15, color: ROJO }}>{euros(s.importe, oculto)}</b>
               {s.cada !== "mes" && <span style={{ display: "block", fontSize: 11, color: "var(--text-3)" }}>{euros(M.alMes(s), oculto)}/mes</span>}</span>
@@ -241,11 +242,10 @@ export function Suscripciones({ est, oculto, abrirSub, cambiar }) {
         <Calendario cobros={calendario} oculto={oculto} />
       </Tarjeta>}
 
-      {ingresos.length > 0 && <Tarjeta titulo="Ingresos fijos">
-        {ingresos.map(s => <button key={s.id} onClick={() => abrirSub(s)} style={{ display: "flex", gap: 10, padding: "5px 0", color: "var(--text)", textAlign: "left" }}>
-          <span style={{ flex: 1 }}><b>{s.nombre}</b><span style={{ display: "block", fontSize: 12, color: "var(--text-3)" }}>Llega {enDiasTxt(M.proximoReal(s))} · {CADA[s.cada]}</span></span>
-          <b style={{ color: VERDE }}>+{euros(s.importe, oculto)}</b></button>)}
-      </Tarjeta>}
+      <Tarjeta titulo="💶 Ingresos">
+        <span style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5 }}>Lo que te entra (fijo y variable) está en <b>Balance</b>, junto con todos los gastos.{ingresos.length ? " Tienes " + ingresos.length + "." : ""}</span>
+        {ir && <Boton peque style={{ alignSelf: "flex-start" }} onClick={() => ir("balance")}>Ir a Balance →</Boton>}
+      </Tarjeta>
 
       {canceladas.length > 0 && <Tarjeta titulo="Canceladas">
         {canceladas.map(s => <button key={s.id} onClick={() => abrirSub(s)} style={{ display: "flex", gap: 10, padding: "4px 0", color: "var(--text-3)", textAlign: "left", textDecoration: "line-through" }}>
@@ -270,24 +270,29 @@ function Calendario({ cobros, oculto }) {
     </div>);
 }
 
-export function EditarSub({ est, sub, onGuardar, onBorrar, onCerrar }) {
+export function EditarSub({ est, sub, onGuardar, onBorrar, onCerrar, cambiar, oculto }) {
   const nuevo = !sub.id;
   const [f, setF] = useState(() => ({ nombre: "", importe: "", tipo: "gasto", cada: "mes", proximo: hoy(), cuenta: (est.cuentas.find(c => !c.borrado) || {}).id || "", categoria: "subs", estado: "activa", url: "", nota: "", prueba: "", ...sub,
     importeTxt: sub.importe ? String(sub.importe).replace(".", ",") : "" }));
   const poner = (k, v) => setF(x => ({ ...x, [k]: v }));
   const importe = Math.round(Number(String(f.importeTxt).replace(/\./g, "").replace(",", ".")) * 100) / 100;
-  const cobros = f.patron ? est.movs.filter(m => !m.borrado && m.importe < 0 && M.claveConcepto(m.concepto) === f.patron).slice(0, 8) : [];
-  const guardar = () => { const { importeTxt, ...r } = f; onGuardar({ ...r, nombre: f.nombre.trim(), importe, proximo: f.proximo || hoy() }); };
+  // lo que se aprende mientras está abierta (patrón al enlazar un pago, pagos marcados a mano) no se pisa al guardar
+  const vivo = !nuevo ? (est.subs || []).find(x => x.id === sub.id) : null;
+  const guardar = () => { const { importeTxt, ...r } = f; onGuardar({ ...r, patron: (vivo && vivo.patron) || f.patron, pagadas: (vivo && vivo.pagadas) || f.pagadas, nombre: f.nombre.trim(), importe, proximo: f.proximo || hoy() }); };
+  const ing = f.tipo === "ingreso";
   return (
-    <Ventana titulo={nuevo ? "Nueva suscripción" : f.nombre || "Suscripción"} onCerrar={onCerrar}>
+    <Ventana titulo={nuevo ? (ing ? "Nuevo ingreso" : "Nueva suscripción") : f.nombre || (ing ? "Ingreso" : "Suscripción")} onCerrar={onCerrar}>
       <div style={{ display: "flex", gap: 8 }}>
         <Boton tipo={f.tipo === "gasto" ? "rojo" : "normal"} style={{ flex: 1 }} onClick={() => { poner("tipo", "gasto"); poner("categoria", "subs"); }}>Me cobran</Boton>
-        <Boton tipo={f.tipo === "ingreso" ? "verde" : "normal"} style={{ flex: 1 }} onClick={() => { poner("tipo", "ingreso"); poner("categoria", "ingresos"); }}>Me pagan (fijo)</Boton>
+        <Boton tipo={f.tipo === "ingreso" ? "verde" : "normal"} style={{ flex: 1 }} onClick={() => { poner("tipo", "ingreso"); poner("categoria", "ingresos"); }}>Me pagan</Boton>
       </div>
-      <Campo etiqueta="Nombre"><Entrada autoFocus={nuevo} placeholder="Netflix, Spotify, alquiler…" value={f.nombre} onChange={e => poner("nombre", e.target.value)} /></Campo>
+      {ing && <Campo etiqueta="¿Es siempre lo mismo?" ayuda={f.variable ? "Pon lo que calculas (p. ej. tu parte de las comisiones de 3 meses). Cuando llegue lo enlazo y se ve lo real." : "Lo mismo cada vez (p. ej. 100 € de Carental, 50 € de Telepizza)."}>
+        <Chips opciones={[{ id: "fijo", nombre: "Fijo" }, { id: "variable", nombre: "Variable (cambia)" }]} valor={f.variable ? "variable" : "fijo"} onCambio={v => poner("variable", v === "variable")} /></Campo>}
+      <Campo etiqueta="Nombre"><Entrada autoFocus={nuevo} placeholder={ing ? "Carental, Telepizza Jaén, web de…" : "Netflix, Spotify, alquiler…"} value={f.nombre} onChange={e => poner("nombre", e.target.value)} /></Campo>
+      {!nuevo && vivo && cambiar && <PagoPanel est={est} s={vivo} cambiar={cambiar} oculto={oculto} />}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <Campo etiqueta="Importe (€)"><Entrada inputMode="decimal" value={f.importeTxt} onChange={e => poner("importeTxt", e.target.value.replace(/[^\d.,]/g, ""))} /></Campo>
-        <Campo etiqueta="Próximo cobro"><Entrada type="date" value={f.proximo} onChange={e => poner("proximo", e.target.value)} /></Campo>
+        <Campo etiqueta={ing && f.variable ? "Importe aproximado (€)" : "Importe (€)"}><Entrada inputMode="decimal" value={f.importeTxt} onChange={e => poner("importeTxt", e.target.value.replace(/[^\d.,]/g, ""))} /></Campo>
+        <Campo etiqueta={ing ? "Próximo pago" : "Próximo cobro"}><Entrada type="date" value={f.proximo} onChange={e => poner("proximo", e.target.value)} /></Campo>
       </div>
       <Campo etiqueta="Cada cuánto"><Chips opciones={CADA_OPC} valor={f.cada} onCambio={v => poner("cada", v)} /></Campo>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -303,9 +308,7 @@ export function EditarSub({ est, sub, onGuardar, onBorrar, onCerrar }) {
         {f.url && /^https?:\/\//.test(f.url) && <a href={f.url} target="_blank" rel="noreferrer" style={{ color: VERDE, fontSize: 13, fontWeight: 700 }}>Abrir la página para darte de baja ↗</a>}
       </>}
       <Campo etiqueta="Nota"><Entrada value={f.nota || ""} onChange={e => poner("nota", e.target.value)} /></Campo>
-      {cobros.length > 0 && <Campo etiqueta="Últimos cobros">
-        {cobros.map(m => <div key={m.id} style={{ display: "flex", fontSize: 13, color: "var(--text-2)" }}><span style={{ flex: 1 }}>{fechaCorta(m.fecha)} {M.aFecha(m.fecha).getFullYear()}</span><b style={{ color: ROJO }}>{euros(-m.importe)}</b></div>)}
-      </Campo>}
+
       <div style={{ display: "flex", gap: 8 }}>
         {!nuevo && <Boton tipo="rojo" onClick={() => onBorrar(sub)}>Borrar</Boton>}
         <span style={{ flex: 1 }} />

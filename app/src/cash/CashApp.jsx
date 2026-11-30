@@ -9,6 +9,7 @@ import { abrirDelServidor, descifrarDatos } from "./cripto";
 import { Boton, Campo, Entrada, Logo, Tarjeta, VERDE, ROJO, Ventana } from "./ui";
 import { Cuentas, EditarMov, EditarSub, Informes, Inicio, Movimientos, Suscripciones } from "./vistas";
 import { AvisosTarjeta, Metas } from "./vistas3";
+import { Balance } from "./vistas4";
 const { useState, useEffect, useRef, useCallback } = React;
 
 const BLOQUEO_MS = 5 * 60000;          // sin tocar nada 5 min (o 2 min en segundo plano): se bloquea
@@ -41,7 +42,7 @@ html,body{overscroll-behavior:none}
 @media (min-width: 821px){ .rc-solo-movil > *{display:none} .rc-fondo-ventana{align-items:center!important} .rc-ventana{border-radius:20px!important} }
 `;
 const VISTAS = [
-  { id: "inicio", nombre: "Inicio", ic: "🏠" }, { id: "movs", nombre: "Movimientos", corto: "Movs", ic: "📋" }, { id: "subs", nombre: "Suscripciones", corto: "Suscrip.", ic: "🔁" }, { id: "metas", nombre: "Metas", ic: "🎯" },
+  { id: "inicio", nombre: "Inicio", ic: "🏠" }, { id: "movs", nombre: "Movimientos", corto: "Movs", ic: "📋" }, { id: "balance", nombre: "Balance", ic: "⚖️" }, { id: "subs", nombre: "Suscripciones", corto: "Suscrip.", ic: "🔁" }, { id: "metas", nombre: "Metas", ic: "🎯" },
   { id: "informes", nombre: "Informes", ic: "📊" }, { id: "cuentas", nombre: "Cuentas", ic: "🏦" }, { id: "ajustes", nombre: "Ajustes", ic: "⚙️" },
 ];
 
@@ -237,7 +238,8 @@ export function CashApp() {
           <h1 style={{ fontSize: 22, margin: "2px 0 14px", fontWeight: 800 }}>{(VISTAS.find(v => v.id === vista) || VISTAS[0]).nombre}</h1>
           {vista === "inicio" && <Inicio est={est} oculto={oculto} ir={ir} abrirMov={setMov} abrirSub={setSub} cambiar={cambiar} />}
           {vista === "movs" && <Movimientos est={est} oculto={oculto} abrirMov={setMov} />}
-          {vista === "subs" && <Suscripciones est={est} oculto={oculto} abrirSub={setSub} cambiar={cambiar} />}
+          {vista === "subs" && <Suscripciones est={est} oculto={oculto} abrirSub={setSub} cambiar={cambiar} ir={ir} />}
+          {vista === "balance" && <Balance est={est} oculto={oculto} abrirSub={setSub} abrirMov={setMov} />}
           {vista === "informes" && <Informes est={est} oculto={oculto} />}
           {vista === "metas" && <Metas est={est} oculto={oculto} cambiar={cambiar} />}
           {vista === "cuentas" && <Cuentas key={JSON.stringify(vistaArgs)} est={est} oculto={oculto} cambiar={cambiar} toast={toast} inicial={vistaArgs} banco={bancoAcciones} />}
@@ -249,7 +251,7 @@ export function CashApp() {
         {VISTAS.filter(v => v.id !== "ajustes" && v.id !== "cuentas").map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><span className="ic">{v.ic}</span>{v.corto || v.nombre}</button>)}
       </nav>
       {mov && <EditarMov est={est} mov={mov} onCerrar={() => setMov(null)} onGuardar={guardarMov} onBorrar={(m) => { cambiar(e => M.borrar(e, "movs", m.id), "Movimiento borrado"); setMov(null); }} />}
-      {sub && <EditarSub est={est} sub={sub} onCerrar={() => setSub(null)} onGuardar={(s) => { cambiar(e => M.poner(e, "subs", s), "Guardada"); setSub(null); }} onBorrar={(s) => { cambiar(e => M.borrar(e, "subs", s.id), "Suscripción borrada"); setSub(null); }} />}
+      {sub && <EditarSub est={est} sub={sub} cambiar={cambiar} oculto={oculto} onCerrar={() => setSub(null)} onGuardar={(s) => { cambiar(e => M.poner(e, "subs", s), "Guardada"); setSub(null); }} onBorrar={(s) => { cambiar(e => M.borrar(e, "subs", s.id), "Suscripción borrada"); setSub(null); }} />}
       {toastTxt && <div style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(150px + env(safe-area-inset-bottom,0px))", zIndex: 200, background: "var(--card-2)", border: "1px solid var(--border-2)", borderRadius: 12, padding: "10px 16px", fontSize: 14, fontWeight: 600, boxShadow: "var(--sombra-2)", maxWidth: "90vw" }}>{toastTxt}</div>}
     </div></>);
 }
