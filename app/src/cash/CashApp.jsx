@@ -4,8 +4,8 @@
 import React from "react";
 import * as M from "./modelo";
 import { abrirCaja, cambiarPin, crearCaja } from "./cripto";
-import { cargarDoc, guardar, hayNuevoEnNube, juntarConNube, olvidarAqui, traerNube } from "./nube";
-import { descifrarDatos } from "./cripto";
+import { bancoApi, cargarDoc, guardar, hayNuevoEnNube, juntarConNube, olvidarAqui, traerNube } from "./nube";
+import { abrirDelServidor, descifrarDatos } from "./cripto";
 import { Boton, Campo, Entrada, Logo, Tarjeta, VERDE, ROJO, Ventana } from "./ui";
 import { Cuentas, EditarMov, EditarSub, Informes, Inicio, Movimientos, Suscripciones } from "./vistas";
 const { useState, useEffect, useRef, useCallback } = React;
@@ -53,6 +53,8 @@ export function CashApp() {
   const [vista, setVista] = useState(() => { try { return localStorage.getItem("rc_vista") || "inicio"; } catch (e) { return "inicio"; } });
   const [vistaArgs, setVistaArgs] = useState(null);
   const [mov, setMov] = useState(null), [sub, setSub] = useState(null);
+  // (fase 2) el BBVA automático: lo que el servidor leyó llega en paquetes cifrados para esta caja
+  const [banco, setBanco] = useState(null), [bancoError, setBancoError] = useState(""), [bancoOcupado, setBancoOcupado] = useState(false), [esperandoBanco, setEsperandoBanco] = useState(false);
 
   useEffect(() => { document.title = "RandomCash"; }, []);
   const toast = useCallback((t) => { setToastTxt(t); clearTimeout(toast._t); toast._t = setTimeout(() => setToastTxt(""), 3200); }, []);
@@ -125,6 +127,52 @@ export function CashApp() {
   // reintentar lo pendiente cuando vuelve la conexión
   useEffect(() => { const h = () => { if (fase === "abierto" && sync === "sin") guardarYa(); }; window.addEventListener("online", h); const t = setInterval(h, 60000); return () => { window.removeEventListener("online", h); clearInterval(t); }; }, [fase, sync, guardarYa]);
 
+  const traerBanco = useCallback(async (opc) => {
+    if (!clave.current || !cabecera.current) return null;
+    try {
+      const r = await bancoApi({ accion: "estado", pub: cabecera.current.pub, leer: !(opc && opc.sinLeer) });
+      setBanco(r); setBancoError("");
+      const paqs = r.paquetes || [];
+      if (paqs.length && clave.current) {
+        let e = estRef.current, nuevos = 0; const hechos = [];
+        for (const p of paqs) {
+          try { const datos = await abrirDelServidor(cabecera.current, clave.current, p); const x = M.aplicarBanco(e, datos); e = x.est; nuevos += x.nuevos; hechos.push(p.id); }
+          catch (err) { if (/decrypt|OperationError/i.test(String(err && (err.name || err.message)))) hechos.push(p.id); }   // de una caja vieja: no se puede abrir
+        }
+        if (hechos.length && clave.current) {
+          estRef.current = e; setEst(e);
+          await guardarYa();                              // guardado (cifrado) aquí y en la nube antes de borrar los paquetes
+          await bancoApi({ accion: "recibidos", ids: hechos }).catch(() => {});
+          if (nuevos) toast("🏦 " + nuevos + " movimiento" + (nuevos === 1 ? "" : "s") + " nuevo" + (nuevos === 1 ? "" : "s") + " del BBVA");
+        }
+      }
+      return r;
+    } catch (e) { setBancoError(e.message); return null; }
+  }, [guardarYa, toast]);
+  useEffect(() => {
+    if (fase !== "abierto") return;
+    traerBanco();
+    const t = setInterval(() => { if (!document.hidden) traerBanco({ sinLeer: true }); }, 5 * 60000);
+    return () => clearInterval(t);
+  }, [fase, traerBanco]);
+  const bancoAcciones = {
+    estado: banco, error: bancoError, ocupado: bancoOcupado, esperando: esperandoBanco,
+    conectar: async () => {
+      setBancoOcupado(true);
+      try {
+        const r = await bancoApi({ accion: "conectar", pub: cabecera.current.pub });
+        window.open(r.url, "_blank", "noopener");
+        setEsperandoBanco(true);
+        const fin = Date.now() + 10 * 60000;
+        const mirar = async () => { const x = await traerBanco({ sinLeer: true }); if (x && x.conectado) { setEsperandoBanco(false); toast("🏦 BBVA conectado"); return; } if (Date.now() < fin && clave.current) setTimeout(mirar, 5000); else setEsperandoBanco(false); };
+        setTimeout(mirar, 6000);
+      } catch (e) { toast("❌ " + e.message); }
+      setBancoOcupado(false);
+    },
+    leer: async () => { setBancoOcupado(true); try { const r = await bancoApi({ accion: "leer" }); if (!r.ok) toast("⚠️ " + (r.error || "No se pudo leer")); await traerBanco({ sinLeer: true }); } catch (e) { toast("❌ " + e.message); } setBancoOcupado(false); },
+    desconectar: async () => { setBancoOcupado(true); try { await bancoApi({ accion: "desconectar" }); await traerBanco({ sinLeer: true }); toast("BBVA desconectado"); } catch (e) { toast("❌ " + e.message); } setBancoOcupado(false); },
+  };
+
   const ir = (v, args) => { setVista(v); setVistaArgs(args || null); try { localStorage.setItem("rc_vista", v); } catch (e) {} window.scrollTo(0, 0); };
   const ponerOculto = () => { setOculto(o => { try { localStorage.setItem("rc_oculto", o ? "0" : "1"); } catch (e) {} return !o; }); };
 
@@ -164,7 +212,7 @@ export function CashApp() {
           {vista === "movs" && <Movimientos est={est} oculto={oculto} abrirMov={setMov} />}
           {vista === "subs" && <Suscripciones est={est} oculto={oculto} abrirSub={setSub} cambiar={cambiar} />}
           {vista === "informes" && <Informes est={est} oculto={oculto} />}
-          {vista === "cuentas" && <Cuentas key={JSON.stringify(vistaArgs)} est={est} oculto={oculto} cambiar={cambiar} toast={toast} inicial={vistaArgs} />}
+          {vista === "cuentas" && <Cuentas key={JSON.stringify(vistaArgs)} est={est} oculto={oculto} cambiar={cambiar} toast={toast} inicial={vistaArgs} banco={bancoAcciones} />}
           {vista === "ajustes" && <Ajustes est={est} cambiar={cambiar} toast={toast} cabecera={cabecera} clave={clave} guardarYa={guardarYa} bloquear={bloquear} />}
         </main>
       </div>

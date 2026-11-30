@@ -3,7 +3,8 @@
  * Código: <MAIN>-cash. El servidor solo lo deja leer/escribir a los equipos administradores (portátil, ordenador, móvil).
  * Copia en este dispositivo (localStorage «rc_doc», también cifrada) para abrirlo sin conexión; lo pendiente se sube al volver.
  * Al guardar: si la nube cambió desde la última vez (otro equipo), se baja, se descifra y se JUNTA antes de subir. */
-import { cloudFecha as cfReal, cloudLoad as clReal, cloudSave as csReal, MAIN_SYNC_CODE } from "../datos";
+import { cloudFecha as cfReal, cloudLoad as clReal, cloudSave as csReal, cloudToken, MAIN_SYNC_CODE, YT_BACKEND } from "../datos";
+import { cabecerasEquipo } from "../seguridad";
 
 // solo en desarrollo (vite): una nube falsa en memoria para probar sin tocar la de verdad (no existe en la versión publicada)
 const falsa = () => import.meta.env.DEV && typeof window !== "undefined" && window.__rcNubeFalsa;
@@ -90,3 +91,14 @@ export async function traerNube(clave, estado) {
 }
 /** Olvidar RandomCash en ESTE dispositivo (la nube no se toca). */
 export function olvidarAqui() { try { [K_DOC, K_FECHA, K_PEND].forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+
+/* (fase 2) El BBVA por el servidor (/api/cash). Lo que trae son «paquetes» cifrados con la clave pública de RandomCash. */
+export async function bancoApi(cuerpo) {
+  if (falsa() && falsa().banco) return falsa().banco(cuerpo);
+  const token = await cloudToken();
+  const r = await fetch(YT_BACKEND + "/api/cash", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo("POST", "/api/cash")) },
+    body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(60000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return j;
+}

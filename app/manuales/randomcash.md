@@ -46,11 +46,40 @@ CSV español) y de punta a punta con una nube falsa (`window.__rcNubeFalsa`, SOL
 PIN malo/bueno, caída del servidor (guarda aquí, «Sin conexión», sube solo al volver) y dos equipos a la vez (no se pierde
 nada). Para repetirlas: una página `prueba_cash.html` que ponga `window.__rcNubeFalsa` y monte `CashApp`.
 
+## Fase 2: el BBVA automático (4.21.0)
+- **Servidor** (`rderandom-backend/api/cash.js`, ruta `/api/cash` y vuelta `/api/cash-vuelta`; reloj en `cloudflare/worker.mjs`
+  `scheduled` + `wrangler.toml [triggers] crons = "0 6,11,16,21 * * *"` UTC).
+  - Enable Banking (PSD2, SOLO lectura, gratis en «modo restringido» con sus propias cuentas). JWT RS256 firmado con la clave
+    de la app (`EB_APP_ID`, `EB_PRIVATE_KEY`: secretos del Worker que pone ÉL; vale PKCS#1 o PKCS#8).
+  - Conectar: `GET /aspsps?country=ES` → busca «BBVA» → `POST /auth` (180 días o lo que deje el banco, `psu_type: personal`,
+    `state` de un solo uso, 30 min) → el banco vuelve a `/api/cash-vuelta` → `POST /sessions` → primera lectura.
+  - Leer: saldos (prefiere `CLBD`) + movimientos desde la última lectura − 10 días (la primera, 1 año; si el banco no deja,
+    89 días), con paginación; sin los pendientes (`PDNG`). Se CIFRA con la clave pública de RandomCash (RSA-OAEP + AES-GCM) y
+    se guarda como «paquete» en la tabla `cash_banco` (una fila, `id = principal`, RLS sin políticas: solo el servidor).
+    Máx. 40 paquetes; RandomCash los baja y los borra (`recibidos`) después de guardarlos cifrados.
+  - Cuándo: el reloj 4 veces al día (si hace > 4 h de la última) y al abrir RandomCash (si hace > 30 min, con la IP de él =
+    «PSU presente», no gasta el límite de 4/día de los bancos). Un 429 del banco = esperar 6 h. 401/403 = permiso caducado.
+- **RandomCash** (`CashApp.jsx` `traerBanco`, `modelo.aplicarBanco`, `vistas.BancoTarjeta`): al abrir y cada 5 min pide el
+  estado, abre los paquetes con su clave privada y los mete: enlaza la cuenta del banco con su «BBVA» (o crea una), NO duplica
+  lo que ya entró por Excel o a mano (misma cuenta, mismo importe, ±3 días → `huellaBanco`) y pone el saldo del banco.
+- Pruebas (30-11): 16 del servidor contra un Enable Banking falso (JWT verificable, PKCS#1, cifrado ilegible y abrible,
+  saldos, signos, paginación, rebaja a 89 días, pendientes fuera, PSU, sesión caducada) y de punta a punta en el navegador
+  (conectar, Excel + banco sin duplicar, paquete repetido sin efecto, saldo del banco, paquetes borrados del servidor).
+
+### Lo que hace ÉL una vez (la guía que se le dio)
+1. https://enablebanking.com/sign-in/ → su correo → enlace del correo.
+2. «API applications» → «Add a new application»: entorno **Production**, nombre «RandomCash», Redirect URL
+   `https://rderandom-backend.randomstudio.workers.dev/api/cash-vuelta`, clave privada «generar en el navegador» → «Register».
+   Se descarga `<id-de-la-app>.pem` (el nombre del archivo es el id).
+3. En la app nueva: «Activate by linking accounts» → BBVA → entrar y confirmar con la app del BBVA (queda en modo restringido).
+4. En una terminal (él, nunca Claude):
+   `npx wrangler@4.169.1 secret put EB_APP_ID --config "E:\A RdeRandom\RandomStudio\rderandom-backend\cloudflare\wrangler.toml"` (pega el id)
+   `Get-Content "<ruta del .pem>" -Raw | npx wrangler@4.169.1 secret put EB_PRIVATE_KEY --config "…\wrangler.toml"`
+5. RandomCash → Cuentas → «Conectar con el BBVA». Cada ~180 días: Desconectar y Conectar (avisa 14 días antes).
+
 ## Fases
 1. (4.19.0) Esto.
-2. BBVA automático por el SERVIDOR (Enable Banking, PSD2 solo lectura, gratis uso personal), 4 veces al día sin PCs
-   encendidos: el Worker cifra los movimientos con la clave pública (`abrirDelServidor` ya está). Él se registra y pone
-   la clave privada de Enable Banking como secreto del Worker (yo nunca). Consentimiento cada 180 días.
+2. (4.21.0) BBVA automático por el servidor: ver arriba.
 3. Presupuestos, huchas, hucha de Hacienda, inteligencia (resúmenes, preguntas), **avisos al móvil días antes de cada
    cobro** y, cuando MDM crezca, asesoría de autónomos (ver memoria `randomcash`).
 

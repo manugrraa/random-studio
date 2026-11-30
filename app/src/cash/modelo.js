@@ -240,3 +240,42 @@ export function poner(est, clave, obj) {
   const hay = est[clave].some(x => x.id === it.id);
   return { ...est, [clave]: hay ? est[clave].map(x => x.id === it.id ? it : x) : [it, ...est[clave]] };
 }
+
+// ------------------------------------------------------------------ (fase 2) lo que llega del BBVA por el servidor
+/** Mete lo leído del banco: cada cuenta del banco con su cuenta de RandomCash (la enlaza la primera vez), los movimientos
+ *  nuevos (sin repetir los que ya entraron por el Excel o a mano: misma cuenta, mismo importe y ±3 días) y el saldo del banco. */
+export function aplicarBanco(est, datos) {
+  let e = { ...est, cuentas: est.cuentas.slice(), movs: est.movs.slice() };
+  let nuevos = 0, emparejados = 0;
+  const ahora = Date.now();
+  for (const bc of datos.cuentas || []) {
+    let c = e.cuentas.find(x => !x.borrado && x.banco === bc.uid);
+    if (!c) {
+      // la primera vez: la cuenta «BBVA» que ya tenga (sin enlazar); si no, una nueva
+      const libres = e.cuentas.filter(x => !x.borrado && !x.banco && x.tipo === "banco");
+      c = libres.find(x => /bbva/i.test(x.nombre)) || (libres.length === 1 ? libres[0] : null);
+      if (c) { c = { ...c, banco: bc.uid, cambio: ahora }; e.cuentas = e.cuentas.map(x => x.id === c.id ? c : x); }
+      else { c = { id: nuevoId(), nombre: "BBVA" + (bc.iban ? " " + bc.iban : ""), tipo: "banco", color: "#22C55E", saldoInicial: 0, banco: bc.uid, cambio: ahora }; e.cuentas = [c, ...e.cuentas]; }
+    }
+    const usados = new Set();
+    for (const m of (datos.movs || []).filter(x => x.cuenta === bc.uid)) {
+      const huella = "eb|" + bc.uid + "|" + m.id;
+      if (e.movs.some(x => x.huella === huella || x.huellaBanco === huella)) continue;
+      // ¿ya estaba (del Excel o apuntado a mano)? se empareja en vez de duplicar
+      const igual = e.movs.find(x => !x.borrado && x.cuenta === c.id && !x.huellaBanco && !String(x.huella || "").startsWith("eb|") && !usados.has(x.id)
+        && Math.abs(x.importe - m.importe) < 0.005 && Math.abs(diasEntre(x.fecha, m.fecha)) <= 3);
+      if (igual) { usados.add(igual.id); e.movs = e.movs.map(x => x.id === igual.id ? { ...x, huellaBanco: huella, cambio: ahora } : x); emparejados++; continue; }
+      const texto = m.contraparte && !m.concepto.toLowerCase().includes(m.contraparte.toLowerCase()) ? m.concepto + " · " + m.contraparte : m.concepto;
+      e.movs.push({ id: nuevoId(), cuenta: c.id, fecha: m.fecha, importe: m.importe, concepto: texto, nota: "", categoria: adivinarCategoria(e, texto, m.importe), origen: "banco", huella, cambio: ahora });
+      nuevos++;
+    }
+    // el saldo, el que dice el banco
+    if (typeof bc.saldo === "number" && isFinite(bc.saldo)) {
+      const suma = e.movs.filter(x => x.cuenta === c.id && !x.borrado).reduce((a, x) => a + Number(x.importe || 0), 0);
+      const si = Math.round((bc.saldo - suma) * 100) / 100;
+      if (Math.abs((Number(c.saldoInicial) || 0) - si) >= 0.005) e.cuentas = e.cuentas.map(x => x.id === c.id ? { ...x, saldoInicial: si, cambio: ahora } : x);
+    }
+  }
+  e.movs.sort((a, b) => b.fecha.localeCompare(a.fecha));
+  return { est: e, nuevos, emparejados };
+}

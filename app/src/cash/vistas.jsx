@@ -355,7 +355,7 @@ export function Informes({ est, oculto }) {
 }
 
 // ================================================================== CUENTAS (e importar)
-export function Cuentas({ est, oculto, cambiar, toast, inicial }) {
+export function Cuentas({ est, oculto, cambiar, toast, inicial, banco }) {
   const [editando, setEditando] = useState(inicial && inicial.nueva ? {} : null);
   const [importando, setImportando] = useState(null);
   const vivas = est.cuentas.filter(c => !c.borrado);
@@ -375,6 +375,7 @@ export function Cuentas({ est, oculto, cambiar, toast, inicial }) {
           </div>))}
         {!vivas.length && <Vacio emoji="🏦" texto="Crea tu cuenta del BBVA (y si quieres una de efectivo) con el dinero que tienes hoy." />}
       </Tarjeta>
+      {banco && <BancoTarjeta {...banco} />}
       <Tarjeta titulo="Cómo bajar el Excel del BBVA">
         <ol style={{ margin: 0, paddingLeft: 20, fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.7 }}>
           <li>Entra en <b>bbva.es</b> desde el ordenador (en la app del móvil no siempre deja).</li>
@@ -382,7 +383,7 @@ export function Cuentas({ est, oculto, cambiar, toast, inicial }) {
           <li>Pulsa <b>Descargar</b> o el icono de Excel y guarda el archivo.</li>
           <li>Aquí: <b>📥 Importar Excel</b> en tu cuenta. Los que ya estén no se repiten.</li>
         </ol>
-        <span style={{ fontSize: 12, color: "var(--text-3)" }}>Pronto: lectura automática del BBVA (solo lectura), sin tener que bajar nada.</span>
+        <span style={{ fontSize: 12, color: "var(--text-3)" }}>Con el BBVA automático (arriba) no hace falta: sirve para traer meses antiguos.</span>
       </Tarjeta>
       {editando && <EditarCuenta est={est} cuenta={editando} onCerrar={() => setEditando(null)} cambiar={cambiar} />}
       {importando && <Importar est={est} cuenta={importando} onCerrar={() => setImportando(null)} cambiar={cambiar} toast={toast} />}
@@ -463,4 +464,38 @@ function Importar({ est, cuenta, onCerrar, cambiar, toast }) {
         <Boton tipo="verde" disabled={!movs.length} onClick={confirmar}>Importar {nuevos.length || ""}</Boton>
       </div>
     </Ventana>);
+}
+
+// ================================================================== (fase 2) EL BBVA AUTOMÁTICO
+const haceTxt = (iso) => { if (!iso) return "nunca"; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "ahora mismo" : m < 60 ? "hace " + m + " min" : m < 1440 ? "hace " + Math.round(m / 60) + " h" : "hace " + Math.round(m / 1440) + " días"; };
+export function BancoTarjeta({ estado, error, ocupado, conectar, leer, desconectar, esperando }) {
+  const e = estado;
+  const quedan = e && e.validaHasta ? Math.ceil((Date.parse(e.validaHasta) - Date.now()) / 86400000) : null;
+  const pedirDesconectar = () => { if (window.confirm("¿Desconectar el BBVA? Lo ya leído se queda; dejarán de entrar movimientos nuevos.")) desconectar(); };
+  return (
+    <Tarjeta titulo="🏦 BBVA automático" style={{ border: "1px solid rgba(34,197,94,.35)" }}>
+      {!e && !error && <span style={{ fontSize: 13, color: "var(--text-3)" }}>Comprobando…</span>}
+      {!e && error && <span style={{ fontSize: 13, color: ROJO }}>No pude preguntar al servidor: {error}</span>}
+      {e && !e.configurado && <>
+        <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.6 }}>Para que el servidor lea tu BBVA solo (4 veces al día, aunque los PCs estén apagados) falta <b>un paso tuyo, una sola vez</b>: darte de alta gratis en Enable Banking y poner su clave en el servidor. La guía paso a paso está en el manual de RandomCash.</span>
+        <span style={{ fontSize: 12, color: "var(--text-3)" }}>Es de solo lectura (PSD2): ni Enable Banking ni RandomCash pueden mover dinero.</span>
+      </>}
+      {e && e.configurado && !e.conectado && <>
+        <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.6 }}>{e.caducada ? "El permiso del BBVA caducó (dura unos 180 días). Vuelve a conectarlo: es un momento." : "Conecta tu BBVA en solo lectura. Se abrirá la página del BBVA: entra y confírmalo con la app del BBVA. Luego vuelve aquí."}</span>
+        <Boton tipo="verde" disabled={ocupado} onClick={conectar}>{esperando ? "Esperando al BBVA…" : ocupado ? "Abriendo…" : "Conectar con el BBVA"}</Boton>
+        {esperando && <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Cuando el BBVA te diga que está hecho, esto se actualiza solo.</span>}
+      </>}
+      {e && e.conectado && <>
+        {(e.cuentas || []).map(c => <div key={c.uid} style={{ display: "flex", gap: 8, fontSize: 14 }}><span>✅</span><span style={{ flex: 1 }}>{c.nombre} {c.iban}</span></div>)}
+        <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.6 }}>
+          Última lectura: <b style={{ color: "var(--text-2)" }}>{haceTxt(e.ultima)}</b> · se lee sola 4 veces al día y cada vez que abres RandomCash.<br />
+          {quedan != null && <>Permiso del banco: <b style={{ color: quedan <= 14 ? "#F59E0B" : "var(--text-2)" }}>{quedan > 0 ? "quedan " + quedan + " días" : "caducado"}</b>{quedan <= 14 && quedan > 0 ? " · renuévalo pronto (Desconectar y Conectar)" : ""}</>}
+        </div>
+        {e.error && <span style={{ fontSize: 12.5, color: "#F59E0B" }}>Último aviso del banco: {e.error}</span>}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Boton peque disabled={ocupado} onClick={leer}>{ocupado ? "Leyendo…" : "🔄 Leer ahora"}</Boton>
+          <Boton peque tipo="nada" disabled={ocupado} onClick={pedirDesconectar}>Desconectar</Boton>
+        </div>
+      </>}
+    </Tarjeta>);
 }
