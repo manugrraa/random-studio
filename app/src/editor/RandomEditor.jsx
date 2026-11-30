@@ -346,12 +346,22 @@ export function RandomEditor({ toast }) {
   // (17/11, él: "pone que la pista principal está vacía, pero no es verdad"): la biblioteca no se redibuja de más y su panel
   // se quedaba con este botón de cuando el proyecto aún estaba vacío; ahora va por estable() y lee el proyecto actual
   const generarSubs = async () => {
-    const v1 = pRef.current.pistas.find(x=>x.id==="v1"), pistaSubs = pRef.current.pistas.find(x=>x.tipo==="subtitulos");
-    if(!v1 || !v1.clips.length){ toast("La pista principal está vacía: no hay nada que escuchar"); return; }
+    // (4.25) la pista que se escucha: la elegida en el panel (p.subs_pista) o la principal
+    const pistaSubs = pRef.current.pistas.find(x=>x.tipo==="subtitulos"), oida = pistaEscuchada(pRef.current);
+    if(!oida || !oida.clips.some(c=>c.ruta)){ toast((oida ? etiquetaPista(pRef.current, oida) : "La pista elegida") + " está vacía: no hay nada que escuchar. Elige otra en «Escuchar la pista»"); return; }
     if(pistaSubs && !window.confirm("Ya hay subtítulos. ¿Volver a generarlos? (los cambios a mano en sus tarjetas se pierden; Ctrl+Z los recupera)")) return;
     const r = await window.studioFS.redGuardarTmp({...pRef.current, nombre: pRef.current.nombre || "Sin título"}); if(r.error){ toast(r.error); return; }
     try { await lanzar(["redsubs", r.ruta, (pistaSubs && pistaSubs.plantilla) || subsPid, String(subsMax), ...(subsIa ? ["--ia", ...(subsCtx.trim() ? ["--contexto", subsCtx.trim()] : [])] : [])]); } catch(e){ toast(e.message); }
   };
+  /* 30-11 (4.25, él: «que en los subtítulos se pueda seleccionar la pista a la que le quieras hacer los subtítulos»: su
+     cara y su voz van en V2 y el fondo en V1). Se guarda en el proyecto (p.subs_pista); sin elegir, la principal. */
+  const pistaEscuchada = q => q.pistas.find(x=>x.id===q.subs_pista && (x.tipo==="video" || x.tipo==="audio")) || q.pistas.find(x=>x.id==="v1");
+  const etiquetaPista = (q, pi) => { const de = q.pistas.filter(x=>x.tipo===pi.tipo), i = de.indexOf(pi);
+    return (pi.tipo==="video" ? "V" + (de.length - i) : "A" + (i + 1)) + (pi.id==="v1" ? " (principal)" : pi.nombre && !/^(Vídeo|Audio) \d+$/.test(pi.nombre) ? " · " + pi.nombre : ""); };
+  // (memorizada: la Biblioteca solo se repinta si cambian las pistas, no en cada arrastre)
+  const firmaOir = p.pistas.filter(x=>x.tipo==="video" || x.tipo==="audio").map(x=>x.id + ":" + x.nombre + ":" + x.clips.filter(c=>c.ruta && !c.imagen && !c.efecto).length).join("|");
+  const pistasEscuchables = useMemo(()=>p.pistas.filter(x=>(x.tipo==="video" || x.tipo==="audio") && (x.clips.some(c=>c.ruta && !c.imagen && !c.efecto) || x.id==="v1"))
+    .map(x=>({ id: x.id, et: (n => etiquetaPista(p, x) + " · " + n + (n === 1 ? " clip" : " clips"))(x.clips.filter(c=>c.ruta && !c.imagen && !c.efecto).length) })), [firmaOir]);
   const cambiarPistaSubs = (patch, gesto) => {
     const f = q => ({...q, pistas: q.pistas.map(x=>x.tipo!=="subtitulos" ? x : {...x, ...patch(x)})});
     if(gesto) alGesto("durante", f(pRef.current)); else cambiar(f);
@@ -868,7 +878,9 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           panelGuion={<PanelGuion proyecto={p} reloj={reloj} onIr={t=>{ setJugando(0); ir(t); }}
             onQuitar={(rangos, aviso)=>{ setJugando(0); cambiar(q=>M.quitarTramos(q, rangos)); toast(aviso + " (Ctrl+Z para deshacer)"); }}
             onDestacar={()=>{ let n = 0; cambiar(q=>{ const [r, k] = M.destacarPalabras(q); n = k; return r; }); toast(n < 0 ? "Colores de las palabras destacadas quitados" : `${n} palabra${n !== 1 ? "s" : ""} destacada${n !== 1 ? "s" : ""} en los subtítulos`); }}/>}
-          panelSubs={<PanelSubtitulos onPosTodas={estable("postodas", ()=>cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.tipo!=="subtitulos" ? pi : {...pi, clips: pi.clips.map(({ pos, ...r })=>r)})})))} info={subsInfo} pista={pistaSubs} elegida={subsPid} setElegida={setSubsPid} maxPal={subsMax} setMaxPal={setSubsMax}
+          panelSubs={<PanelSubtitulos pistasOir={pistasEscuchables} pistaOir={(pistaEscuchada(p) || {}).id || "v1"}
+            setPistaOir={estable("pistaoir", id=>cambiar(q=>({...q, subs_pista: id === "v1" ? undefined : id})))}
+            onPosTodas={estable("postodas", ()=>cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.tipo!=="subtitulos" ? pi : {...pi, clips: pi.clips.map(({ pos, ...r })=>r)})})))} info={subsInfo} pista={pistaSubs} elegida={subsPid} setElegida={setSubsPid} maxPal={subsMax} setMaxPal={setSubsMax}
             onGenerar={estable("gensubs", generarSubs)} ocupado={ocupado} generando={!!(tarea && !tarea.cerrada && tarea.args[0]==="redsubs")} alGesto={alGesto} fuentes={fuentes}
             ia={subsIa} setIa={setSubsIa} contexto={subsCtx} setContexto={setSubsCtx}
             onPlantilla={pid=>cambiarPistaSubs(()=>({plantilla:pid, estilo:{}}))} onEstilo={(patch, g)=>cambiarPistaSubs(x=>({estilo:{...(x.estilo||{}), ...patch}}), g)}

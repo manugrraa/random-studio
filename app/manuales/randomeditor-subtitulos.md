@@ -36,3 +36,11 @@ pestaña Subtítulos y solo si `pista.estilo` tenía cambios. Ahora:
 - «Guardar como plantilla» sale siempre que haya subtítulos (pestaña Subtítulos) y en el inspector de una tarjeta.
 - La tarjeta de la plantilla elegida dice «Predeterminada». Las plantillas viven en `_trabajo/random_editor/plantillas_subs.json`
   de cada equipo (las escribe `clon.py redsubsguardar`).
+
+### 4.25 (30-11): elegir la pista que se escucha
+Él: su cara y su voz van en V2 y el fondo en V1 (la principal). En la pestaña Subtítulos, «Escuchar la pista» (vídeo o audio
+con clips; la principal siempre sale). Se guarda en el PROYECTO como `p.subs_pista` (sin él, la principal). En RandomEditor:
+`pistaEscuchada`, `etiquetaPista`, `pistasEscuchables` (memorizada por firma para no repintar la Biblioteca). En
+`clon/subtitulos.py` › `transcribir`: usa `p["subs_pista"]`; si no, la de id `v1` (antes cogía la PRIMERA pista de vídeo de
+la lista, que podía ser una vacía de encima y daba «la pista principal está vacía»). Los cortes de las tarjetas salen de los
+clips de esa pista.
