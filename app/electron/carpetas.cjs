@@ -58,9 +58,24 @@ function defecto(d, id) {
   return path.join(BASE, "Perfiles", id, d.otro);
 }
 
+// (30-11, 4.22.2, él: «le doy a que este PC monte la cola, pero no se monta»): el carpetas.json de Carental se quedó con
+// las rutas del perfil viejo (local-carental) y solo se escribía si no existía. La app dejaba la carpeta en
+// Perfiles\reachit-carental\_trabajo y el clon la buscaba en Perfiles\local-carental\_trabajo: «no existe la carpeta».
+// Ahora el archivo se pone al día SIEMPRE con lo que resuelve la app; y si traía una ruta propia que existe en disco (lo
+// que el clon venía usando), pasa a ser elegida, para no perder lo que ya había en ella.
 function archivoCarpetas(id = activo) {
   const f = path.join(dirPerfil(id), "carpetas.json");
-  if (!fs.existsSync(f)) escribir(id, {});
+  let viejo = null; try { viejo = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) {}
+  const elegidas = elegidasDe(id);
+  let heredadas = false;
+  if (viejo) for (const d of DEFS) {
+    const v = viejo[d.clave];
+    if (!elegidas[d.clave] && v && String(v).trim() && v !== defecto(d, id)) {
+      try { if (fs.existsSync(v)) { elegidas[d.clave] = v; heredadas = true; } } catch (e) {}
+    }
+  }
+  const todo = resolver(id, elegidas);
+  if (!viejo || heredadas || JSON.stringify(viejo) !== JSON.stringify(todo)) { try { escribir(id, elegidas); } catch (e) {} }
   return f;
 }
 function resolver(id, elegidas) {

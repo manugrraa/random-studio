@@ -78,6 +78,7 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
   enMarcha = { perfil, id: carpeta.id, nombre: carpeta.nombre, inicio: Date.now(), paso: "empezando" };
   const paso = (t) => { enMarcha && (enMarcha.paso = t); };
   try {
+    carpetas.archivoCarpetas(perfil);              // (4.22.2) el carpetas.json del clon, al día con el de la app
     await bajar(perfil, token, items || [], paso);
     // la carpeta, tal cual viene de la nube, en el estado.json de ese perfil (el clon la lee de ahí y apunta el resultado)
     const f = estadoArchivo(perfil);
@@ -89,19 +90,26 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
     paso("montando con el clon");
     const env = require("./claude.cjs").entornoClaude({ PYTHONIOENCODING: "utf-8", RS_CARPETAS: carpetas.archivoCarpetas(perfil) }, undefined, perfil);
     const args = [path.join(CLON_DIR, "clon.py"), "brutosmontar", carpeta.id, "--perfil", String(perfilNombre || "Carental"), ...(modelo ? ["--modelo", String(modelo)] : [])];
+    let errClon = "", colaErr = "";
     const codigo = await new Promise((ok) => {
       const p = spawn("python", args, { cwd: CLON_DIR, env, windowsHide: true });
       procMontar = p;
       const tope = setTimeout(() => { paso("cortado: más de 2 h montando"); matarArbol(p); }, TOPE_MONTAR);
       p.on("close", () => { clearTimeout(tope); if (procMontar === p) procMontar = null; });
       p.on("error", () => { clearTimeout(tope); if (procMontar === p) procMontar = null; });
-      p.stdout.on("data", d => { const l = String(d).trim().split(/\r?\n/).pop(); if (l) { try { const j = JSON.parse(l); if (j.detalle || j.paso) paso(String(j.detalle || j.paso).slice(0, 140)); } catch (x) {} } });
-      p.stderr.on("data", () => {});
+      p.stdout.on("data", d => { for (const l of String(d).trim().split(/\r?\n/)) { try { const j = JSON.parse(l); if (j.evento === "error" && j.mensaje) errClon = String(j.mensaje).slice(0, 300); if (j.detalle || j.paso) paso(String(j.detalle || j.paso).slice(0, 140)); } catch (x) {} } });
+      p.stderr.on("data", d => { colaErr = (colaErr + String(d)).slice(-2000); });
       p.on("close", ok);
       p.on("error", () => ok(-1));
     });
     const final = ((leerJson(f, {}).carpetas) || []).find(x => x.id === carpeta.id) || null;
     const ok = codigo === 0 && final && final.estado === "montado";
+    if (!ok) {
+      const ult = colaErr.trim().split(/\r?\n/).filter(Boolean).pop() || "";
+      const motivo = errClon || (final && final.error) || ult || ("el clon acabó con el código " + codigo);
+      try { require("./registro.cjs").anotar("cola", "«" + carpeta.nombre + "» falló: " + motivo, { codigo, stderr: colaErr.slice(-600) }); } catch (x) {}
+      return { ok: false, codigo, carpeta: final, error: motivo };
+    }
     let borrados = null;
     if (ok) { borrados = borrarBajados(perfil, items || []); try { require("./registro.cjs").anotar("cola", "«" + carpeta.nombre + "» montado; borrados del PC " + borrados.n + " clips bajados de Drive (" + borrados.mb + " MB)"); } catch (x) {} }
     return { ok, codigo, carpeta: final, borrados };
