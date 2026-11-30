@@ -25,7 +25,8 @@ const perfilYEmpresa = () => {
 const offEmpresa = (e) => new Set((e.apartados && e.apartados.off) || OFF_EMPRESA);
 export const modulosOff = () => {
   const pe = perfilYEmpresa();
-  if (!pe) return new Set(leer(K, []));
+  // (30-11, 4.22.3, RandomVerso) un perfil LOCAL sin nada guardado sale como un negocio: Brutos, RandomEditor y Convertidor
+  if (!pe) return new Set(leer(K, /^local-/.test(String(perfilActual() || "")) ? OFF_EMPRESA : []));
   const off = offEmpresa(pe.e);
   if (pe.p !== pe.e && pe.p.apartados) { for (const x of pe.p.apartados.off || []) off.add(x); for (const x of pe.p.apartados.on || []) off.delete(x); }
   return off;

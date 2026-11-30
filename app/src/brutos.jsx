@@ -400,6 +400,13 @@ export function BrutosView({ toast }) {
   const [estC, setEstC] = useState(estadoCola);     // (4.22.2) qué hace la cola en ESTE PC, al momento
   useEffect(() => { const h = () => setEstC(estadoCola); window.addEventListener("rs-cola-estado", h); return () => window.removeEventListener("rs-cola-estado", h); }, []);
   const [preparando, setPreparando] = useState(null);   // (30-11) carpeta cuyos clips se están bajando para montar
+  // (4.22.3, RandomVerso: «tengo que marcar yo la carpeta donde quiero ver los vídeos»): elegirla desde Brutos, sin ir a Configuración
+  const elegirRaiz = async () => {
+    if (!window.studioFS || !window.studioFS.carpetasElegir) return;
+    const r = await window.studioFS.carpetasElegir(raiz || null);
+    if (!r) return;
+    try { await window.studioFS.carpetasGuardar(perfilActual(), "bruto", r); toast("Brutos: " + r); listar(); } catch (e) { toast(e.message || String(e)); }
+  };
   const montar = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
     if (!enPC) { toast("Montar se hace en el PC (en la Fase 3 se podrá mandar a montar desde aquí)"); return; }
@@ -462,6 +469,7 @@ export function BrutosView({ toast }) {
       <AccionesDeVista>
         {negocio && <button onClick={() => abrirCarpetaDrive([])} title="La carpeta de Drive donde subes los brutos de este negocio (cada subcarpeta = una grabación)"
           style={boton(!(est.drive && est.drive.id))}>{est.drive && est.drive.id ? "📁 " + est.drive.nombre : "Elegir carpeta de Drive"}</button>}
+        {enPC && !negocio && <button onClick={elegirRaiz} title={"La carpeta de tus brutos: cada subcarpeta es una grabación" + (raiz ? "\n" + raiz : "")} style={boton(false)}>Elegir carpeta de brutos</button>}
         <button onClick={() => listar()} disabled={cargando} style={boton(false)}>{cargando ? "Buscando…" : "Actualizar"}</button>
         <span style={{ position: "relative" }}>
           <button onClick={() => setMas(m => !m)} aria-label="Más opciones" title="Más opciones" style={{ ...boton(mas), padding: "6px 11px", fontSize: 16, lineHeight: 1 }}>⋯</button>
@@ -549,7 +557,8 @@ export function BrutosView({ toast }) {
 
       {dias && !dias.length && !cargando && (
         <div style={{ padding: "18px 20px", border: "1px dashed var(--border)", borderRadius: 14, color: "var(--text-2)", fontSize: 13.5, lineHeight: 1.6 }}>
-          No hay brutos en <b>{raiz}</b>. Pon la carpeta de tus brutos en <b>Configuración → Carpetas → «Vídeos en bruto»</b>: cada subcarpeta (un día) sale aquí con sus vídeos.</div>)}
+          No hay brutos en <b>{raiz}</b>. Elige la carpeta de tus brutos: cada subcarpeta (una grabación) sale aquí con sus vídeos.
+          {enPC && <div style={{ marginTop: 10 }}><button onClick={elegirRaiz} style={boton(true)}>Elegir carpeta de brutos</button></div>}</div>)}
 
       {estrecho && <div style={{ display: "flex", gap: 6 }}>
         {[["videos", "Vídeos"], ["carpetas", "Carpetas " + est.carpetas.length], ["cola", "Cola " + est.carpetas.filter(c => c.estado === "en cola" || c.estado === "montando").length]].map(([k, t]) =>
