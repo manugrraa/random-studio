@@ -1133,7 +1133,9 @@ export function App() {
       saving:{c:"var(--gold)",t:"Guardando…",pulse:true},
       offline:{c:"var(--red)",t:"Sin conexión",pulse:false},
     }[syncStatus] || {c:"var(--text-3)",t:"—",pulse:false};
-    const disp = manualPending ? {c:"var(--gold)",t:"Cambios sin subir",pulse:true} : (syncMode==="manual" ? {c:si.c,t:"Manual · al día",pulse:false} : si);
+    // (4.23.2, RandomVerso) un perfil LOCAL no va a la nube: no es «Sin conexión», es que vive solo en este equipo
+    const disp = esLocal(perfilDeAhora()) ? {c:"var(--text-3)",t:"Perfil local · sin nube",pulse:false}
+      : manualPending ? {c:"var(--gold)",t:"Cambios sin subir",pulse:true} : (syncMode==="manual" ? {c:si.c,t:"Manual · al día",pulse:false} : si);
     return (<>
       <div className="fila">
         <button onClick={()=>setShowSync(true)} title={"Nube: " + disp.t + " · abrir la sincronización"}>

@@ -415,6 +415,17 @@ export function BrutosView({ toast }) {
     if (!r || r.error) { toast("Drive: " + ((r && r.error) || "no se pudo bajar")); return false; }
     return true;
   };
+  // (4.23.2) montarla a mano en el RandomEditor, sin IA: sus clips en orden en un proyecto nuevo (o el suyo, si ya existe)
+  const montarEnEditor = async (c) => {
+    if (!c.clips.length) { toast("La carpeta está vacía"); return; }
+    if (!raiz) { toast("Elige antes la carpeta de brutos"); return; }
+    if (!(await bajarClips(c))) return;
+    const base = raiz.replace(/[\\/]+$/, "");
+    const archivos = c.clips.map(r => base + "\\" + String(r).replace(/\//g, "\\"));
+    const nombre = c.editor || (perfil + " - " + (c.titulo || c.nombre || "Sin título")).replace(/[<>:"/\\|?*]/g, "").trim();
+    await window.studioFS.abrirEditor({ archivos, nombre });
+    if (c.editor !== nombre) cambiar({ tipo: "carpeta", carpeta: { id: c.id, editor: nombre } });
+  };
   const montar = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
     if (!enPC) { toast("Montar se hace en el PC (en la Fase 3 se podrá mandar a montar desde aquí)"); return; }
@@ -664,7 +675,7 @@ export function BrutosView({ toast }) {
                     </span>); })}
                   {c.clips.length > 8 && <span style={{ fontSize: 11, color: "var(--text-3)", alignSelf: "center" }}>+{c.clips.length - 8}</span>}
                 </div>}
-                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} bajarClips={negocio && enPC ? bajarClips : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
+                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} bajarClips={negocio && enPC ? bajarClips : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}
               </div>);
@@ -693,7 +704,7 @@ export function BrutosView({ toast }) {
 }
 
 // (30-11) «preparando» le llega por props: en la 4.19.0 se usaba sin pasarlo y al abrir una carpeta la app se quedaba en negro
-function DetalleCarpeta({ c, porRel, bajarClips, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
+function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
   const [nota, setNota] = useState(c.nota || "");
   const [tit, setTit] = useState({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" });
   const [nomC, setNomC] = useState(c.nombre || "");   // (30-11) antes se guardaba en la nube con cada letra
@@ -762,6 +773,9 @@ function DetalleCarpeta({ c, porRel, bajarClips, toast, ponerCar, montar, prepar
         {enPC && <button onClick={() => montar(c)} disabled={ocupado || preparando === c.id || !c.clips.length} style={{ ...boton(!aCola), opacity: ocupado || preparando === c.id ? .5 : 1 }}
           title="Whisper + Claude: corrige los subtítulos, elige las tomas, corta, pone fichas, música y SFX, y lo exporta. Todo queda editable en el RandomEditor">
           {montando ? "Montando…" : preparando === c.id ? "Bajando los clips…" : r ? "Volver a montar con IA" : aCola ? "Montar aquí ya" : "Montar con IA"}</button>}
+        {montarEnEditor && <button onClick={() => montarEnEditor(c)} disabled={!c.clips.length || preparando === c.id} style={{ ...boton(false), opacity: !c.clips.length ? .5 : 1 }}
+          title="Sin IA: sus clips, en este orden, en un proyecto del RandomEditor para montarlo tú (si ya lo empezaste, se abre el tuyo)">
+          {c.editor ? "Abrir en el RandomEditor" : "Montar en el RandomEditor"}</button>}
         <button onClick={quitar} style={boton(false, true)}>Quitar carpeta</button>
       </div>
       {c.estado === "error" && c.error && <div style={{ fontSize: 12, color: "var(--red)", lineHeight: 1.5 }}>✗ {c.error}</div>}

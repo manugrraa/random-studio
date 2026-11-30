@@ -583,7 +583,7 @@ ipcMain.handle("clon-elegir-carpeta", async () => {
 let editorWin = null, editorListo = false, editorPendiente = null, editorSucio = false;
 const ventanaEditorFile = () => path.join(dataDir(), "ventana_editor.json");
 function abrirEditor(req) {
-  const conClip = req && (req.carpeta || req.recopilacion || req.proyecto) ? req : null;    // un clip, una recopilación entera o (v3.40) un proyecto guardado
+  const conClip = req && (req.carpeta || req.recopilacion || req.proyecto || (Array.isArray(req.archivos) && req.archivos.length)) ? req : null;   // (4.23.2) o los clips de una carpeta de Brutos, sin IA    // un clip, una recopilación entera o (v3.40) un proyecto guardado
   if (editorWin && !editorWin.isDestroyed()) {
     if (editorWin.isMinimized()) editorWin.restore();
     if (process.env.STUDIO_CAPTURA) editorWin.showInactive(); else { editorWin.show(); editorWin.focus(); }

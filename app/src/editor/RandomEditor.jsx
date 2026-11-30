@@ -183,7 +183,7 @@ export function RandomEditor({ toast }) {
     consultar(["redsubsplant"]).then(ev=>setSubsInfo(ev.find(e=>e.evento==="hecho") || null)).catch(()=>{});
     consultar(["redfuentes"]).then(ev=>{ const h = ev.find(e=>e.evento==="hecho"); if(h){ setFuentes(h.fuentes); setPresets({titulo:h.titulo, normal:h.normal}); } }).catch(()=>{});
     window.studioFS.redLista().then(r=>setProyectos(r.lista||[]));
-    const quitar = window.studioFS.onEditorPeticion && window.studioFS.onEditorPeticion(req=>{ if(req && req.recopilacion) abrirRecopilacion(req.recopilacion); else if(req && req.carpeta) abrirClip(req.carpeta, req.archivo); else if(req && req.proyecto) abrir(req.proyecto); });
+    const quitar = window.studioFS.onEditorPeticion && window.studioFS.onEditorPeticion(req=>{ if(req && req.recopilacion) abrirRecopilacion(req.recopilacion); else if(req && req.carpeta) abrirClip(req.carpeta, req.archivo); else if(req && req.proyecto) abrir(req.proyecto); else if(req && req.archivos) abrirArchivos(req.archivos, req.nombre); });
     window.studioFS.editorListo && window.studioFS.editorListo();
     return ()=>{ quitar && quitar(); };
   },[]);
@@ -630,6 +630,21 @@ export function RandomEditor({ toast }) {
     const r = await window.studioFS.redAbrir(nombre); if(r.error){ toast(r.error); return; } cargarProyecto(r.proyecto);
   };
   const nuevo = () => { if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Empezar uno nuevo?")) return; cargarProyecto(M.nuevoProyecto()); };
+  // (4.23.2, él: «dame la opción de montarlo sin IA… montar con IA o montar en RandomEditor») los clips de una carpeta de
+  // Brutos, en su orden, en un proyecto nuevo con el nombre de la carpeta (y guardado). Si ya existe, se abre el suyo.
+  const abrirArchivos = async (rutas, nombre) => {
+    if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Abrir la carpeta igualmente?")) return;
+    nombre = String(nombre || "").trim();
+    if(nombre){ const r = await window.studioFS.redAbrir(nombre); if(r && !r.error && r.proyecto){ cargarProyecto(r.proyecto); toast("«" + nombre + "»: tu proyecto de esta carpeta"); return; } }
+    cargarProyecto({...M.nuevoProyecto(), nombre});
+    let n = 0;
+    for(const ruta of rutas){
+      try { const ev = await consultar(["redinfo", ruta]); const a = (ev.find(e=>e.evento==="hecho")||{}).archivos[0];
+            await meter({ruta, nombre:a.nombre, dur:a.dur, video:a.video}, a.video ? "video" : "audio"); n++; }
+      catch(e){ toast("No se pudo meter " + ruta.split(/[\\/]/).pop() + ": " + e.message); }
+    }
+    setTimeout(async ()=>{ if(nombre) await guardar(true); ir(0); ajustar(); toast(n + " clip(s) en la línea de tiempo, en el orden de la carpeta"); }, 120);
+  };
   // 4/11, él: "que antes de exportarlo me deje seleccionar la miniatura": antes de exportar un vídeo (no un clip) se
   // elige la portada con el cabezal; se exporta en su carpeta, «Nombre\Nombre.mp4» + «Nombre - Miniatura.jpg»
   const exportar = como => {
