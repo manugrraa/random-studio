@@ -8,7 +8,8 @@ import { aplicarCambio, conDriveCompleto, driveBrutos, driveCarpetas, driveCrear
 import { salidaGuardar, salidaLeer, subirNuevos } from "./salida_drive";
 import { cloudToken } from "./datos";
 import VideoDrive from "./ver_drive";
-import { esMontador, ponerMontador, estadoCola } from "./cola_reachit";
+import { mirarColaYa } from "./cola_reachit";
+import { ColaMontaje } from "./cola_montaje";
 const { useState, useEffect, useMemo, useRef } = React;
 
 /* ============================ BRUTOS (v3.40, Carental) ============================
@@ -393,12 +394,9 @@ export function BrutosView({ toast }) {
   const mandarACola = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
     await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "en cola", error: null, cola: { pedido: new Date().toISOString(), desde: navigator.userAgent.includes("Mobile") ? "móvil" : "PC" } } });
-    toast("«" + c.nombre + "» en la cola: la montará el PC montador");
+    toast("«" + c.nombre + "» en la cola");
+    mirarColaYa();
   };
-  const [montador, setMontador] = useState(esMontador);
-  useEffect(() => { const h = () => setMontador(esMontador()); window.addEventListener("rs-montador", h); return () => window.removeEventListener("rs-montador", h); }, []);
-  const [estC, setEstC] = useState(estadoCola);     // (4.22.2) qué hace la cola en ESTE PC, al momento
-  useEffect(() => { const h = () => setEstC(estadoCola); window.addEventListener("rs-cola-estado", h); return () => window.removeEventListener("rs-cola-estado", h); }, []);
   const [preparando, setPreparando] = useState(null);   // (30-11) carpeta cuyos clips se están bajando para montar
   // (4.22.3, RandomVerso: «tengo que marcar yo la carpeta donde quiero ver los vídeos»): elegirla desde Brutos, sin ir a Configuración
   const elegirRaiz = async () => {
@@ -432,36 +430,8 @@ export function BrutosView({ toast }) {
 
   const totalBrutos = (dias || []).reduce((a, d) => a + d.brutos.length, 0);
   // (30-11, él: «están en la cola pero no se hace ninguno»): quién monta la cola, a la vista (antes, escondido en «⋯»)
-  const enCola = negocio ? est.carpetas.filter(c => c.estado === "en cola").length : 0;
-  // (4.22.2, él: «no entiendo dónde lo tengo que activar»): el aviso dice en una frase quién monta, qué está montando,
-  // qué falló y por qué, y qué hay que pulsar. En el PC montador enseña lo que hace ESE PC al momento.
-  const mont = est.montador, montVivo = mont && Date.now() - Date.parse(mont.visto || 0) < 12 * 60000;
-  const montandoYa = negocio ? est.carpetas.find(c => c.estado === "montando" && c.cola) : null;
-  const fallidas = negocio ? est.carpetas.filter(c => c.estado === "error" && c.cola) : [];
-  const reintentar = async () => { for (const c of fallidas) await mandarACola(c); };
-  const verde = montador || montVivo;
-  const avisoCola = negocio && (enCola > 0 || montador || montandoYa || fallidas.length > 0) && (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "10px 14px", borderRadius: 12, fontSize: 13, lineHeight: 1.5,
-      background: verde ? "rgba(74,222,128,.08)" : "rgba(251,146,60,.1)", border: "1px solid " + (verde ? "rgba(74,222,128,.3)" : "rgba(251,146,60,.4)") }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        {montador
-          ? <span><b>Este PC monta la cola</b> (con RandomStudio abierto, en cualquier perfil).{estC.texto ? " " + estC.texto : ""}</span>
-          : montVivo
-            ? <span>Monta la cola: <b>{mont.nombre}</b> · activo {(() => { const m = Math.round((Date.now() - Date.parse(mont.visto)) / 60000); return m < 1 ? "ahora" : "hace " + m + " min"; })()}</span>
-            : <span><b>Ningún PC está montando la cola</b>{mont ? " (el último fue " + mont.nombre + ", " + new Date(mont.visto).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + ")" : ""}. {enPC ? "Pulsa el botón de la derecha en el PC que se quede encendido." : "Ábrelo en el PC que se quede encendido y pulsa «Que este PC monte la cola» en Brutos."}</span>}
-        <span style={{ flex: 1 }} />
-        {enPC && <button onClick={() => { ponerMontador(!montador); toast(!montador ? "Este PC monta la cola: empieza ahora mismo" : "Este PC ya no monta la cola"); }}
-          style={{ ...boton(!montador), padding: "5px 11px", fontSize: 12.5 }}>{montador ? "Dejar de montar aquí" : "Que este PC monte la cola"}</button>}
-      </div>
-      {(montandoYa || enCola > 0) && <div style={{ color: "var(--text-2)" }}>
-        {montandoYa ? <>Montándose ahora: <b>«{montandoYa.nombre}»</b>{montandoYa.cola && montandoYa.cola.montador && mont && montandoYa.cola.montador === mont.id ? " en " + mont.nombre : ""}. </> : null}
-        {enCola > 0 ? enCola + " en cola: se montan de una en una (si una historia está usando Roblox Studio, esperan a que acabe)." : ""}</div>}
-      {fallidas.length > 0 && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", color: "var(--red)" }}>
-        <span>{fallidas.length === 1 ? "Falló «" + fallidas[0].nombre + "»" : fallidas.length + " fallaron"}: {fallidas[0].error || "el montaje no acabó"}</span>
-        <span style={{ flex: 1 }} />
-        <button onClick={reintentar} style={{ ...boton(false), padding: "5px 11px", fontSize: 12.5 }}>Volver a ponerl{fallidas.length === 1 ? "a" : "as"} en cola</button>
-      </div>}
-    </div>);
+  // (4.22.3) la cola de montaje se ve como la de RandomHistorias (src/cola_montaje.jsx)
+  const avisoCola = negocio && <ColaMontaje est={est} negocio={(PERFILES.find(p => p.id === perfilActual()) || {}).nombre || "este negocio"} cambiar={cambiar} mandarACola={mandarACola} toast={toast} enPC={enPC} />;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {avisoCola}
@@ -476,8 +446,6 @@ export function BrutosView({ toast }) {
           {mas && <div onMouseLeave={() => setMas(false)} style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 30, width: 300, background: "var(--bg-2)", border: "1px solid var(--border)",
             borderRadius: 12, padding: 10, boxShadow: "0 18px 50px rgba(0,0,0,.55)", display: "flex", flexDirection: "column", gap: 8 }}>
             {enPC && <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-2)" }}>IA del montaje <span style={{ flex: 1 }} /><SelectorModelo clave="rds_modelo_brutos" /></div>}
-            {enPC && negocio && <button onClick={() => { ponerMontador(!montador); toast(!montador ? "Este equipo monta la cola de los negocios (esté en el perfil que esté)" : "Este equipo ya no monta la cola"); }}
-              title="El PC que monta lo que se manda a la cola desde cualquier dispositivo (el que esté siempre encendido)" style={boton(montador)}>{montador ? "✓ Este PC monta la cola" : "Que este PC monte la cola"}</button>}
             {enPC && !(negocio && est.drive && est.drive.id) && <button onClick={() => raiz && window.studioFS.clonAbrir(raiz)} style={boton(false)}>Abrir la carpeta de brutos</button>}
             {enPC && (drive
               ? <>

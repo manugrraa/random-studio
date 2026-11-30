@@ -27,7 +27,8 @@ const estadoArchivo = (perfil) => path.join(carpetas.carpetasDe(perfil).trabajo,
 // (30-11, él: «si hace falta descargarse los clips para montarlos, te los descargas, los montas y cuando esté montado
 // borras los que te has descargado de Drive… de mi ordenador; del Drive no, del Drive los borro yo»). Se apunta qué bajó la
 // cola (bajados_cola.json) para borrar SOLO eso al acabar bien (nunca los brutos que ya estaban en el PC).
-const bajadosArchivo = (perfil) => path.join(carpetas.carpetasDe(perfil).trabajo, "brutos", "bajados_cola.json");
+// (4.22.3) en los datos del perfil (AppData), no en «temporales»: si esa carpeta cambia, el registro no se pierde
+const bajadosArchivo = (perfil) => path.join(carpetas.dirDatos(perfil), "bajados_cola.json");
 function borrarBajados(perfil, items) {
   const f = bajadosArchivo(perfil), reg = leerJson(f, {}) || {}, raiz = carpetas.carpetasDe(perfil).bruto;
   let n = 0, mb = 0;
@@ -51,7 +52,7 @@ async function bajar(perfil, token, items, alPaso) {
     if (!destino.startsWith(path.resolve(raiz) + path.sep)) throw new Error("Ruta no válida: " + it.rel);
     n++;
     try { if (fs.statSync(destino).size === Number(it.bytes)) continue; } catch (x) {}
-    alPaso("bajando de Drive " + n + "/" + items.length + ": " + it.rel);
+    alPaso("bajando de Drive " + n + "/" + items.length + ": " + it.rel, n - 1, items.length);
     fs.mkdirSync(path.dirname(destino), { recursive: true });
     const r = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(it.id) + "?alt=media&supportsAllDrives=true", { headers: { Authorization: "Bearer " + token } });
     if (!r.ok || !r.body) throw new Error("Drive " + r.status + " al bajar " + it.rel);
@@ -65,6 +66,18 @@ async function bajar(perfil, token, items, alPaso) {
   }
 }
 
+// (4.22.3, él: «con su barra de progreso, diciéndome cómo va cada vídeo… una estimación de cuánto tarda, como RandomHistorias»)
+// El clon dice en qué paso va (evento «paso») y cuánto lleva de cada uno («progreso» hechos/total); cada paso ocupa en la
+// barra lo que tardó de media (medido con «300€ al mes»: escuchar 13 %, Claude repasa 9 %, fotogramas 5 %, guion 26 %,
+// preparar 5 %, exportar 37 %). Bajar de Drive va antes (0-5 %).
+const FASES = { bajando: [0, .05, "Bajando los clips de Drive"], transcribir: [.05, .18, "Escuchando los clips"], corregir: [.18, .27, "Claude repasa lo que se oye"],
+  fotogramas: [.27, .32, "Mirando los fotogramas"], guion: [.32, .58, "Claude decide el montaje"], exportar: [.58, .63, "Preparando el vídeo"], render: [.63, 1, "Exportando el vídeo"] };
+function avance(fase, h, t) {
+  const f = FASES[fase]; if (!f || !enMarcha) return;
+  const x = f[0] + (f[1] - f[0]) * (t > 0 ? Math.max(0, Math.min(1, h / t)) : 0);
+  enMarcha.fase = fase; enMarcha.paso = f[2];
+  enMarcha.frac = Math.max(enMarcha.frac || 0, Math.min(.99, x));
+}
 ipcMain.handle("cola-ocupada", async () => {
   let historias = false;
   try { const h = require("./historias.cjs"); historias = h.studioOcupado ? h.studioOcupado() : h.ocupadaHistorias(); } catch (e) {}
@@ -75,8 +88,8 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
   if (enMarcha) return { error: "Ya se está montando otra carpeta de la cola" };
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil)) || !carpeta || !carpeta.id) return { error: "Pedido no válido" };
   try { const h = require("./historias.cjs"); if (h.studioOcupado ? h.studioOcupado() : h.ocupadaHistorias()) return { error: "Una historia está usando Roblox Studio: se monta en cuanto acabe", esperar: true }; } catch (x) {}
-  enMarcha = { perfil, id: carpeta.id, nombre: carpeta.nombre, inicio: Date.now(), paso: "empezando" };
-  const paso = (t) => { enMarcha && (enMarcha.paso = t); };
+  enMarcha = { perfil, id: carpeta.id, nombre: carpeta.nombre, inicio: Date.now(), paso: "Empezando", fase: "bajando", frac: 0 };
+  const paso = (t, h, tot) => { if (!enMarcha) return; if (h != null) avance("bajando", h, tot); enMarcha.detalle = t; };
   try {
     carpetas.archivoCarpetas(perfil);              // (4.22.2) el carpetas.json del clon, al día con el de la app
     await bajar(perfil, token, items || [], paso);
@@ -87,7 +100,7 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
     const c = { ...(i >= 0 ? est.carpetas[i] : {}), ...carpeta, estado: "montando", error: null };
     if (i >= 0) est.carpetas[i] = c; else est.carpetas.unshift(c);
     escribirJson(f, est);
-    paso("montando con el clon");
+    avance("transcribir", 0, 1); paso("montando con el clon");
     const env = require("./claude.cjs").entornoClaude({ PYTHONIOENCODING: "utf-8", RS_CARPETAS: carpetas.archivoCarpetas(perfil) }, undefined, perfil);
     const args = [path.join(CLON_DIR, "clon.py"), "brutosmontar", carpeta.id, "--perfil", String(perfilNombre || "Carental"), ...(modelo ? ["--modelo", String(modelo)] : [])];
     let errClon = "", colaErr = "";
@@ -97,7 +110,17 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
       const tope = setTimeout(() => { paso("cortado: más de 2 h montando"); matarArbol(p); }, TOPE_MONTAR);
       p.on("close", () => { clearTimeout(tope); if (procMontar === p) procMontar = null; });
       p.on("error", () => { clearTimeout(tope); if (procMontar === p) procMontar = null; });
-      p.stdout.on("data", d => { for (const l of String(d).trim().split(/\r?\n/)) { try { const j = JSON.parse(l); if (j.evento === "error" && j.mensaje) errClon = String(j.mensaje).slice(0, 300); if (j.detalle || j.paso) paso(String(j.detalle || j.paso).slice(0, 140)); } catch (x) {} } });
+      let fase = "transcribir";
+      p.stdout.on("data", d => { for (const l of String(d).trim().split(/\r?\n/)) { try {
+        const j = JSON.parse(l);
+        if (j.evento === "error" && j.mensaje) errClon = String(j.mensaje).slice(0, 300);
+        if (j.evento === "paso" && FASES[j.paso]) { fase = j.paso; avance(fase, 0, 1); }
+        if (j.evento === "progreso" && Number(j.total) > 0) {
+          if (fase === "exportar" && Number(j.total) > 1) fase = "render";      // el render cuenta segundos de vídeo
+          avance(fase, Number(j.hechos) || 0, Number(j.total));
+        }
+        if (j.detalle || j.paso) paso(String(j.detalle || j.paso).slice(0, 140));
+      } catch (x) {} } });
       p.stderr.on("data", d => { colaErr = (colaErr + String(d)).slice(-2000); });
       p.on("close", ok);
       p.on("error", () => ok(-1));

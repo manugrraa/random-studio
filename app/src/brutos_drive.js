@@ -183,6 +183,10 @@ export function aplicarCambio(est0, cambio) {
     if (n) est.nombres[cambio.rel] = n; else delete est.nombres[cambio.rel];
   } else if (k === "drive") est.drive = cambio.drive || null;
   else if (k === "salida") est.salida = cambio.salida || null;     // (30-11) la carpeta de Drive de los terminados
+  // (4.22.3) la cola de montaje: qué equipos montan este negocio, sus señales de vida y cuánto tardan los montajes
+  else if (k === "montan") est.montan = [...new Set((cambio.montan || []).filter(Boolean))];
+  else if (k === "equipo" && cambio.id) est.equipos = { ...(est.equipos || {}), [cambio.id]: { ...((est.equipos || {})[cambio.id] || {}), ...(cambio.equipo || {}) } };
+  else if (k === "tiempo" && cambio.tiempo) est.tiempos = [...(est.tiempos || []), { ...cambio.tiempo, fecha: new Date().toISOString() }].slice(-12);
   return est;
 }
 /** Junta la nube (manda en lo que él decide) con lo del disco del PC (manda en cómo va cada montaje). */
@@ -190,5 +194,9 @@ export function juntar(nube, local) {
   if (!nube) return local ? { ...estadoVacio(), ...local } : estadoVacio();
   if (!local) return nube;
   const porId = Object.fromEntries((local.carpetas || []).map(c => [c.id, c]));
-  return { ...nube, carpetas: nube.carpetas.map(c => { const l = porId[c.id]; return l ? { ...c, estado: l.estado || c.estado, resultado: l.resultado || c.resultado, error: l.error ?? c.error, drive: l.drive || c.drive } : c; }) };
+  // (4.22.3) las carpetas de la COLA las lleva la nube (el estado.json del PC se quedaba en «montando» si el clon fallaba
+  // y lo devolvía a la nube): de lo local solo se toma el resultado y la subida a Drive
+  return { ...nube, carpetas: nube.carpetas.map(c => { const l = porId[c.id]; if (!l) return c;
+    if (c.cola) return { ...c, resultado: c.resultado || l.resultado, drive: l.drive || c.drive };
+    return { ...c, estado: l.estado || c.estado, resultado: l.resultado || c.resultado, error: l.error ?? c.error, drive: l.drive || c.drive }; }) };
 }
