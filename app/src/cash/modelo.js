@@ -297,7 +297,11 @@ export function aplicarBanco(est, datos) {
       }
       const aMano = e.movs.filter(x => x.cuenta === c.id && x.pendiente && !String(x.id).startsWith("pend:")).reduce((a, m) => a - Number(m.importe || 0), 0);
       const listado = [...quiero.values()].reduce((a, m) => a - m.importe, 0) + aMano;
-      const ret = Number.isFinite(bc.contable) && Number.isFinite(bc.saldo) ? Math.round((bc.contable - bc.saldo) * 100) / 100 : 0;
+      // el BBVA da el contable del CIERRE de ayer (CLBD) y el disponible de AHORA (ITAV): para saber lo retenido, al contable
+      // se le suma lo anotado después de su fecha (si no, lo gastado hoy saldría como «retenido»)
+      const trasCierre = /^CL/.test(String(bc.contableTipo || "")) && bc.contableFecha
+        ? e.movs.filter(x => x.cuenta === c.id && !x.borrado && !x.pendiente && x.fecha > bc.contableFecha).reduce((a, x) => a + Number(x.importe || 0), 0) : 0;
+      const ret = Number.isFinite(bc.contable) && Number.isFinite(bc.saldo) ? Math.round((bc.contable + trasCierre - bc.saldo) * 100) / 100 : 0;
       if (ret - listado >= 0.5) quiero.set("pend:" + c.id + ":banco", { fecha: hoy(), importe: -Math.round((ret - listado) * 100) / 100, concepto: "Retenido por el banco (pagos con tarjeta aún sin cobrar)" });
       const borr = { ...(e.borrados || {}) }; let cambiado = false;
       e.movs = e.movs.filter(x => { if (x.cuenta === c.id && x.pendiente && String(x.id).startsWith("pend:") && !quiero.has(x.id)) { borr[x.id] = ahora; cambiado = true; return false; } return true; });
