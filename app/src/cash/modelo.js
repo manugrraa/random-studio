@@ -266,6 +266,10 @@ export function aplicarBanco(est, datos) {
     }
     const usados = new Set();
     for (const m of (datos.movs || []).filter(x => x.cuenta === bc.uid && !x.pendiente)) {
+      // (1-12) un retenido apuntado A MANO se va solo cuando el banco cobra ese mismo importe (hasta 15 días después)
+      const mano = e.movs.find(x => x.pendiente && !String(x.id).startsWith("pend:") && x.cuenta === c.id && Math.abs(x.importe - m.importe) < 0.005
+        && diasEntre(x.fecha, m.fecha) >= -2 && diasEntre(x.fecha, m.fecha) <= 15 && !e.movs.some(y => y.huella === "eb|" + bc.uid + "|" + m.id));
+      if (mano) { e.movs = e.movs.filter(x => x.id !== mano.id); e.borrados = { ...(e.borrados || {}), [mano.id]: ahora }; }
       const huella = "eb|" + bc.uid + "|" + m.id;
       const ya = e.movs.find(x => x.huella === huella || x.huellaBanco === huella);
       if (ya) {   // ya estaba: solo se le pone el orden del día y el saldo tras él si no los tenía
@@ -291,11 +295,12 @@ export function aplicarBanco(est, datos) {
         const texto = m.contraparte && !m.concepto.toLowerCase().includes(m.contraparte.toLowerCase()) ? m.concepto + " · " + m.contraparte : m.concepto;
         quiero.set("pend:" + c.id + ":" + m.id, { fecha: m.fecha, importe: m.importe, concepto: texto });
       }
-      const listado = [...quiero.values()].reduce((a, m) => a - m.importe, 0);
+      const aMano = e.movs.filter(x => x.cuenta === c.id && x.pendiente && !String(x.id).startsWith("pend:")).reduce((a, m) => a - Number(m.importe || 0), 0);
+      const listado = [...quiero.values()].reduce((a, m) => a - m.importe, 0) + aMano;
       const ret = Number.isFinite(bc.contable) && Number.isFinite(bc.saldo) ? Math.round((bc.contable - bc.saldo) * 100) / 100 : 0;
       if (ret - listado >= 0.5) quiero.set("pend:" + c.id + ":banco", { fecha: hoy(), importe: -Math.round((ret - listado) * 100) / 100, concepto: "Retenido por el banco (pagos con tarjeta aún sin cobrar)" });
       const borr = { ...(e.borrados || {}) }; let cambiado = false;
-      e.movs = e.movs.filter(x => { if (x.cuenta === c.id && x.pendiente && !quiero.has(x.id)) { borr[x.id] = ahora; cambiado = true; return false; } return true; });
+      e.movs = e.movs.filter(x => { if (x.cuenta === c.id && x.pendiente && String(x.id).startsWith("pend:") && !quiero.has(x.id)) { borr[x.id] = ahora; cambiado = true; return false; } return true; });
       for (const [id, m] of quiero) {
         const ya = e.movs.find(x => x.id === id);
         if (ya && ya.importe === m.importe && ya.fecha === m.fecha) continue;

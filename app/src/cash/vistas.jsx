@@ -36,6 +36,7 @@ export function Inicio({ est, oculto, ir, abrirMov, abrirSub, cambiar }) {
             <div style={{ fontSize: 13, color: "var(--text-2)", fontWeight: 600 }}>Tu dinero</div>
             <div style={{ fontSize: 38, fontWeight: 800, letterSpacing: -1, color: total < 0 ? ROJO : "var(--text)", fontVariantNumeric: "tabular-nums" }}>{euros(total, oculto)}</div>
             {ret > 0.004 && <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 2 }}>Ya restados <b style={{ color: "#F59E0B" }}>{euros(ret, oculto)}</b> retenidos (pagos con tarjeta que aún no se han cobrado)</div>}
+            <button onClick={() => abrirMov({ pendiente: true, concepto: "Retenido", categoria: "" })} style={{ marginTop: 6, fontSize: 12.5, fontWeight: 700, color: "#F59E0B", padding: 0 }}>＋ Apuntar dinero retenido</button>
           </div>
           <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
             <Cifra etiqueta={"Entró en " + M.nombreMes(hoy().slice(0, 7))} valor={conSigno(mes.entra, oculto)} color={VERDE} peque />
@@ -170,6 +171,12 @@ export function EditarMov({ est, mov, onGuardar, onBorrar, onCerrar }) {
       </div>
       <Campo etiqueta="Categoría" ayuda={!nuevo ? "Si la cambias, la aprendo para los próximos de este comercio." : "Si no eliges, la pongo yo."}><Chips opciones={cats} valor={f.categoria} onCambio={v => poner("categoria", v)} /></Campo>
       <Campo etiqueta="Nota"><Entrada placeholder="Opcional" value={f.nota || ""} onChange={e => poner("nota", e.target.value)} /></Campo>
+      {f.signo < 0 && (String(f.id || "").startsWith("pend:")
+        ? <span style={{ fontSize: 12.5, color: "#F59E0B", lineHeight: 1.5 }}>⏳ Retenido por el banco: ya cuenta como gastado y se quitará solo cuando el comercio lo cobre.</span>
+        : <label style={{ display: "flex", gap: 9, alignItems: "flex-start", fontSize: 13.5, lineHeight: 1.45, cursor: "pointer" }}>
+            <input type="checkbox" checked={!!f.pendiente} onChange={e => poner("pendiente", e.target.checked)} style={{ marginTop: 3 }} />
+            <span><b style={{ color: "#F59E0B" }}>⏳ Retenido</b>: lo has pagado pero el banco aún no lo ha cobrado. Se resta ya de tu dinero y se quita solo cuando el banco cobre ese mismo importe.</span>
+          </label>)}
       <div style={{ display: "flex", gap: 8 }}>
         {!nuevo && <Boton tipo="rojo" onClick={() => onBorrar(mov)}>Borrar</Boton>}
         <span style={{ flex: 1 }} />
