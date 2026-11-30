@@ -1,7 +1,7 @@
 /* RandomCash (30-11): piezas comunes de la interfaz (tarjetas, botones, ventanas, gráficas en SVG). */
 import React from "react";
 import { aFecha, euros, eurosCorto } from "./modelo";
-const { useState, useEffect, useRef } = React;
+const { useState, useEffect, useRef, useCallback, useLayoutEffect } = React;
 
 export const VERDE = "#22C55E", VERDE_SUAVE = "rgba(34,197,94,0.12)", ROJO = "#F87171", ROJO_SUAVE = "rgba(248,113,113,0.12)";
 export const colorImporte = (n) => n > 0 ? VERDE : n < 0 ? ROJO : "var(--text-2)";
@@ -67,11 +67,19 @@ export function Vacio({ emoji, texto, children }) {
 
 /** La evolución del dinero: línea con área, verde si sube en el tramo y roja si baja. */
 export function GraficaSaldo({ puntos, oculto, alto = 170 }) {
-  const ref = useRef(null);
-  const [ancho, setAncho] = useState(600);
+  // (1-12) se mide el hueco de verdad (y cada vez que cambia el elemento): antes, si al montarse medía 0, se quedaba en 600 px
+  // y en el móvil solo se veía la mitad izquierda de la gráfica
+  const ref = useRef(null), [el, setEl] = useState(null);
+  const ponRef = useCallback((r) => { ref.current = r; setEl(r); }, []);
+  const [ancho, setAncho] = useState(0);
   const [sobre, setSobre] = useState(null);
-  useEffect(() => { const el = ref.current; if (!el) return; const ro = new ResizeObserver(() => setAncho(el.clientWidth || 600)); ro.observe(el); return () => ro.disconnect(); }, []);
-  if (!puntos || puntos.length < 2) return <div ref={ref} style={{ height: alto, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)", fontSize: 13 }}>Cuando haya movimientos, aquí verás cómo crece tu dinero.</div>;
+  useLayoutEffect(() => {
+    if (!el) return;
+    const medir = () => { const w = Math.round(el.getBoundingClientRect().width); if (w > 0) setAncho(w); };
+    medir(); const ro = new ResizeObserver(medir); ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  if (!puntos || puntos.length < 2) return <div ref={ponRef} style={{ height: alto, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)", fontSize: 13 }}>Cuando haya movimientos, aquí verás cómo crece tu dinero.</div>;
   const t0 = aFecha(puntos[0].fecha).getTime(), t1 = Math.max(aFecha(puntos[puntos.length - 1].fecha).getTime(), t0 + 86400000);
   const vs = puntos.map(p => p.saldo); let mn = Math.min(...vs), mx = Math.max(...vs); if (mx - mn < 1) { mx += 1; mn -= 1; }
   const m = (mx - mn) * 0.1; mn -= m; mx += m;
@@ -85,11 +93,16 @@ export function GraficaSaldo({ puntos, oculto, alto = 170 }) {
   const mover = (e) => {
     const r = ref.current.getBoundingClientRect(), cx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
     const t = t0 + (cx - izq) / (W - izq - der) * (t1 - t0); let mej = puntos[0];
-    for (const p of puntos) if (aFecha(p.fecha).getTime() <= t) mej = p;
-    setSobre(mej);
+    let antes = null;
+    for (const p of puntos) if (aFecha(p.fecha).getTime() <= t) { if (p.fecha !== mej.fecha) antes = mej; mej = p; }
+    // (1-12) varios puntos el mismo día: el último es como acabó; el máximo del día (contando cómo empezó) es el pico
+    const delDia = puntos.filter(p => p.fecha === mej.fecha).map(p => p.saldo);
+    // solo es «pico» si subió por encima de como empezó el día y acabó por debajo (un día de solo gastos no tiene pico)
+    const pico = Math.max(...delDia), empezo = antes && antes.fecha !== mej.fecha ? antes.saldo : -Infinity;
+    setSobre({ ...mej, pico: pico > mej.saldo + 0.005 && pico > empezo + 0.005 ? pico : null });
   };
   return (
-    <div ref={ref} style={{ position: "relative", width: "100%" }} onMouseMove={mover} onTouchMove={mover} onMouseLeave={() => setSobre(null)} onTouchEnd={() => setSobre(null)}>
+    <div ref={ponRef} style={{ position: "relative", width: "100%", minHeight: alto }} onMouseMove={mover} onTouchMove={mover} onMouseLeave={() => setSobre(null)} onTouchEnd={() => setSobre(null)}>
       <svg width={W} height={H} style={{ display: "block" }}>
         <defs><linearGradient id="rcArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={col} stopOpacity=".28" /><stop offset="1" stopColor={col} stopOpacity="0" /></linearGradient></defs>
         {mn < 0 && mx > 0 && <line x1={izq} x2={W - der} y1={y(0)} y2={y(0)} stroke="var(--border-2)" strokeDasharray="3 4" />}
@@ -100,7 +113,8 @@ export function GraficaSaldo({ puntos, oculto, alto = 170 }) {
           {e.toLocaleDateString("es-ES", { day: "numeric", month: "short", year: (t1 - t0) > 300 * 86400000 ? "2-digit" : undefined })}</text>)}
       </svg>
       {sobre && <div style={{ position: "absolute", top: 0, left: Math.min(Math.max(x(sobre.fecha) - 60, 0), W - 130), background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: 8, padding: "4px 8px", fontSize: 12, pointerEvents: "none", whiteSpace: "nowrap" }}>
-        <b>{euros(sobre.saldo, oculto)}</b> · {aFecha(sobre.fecha).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" })}</div>}
+        <b>{euros(sobre.saldo, oculto)}</b> · {aFecha(sobre.fecha).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" })}
+        {sobre.pico != null && <div style={{ color: "var(--text-3)" }}>pico del día: <b style={{ color: "var(--text)" }}>{euros(sobre.pico, oculto)}</b></div>}</div>}
     </div>);
 }
 

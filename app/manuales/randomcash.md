@@ -121,6 +121,31 @@ Lo pidió él tras el alta en Enable Banking (EB_APP_ID y EB_PRIVATE_KEY ya pues
   enlace, activar Face ID (create + get), abrir solo al bloquear, botón cuando pide toque, PRF equivocado → error y el PIN
   sigue valiendo.
 
+## Lo retenido, el saldo de verdad y la gráfica (4.28.1, 1-12)
+Él: «me sale dinero que no es verdad»: tenía ~87 € retenidos (un pago con tarjeta que el comercio aún no ha cobrado) y
+para él ya están gastados. Y la gráfica no enseñaba el pico real del día (213,34 €).
+- **Servidor** (`api/cash.js`): `saldoDe` manda el **disponible** (ITAV/CLAV/XPCD) si es menor que el contable
+  (ITBD/CLBD…); si es mayor (crédito/descubierto) manda el contable. El paquete lleva `contable` y `disponible`. Los
+  movimientos **pendientes (PDNG) ahora van**, con `pendiente: true` (antes se tiraban), y `conPendientes: true` en el
+  paquete. Cada movimiento lleva `seq` (`ordenar`: el orden real del día, con `balance_after_transaction` si el banco lo da
+  —`saldoTras`— o con las fechas) para saber qué pasó antes dentro del mismo día.
+- **RandomCash** (`modelo.aplicarBanco`): los pendientes se apuntan como movimientos «⏳ Retenido» (id `pend:<cuenta>:<id>`);
+  cuando el banco los cobra dejan de venir y se quitan (con `borrados`, para los otros equipos) y entra el de verdad. Si el
+  disponible resta más de lo que el banco lista, la diferencia va en «Retenido por el banco». El saldo inicial se cuadra:
+  con el disponible, contando los retenidos; con el contable, sin contarlos (y así se restan encima). Inicio dice «Ya
+  restados X € retenidos». Los retenidos no cuentan para detectar suscripciones ni gastos raros.
+- **Gráfica**: `evolucion` da un punto por MOVIMIENTO (no uno por día), ordenados con `ordenReal` (fecha, seq, retenidos
+  al final): se ven los picos de dentro del día y el globo dice «pico del día» si subió por encima de como empezó y acabó
+  por debajo. Además `GraficaSaldo` se medía mal (si al montarse medía 0 se quedaba en 600 px y en el móvil solo se veía la
+  mitad izquierda): ahora mide con `useLayoutEffect` + ResizeObserver sobre el elemento real.
+- **Barra de abajo en el iPhone**: bailaba al arrastrar (la página entera rebotaba). En el móvil ya no se desplaza la
+  página: `.rc-app` 100dvh sin desbordar y solo `.rc-cuerpo` se desplaza; `overscroll-behavior:none`.
+- Pruebas (1-12): 24 de lógica (disponible vs contable vs crédito, orden por saldoTras y por fechas, retenido listado y
+  sintético, contable menos retenido, cobro del retenido sin duplicar, gráfica con pico 213,34 y cierre 126, releer sin
+  duplicar, paquete viejo). Las 4 viejas del servidor que esperaban «sin pendientes» y «CLBD primero» cambian a propósito.
+  En el navegador a 375 px con un BBVA simulado: 126 € con «87,34 € retenidos», «⏳ Retenido» en Movimientos, pico del día
+  en el globo, gráfica a todo el ancho y la página quieta.
+
 ## Fases
 1. (4.19.0) Esto.
 2. (4.21.0) BBVA automático por el servidor: ver arriba.

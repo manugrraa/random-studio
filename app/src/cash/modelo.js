@@ -110,17 +110,21 @@ export const mesDe = (f) => String(f).slice(0, 7);
 export function mesesAtras(n) { const out = []; const d = new Date(); d.setDate(1); for (let i = n - 1; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); out.push(fechaISO(x).slice(0, 7)); } return out; }
 export const nombreMes = (mes, largo) => aFecha(mes + "-01").toLocaleDateString("es-ES", largo ? { month: "long", year: "numeric" } : { month: "short" });
 
-/** La evolución del dinero total, un punto por día con movimientos (desde el primero), para la gráfica. */
+/** Orden de verdad: por fecha y, dentro del día, como lo dio el banco (seq); lo retenido, al final del día. */
+export const ordenReal = (a, b) => a.fecha.localeCompare(b.fecha) || ((a.pendiente ? 1 : 0) - (b.pendiente ? 1 : 0)) || ((Number(a.seq) || 0) - (Number(b.seq) || 0));
+/** La evolución del dinero total para la gráfica: un punto por MOVIMIENTO (varios el mismo día), así se ven los picos de
+ *  dentro del día (cobras 213 € y gastas por la tarde: el pico sale). El último del día es como acabó. */
 export function evolucion(est) {
-  const ms = vivos(est.movs).filter(m => { const c = est.cuentas.find(x => x.id === m.cuenta); return c && !c.fuera && !c.borrado; }).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const ms = vivos(est.movs).filter(m => { const c = est.cuentas.find(x => x.id === m.cuenta); return c && !c.fuera && !c.borrado; }).sort(ordenReal);
   let s = vivos(est.cuentas).filter(c => !c.fuera).reduce((a, c) => a + (Number(c.saldoInicial) || 0), 0);
-  const pts = []; let ult = null;
   if (!ms.length) return [{ fecha: hoy(), saldo: s }];
-  pts.push({ fecha: fechaISO(new Date(aFecha(ms[0].fecha) - 86400000)), saldo: s });
-  for (const m of ms) { s += Number(m.importe) || 0; if (ult && ult.fecha === m.fecha) ult.saldo = s; else { ult = { fecha: m.fecha, saldo: s }; pts.push(ult); } }
-  if (pts[pts.length - 1].fecha !== hoy()) pts.push({ fecha: hoy(), saldo: s });
+  const pts = [{ fecha: fechaISO(new Date(aFecha(ms[0].fecha) - 86400000)), saldo: s }];
+  for (const m of ms) { s += Number(m.importe) || 0; pts.push({ fecha: m.fecha, saldo: Math.round(s * 100) / 100 }); }
+  if (pts[pts.length - 1].fecha !== hoy()) pts.push({ fecha: hoy(), saldo: Math.round(s * 100) / 100 });
   return pts;
 }
+/** Lo retenido ahora (pagos con tarjeta aún sin cobrar): ya cuenta como gastado. */
+export const retenido = (est) => vivos(est.movs).filter(m => m.pendiente).reduce((a, m) => a - (Number(m.importe) || 0), 0);
 
 // ------------------------------------------------------------------ suscripciones y lo que viene
 const PASOS = { semana: { d: 7 }, mes: { m: 1 }, trimestre: { m: 3 }, año: { m: 12 } };
@@ -169,7 +173,7 @@ export function detectarSuscripciones(est) {
   const descartadas = new Set((est.ajustes && est.ajustes.noSubs) || []);
   const grupos = {};
   for (const m of vivos(est.movs)) {
-    if (m.importe >= 0 || esTraspaso(est, m) || m.categoria === "efectivo") continue;
+    if (m.importe >= 0 || m.pendiente || esTraspaso(est, m) || m.categoria === "efectivo") continue;
     const k = claveConcepto(m.concepto); if (!k || k.length < 3) continue;
     (grupos[k] = grupos[k] || []).push(m);
   }
@@ -261,20 +265,54 @@ export function aplicarBanco(est, datos) {
       else { c = { id: nuevoId(), nombre: "BBVA" + (bc.iban ? " " + bc.iban : ""), tipo: "banco", color: "#22C55E", saldoInicial: 0, banco: bc.uid, cambio: ahora }; e.cuentas = [c, ...e.cuentas]; }
     }
     const usados = new Set();
-    for (const m of (datos.movs || []).filter(x => x.cuenta === bc.uid)) {
+    for (const m of (datos.movs || []).filter(x => x.cuenta === bc.uid && !x.pendiente)) {
       const huella = "eb|" + bc.uid + "|" + m.id;
-      if (e.movs.some(x => x.huella === huella || x.huellaBanco === huella)) continue;
+      const ya = e.movs.find(x => x.huella === huella || x.huellaBanco === huella);
+      if (ya) {   // ya estaba: solo se le pone el orden del día y el saldo tras él si no los tenía
+        if ((m.seq != null && ya.seq !== m.seq) || (m.saldoTras != null && ya.saldoTras !== m.saldoTras))
+          e.movs = e.movs.map(x => x.id === ya.id ? { ...x, ...(m.seq != null ? { seq: m.seq } : {}), ...(m.saldoTras != null ? { saldoTras: m.saldoTras } : {}), cambio: ahora } : x);
+        continue;
+      }
       // ¿ya estaba (del Excel o apuntado a mano)? se empareja en vez de duplicar
-      const igual = e.movs.find(x => !x.borrado && x.cuenta === c.id && !x.huellaBanco && !String(x.huella || "").startsWith("eb|") && !usados.has(x.id)
+      const igual = e.movs.find(x => !x.borrado && !x.pendiente && x.cuenta === c.id && !x.huellaBanco && !String(x.huella || "").startsWith("eb|") && !usados.has(x.id)
         && Math.abs(x.importe - m.importe) < 0.005 && Math.abs(diasEntre(x.fecha, m.fecha)) <= 3);
-      if (igual) { usados.add(igual.id); e.movs = e.movs.map(x => x.id === igual.id ? { ...x, huellaBanco: huella, cambio: ahora } : x); emparejados++; continue; }
+      if (igual) { usados.add(igual.id); e.movs = e.movs.map(x => x.id === igual.id ? { ...x, huellaBanco: huella, seq: m.seq, ...(m.saldoTras != null ? { saldoTras: m.saldoTras } : {}), cambio: ahora } : x); emparejados++; continue; }
       const texto = m.contraparte && !m.concepto.toLowerCase().includes(m.contraparte.toLowerCase()) ? m.concepto + " · " + m.contraparte : m.concepto;
-      e.movs.push({ id: nuevoId(), cuenta: c.id, fecha: m.fecha, importe: m.importe, concepto: texto, nota: "", categoria: adivinarCategoria(e, texto, m.importe), origen: "banco", huella, cambio: ahora });
+      e.movs.push({ id: nuevoId(), cuenta: c.id, fecha: m.fecha, importe: m.importe, concepto: texto, nota: "", categoria: adivinarCategoria(e, texto, m.importe), origen: "banco", huella,
+        ...(m.seq != null ? { seq: m.seq } : {}), ...(m.saldoTras != null ? { saldoTras: m.saldoTras } : {}), cambio: ahora });
       nuevos++;
     }
-    // el saldo, el que dice el banco
+    // (1-12) LO RETENIDO: lo que el banco tiene pendiente de cobrar ya está gastado. Se apunta como movimiento «retenido» y,
+    // cuando el banco lo cobra de verdad, deja de estar pendiente y se quita (entra el movimiento de verdad). Si el banco
+    // retiene más de lo que lista, la diferencia va en un «Retenido por el banco».
+    if (datos.conPendientes) {
+      const quiero = new Map();
+      for (const m of (datos.movs || []).filter(x => x.cuenta === bc.uid && x.pendiente)) {
+        const texto = m.contraparte && !m.concepto.toLowerCase().includes(m.contraparte.toLowerCase()) ? m.concepto + " · " + m.contraparte : m.concepto;
+        quiero.set("pend:" + c.id + ":" + m.id, { fecha: m.fecha, importe: m.importe, concepto: texto });
+      }
+      const listado = [...quiero.values()].reduce((a, m) => a - m.importe, 0);
+      const ret = Number.isFinite(bc.contable) && Number.isFinite(bc.saldo) ? Math.round((bc.contable - bc.saldo) * 100) / 100 : 0;
+      if (ret - listado >= 0.5) quiero.set("pend:" + c.id + ":banco", { fecha: hoy(), importe: -Math.round((ret - listado) * 100) / 100, concepto: "Retenido por el banco (pagos con tarjeta aún sin cobrar)" });
+      const borr = { ...(e.borrados || {}) }; let cambiado = false;
+      e.movs = e.movs.filter(x => { if (x.cuenta === c.id && x.pendiente && !quiero.has(x.id)) { borr[x.id] = ahora; cambiado = true; return false; } return true; });
+      for (const [id, m] of quiero) {
+        const ya = e.movs.find(x => x.id === id);
+        if (ya && ya.importe === m.importe && ya.fecha === m.fecha) continue;
+        const nuevo = { id, cuenta: c.id, fecha: m.fecha, importe: m.importe, concepto: m.concepto, nota: ya ? ya.nota || "" : "", categoria: ya ? ya.categoria : adivinarCategoria(e, m.concepto, m.importe),
+          origen: "banco", pendiente: true, seq: 1e6, cambio: ahora + 1 };
+        e.movs = ya ? e.movs.map(x => x.id === id ? nuevo : x) : [...e.movs, nuevo];
+        cambiado = true;
+      }
+      if (cambiado) e.borrados = borr;
+    }
+    // el saldo, el que dice el banco. Si es el DISPONIBLE, ya resta lo retenido (los «retenidos» cuentan para cuadrarlo); si
+    // es el contable, no (y lo retenido se resta encima). Si es el cierre de un día anterior, solo cuentan los movimientos
+    // hasta ese día.
     if (typeof bc.saldo === "number" && isFinite(bc.saldo)) {
-      const suma = e.movs.filter(x => x.cuenta === c.id && !x.borrado).reduce((a, x) => a + Number(x.importe || 0), 0);
+      const hasta = /^CL/.test(String(bc.tipo || "")) && bc.fecha && bc.fecha < hoy() ? bc.fecha : null;
+      const esDisp = Number.isFinite(bc.disponible) && Math.abs(bc.saldo - bc.disponible) < 0.005;
+      const suma = e.movs.filter(x => x.cuenta === c.id && !x.borrado && (x.pendiente ? esDisp : (!hasta || x.fecha <= hasta))).reduce((a, x) => a + Number(x.importe || 0), 0);
       const si = Math.round((bc.saldo - suma) * 100) / 100;
       if (Math.abs((Number(c.saldoInicial) || 0) - si) >= 0.005) e.cuentas = e.cuentas.map(x => x.id === c.id ? { ...x, saldoInicial: si, cambio: ahora } : x);
     }
@@ -305,7 +343,7 @@ const mediana = (l) => { const s = l.slice().sort((a, b) => a - b); return s.len
 /** Gastos fuera de lo normal de los últimos 30 días: muy por encima de lo que suele costar ese comercio o esa categoría. */
 export function gastosRaros(est) {
   const desde = enDias(-30), out = [];
-  const gastos = (est.movs || []).filter(m => !m.borrado && m.importe < 0 && !esTraspaso(est, m) && m.categoria !== "efectivo");
+  const gastos = (est.movs || []).filter(m => !m.borrado && !m.pendiente && m.importe < 0 && !esTraspaso(est, m) && m.categoria !== "efectivo");
   for (const m of gastos.filter(x => x.fecha >= desde)) {
     if (m.revisado) continue;
     const v = -m.importe, k = claveConcepto(m.concepto);
