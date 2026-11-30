@@ -25,7 +25,11 @@ const ESTILOS = `
 .rc-abajo{display:none}
 .rc-mas{position:fixed;right:20px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:18px;background:${VERDE}!important;color:#04150a!important;font-size:30px!important;font-weight:800!important;box-shadow:0 10px 30px rgba(34,197,94,.35);z-index:30}
 @media (max-width: 460px){ .rc-sync-txt{display:none} }
+html,body{overscroll-behavior:none}
 @media (max-width: 820px){
+  /* (1-12) en el iPhone la pagina no se mueve: solo se desplaza el contenido, asi la barra de abajo no baila al arrastrar */
+  .rc-app{height:100dvh;overflow:hidden}
+  .rc-cuerpo{height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
   .rc-lado{display:none}
   .rc-rejilla{grid-template-columns:minmax(0,1fr)}
   .rc-abajo{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--bg-2);border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
@@ -195,7 +199,7 @@ export function CashApp() {
     return () => clearTimeout(t);
   }, [fase, est]);
 
-  const ir = (v, args) => { setVista(v); setVistaArgs(args || null); try { localStorage.setItem("rc_vista", v); } catch (e) {} window.scrollTo(0, 0); };
+  const ir = (v, args) => { setVista(v); setVistaArgs(args || null); try { localStorage.setItem("rc_vista", v); } catch (e) {} window.scrollTo(0, 0); const cu = document.querySelector(".rc-cuerpo"); if (cu) cu.scrollTop = 0; };
   const ponerOculto = () => { setOculto(o => { try { localStorage.setItem("rc_oculto", o ? "0" : "1"); } catch (e) {} return !o; }); };
 
   if (fase !== "abierto") return <><style>{ESTILOS}</style><div className="rc-app" style={{ alignItems: "center", justifyContent: "center", padding: 20 }}>

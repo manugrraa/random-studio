@@ -17,7 +17,7 @@ const enDiasTxt = (f) => { const d = M.diasEntre(hoy(), f); return d === 0 ? "ho
 // ================================================================== INICIO
 export function Inicio({ est, oculto, ir, abrirMov, abrirSub, cambiar }) {
   const [rango, setRango] = useState(() => { try { return localStorage.getItem("rc_rango") || "6m"; } catch (e) { return "6m"; } });
-  const total = M.saldoTotal(est), mes = M.resumenMes(est, hoy().slice(0, 7));
+  const total = M.saldoTotal(est), mes = M.resumenMes(est, hoy().slice(0, 7)), ret = M.retenido(est);
   const puedes = M.puedesGastar(est), p30 = M.prevision(est, 30), p90 = M.prevision(est, 90);
   const evo = useMemo(() => M.evolucion(est), [est]);
   const desde = { "1m": M.enDias(-30), "3m": M.enDias(-91), "6m": M.enDias(-182), "1a": M.enDias(-365), todo: "0000" }[rango];
@@ -35,6 +35,7 @@ export function Inicio({ est, oculto, ir, abrirMov, abrirSub, cambiar }) {
           <div style={{ flex: "1 1 220px", minWidth: 0 }}>
             <div style={{ fontSize: 13, color: "var(--text-2)", fontWeight: 600 }}>Tu dinero</div>
             <div style={{ fontSize: 38, fontWeight: 800, letterSpacing: -1, color: total < 0 ? ROJO : "var(--text)", fontVariantNumeric: "tabular-nums" }}>{euros(total, oculto)}</div>
+            {ret > 0.004 && <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 2 }}>Ya restados <b style={{ color: "#F59E0B" }}>{euros(ret, oculto)}</b> retenidos (pagos con tarjeta que aún no se han cobrado)</div>}
           </div>
           <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
             <Cifra etiqueta={"Entró en " + M.nombreMes(hoy().slice(0, 7))} valor={conSigno(mes.entra, oculto)} color={VERDE} peque />
@@ -105,7 +106,7 @@ export function FilaMov({ est, m, oculto, onClick }) {
       <span style={{ width: 36, height: 36, borderRadius: 11, background: k.color + "22", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, flex: "none" }}>{k.emoji}</span>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: "block", fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.concepto}</span>
-        <span style={{ display: "block", fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{k.nombre}{cu && est.cuentas.length > 1 ? " · " + cu.nombre : ""}{m.nota ? " · " + m.nota : ""}</span>
+        <span style={{ display: "block", fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.pendiente && <b style={{ color: "#F59E0B" }}>⏳ Retenido · </b>}{k.nombre}{cu && est.cuentas.length > 1 ? " · " + cu.nombre : ""}{m.nota ? " · " + m.nota : ""}</span>
       </span>
       <span style={{ fontSize: 15, fontWeight: 700, color: M.esTraspaso(est, m) ? "var(--text-2)" : colorImporte(m.importe), fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{conSigno(m.importe, oculto)}</span>
     </button>);
