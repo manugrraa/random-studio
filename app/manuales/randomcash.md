@@ -159,6 +159,12 @@ que el BBVA por Enable Banking no dé el disponible ni liste lo retenido. Por es
 - Pruebas: 5 más (sin retenido 169,94; con 90 a mano 79,94; releer no lo quita; cobrado se va sin duplicar; disponible + a
   mano sin restar dos veces).
 
+## Lo que da SU BBVA (diagnóstico 1-12, 4.28.3)
+`datos.diag` tras su «Leer ahora»: saldos **CLBD + ITAV** y **0 retenidos listados**. O sea: el disponible (ITAV, de ahora)
+ya resta lo retenido y el BBVA no dice de qué pago es → sale solo como «Retenido por el banco». Como el CLBD es el cierre
+de AYER, para calcular lo retenido se le suman al contable los movimientos anotados después de `contableFecha` (si no, lo
+gastado hoy salía como retenido). Él lo confirmó: «está perfecto», sin Excel.
+
 ## Fases
 1. (4.19.0) Esto.
 2. (4.21.0) BBVA automático por el servidor: ver arriba.
