@@ -429,8 +429,8 @@ export function BrutosView({ toast }) {
     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 14px", borderRadius: 12, fontSize: 13,
       background: montVivo ? "rgba(74,222,128,.08)" : "rgba(251,146,60,.1)", border: "1px solid " + (montVivo ? "rgba(74,222,128,.3)" : "rgba(251,146,60,.4)") }}>
       {montVivo
-        ? <span>🖥 Monta la cola: <b>{mont.nombre}</b> · activo {(() => { const m = Math.round((Date.now() - Date.parse(mont.visto)) / 60000); return m < 1 ? "ahora" : "hace " + m + " min"; })()}{enCola ? " · " + enCola + " en cola (las monta de una en una; espera si una historia está usando Roblox Studio)" : ""}</span>
-        : <span>⚠️ <b>{enCola} carpeta{enCola === 1 ? "" : "s"} en cola</b> y ningún PC está montando la cola{mont ? " (el último fue " + mont.nombre + ", " + new Date(mont.visto).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + ")" : ""}. Actívalo en el PC que esté siempre encendido.</span>}
+        ? <span>Monta la cola: <b>{mont.nombre}</b> · activo {(() => { const m = Math.round((Date.now() - Date.parse(mont.visto)) / 60000); return m < 1 ? "ahora" : "hace " + m + " min"; })()}{enCola ? " · " + enCola + " en cola (las monta de una en una; espera si una historia está usando Roblox Studio)" : ""}</span>
+        : <span><b>{enCola} carpeta{enCola === 1 ? "" : "s"} en cola</b> y ningún PC está montando la cola{mont ? " (el último fue " + mont.nombre + ", " + new Date(mont.visto).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + ")" : ""}. Actívalo en el PC que esté siempre encendido.</span>}
       <span style={{ flex: 1 }} />
       {enPC && <button onClick={() => { ponerMontador(!montador); toast(!montador ? "Este PC monta ya la cola (en cualquier perfil; empieza en menos de un minuto)" : "Este PC ya no monta la cola"); }}
         style={{ ...boton(montador), padding: "5px 11px", fontSize: 12.5 }}>{montador ? "✓ Este PC monta la cola" : "Que este PC monte la cola"}</button>}

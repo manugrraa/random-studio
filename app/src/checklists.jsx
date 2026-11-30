@@ -170,7 +170,7 @@ export function ChecklistsView({ toast }) {
           <button onClick={anadir} disabled={!texto.trim()} className="grad-gold" style={{ fontSize: 13, fontWeight: 800, borderRadius: 10, padding: "0 14px", color: "#000", opacity: texto.trim() ? 1 : .5 }}>Añadir</button>
         </div>
         {pend.map(i => <Punto key={i.id} i={i} />)}
-        {d && !pend.length && <div style={{ fontSize: 13, color: "var(--text-3)", padding: "6px 2px" }}>Nada pendiente aquí. 🎉</div>}
+        {d && !pend.length && <div style={{ fontSize: 13, color: "var(--text-3)", padding: "6px 2px" }}>Nada pendiente aquí.</div>}
         {hechas.length > 0 && <>
           <button onClick={() => setVerHechas(v => !v)} style={{ alignSelf: "flex-start", fontSize: 12.5, fontWeight: 700, color: "var(--text-2)", padding: "4px 0" }}>{verHechas ? "▼" : "▶"} Hechas ({hechas.length})</button>
           {verHechas && hechas.map(i => <Punto key={i.id} i={i} />)}

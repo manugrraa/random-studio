@@ -593,7 +593,7 @@ function ListaVirales({ virales, generando, onCrear, onPoner }) {
               <b style={{ fontSize: 13.5, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.titulo}</b>
               <span style={{ fontSize: 11.5, color: "var(--text-3)", flex: "none" }}>{v.fecha || ""}</span>
               {v.estado === "usado" ? <span style={{ fontSize: 11.5, fontWeight: 700, color: "#4ade80" }}>✓ con idea</span>
-                : <button disabled={generando} onClick={(e) => { e.stopPropagation(); onCrear(v); }} style={{ ...btn(true), opacity: generando ? .5 : 1 }} title="Claude crea una idea completa sobre este viral (sale en Ideas)">💡 Crear idea</button>}
+                : <button disabled={generando} onClick={(e) => { e.stopPropagation(); onCrear(v); }} style={{ ...btn(true), opacity: generando ? .5 : 1 }} title="Claude crea una idea completa sobre este viral (sale en Ideas)">{Icons.sparkles} Crear idea</button>}
               {v.estado === "descartado"
                 ? <button onClick={(e) => { e.stopPropagation(); onPoner(v, "nuevo"); }} style={btn(false)}>Recuperar</button>
                 : v.estado !== "usado" && <button onClick={(e) => { e.stopPropagation(); onPoner(v, "descartado"); }} style={btn(false)}>Descartar</button>}
@@ -726,7 +726,7 @@ function Ideas({ toast, onCreada }) {
         <input value={pista} onChange={e => setPista(e.target.value)} placeholder="(opcional) Una pista: tema, fiesta, un anime, algo que quieras probar…"
           style={{ flex: "1 1 280px", fontSize: 13, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
         {generando ? <button disabled className="grad-gold" style={{ ...botonOro, opacity: 0.6 }}>Claude está pensando…</button>
-          : [["miedo", "😱 2 de miedo"], ["anime", "⚔️ 2 de anime"], ["aleatoria", "🎲 2 aleatorias"]].map(([t, txt]) =>
+          : [["miedo", "2 de miedo"], ["anime", "2 de anime"], ["aleatoria", "2 aleatorias"]].map(([t, txt]) =>
             <button key={t} onClick={() => generar(t)} className="grad-gold" style={botonOro} title={"Pide a Claude 2 ideas de " + t + " (gasta menos que una tanda grande)"}>{txt}</button>)}
         {generando && <div style={{ flexBasis: "100%" }}><Barra /></div>}
         <div style={{ flexBasis: "100%", fontSize: 11.5, color: "var(--text-3)" }}>Cada botón pide 2 ideas de ese tipo (las de miedo acaban bien). Nunca repite una idea del registro de usadas ({usadas}) ni las historias que ya existen.
@@ -742,11 +742,11 @@ function Ideas({ toast, onCreada }) {
           {lista.some(i => !tipoIdea(i)) && apartado("", "Sin categoría", cuenta(i => !tipoIdea(i)))}
           {apartado("*", "Todas", cuenta(() => true))}
           <div style={{ height: 1, background: "var(--border)", margin: "6px 4px" }} />
-          {apartado("virales", "🔥 Virales", virales.filter(v => v.estado === "nuevo").length, "#fb923c")}
+          {apartado("virales", "Virales", virales.filter(v => v.estado === "nuevo").length, "#fb923c")}
         </nav>
         <div style={{ flex: "1 1 480px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <b style={{ fontFamily: "'Sora'", fontSize: 17 }}>{tipoF === "virales" ? "🔥 Virales" : tipoF === "*" ? "Todas" : tipoF === "" ? "Sin categoría" : tipoF === "anime" && animeF ? animeF : (TIPOS_IDEA[tipoF] || { txt: "" }).txt.charAt(0) + (TIPOS_IDEA[tipoF] || { txt: "" }).txt.slice(1).toLowerCase()}</b>
+            <b style={{ fontFamily: "'Sora'", fontSize: 17 }}>{tipoF === "virales" ? "Virales" : tipoF === "*" ? "Todas" : tipoF === "" ? "Sin categoría" : tipoF === "anime" && animeF ? animeF : (TIPOS_IDEA[tipoF] || { txt: "" }).txt.charAt(0) + (TIPOS_IDEA[tipoF] || { txt: "" }).txt.slice(1).toLowerCase()}</b>
             <span style={{ fontSize: 12, color: "var(--text-3)" }}>{vis.length} {vis.length === 1 ? "idea" : "ideas"}</span>
             <span style={{ flex: 1 }} />
             <select value={filtro} onChange={e => setFiltro(e.target.value)} aria-label="Estado de las ideas" style={selIdeas}>
