@@ -70,6 +70,13 @@ proyecto, todas las vacías. Nunca la principal (v1) ni una bloqueada, y siempre
 (vacías desde el principio) se quedan hasta que se usen. Durante el arrastre no se quitan (las filas no se mueven bajo el
 ratón). Y el × de «Quitar la pista vacía» sale también en las de vídeo.
 
+## Elegir la pista principal (4.27)
+Él: al exportar decía «pista principal vacía» porque la principal (id `v1`) era una V3 vacía. Cada pista de vídeo tiene a
+la izquierda el botón de estrella «Hacer principal» (la principal, en dorado). `modelo.js` › `hacerPrincipal(p, id)`:
+la elegida pasa a id `v1` (nombre «Principal») y la de antes a uno nuevo; si estaba vacía, se quita. No cambia el orden de
+capas; `subs_pista` que apuntaba a la elegida se borra (ya es la principal). Tras el cambio se resincroniza el visor
+(`ir(reloj.t)`). Exportar con la principal vacía avisa de qué V es y dónde está el botón (`avisoPrincipal`).
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,
@@ -84,5 +91,6 @@ En la ventana de pruebas (sin foco) `blur()` no dispara: probar los campos con E
 
 ## Historial
 - 4.23.0 (30-11): atributos, máscaras y predefinidas.
+- 4.27.0 (30-11): «Hacer principal» en cada pista de vídeo.
 - 4.26.0 (30-11): pistas vacías fuera solas; subtítulos escuchando el montaje.
 - 4.24.0 (30-11): capas en el orden de la línea de tiempo (visor y exportación), grupos entre pistas, visor-lienzo.

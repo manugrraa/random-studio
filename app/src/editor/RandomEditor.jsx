@@ -438,7 +438,9 @@ export function RandomEditor({ toast }) {
   // (8/11) el nombre y el color de un marcador (desde la lista de Propiedades)
   const cambiarMarcador = (k, patch, enGesto) => { const f = q => ({...q, marcadores:(q.marcadores||[]).map((m, j)=>j!==k ? m : {...(typeof m === "number" ? {t:m, nombre:"", color:"#60a5fa"} : m), ...patch})});
     if(enGesto){ if(!gesto.current) alGesto("inicio"); alGesto("durante", f(pRef.current)); } else cambiar(f); };
-  const accionPista = (que, id) => cambiar(q=>({...q, pistas: que==="quitar" ? q.pistas.filter(x=>x.id!==id) : q.pistas.map(x=>x.id===id ? {...x, [que]:!x[que]} : x)}));
+  const accionPista = (que, id) => que === "principal"
+    ? (cambiar(q=>M.hacerPrincipal(q, id)), setTimeout(()=>{ if(!jugandoRef.current) ir(reloj.t); }, 60), toast("Esta es ahora la pista principal: la que se exporta como base, la que escuchan los subtítulos (si no eliges otra) y a la que van pegados los clips conectados. Ctrl+Z para deshacer"))
+    : cambiar(q=>({...q, pistas: que==="quitar" ? q.pistas.filter(x=>x.id!==id) : q.pistas.map(x=>x.id===id ? {...x, [que]:!x[que]} : x)}));
   // 31/10: un EFECTO (vídeo con transparencia) en una pista superpuesta «Efectos» de arriba; con su sonido,
   // además, su SFX en una pista de audio (cada uno por su lado: se mueven y se borran por separado)
   // 31/10: la VOZ (texto a voz) en una pista de audio, en el cabezal, con su velocidad y tono; y el sonido
@@ -657,9 +659,11 @@ export function RandomEditor({ toast }) {
   };
   // 4/11, él: "que antes de exportarlo me deje seleccionar la miniatura": antes de exportar un vídeo (no un clip) se
   // elige la portada con el cabezal; se exporta en su carpeta, «Nombre\Nombre.mp4» + «Nombre - Miniatura.jpg»
+  const avisoPrincipal = () => { const vs = pRef.current.pistas.filter(x=>x.tipo==="video"), i = vs.findIndex(x=>x.id==="v1");
+    toast(`La pista principal (V${vs.length - i}) está vacía: en la pista de vídeo que quieras, pulsa el botón de «Hacer principal» (a la izquierda de la pista)`); };
   const exportar = como => {
     setMenuExp(false);
-    if(!v1 || !v1.clips.length){ toast("La pista principal está vacía"); return; }
+    if(!v1 || !v1.clips.length){ avisoPrincipal(); return; }
     if(como === "clip"){ exportarYa(como); return; }
     setJugando(0);
     if(pRef.current.portada != null) ir(pRef.current.portada);
@@ -667,7 +671,7 @@ export function RandomEditor({ toast }) {
   };
   const exportarYa = async (como, decision) => {        // (decision: «--reemplazar» / «--copia», ya elegida)
     setMenuExp(false);
-    if(!v1 || !v1.clips.length){ toast("La pista principal está vacía"); return; }
+    if(!v1 || !v1.clips.length){ avisoPrincipal(); return; }
     let destino = null;
     if(como === "ruta"){
       destino = await window.studioFS.redElegirDestino((pRef.current.nombre || "Sin título").replace(/^\d+ - /, ""));

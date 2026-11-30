@@ -311,6 +311,21 @@ export function quitarVaciadas(antes, despues, todas = false) {
   return ps.length === despues.pistas.length ? despues : {...despues, pistas: ps};
 }
 
+/* 30-11 (4.27, él: «en cada pista un botón para seleccionarla como pista principal»): la principal es la de id "v1" en
+   todo el editor, el exportado y los subtítulos; elegir otra = cambiarles el id (la elegida pasa a "v1" y la de antes a uno
+   nuevo). El orden de las capas no cambia; si la principal es magnética, sus clips se juntan. */
+export function hacerPrincipal(p, id) {
+  const nueva = p.pistas.find(x=>x.id===id);
+  if(!nueva || nueva.tipo !== "video" || id === "v1") return p;
+  const otro = "v" + uid();
+  const pistas = p.pistas.map(x=>x.id==="v1" ? {...x, id: otro, nombre: x.nombre === "Principal" ? "Vídeo" : x.nombre}
+    : x.id===id ? {...x, id: "v1", nombre: "Principal"} : x)
+    .filter(x=>!(x.id===otro && !x.clips.length && !x.bloqueada));        // (la principal de antes, si estaba vacía, sobra)
+  const r = {...p, pistas};
+  if(p.subs_pista === id) delete r.subs_pista;           // (la que se escuchaba ahora es la principal)
+  return r;
+}
+
 export function normalizar(p, limpiarSubs = true) {
   const out = [], usados = new Set((p.pistas || []).map(x=>x.id));
   for(const pi of p.pistas || []){

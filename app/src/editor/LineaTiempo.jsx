@@ -1,5 +1,6 @@
 import React from "react";
 import { mt, fin, largo, tc, corto, puntosDeCorte, cuantiza, solapa, vel, nuevaPistaAudio, nuevaPistaVideo, nuevaPistaTexto } from "./modelo";
+import { I } from "./iconos";
 const { useEffect, useLayoutEffect, useRef, useState, useMemo, memo, useCallback } = React;
 
 /* RandomEditor · la línea de tiempo, al estilo de CapCut de PC.
@@ -606,10 +607,13 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
           <div style={{height:ALTO_REGLA,borderBottom:"1px solid #2a2a2a"}}/>
           {proyecto.pistas.map(pi=>(
             <div key={pi.id} style={{height:AL[pi.tipo],marginTop:6,display:"flex",alignItems:"center",gap:4,padding:"0 6px"}}>
-              <span style={{fontSize:10.5,fontWeight:800,color:pi.tipo==="texto"?"#a78bfa":pi.tipo==="subtitulos"?"#5eead4":"#888",width:22}}>{pi.tipo==="video" ? "V" + (proyecto.pistas.filter(x=>x.tipo==="video").length - proyecto.pistas.filter(x=>x.tipo==="video").indexOf(pi)) : pi.tipo==="subtitulos" ? "SUB" : pi.tipo==="texto" ? "T"+(proyecto.pistas.filter(x=>x.tipo==="texto").indexOf(pi)+1) : "A"+(proyecto.pistas.filter(x=>x.tipo==="audio").indexOf(pi)+1)}</span>
+              {/* (4.27) la principal, en dorado; las demás de vídeo, con su botón para hacerla principal */}
+              <span title={pi.id==="v1" ? "Pista principal" : undefined} style={{fontSize:10.5,fontWeight:800,color:pi.id==="v1"?"var(--gold)":pi.tipo==="texto"?"#a78bfa":pi.tipo==="subtitulos"?"#5eead4":"#888",width:22}}>{pi.tipo==="video" ? "V" + (proyecto.pistas.filter(x=>x.tipo==="video").length - proyecto.pistas.filter(x=>x.tipo==="video").indexOf(pi)) : pi.tipo==="subtitulos" ? "SUB" : pi.tipo==="texto" ? "T"+(proyecto.pistas.filter(x=>x.tipo==="texto").indexOf(pi)+1) : "A"+(proyecto.pistas.filter(x=>x.tipo==="audio").indexOf(pi)+1)}</span>
               <button onClick={()=>onPista("muda", pi.id)} title={pi.muda ? "Pista silenciada" : "Silenciar la pista"} className={"rd-ico"+(pi.muda?" on":"")} style={{width:24,height:24}}>{pi.muda ? "🔇" : "🔊"}</button>
               {pi.tipo==="audio" && <button onClick={()=>onPista("ducking", pi.id)} title={pi.ducking ? "Baja sola cuando se habla (auto ducking): pulsa para quitarlo" : "Bajar sola cuando se habla (auto ducking, para la música)"}
                 className={"rd-ico"+(pi.ducking?" on":"")} style={{width:24,height:24,fontSize:10.5,fontWeight:800}}>↘</button>}
+              {pi.tipo==="video" && <button onClick={()=>pi.id!=="v1" && onPista("principal", pi.id)} className={"rd-ico"+(pi.id==="v1"?" on":"")} style={{width:22,height:24}}
+                title={pi.id==="v1" ? "Es la pista principal (la base al exportar y la que escuchan los subtítulos)" : "Hacer principal: la base al exportar, la que escuchan los subtítulos y a la que se pegan los clips conectados"}>{I.principal}</button>}
               <button onClick={()=>onPista("bloqueada", pi.id)} title={pi.bloqueada ? "Pista bloqueada" : "Bloquear la pista"} className={"rd-ico"+(pi.bloqueada?" on":"")} style={{width:24,height:24}}>{pi.bloqueada ? "🔒" : "🔓"}</button>
               {/* (4.26) también las de vídeo vacías (menos la principal) */}
               {!pi.clips.length && pi.id!=="v1" && (pi.tipo!=="audio" || proyecto.pistas.filter(x=>x.tipo==="audio").length>1) &&
