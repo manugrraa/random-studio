@@ -3,7 +3,7 @@ const { useState, useEffect, useCallback, useRef } = React;
 import { Icons } from "./base";
 import { bajarTerminada, borrarHistoria, borrarTerminadas, pedidosApi, remotoApi, sincronizarTerminadas, terminadasEstado } from "./remoto";
 import { BotonDisponible, BotonPararTodo, ColaTrabajo, NuevaPeticion } from "./cola";
-import { driveConectado, driveConectar, driveDesconectar, driveToken } from "./datos";
+import { cloudFecha, cloudLoad, cloudSave, driveConectado, driveConectar, driveDesconectar, driveToken, getSyncCode } from "./datos";
 import { esAdmin, useRolEquipo } from "./admin";
 import { UsoClaude, UsoCuentas, usoDeEquipos } from "./uso_claude";
 import { alTimbre } from "./timbre";
@@ -561,6 +561,8 @@ function TipoIdea({ i, grande }) {
   return <span style={{ alignSelf: "flex-start", fontSize: grande ? 12 : 10.5, fontWeight: 800, letterSpacing: ".06em", color: t.color, background: t.fondo,
     border: "1px solid " + t.color, borderRadius: 99, padding: grande ? "3px 10px" : "2px 8px", whiteSpace: "nowrap" }}>{t.txt}{k === "anime" && i.anime ? " · " + i.anime : ""}</span>;
 }
+// el nombre del anime sin la explicación entre paréntesis: «Tokyo Ghoul (máscara con cremallera…)» → «Tokyo Ghoul»
+const animeCorto = (i) => String(i.anime || "").replace(/\s*\(.*$/, "").trim() || "Anime";
 const bordeTipo = (i) => { const t = TIPOS_IDEA[tipoIdea(i)]; return t ? t.color : null; };
 
 function Ideas({ toast, onCreada }) {
@@ -583,10 +585,28 @@ function Ideas({ toast, onCreada }) {
     setAnalizando(false);
   };
   useEffect(() => { analizar(false); }, []);
-  const cargar = useCallback(async () => { const r = await SF().estudioIdeas(); setIdeas(r.ideas); setGenerando(r.generando); }, []);
+  // (30-11, él: «en el ordenador no se sincroniza»): las ideas se juntan con la copia de la nube (MAIN-<perfil>-ideas) al
+  // abrir Ideas, tras cada cambio y cada 90 s si la nube tiene algo más nuevo (solo se pregunta la fecha: tráfico mínimo)
+  const nubeFecha = useRef(0);
+  const sincronizar = useCallback(async (forzar) => {
+    if (!SF().estudioIdeasJuntar) return;
+    const code = getSyncCode() + "-ideas";
+    try {
+      if (!forzar) { const f = await cloudFecha(code); if (f && f === nubeFecha.current) return; }
+      const nube = await cloudLoad(code);
+      const deNube = (nube && nube.data && Array.isArray(nube.data.ideas)) ? nube.data.ideas : [];
+      nubeFecha.current = nube && nube.updated_at ? new Date(nube.updated_at).getTime() : 0;
+      const j = await SF().estudioIdeasJuntar(deNube);
+      if (j.cambiado) setIdeas(j.ideas);
+      const firma = (l) => JSON.stringify(l.map(i => [i.id, Number(i.cambio) || 0, i.estado]).sort());
+      if (firma(j.ideas) !== firma(deNube)) { await cloudSave(code, { ideas: j.ideas, guardado: new Date().toISOString() }); nubeFecha.current = await cloudFecha(code).catch(() => 0); }
+    } catch (e) { console.warn("ideas: no se pudo sincronizar", e.message); }
+  }, []);
+  const cargar = useCallback(async (yaSubir) => { const r = await SF().estudioIdeas(); setIdeas(r.ideas); setGenerando(r.generando); sincronizar(yaSubir === true); }, [sincronizar]);
+  useEffect(() => { const t = setInterval(() => sincronizar(false), 90000); return () => clearInterval(t); }, [sincronizar]);
   useEffect(() => {
-    cargar();
-    const off = SF().onEstudioIdeas(d => { setGenerando(false); toast(d.ok ? `💡 ${d.n} ideas nuevas` : "No se pudieron generar: " + d.error); cargar(); });
+    cargar(true);
+    const off = SF().onEstudioIdeas(d => { setGenerando(false); toast(d.ok ? `💡 ${d.n} ideas nuevas` : "No se pudieron generar: " + d.error); cargar(true); });
     return () => off && off();
   }, [cargar, toast]);
   const generar = async () => {
@@ -594,10 +614,11 @@ function Ideas({ toast, onCreada }) {
     if (!r.ok) return toast(r.error);
     setGenerando(true);
   };
-  const poner = async (i, estado) => { await SF().estudioIdeaPoner(i.id, { estado }); cargar(); };
+  const poner = async (i, estado) => { await SF().estudioIdeaPoner(i.id, { estado }); cargar(true); };
   // v3.33: las historias nuevas van a la cola compartida; la coge el primer equipo disponible (el portátil, si está libre)
   // v3.37.5: un solo envío por idea (el botón se bloquea al momento; el servidor además rechaza las repetidas)
   const [enviando, setEnviando] = useState({});
+  const [abiertas, setAbiertas] = useState({});
   const crear = async (i) => {
     if (enviando[i.id]) return;
     setEnviando(x => ({ ...x, [i.id]: true }));
@@ -606,7 +627,7 @@ function Ideas({ toast, onCreada }) {
       await pedidosApi("POST", { accion: "crear", tipo: "historia", titulo: i.titulo, args: { idea } });
       await SF().estudioIdeaPoner(i.id, { estado: "en_cola" });
       toast("📋 «" + i.titulo + "» añadida a la cola");
-      cargar(); onCreada && onCreada();
+      cargar(true); onCreada && onCreada();
     } catch (e) {
       if (/ya está/.test(e.message)) { await SF().estudioIdeaPoner(i.id, { estado: "en_cola" }).catch(() => {}); cargar(); }
       toast((/ya está/.test(e.message) ? "📋 " : "❌ ") + e.message);
@@ -614,10 +635,16 @@ function Ideas({ toast, onCreada }) {
     setEnviando(x => { const y = { ...x }; delete y[i.id]; return y; });
   };
   const deEstado = (i) => filtro === "todas" ? !["descartada", "usada"].includes(i.estado) : i.estado === filtro;
-  const nombreAnime = (i) => String(i.anime || "").trim() || "Otros animes";
   const lista = ideas || [];
+  // (30-11, él: «hay dos Attack on Titan y dos Dragon Ball»): Claude pone el anime con una explicación distinta entre
+  // paréntesis en cada idea; se agrupan por el nombre sin paréntesis y sin mirar mayúsculas (se enseña el primero que sale)
+  const canon = {};
+  for (const i of lista) { const c = String(i.anime || "").replace(/\s*\(.*$/, "").trim(); if (c && !canon[c.toLowerCase()]) canon[c.toLowerCase()] = c; }
+  const nombreAnime = (i) => canon[String(i.anime || "").replace(/\s*\(.*$/, "").trim().toLowerCase()] || "Otros animes";
   const cuenta = (f) => lista.filter(i => deEstado(i) && f(i)).length;
-  const animes = [...new Set(lista.filter(i => tipoIdea(i) === "anime").map(nombreAnime))].sort((a, b) => a === "Otros animes" ? 1 : b === "Otros animes" ? -1 : a.localeCompare(b, "es"));
+  const animes = [...new Set(lista.filter(i => tipoIdea(i) === "anime").map(nombreAnime))]
+    .filter(a => a === animeF || cuenta(i => tipoIdea(i) === "anime" && nombreAnime(i) === a) > 0)   // (los que no tienen ninguna por mirar, fuera)
+    .sort((a, b) => a === "Otros animes" ? 1 : b === "Otros animes" ? -1 : a.localeCompare(b, "es"));
   const vis = lista.filter(i => deEstado(i) && (tipoF === "*" || (tipoF === "" ? !tipoIdea(i) : tipoIdea(i) === tipoF)) && (tipoF !== "anime" || !animeF || nombreAnime(i) === animeF))
     .slice().sort((a, b) => orden === "viejas" ? String(a.fecha).localeCompare(String(b.fecha)) : orden === "guardadas" ? (b.estado === "guardada") - (a.estado === "guardada") || String(b.fecha).localeCompare(String(a.fecha)) : String(b.fecha).localeCompare(String(a.fecha)));
   const usadas = lista.filter(i => i.estado === "usada" || i.estado === "en_cola").length;
@@ -670,30 +697,44 @@ function Ideas({ toast, onCreada }) {
           </div>
       {!ideas && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Cargando…</div>}
       {ideas && !vis.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>Nada por aquí todavía.</div>}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 12 }}>
-        {vis.map(i => (
-          <div key={i.id} style={{ ...tarjeta, display: "flex", flexDirection: "column", gap: 8, borderColor: i.estado === "guardada" ? "var(--border-gold)" : "var(--border)",
-            borderLeft: bordeTipo(i) ? "4px solid " + bordeTipo(i) : undefined, animation: "rh-entra .3s ease both" }}>
-            <TipoIdea i={i} grande />
-            <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-              <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 14.5, lineHeight: 1.3, flex: 1 }}>{i.titulo}</div>
+      {/* (30-11, él: «las ideas en una lista, que se puedan desplegar para leer la trama; si no, solo el anime y el título,
+          y los tres botones») — cerrada: categoría/anime + título + Montar · ⭐ · Descartar; al pulsarla se despliega la trama */}
+      <div style={{ ...tarjeta, padding: 0, overflow: "hidden" }}>
+        {vis.map((i, n) => {
+          const abierta = !!abiertas[i.id], color = bordeTipo(i) || "var(--border)";
+          const etiqueta = tipoIdea(i) === "anime" ? animeCorto(i) : (TIPOS_IDEA[tipoIdea(i)] || { txt: "" }).txt;
+          const bt = { ...botonSec, padding: "6px 10px", fontSize: 12 };
+          return (
+          <div key={i.id} style={{ borderTop: n ? "1px solid var(--border)" : "none", borderLeft: "3px solid " + color,
+            background: abierta ? "rgba(255,255,255,.025)" : "transparent" }}>
+            <div onClick={() => setAbiertas(x => ({ ...x, [i.id]: !x[i.id] }))} role="button" aria-expanded={abierta}
+              style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", cursor: "pointer", flexWrap: "wrap" }}>
+              <span style={{ color: "var(--text-3)", fontSize: 11, width: 10, transform: abierta ? "rotate(90deg)" : "none", transition: "transform .15s" }}>▶</span>
+              {etiqueta && <span style={{ fontSize: 11, fontWeight: 800, color: TIPOS_IDEA[tipoIdea(i)]?.color, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flexShrink: 0 }}>{etiqueta}</span>}
+              {i.estado === "guardada" && <span title="Guardada">⭐</span>}
+              <span style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 13.5, flex: "1 1 200px", minWidth: 0 }}>{i.titulo}</span>
               {i.temporada && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#F59E0B", border: "1px solid rgba(245,158,11,.5)", borderRadius: 99, padding: "2px 8px", whiteSpace: "nowrap" }}>{i.temporada}</span>}
+              {i.estado !== "usada" ? (
+                <div onClick={e => e.stopPropagation()} style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                  {i.estado === "en_cola" ? <span style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)", padding: "6px 4px" }}>📋 En la cola</span>
+                    : <button disabled={!!enviando[i.id]} onClick={() => crear(i)} className="grad-gold" style={{ ...botonOro, padding: "6px 12px", fontSize: 12, opacity: enviando[i.id] ? .6 : 1 }}>{enviando[i.id] ? "Añadiendo…" : "📋 Montar"}</button>}
+                  <button onClick={() => poner(i, i.estado === "guardada" ? "nueva" : "guardada")} style={bt} title={i.estado === "guardada" ? "Quitar de guardadas" : "Guardar"}>{i.estado === "guardada" ? "Quitar ⭐" : "⭐ Guardar"}</button>
+                  {i.estado !== "descartada" ? <button onClick={() => poner(i, "descartada")} style={{ ...bt, color: "var(--text-3)" }}>Descartar</button>
+                    : <button onClick={() => poner(i, "nueva")} style={bt}>Recuperar</button>}
+                </div>)
+                : i.historia && <span style={{ fontSize: 12, color: "var(--green)", fontWeight: 700 }}>Historia {i.historia.slice(0, 2)}</span>}
             </div>
-            <div style={{ fontSize: 12.5, color: "var(--gold)", fontWeight: 600 }}>{i.regla}</div>
-            <div style={{ fontSize: 12.5, color: "var(--text-2)", lineHeight: 1.55 }}>{i.resumen}</div>
-            {i.visual && <div style={{ fontSize: 12, color: "var(--text-3)" }}>👀 {i.visual}</div>}
-            {i.fundamento && <div style={{ fontSize: 12, color: "var(--text-3)" }}>📈 {i.fundamento}</div>}
-            {i.de && <div style={{ fontSize: 12, color: "#60A5FA", fontWeight: 600 }}>💬 Idea de @{i.de}{i.comentario ? ": «" + String(i.comentario).slice(0, 160) + "»" : ""}</div>}
-            {i.historia && <div style={{ fontSize: 12, color: "var(--green)", fontWeight: 700 }}>Creada: historia {i.historia.slice(0, 2)}</div>}
-            {i.estado !== "usada" && (
-              <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
-                {i.estado === "en_cola" ? <span style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)", padding: "8px 4px" }}>📋 En la cola</span>
-                  : <button disabled={!!enviando[i.id]} onClick={() => crear(i)} className="grad-gold" style={{ ...botonOro, opacity: enviando[i.id] ? .6 : 1 }}>{enviando[i.id] ? "Añadiendo…" : "📋 Añadir a la cola"}</button>}
-                <button onClick={() => poner(i, i.estado === "guardada" ? "nueva" : "guardada")} style={botonSec}>{i.estado === "guardada" ? "Quitar ⭐" : "⭐ Guardar"}</button>
-                {i.estado !== "descartada" ? <button onClick={() => poner(i, "descartada")} style={{ ...botonSec, color: "var(--text-3)" }}>Descartar</button>
-                  : <button onClick={() => poner(i, "nueva")} style={botonSec}>Recuperar</button>}
+            {abierta && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 7, padding: "0 14px 14px 34px", animation: "rh-entra .2s ease both" }}>
+                {tipoIdea(i) === "anime" && i.anime && <TipoIdea i={i} />}
+                {i.regla && <div style={{ fontSize: 12.5, color: "var(--gold)", fontWeight: 600 }}>{i.regla}</div>}
+                <div style={{ fontSize: 12.5, color: "var(--text-2)", lineHeight: 1.6 }}>{i.resumen}</div>
+                {i.visual && <div style={{ fontSize: 12, color: "var(--text-3)" }}>👀 {i.visual}</div>}
+                {i.fundamento && <div style={{ fontSize: 12, color: "var(--text-3)" }}>📈 {i.fundamento}</div>}
+                {i.de && <div style={{ fontSize: 12, color: "#60A5FA", fontWeight: 600 }}>💬 Idea de @{i.de}{i.comentario ? ": «" + String(i.comentario).slice(0, 160) + "»" : ""}</div>}
+                {i.historia && <div style={{ fontSize: 12, color: "var(--green)", fontWeight: 700 }}>Creada: historia {i.historia.slice(0, 2)}</div>}
               </div>)}
-          </div>))}
+          </div>); })}
       </div>
         </div>
       </div>

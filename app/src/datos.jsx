@@ -151,10 +151,16 @@ export const YT_SCOPES = [
   "https://www.googleapis.com/auth/drive.readonly",
   // OJO: drive.file NO puede ir aquí: Google no deja pedirlo junto a drive.readonly («cannot be requested together»)
   // y bloquea el inicio de sesión entero. Drive para subir se conecta aparte (driveConectar, más abajo).
+  // (30-11) Y por lo mismo, al pedir YT_SCOPES va SIEMPRE include_granted_scopes=false: con «true» Google añade los
+  // permisos que esa cuenta ya dio (drive.file si conectó Drive para subir) y salta «Acceso bloqueado… cannot be requested together».
   // Analíticas (visitas e ingresos) para el panel de Objetivos
   "https://www.googleapis.com/auth/yt-analytics.readonly",
   "https://www.googleapis.com/auth/yt-analytics-monetary.readonly"
 ].join(" ");
+
+/* (30-11) Las EMPRESAS (MDM) y sus negocios no tienen canal: solo Drive, y COMPLETO (leer y escribir), para borrar clips,
+ * crear y borrar carpetas y subir los terminados a la carpeta que él elija. «drive» incluye lo de drive.readonly. */
+export const EMPRESA_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/drive"].join(" ");
 
 /* ============================ IA: CLAUDE (v3.30) ============================
  * La IA del Studio es Claude Code del portátil (`claude -p`, plan Max), sustituye a Gemini.
@@ -272,10 +278,12 @@ export async function driveToken(){
 
 /** v3.30: iniciar sesión con OTRA cuenta de Google desde la pantalla de perfiles (eligiendo la cuenta).
  * En el escritorio devuelve el código; en la web se va a Google y vuelve con ?code=...&state=rs_entrar. */
-export async function googleElegirCuenta(){
+export async function googleElegirCuenta(scope){
+  // (30-11) si se está entrando en una empresa, solo Drive completo (sin YouTube)
+  let empresa = null; try { empresa = localStorage.getItem("rs_empresa_pendiente"); } catch(e){}
   const params = new URLSearchParams({
     client_id: YT_CLIENT_ID, redirect_uri: YT_REDIRECT, response_type: "code", access_type: "offline",
-    scope: YT_SCOPES, include_granted_scopes: "true", prompt: "select_account consent", state: "rs_entrar"
+    scope: scope || (empresa ? EMPRESA_SCOPES : YT_SCOPES), include_granted_scopes: "false", prompt: "select_account consent", state: "rs_entrar"
   });
   const authUrl = "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString();
   if(window.studioFS && window.studioFS.oauth){
@@ -310,7 +318,7 @@ export function ytStartAuth(){
     response_type: "code",
     access_type: "offline",
     scope: YT_SCOPES,
-    include_granted_scopes: "true",
+    include_granted_scopes: "false",
     prompt: "consent",
     state: "yt_auth"
   });
@@ -348,7 +356,7 @@ export function ytSilentRefresh(){
       try {
         const params = new URLSearchParams({
           client_id: YT_CLIENT_ID, redirect_uri: YT_REDIRECT, response_type: "token",
-          scope: YT_SCOPES, include_granted_scopes: "true", prompt: "none", state: "yt_silent"
+          scope: YT_SCOPES, include_granted_scopes: "false", prompt: "none", state: "yt_silent"
         });
         const hash = await window.studioFS.oauth("https://accounts.google.com/o/oauth2/v2/auth?" + params.toString(), YT_REDIRECT, { silent: true });
         const h = new URLSearchParams(String(hash||"").replace(/^#/,""));
@@ -372,7 +380,7 @@ export function ytSilentRefresh(){
         redirect_uri: YT_REDIRECT,
         response_type: "token",
         scope: YT_SCOPES,
-        include_granted_scopes: "true",
+        include_granted_scopes: "false",
         prompt: "none",
         state: "yt_silent"
       });

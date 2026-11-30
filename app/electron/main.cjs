@@ -2,7 +2,8 @@
    Guarda los datos en un archivo local (con copia diaria) y gestiona el
    login de Google en una ventana propia, sin depender de la web. */
 const { app, BrowserWindow, ipcMain, shell, dialog, nativeTheme, Menu } = require("electron");
-require("./vigia.cjs");   // (29/11) vigía de tirones: mide qué peticiones bloquean el proceso principal (vigia_tirones.json)
+require("./vigia.cjs");
+require("./drive_ver.cjs");   // (30-11, 4.18.0) ver vídeos de Drive en streaming sin descargarlos (rsdrive://v/<id>)   // (29/11) vigía de tirones: mide qué peticiones bloquean el proceso principal (vigia_tirones.json)
 const fs = require("fs");
 const path = require("path");
 // el icono de las ventanas (y de la barra de tareas); va dentro del paquete (build.files)

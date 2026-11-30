@@ -113,6 +113,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   claudeElegir: (cuenta, cuando, paso) => ipcRenderer.invoke("claude-elegir", cuenta, cuando, paso),
   // v3.30: el estudio de Historias (ideas, etapas, revisiones y notas)
   estudioIdeas: () => ipcRenderer.invoke("estudio-ideas"),
+  estudioIdeasJuntar: (deNube) => ipcRenderer.invoke("estudio-ideas-juntar", deNube),
   estudioCompetencia: () => ipcRenderer.invoke("estudio-competencia"),   // (29-11) análisis semanal de la competencia
   estudioCompetenciaGuardar: (d) => ipcRenderer.invoke("estudio-competencia-guardar", d),
   estudioIdeasGenerar: (n, pista, comentarios) => ipcRenderer.invoke("estudio-ideas-generar", n, pista, comentarios),
@@ -187,6 +188,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   localesCrear: (nombre, brutos) => ipcRenderer.invoke("locales-crear", nombre, brutos),
   localesRenombrar: (id, nombre) => ipcRenderer.invoke("locales-renombrar", id, nombre),
   localesQuitar: (id) => ipcRenderer.invoke("locales-quitar", id),
+  localesMover: (id, destino) => ipcRenderer.invoke("locales-mover", id, destino),
   brutosEstado: () => ipcRenderer.invoke("brutos-estado"),
   brutosCambiar: (cambio) => ipcRenderer.invoke("brutos-cambiar", cambio),
   brutosDriveSubir: (id, token, perfil) => ipcRenderer.invoke("brutos-drive-subir", id, token, perfil),
@@ -200,7 +202,9 @@ contextBridge.exposeInMainWorld("studioFS", {
   redesSubir: (ruta, url, borrar) => ipcRenderer.invoke("redes-subir", ruta, url, borrar),
   redesPortada: (o) => ipcRenderer.invoke("redes-portada", o),
   redesPortadaJunto: (video) => ipcRenderer.invoke("redes-portada-junto", video),
-  terminadosSubir: (id, token, perfil) => ipcRenderer.invoke("terminados-subir", id, token, perfil),
+  terminadosSubir: (id, token, perfil, destino) => ipcRenderer.invoke("terminados-subir", id, token, perfil, destino),
+  driveVerToken: (t) => ipcRenderer.invoke("drive-ver-token", t),
+  terminadosDetectar: (token, perfil, destino) => ipcRenderer.invoke("terminados-detectar", token, perfil, destino),
   terminadosCarpeta: (token, perfil) => ipcRenderer.invoke("terminados-carpeta", token, perfil),
   onTerminadosProgreso: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("terminados-progreso", f); return () => ipcRenderer.removeListener("terminados-progreso", f); },
   onBrutosProgreso: (cb) => { const h = (e, d) => cb(d); ipcRenderer.on("brutos-progreso", h); return () => ipcRenderer.removeListener("brutos-progreso", h); },

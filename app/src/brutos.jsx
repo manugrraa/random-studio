@@ -4,8 +4,10 @@ import { AccionesDeVista } from "./base";
 import { driveConectado, driveConectar, driveCorreo, driveToken } from "./datos";
 import { PERFILES, perfilActual } from "./perfiles";
 import { tipoPerfil } from "./perfil_estado";
-import { aplicarCambio, driveBrutos, driveCarpetas, driveNombre, juntar, nubeGuardar, nubeLeer } from "./brutos_drive";
+import { aplicarCambio, conDriveCompleto, driveBrutos, driveCarpetas, driveCrearCarpeta, driveNombre, drivePapelera, juntar, nubeGuardar, nubeLeer, resumenBorrado } from "./brutos_drive";
+import { salidaGuardar, salidaLeer, subirNuevos } from "./salida_drive";
 import { cloudToken } from "./datos";
+import VideoDrive from "./ver_drive";
 import { esMontador, ponerMontador } from "./cola_reachit";
 const { useState, useEffect, useMemo, useRef } = React;
 
@@ -27,29 +29,68 @@ const ls = (k, d) => { try { const v = localStorage.getItem(k); return v === nul
 
 /* (5/11) TERMINADOS: los vídeos ya exportados del perfil (su carpeta de salida), para subirlos a Drive de un clic a
    RandomStudio/<perfil> - .Terminados/<nombre del vídeo>/ (el vídeo y su miniatura). */
-function Terminados({ toast, drive, perfil, onConectar }) {
+function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegirSalida, onQuitarSalida }) {
   const [d, setD] = useState(null);
   const [abierto, setAbierto] = useState(() => ls("rds_terminados_abierto", "1") === "1");
   const [subiendo, setSubiendo] = useState({});      // id -> fracción
+  const [viendoT, setViendoT] = useState(null);      // (30-11, 4.18.0) terminado que se está viendo (del disco, sin abrir nada fuera)
   const leer = async () => { const r = await window.studioFS.terminadosLista(); if (r && r.ok) setD(r); };
   useEffect(() => { if (window.studioFS && window.studioFS.terminadosLista) leer(); }, []);
   useEffect(() => { try { localStorage.setItem("rds_terminados_abierto", abierto ? "1" : "0"); } catch (e) {} }, [abierto]);
-  useEffect(() => window.studioFS && window.studioFS.onTerminadosProgreso ? window.studioFS.onTerminadosProgreso(x => setSubiendo(s => ({ ...s, [x.id]: x.fraccion }))) : undefined, []);
+  // (30-11, él: «una barrita de carga cuando le doy a subir los vídeos nuevos»): el lote que se está subiendo
+  const [lote, setLote] = useState(null);             // { total, hechos, nombre }
+  useEffect(() => window.studioFS && window.studioFS.onTerminadosProgreso ? window.studioFS.onTerminadosProgreso(x => {
+    setSubiendo(s => ({ ...s, [x.id]: x.fraccion }));
+    if (x.fraccion >= 1) setTimeout(() => setSubiendo(s => { const n = { ...s }; delete n[x.id]; return n; }), 1500);   // (las de fondo no pasan por «subir»)
+  }) : undefined, []);
+  useEffect(() => { const h = () => leer(); window.addEventListener("rs-salida-subido", h); return () => window.removeEventListener("rs-salida-subido", h); }, []);
+  // (30-11) un negocio con carpeta de Drive elegida sube ahí, con la cuenta de la empresa
+  const aDestino = !!(negocio && salida && salida.tipo === "drive" && salida.id);
+  // (30-11, él: «que detecte si ya están subidos y los dé por subidos»): se mira la carpeta al elegirla y antes de subir
+  const [mirando, setMirando] = useState(false);
+  const detectar = async (aviso) => {
+    if (!aDestino || !window.studioFS.terminadosDetectar) return null;
+    setMirando(true);
+    try {
+      const r = await conDriveCompleto(token => window.studioFS.terminadosDetectar(token, perfil, { id: salida.id, nombre: salida.nombre }));
+      if (r && r.error) throw new Error(r.error);
+      const partes = [r.detectados ? r.detectados + " ya estaba" + (r.detectados === 1 ? "" : "n") + " en Drive" : "", r.ordenados ? r.ordenados + " archivo" + (r.ordenados === 1 ? "" : "s") + " metido" + (r.ordenados === 1 ? "" : "s") + " en su carpeta" : "",
+        r.repetidos ? r.repetidos + " repetido" + (r.repetidos === 1 ? "" : "s") + " a la papelera" : ""].filter(Boolean);
+      if (partes.length || aviso) toast("☁️ Drive › " + salida.nombre + ": " + (partes.join(" · ") || "nada nuevo que marcar"));
+      await leer();
+      return r;
+    } catch (e) { if (aviso !== false) toast("Drive: " + e.message); return null; }
+    finally { setMirando(false); }
+  };
+  useEffect(() => { if (aDestino && window.studioFS && window.studioFS.terminadosDetectar) detectar(false); }, [aDestino && salida.id]);
   if (!window.studioFS || !window.studioFS.terminadosLista) return null;
   const lista = (d && d.lista) || [], sin = lista.filter(t => !t.drive);
   const subir = async (t, aviso = true) => {
-    if (!drive) { toast("Conecta Drive primero"); return false; }
+    if (!aDestino && !drive) { toast("Conecta Drive primero"); return false; }
     setSubiendo(s => ({ ...s, [t.id]: 0 }));
     try {
-      const r = await window.studioFS.terminadosSubir(t.id, await driveToken(), perfil);
+      const r = aDestino ? await conDriveCompleto(token => window.studioFS.terminadosSubir(t.id, token, perfil, { id: salida.id, nombre: salida.nombre }))
+        : await window.studioFS.terminadosSubir(t.id, await driveToken(), perfil);
       if (r && r.error) throw new Error(r.error);
-      if (aviso) toast("☁️ «" + t.nombre + "» subido a RandomStudio/" + perfil + " - .Terminados");
+      if (aviso) toast("☁️ «" + t.nombre + "» subido a " + (aDestino ? "Drive › " + salida.nombre : "RandomStudio/" + perfil + " - .Terminados"));
       return true;
     } catch (e) { toast("Drive: " + e.message); return false; }
     finally { setSubiendo(s => { const n = { ...s }; delete n[t.id]; return n; }); leer(); }
   };
-  const subirTodos = async () => { let n = 0; for (const t of sin) if (await subir(t, false)) n++; toast("☁️ " + n + " vídeo" + (n === 1 ? "" : "s") + " subido" + (n === 1 ? "" : "s") + " a Drive"); };
-  const abrirCarpeta = async () => { try { const r = await window.studioFS.terminadosCarpeta(await driveToken(), perfil); if (r && r.url) window.open(r.url); else toast(r.error || "No se pudo abrir"); } catch (e) { toast(e.message); } };
+  const subirTodos = async () => {
+    let cola = [...sin]; let n = 0;
+    if (aDestino) { await detectar(false); const r = await window.studioFS.terminadosLista(); cola = ((r && r.lista) || []).filter(t => !t.drive); if (!cola.length) return; }
+    for (let i = 0; i < cola.length; i++) { setLote({ total: cola.length, hechos: i, nombre: cola[i].nombre }); if (await subir(cola[i], false)) n++; }
+    setLote(null);
+    toast("☁️ " + n + " vídeo" + (n === 1 ? "" : "s") + " subido" + (n === 1 ? "" : "s") + " a Drive"); };
+  const cambiarLocal = async () => {
+    const r = await window.studioFS.carpetasElegir(d && d.base || null);
+    if (!r) return;
+    const x = await window.studioFS.carpetasGuardar(perfilActual(), "listos", r);
+    if (x && x.error) { toast(x.error); return; }
+    toast("Los vídeos terminados se guardan en " + r); leer();
+  };
+  const abrirCarpeta = async () => { if (aDestino) { window.open("https://drive.google.com/drive/folders/" + salida.id); return; } try { const r = await window.studioFS.terminadosCarpeta(await driveToken(), perfil); if (r && r.url) window.open(r.url); else toast(r.error || "No se pudo abrir"); } catch (e) { toast(e.message); } };
   return (
     <div style={{ border: "1px solid var(--border)", borderRadius: 14, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -59,10 +100,44 @@ function Terminados({ toast, drive, perfil, onConectar }) {
         <span style={{ flex: 1 }} />
         <button onClick={leer} style={boton(false)}>Actualizar</button>
         {d && d.base && <button onClick={() => window.studioFS.clonAbrir(d.base)} style={boton(false)}>Abrir carpeta</button>}
-        {drive ? <>
-            <button onClick={abrirCarpeta} style={boton(false)} title={"RandomStudio/" + perfil + " - .Terminados"}>Ver en Drive</button>
+        {(drive || aDestino) ? <>
+            <button onClick={abrirCarpeta} style={boton(false)} title={aDestino ? "Drive › " + salida.nombre : "RandomStudio/" + perfil + " - .Terminados"}>Ver en Drive</button>
+            {aDestino && <button onClick={() => detectar(true)} disabled={mirando} style={boton(false)} title="Mira qué vídeos ya están en la carpeta de Drive y los da por subidos (y mete en su carpeta los archivos sueltos)">{mirando ? "Mirando Drive…" : "🔍 Comprobar Drive"}</button>}
             <button disabled={!sin.length || Object.keys(subiendo).length > 0} onClick={subirTodos} style={{ ...boton(true), opacity: sin.length ? 1 : 0.5 }}>☁️ Subir los {sin.length || ""} nuevos</button></>
           : <button onClick={onConectar} style={boton(true)}>Conectar Drive</button>}
+      </div>
+      {(() => {     // la barra: el lote de «Subir los nuevos» o lo que se esté subiendo solo (vídeo a vídeo)
+        const en = Object.entries(subiendo);
+        if (!lote && !en.length) return null;
+        const fr = en.length ? en.reduce((a, [, f]) => a + (Number(f) || 0), 0) / en.length : 0;
+        const total = lote ? lote.total : en.length, hechos = lote ? lote.hechos : 0;
+        const pct = Math.max(0, Math.min(100, Math.round(((hechos + fr) / Math.max(1, total)) * 100)));
+        const nombre = lote ? lote.nombre : ((lista.find(t => t.id === en[0][0]) || {}).nombre || "");
+        return (
+          <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+              <span style={{ width: 10, height: 10, border: "2px solid var(--gold)", borderTopColor: "transparent", borderRadius: 99, animation: "spin 1s linear infinite", flex: "none" }} />
+              <b style={{ color: "var(--gold)" }}>Subiendo {total > 1 ? (Math.min(hechos + 1, total)) + " de " + total : ""}</b>
+              <span style={{ color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0, flex: 1 }}>{nombre}</span>
+              <b style={{ color: "var(--gold)", fontVariantNumeric: "tabular-nums" }}>{pct} %</b>
+            </div>
+            <div style={{ height: 6, borderRadius: 99, background: "var(--bg-2)", overflow: "hidden" }}>
+              <div style={{ width: pct + "%", height: "100%", borderRadius: 99, background: "linear-gradient(90deg,#D4AF37,#FFD700)", transition: "width .4s ease" }} />
+            </div>
+          </div>);
+      })()}
+      {/* (30-11) dónde acaban los vídeos: la carpeta de este PC y, en un negocio, además una carpeta de Drive elegida */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5, color: "var(--text-2)" }}>
+        <span>💻 Se exportan a <b style={{ color: "var(--text)" }}>{(d && d.base) || "…"}</b></span>
+        <button onClick={cambiarLocal} style={{ ...boton(false), padding: "4px 9px", fontSize: 12 }}>Cambiar carpeta</button>
+        {negocio && <>
+          <span style={{ color: "var(--text-3)" }}>·</span>
+          {aDestino
+            ? <><span>☁️ y se suben solos a <b style={{ color: "#4ade80" }}>Drive › {salida.nombre}</b></span>
+                <button onClick={onElegirSalida} style={{ ...boton(false), padding: "4px 9px", fontSize: 12 }}>Cambiar</button>
+                <button onClick={onQuitarSalida} style={{ ...boton(false), padding: "4px 9px", fontSize: 12 }} title="Solo en este PC, sin subirlos a Drive">Solo en el PC</button></>
+            : <button onClick={onElegirSalida} style={{ ...boton(true), padding: "4px 9px", fontSize: 12 }}>☁️ Subirlos a una carpeta de Drive…</button>}
+        </>}
       </div>
       {abierto && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 360, overflow: "auto" }}>
@@ -71,7 +146,8 @@ function Terminados({ toast, drive, perfil, onConectar }) {
             const fr = subiendo[t.id];
             return (
               <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 8px", borderRadius: 10, background: "var(--bg-2)" }}>
-                {t.miniatura ? <img src={fileUrl(t.miniatura)} alt="" style={{ width: 34, height: 52, objectFit: "cover", borderRadius: 5, flex: "none" }} />
+                <button onClick={() => setViendoT(t)} title="Verlo" style={{ width: 28, height: 28, borderRadius: 99, background: "rgba(0,0,0,0.55)", color: "#fff", fontSize: 11, flex: "none" }}>▶</button>
+                {t.miniatura ? <img src={fileUrl(t.miniatura)} alt="" onClick={() => setViendoT(t)} style={{ width: 34, height: 52, objectFit: "cover", borderRadius: 5, flex: "none", cursor: "pointer" }} />
                   : <span style={{ width: 34, height: 52, borderRadius: 5, background: "#111", flex: "none", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>🎬</span>}
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={t.video}>{t.nombre}</div>
@@ -79,14 +155,24 @@ function Terminados({ toast, drive, perfil, onConectar }) {
                 </div>
                 {fr != null ? <span style={{ fontSize: 12, color: "var(--gold)", fontWeight: 700 }}>Subiendo {Math.round(fr * 100)}%</span>
                   : t.drive ? <a href={t.drive.carpeta} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: "#4ade80", fontWeight: 700 }}>✓ En Drive</a>
-                  : <button disabled={!drive} onClick={() => subir(t)} style={{ ...boton(false), opacity: drive ? 1 : 0.5 }}>☁️ Subir</button>}
+                  : <button disabled={!drive && !aDestino} onClick={() => subir(t)} style={{ ...boton(false), opacity: drive || aDestino ? 1 : 0.5 }}>☁️ Subir</button>}
               </div>);
           })}
+        </div>)}
+      {viendoT && (
+        <div onClick={() => setViendoT(null)} style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div onClick={e => e.stopPropagation()} style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center" }}>
+            <video key={viendoT.id} src={fileUrl(viendoT.video)} poster={viendoT.miniatura ? fileUrl(viendoT.miniatura) : undefined} controls autoPlay style={{ maxHeight: "80vh", maxWidth: "90vw", borderRadius: 12, background: "#000" }} />
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <b style={{ marginRight: 8 }}>{viendoT.nombre}</b>
+              <button onClick={() => setViendoT(null)} style={boton(false)}>Cerrar</button>
+            </div>
+          </div>
         </div>)}
     </div>);
 }
 
-const selector = { background: "var(--card-2)", border: "1px solid var(--border)", borderRadius: 9, padding: "7px 10px", color: "var(--text)", fontSize: 12.5, fontWeight: 600, cursor: "pointer" };
+const selector ={ background: "var(--card-2)", border: "1px solid var(--border)", borderRadius: 9, padding: "7px 10px", color: "var(--text)", fontSize: 12.5, fontWeight: 600, cursor: "pointer" };
 export function BrutosView({ toast }) {
   const enPC = !!(window.studioFS && window.studioFS.brutosEstado);
   const [dias, setDias] = useState(null);
@@ -134,7 +220,7 @@ export function BrutosView({ toast }) {
     const nuevo = aplicarCambio(estRef.current, cambio);
     setEst(nuevo);
     try { await nubeGuardar(nuevo); } catch (e) { toast("No se pudo guardar en la nube: " + e.message); }
-    if (enPC && cambio.tipo !== "drive") { const r = await window.studioFS.brutosCambiar(cambio.tipo === "carpeta" ? { ...cambio, carpeta: nuevo.carpetas.find(x => x.id === cambio.carpeta.id) } : cambio); if (r && r.error) toast(r.error); }
+    if (enPC && cambio.tipo !== "drive" && cambio.tipo !== "salida") { const r = await window.studioFS.brutosCambiar(cambio.tipo === "carpeta" ? { ...cambio, carpeta: nuevo.carpetas.find(x => x.id === cambio.carpeta.id) } : cambio); if (r && r.error) toast(r.error); }
     return { ok: true, estado: nuevo };
   };
   const listar = async (drv) => {
@@ -156,13 +242,14 @@ export function BrutosView({ toast }) {
   };
   useEffect(() => { if (!enPC && !negocio) return; leerEstado().then(r => listar(r && r.estado ? r.estado.drive || null : null)); }, []);
   // elegir la carpeta de Drive del negocio (navegando por sus carpetas o pegando el enlace)
-  const [eligiendoDrive, setEligiendoDrive] = useState(null);   // { ruta: [{id, nombre}], hijas: [...] | null, enlace }
-  const abrirCarpetaDrive = async (ruta) => {
-    setEligiendoDrive({ ruta, hijas: null, enlace: "" });
+  const [eligiendoDrive, setEligiendoDrive] = useState(null);   // { ruta: [{id, nombre}], hijas: [...] | null, enlace, modo: "brutos" | "salida", nueva }
+  const abrirCarpetaDrive = async (ruta, modo) => {
+    setEligiendoDrive(x => ({ ruta, hijas: null, enlace: "", modo: modo || (x && x.modo) || "brutos", nueva: null }));
     try { const h = await driveCarpetas(ruta.length ? ruta[ruta.length - 1].id : "root"); setEligiendoDrive(x => x && { ...x, hijas: h }); }
     catch (e) { toast(e.message); setEligiendoDrive(null); }
   };
   const usarCarpetaDrive = async (c) => {
+    if (eligiendoDrive && eligiendoDrive.modo === "salida") { await ponerSalida(c); setEligiendoDrive(null); return; }
     await cambiar({ tipo: "drive", drive: c });
     setEligiendoDrive(null);
     toast("Brutos desde Drive: " + c.nombre);
@@ -172,6 +259,51 @@ export function BrutosView({ toast }) {
     const id = (String(txt).match(/folders\/([\w-]{10,})/) || String(txt).match(/^([\w-]{20,})$/) || [])[1];
     if (!id) { toast("Pega el enlace de la carpeta de Drive"); return; }
     try { await usarCarpetaDrive({ id, nombre: await driveNombre(id) }); } catch (e) { toast(e.message); }
+  };
+  // (30-11) la carpeta de Drive de los TERMINADOS (se guarda en la nube del negocio y en este equipo, que es quien sube)
+  const salida = (est && est.salida) || salidaLeer();
+  useEffect(() => { if (est && est.salida !== undefined && JSON.stringify(est.salida || null) !== JSON.stringify(salidaLeer())) salidaGuardar(est.salida || null); }, [est && est.salida]);
+  const ponerSalida = async (c) => {
+    const s = c ? { tipo: "drive", id: c.id, nombre: c.nombre, desde: new Date().toISOString() } : null;
+    salidaGuardar(s);
+    await cambiar({ tipo: "salida", salida: s });
+    toast(s ? "Los vídeos que exportes se subirán solos a Drive › " + s.nombre : "Los vídeos terminados se quedan solo en este PC");
+    if (s) subirNuevos();
+  };
+  // (30-11) borrar en Drive (a su papelera: se recupera durante 30 días) y crear carpetas
+  const enDrive = !!(negocio && est.drive && est.drive.id);
+  // (30-11, él: «al darle a borrar no sale ningún mensaje de que se está borrando y le di dos veces»)
+  const [borrando, setBorrando] = useState(false);
+  const borrarClips = async () => {
+    const bs = [...sel].map(r => porRel[r]).filter(b => b && b.driveId);
+    if (!bs.length || borrando) return;
+    if (!window.confirm(`¿Mandar ${bs.length} clip${bs.length === 1 ? "" : "s"} a la papelera de Drive?\n\n${bs.slice(0, 8).map(b => "· " + nom(b)).join("\n")}${bs.length > 8 ? "\n…" : ""}\n\nSe pueden recuperar desde la papelera de drive.google.com durante 30 días.`)) return;
+    setBorrando(true); toast("🗑 Borrando " + bs.length + " clip" + (bs.length === 1 ? "" : "s") + " de Drive…");
+    try { const r = await drivePapelera(bs.map(b => b.driveId)); setSel(new Set()); toast(resumenBorrado(r, bs.length + " clip" + (bs.length === 1 ? "" : "s"))); listar(); }
+    catch (e) { toast(e.message); }
+    finally { setBorrando(false); }
+  };
+  const borrarGrabacion = async (d) => {
+    if (!d.driveId) return;
+    if (!window.confirm(`¿Mandar la carpeta «${d.nombre}» de Drive a la papelera, con sus ${d.brutos.length} clips?\n\nSe puede recuperar desde la papelera de drive.google.com durante 30 días.`)) return;
+    toast("🗑 Borrando «" + d.nombre + "» de Drive…");
+    try { const r = await drivePapelera([d.driveId], est.drive && est.drive.id); toast(resumenBorrado(r, "«" + d.nombre + "»")); listar(); }
+    catch (e) { toast(e.message); }
+  };
+  const borrarCarpetaDrive = async (h) => {
+    if (!window.confirm(`¿Mandar la carpeta «${h.name}» de Drive a la papelera, con todo lo que tenga dentro?\n\nSe puede recuperar desde la papelera de drive.google.com durante 30 días.`)) return;
+    try { const r = await drivePapelera([h.id], eligiendoDrive.ruta.length ? eligiendoDrive.ruta[eligiendoDrive.ruta.length - 1].id : null); toast(resumenBorrado(r, "«" + h.name + "»")); abrirCarpetaDrive(eligiendoDrive.ruta); if (est.drive && est.drive.id) listar(); }
+    catch (e) { toast(e.message); }
+  };
+  const crearCarpetaDrive = async () => {
+    const e = eligiendoDrive, nombre = (e && e.nueva || "").trim();
+    if (!nombre) return;
+    try {
+      const c = await driveCrearCarpeta(e.ruta.length ? e.ruta[e.ruta.length - 1].id : "root", nombre);
+      toast("📁 Carpeta «" + c.nombre + "» creada en Drive");
+      await abrirCarpetaDrive(e.ruta);
+      if (est.drive && e.ruta.some(r => r.id === est.drive.id)) listar();
+    } catch (x) { toast(x.message); }
   };
   useEffect(() => { const h = () => { setDrive(driveConectado()); setCorreo(driveCorreo()); }; window.addEventListener("rs_drive", h); return () => window.removeEventListener("rs_drive", h); }, []);
   useEffect(() => { try { localStorage.setItem("rds_brutos_plegados", JSON.stringify([...plegados])); } catch (e) {} }, [plegados]);
@@ -285,7 +417,7 @@ export function BrutosView({ toast }) {
           {mas && <div onMouseLeave={() => setMas(false)} style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 30, width: 300, background: "var(--bg-2)", border: "1px solid var(--border)",
             borderRadius: 12, padding: 10, boxShadow: "0 18px 50px rgba(0,0,0,.55)", display: "flex", flexDirection: "column", gap: 8 }}>
             {enPC && <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-2)" }}>IA del montaje <span style={{ flex: 1 }} /><SelectorModelo clave="rds_modelo_brutos" /></div>}
-            {enPC && negocio && <button onClick={() => { ponerMontador(!montador); toast(!montador ? "Este equipo monta la cola de ReachIt (esté en el perfil que esté)" : "Este equipo ya no monta la cola"); }}
+            {enPC && negocio && <button onClick={() => { ponerMontador(!montador); toast(!montador ? "Este equipo monta la cola de los negocios (esté en el perfil que esté)" : "Este equipo ya no monta la cola"); }}
               title="El PC que monta lo que se manda a la cola desde cualquier dispositivo (el que esté siempre encendido)" style={boton(montador)}>{montador ? "✓ Este PC monta la cola" : "Que este PC monte la cola"}</button>}
             {enPC && !(negocio && est.drive && est.drive.id) && <button onClick={() => raiz && window.studioFS.clonAbrir(raiz)} style={boton(false)}>Abrir la carpeta de brutos</button>}
             {enPC && (drive
@@ -308,6 +440,14 @@ export function BrutosView({ toast }) {
           <option value="carpeta">Mostrar: los que están en una carpeta</option>
           <option value="descartados">Mostrar: descartados ({est.descartados.length})</option>
         </select>
+        {(() => {      // (30-11) elegir TODOS los clips que se ven (con los filtros de arriba)
+          const vis = (dias || []).filter(d => !grabacion || (d.rel || "_") === grabacion).flatMap(d => d.brutos.filter(b => mostrar === "descartados" ? desc.has(b.rel) : desc.has(b.rel) ? false
+            : mostrar === "sinusar" ? !enCarpeta[b.rel] : mostrar === "carpeta" ? !!enCarpeta[b.rel] : true));
+          if (!vis.length) return null;
+          const todos = vis.every(b => sel.has(b.rel));
+          return <button onClick={() => setSel(todos ? new Set() : new Set(vis.map(b => b.rel)))} style={{ ...boton(todos), fontSize: 12.5 }}
+            title={todos ? "Quitar la selección" : "Elegir todos los clips que se ven (luego quita los que no quieras)"}>{todos ? "☑ Quitar selección" : "☐ Elegir todo (" + vis.length + ")"}</button>;
+        })()}
         <span style={{ flex: 1 }} />
         <span style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 520 }} title={raiz}>
           {raiz || "…"}{dias ? ` · ${totalBrutos} vídeos · ${est.descartados.length} descartados` : ""}</span>
@@ -316,31 +456,45 @@ export function BrutosView({ toast }) {
       {eligiendoDrive && (
         <div style={{ border: "1px solid rgba(212,175,55,0.5)", borderRadius: 14, background: "var(--card-2)", padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 13 }}>
-            <b>Carpeta de Drive:</b>
+            <b>{eligiendoDrive.modo === "salida" ? "Carpeta de Drive de los terminados:" : "Carpeta de Drive:"}</b>
             <button onClick={() => abrirCarpetaDrive([])} style={boton(false)}>Mi unidad</button>
             {eligiendoDrive.ruta.map((c, i) => <React.Fragment key={c.id}><span style={{ color: "var(--text-3)" }}>›</span>
               <button onClick={() => abrirCarpetaDrive(eligiendoDrive.ruta.slice(0, i + 1))} style={boton(false)}>{c.nombre}</button></React.Fragment>)}
             <span style={{ flex: 1 }} />
-            {eligiendoDrive.ruta.length > 0 && <button onClick={() => usarCarpetaDrive(eligiendoDrive.ruta[eligiendoDrive.ruta.length - 1])} style={boton(true)}>Usar «{eligiendoDrive.ruta[eligiendoDrive.ruta.length - 1].nombre}»</button>}
+            {eligiendoDrive.ruta.length > 0 && <button onClick={() => usarCarpetaDrive(eligiendoDrive.ruta[eligiendoDrive.ruta.length - 1])} style={boton(true)}>{eligiendoDrive.modo === "salida" ? "Guardar aquí los terminados" : "Usar"} «{eligiendoDrive.ruta[eligiendoDrive.ruta.length - 1].nombre}»</button>}
             <button onClick={() => setEligiendoDrive(null)} style={boton(false)}>Cerrar</button>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {eligiendoDrive.hijas === null ? <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Leyendo Drive…</span>
               : !eligiendoDrive.hijas.length ? <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>No tiene carpetas dentro.</span>
-              : eligiendoDrive.hijas.map(h => <button key={h.id} onClick={() => abrirCarpetaDrive([...eligiendoDrive.ruta, { id: h.id, nombre: h.name }])} style={boton(false)}>📁 {h.name}</button>)}
+              : eligiendoDrive.hijas.map(h => <span key={h.id} style={{ display: "inline-flex" }}>
+                  <button onClick={() => abrirCarpetaDrive([...eligiendoDrive.ruta, { id: h.id, nombre: h.name }])} style={{ ...boton(false), borderTopRightRadius: 0, borderBottomRightRadius: 0 }}>📁 {h.name}</button>
+                  <button onClick={() => borrarCarpetaDrive(h)} title={"Mandar «" + h.name + "» a la papelera de Drive"} style={{ ...boton(false), borderTopLeftRadius: 0, borderBottomLeftRadius: 0, borderLeft: "none", padding: "6px 8px", color: "var(--text-3)" }}>🗑</button>
+                </span>)}
+            {eligiendoDrive.nueva == null
+              ? <button onClick={() => setEligiendoDrive({ ...eligiendoDrive, nueva: "" })} style={{ ...boton(false), borderStyle: "dashed" }}>+ Nueva carpeta aquí</button>
+              : <span style={{ display: "inline-flex", gap: 6 }}>
+                  <input autoFocus value={eligiendoDrive.nueva} onChange={e => setEligiendoDrive({ ...eligiendoDrive, nueva: e.target.value })}
+                    onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") crearCarpetaDrive(); if (e.key === "Escape") setEligiendoDrive({ ...eligiendoDrive, nueva: null }); }}
+                    placeholder="Nombre de la carpeta" style={{ width: 200, background: "var(--bg)", border: "1px solid rgba(212,175,55,0.5)", borderRadius: 8, padding: "6px 9px", color: "var(--text)", fontSize: 12.5 }} />
+                  <button onClick={crearCarpetaDrive} style={boton(true)}>Crear</button>
+                  <button onClick={() => setEligiendoDrive({ ...eligiendoDrive, nueva: null })} style={boton(false)}>Cancelar</button>
+                </span>}
           </div>
           <div style={{ display: "flex", gap: 6 }}>
             <input value={eligiendoDrive.enlace} onChange={e => setEligiendoDrive({ ...eligiendoDrive, enlace: e.target.value })} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") usarEnlace(eligiendoDrive.enlace); }}
               placeholder="…o pega el enlace de la carpeta de Drive" style={{ flex: 1, minWidth: 0, background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 8, padding: "6px 9px", color: "var(--text)", fontSize: 12.5 }} />
             <button onClick={() => usarEnlace(eligiendoDrive.enlace)} style={boton(false)}>Usar enlace</button>
           </div>
-          <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Cada subcarpeta (una grabación) sale como un grupo. Nada se descarga hasta que mandas a montar una carpeta: entonces el PC baja solo sus clips.</div>
+          <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{eligiendoDrive.modo === "salida" ? "Cada vídeo que exportes del RandomEditor se subirá solo a esta carpeta (con su miniatura, si la tiene)."
+            : "Cada subcarpeta (una grabación) sale como un grupo. Nada se descarga hasta que mandas a montar una carpeta: entonces el PC baja solo sus clips."} 🗑 manda una carpeta a la papelera de Drive (se recupera durante 30 días).</div>
         </div>)}
       {subiendo && subiendo.id === "bajando" && <div style={{ fontSize: 12.5, color: "var(--gold)" }}>Bajando de Drive para montar… {Math.round((subiendo.fraccion || 0) * 100)} %</div>}
 
       {tarea && tarea.args[0] === "brutosmontar" && <PanelTarea tarea={tarea} onCerrar={cerrarTarea} />}
 
-      {enPC && <Terminados toast={toast} drive={drive} perfil={perfil} onConectar={conectarDrive} />}
+      {enPC && <Terminados toast={toast} drive={drive} perfil={perfil} onConectar={conectarDrive} negocio={negocio} salida={salida}
+        onElegirSalida={() => abrirCarpetaDrive(est.drive && est.drive.id ? [est.drive] : [], "salida")} onQuitarSalida={() => ponerSalida(null)} />}
 
       {dias && !dias.length && !cargando && (
         <div style={{ padding: "18px 20px", border: "1px dashed var(--border)", borderRadius: 14, color: "var(--text-2)", fontSize: 13.5, lineHeight: 1.6 }}>
@@ -380,6 +534,7 @@ export function BrutosView({ toast }) {
                     title="Un nombre tuyo para este clip (el archivo no cambia: CapCut y los montajes siguen funcionando)">Renombrar</button>)}
               {est.carpetas.filter(c => c.estado !== "montando").slice(0, 6).map(c => <button key={c.id} onClick={() => anadirA(c)} style={boton(false)} title="Añadir a esta carpeta">+ {c.nombre}</button>)}
               <button onClick={async () => { await cambiar({ tipo: "descartar", rels: [...sel] }); setSel(new Set()); }} style={boton(false, true)}>Descartar</button>
+              {enDrive && <button onClick={borrarClips} disabled={borrando} style={{ ...boton(false, true), opacity: borrando ? .6 : 1 }} title="A la papelera de Drive (se recuperan durante 30 días)">{borrando ? "Borrando…" : "🗑 Borrar de Drive"}</button>}
               {[...sel].some(r => desc.has(r)) && <button onClick={async () => { await cambiar({ tipo: "restaurar", rels: [...sel] }); setSel(new Set()); }} style={boton(false)}>Restaurar</button>}
               <button onClick={() => { setSel(new Set()); setNombrando(null); }} style={{ ...boton(false), marginLeft: "auto" }}>Quitar selección</button>
             </div>)}
@@ -397,8 +552,13 @@ export function BrutosView({ toast }) {
                   <b style={{ fontSize: 14.5 }}>{d.nombre}</b>
                   <span style={{ fontSize: 12, color: "var(--text-3)" }}>{d.brutos.length} brutos · {mmss(d.brutos.reduce((a, b) => a + (b.dur || 0), 0))}</span>
                   <span style={{ flex: 1 }} />
-                  {!plegado && <button onClick={(e) => { e.stopPropagation(); setSel(s => { const n = new Set(s); const todos = visibles.every(b => n.has(b.rel)); visibles.forEach(b => todos ? n.delete(b.rel) : n.add(b.rel)); return n; }); }}
-                    style={{ fontSize: 12, fontWeight: 600, color: "var(--text-2)" }}>Elegir todos</button>}
+                  {enDrive && d.driveId && <button onClick={(e) => { e.stopPropagation(); borrarGrabacion(d); }} title="Mandar esta carpeta a la papelera de Drive"
+                    style={{ fontSize: 12, fontWeight: 600, color: "var(--text-3)" }}>🗑</button>}
+                  {/* (30-11, él: «un botón para seleccionar todos los clips de la carpeta y luego deseleccionar los que no quiera») */}
+                  {visibles.length > 0 && (() => { const todos = visibles.every(b => sel.has(b.rel)), algunos = visibles.filter(b => sel.has(b.rel)).length;
+                    return <button onClick={(e) => { e.stopPropagation(); setSel(s => { const n = new Set(s); visibles.forEach(b => todos ? n.delete(b.rel) : n.add(b.rel)); return n; }); }}
+                      title={todos ? "Quitar de la selección los clips de esta carpeta" : "Elegir todos los clips de esta carpeta (luego quita los que no quieras con un clic)"}
+                      style={{ ...boton(todos), padding: "4px 10px", fontSize: 12 }}>{todos ? "☑ Quitar todos" : "☐ Elegir todos (" + visibles.length + ")"}{!todos && algunos ? " · " + algunos + " elegidos" : ""}</button>; })()}
                 </div>
                 {!plegado && (
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(104px, 128px))", gap: 10, padding: "0 14px 14px" }}>
@@ -479,8 +639,8 @@ export function BrutosView({ toast }) {
           <div onClick={e => e.stopPropagation()} style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center" }}>
             {viendo.driveId
               ? <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-                  {viendo.mini && <img src={viendo.mini.replace(/=s\d+$/, "=s1000")} referrerPolicy="no-referrer" alt="" style={{ maxHeight: "70vh", maxWidth: "90vw", borderRadius: 12, background: "#000" }} />}
-                  <button onClick={() => window.open("https://drive.google.com/file/d/" + viendo.driveId + "/view", "_blank")} style={boton(true)}>▶ Verlo en Drive (sin descargarlo)</button>
+                  <VideoDrive driveId={viendo.driveId} poster={viendo.mini ? viendo.mini.replace(/=s\d+$/, "=s1000") : null} />
+                  <span style={{ fontSize: 11.5, color: "#bbb" }}>Desde Drive, sin descargarlo · <a href="#" onClick={(e) => { e.preventDefault(); window.open("https://drive.google.com/file/d/" + viendo.driveId + "/view", "_blank"); }} style={{ color: "#bbb" }}>abrir en Drive</a></span>
                 </div>
               : <video src={fileUrl(viendo.ruta)} controls autoPlay style={{ maxHeight: "80vh", maxWidth: "90vw", borderRadius: 12, background: "#000" }} />}
             <div style={{ display: "flex", gap: 8 }}>

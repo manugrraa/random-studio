@@ -1464,6 +1464,22 @@ function titulosCompetencia() {
 }
 
 ipcMain.handle("estudio-ideas", async () => ({ ok: true, ideas: leerIdeas(), generando: !!ideasProc }));
+/* (30-11, él: «en el ordenador no se sincroniza»): las ideas vivían solo en el disco de cada equipo. Ahora la ventana trae
+ * la copia de la nube y se juntan aquí: por id, gana la versión con el «cambio» más reciente (las viejas, por su fecha).
+ * Devuelve la lista junta (ya guardada en este equipo) para que la ventana la suba si ha cambiado. */
+const marcaIdea = (i) => Number(i && i.cambio) || Date.parse(i && i.fecha) || 0;
+ipcMain.handle("estudio-ideas-juntar", async (e, deNube) => {
+  const locales = leerIdeas(), porId = new Map(locales.map(i => [i.id, i]));
+  let cambiado = false;
+  for (const n of Array.isArray(deNube) ? deNube : []) {
+    if (!n || typeof n.id !== "string" || !n.titulo) continue;
+    const l = porId.get(n.id);
+    if (!l || marcaIdea(n) > marcaIdea(l)) { porId.set(n.id, n); cambiado = true; }
+  }
+  const juntas = [...porId.values()].sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")));
+  if (cambiado) escribirJson(ideasArchivo(), juntas);
+  return { ok: true, ideas: juntas, cambiado };
+});
 
 ipcMain.handle("estudio-ideas-generar", async (e, cuantas, pista, comentarios) => {
   if (ideasProc) return { ok: false, error: "Ya está generando ideas" };
@@ -1486,7 +1502,7 @@ y propón menos). En cada idea que salga de un comentario añade el campo "de" c
     + (competencia.length ? `\n\nYA LO HAN HECHO OTROS CANALES (análisis semanal de la competencia: NO hagas la misma historia que ellos; busca otro ángulo):\n` + competencia.slice(0, 150).map(x => "- " + x).join("\n") : "");
   ideasProc = claude.generar(prompt, { cwd: raiz(), herramientas: "lectura", segundos: 900 })
     .then(txt => {
-      const todas = extraerJson(txt).map((x, i) => ({ id: "i" + Date.now().toString(36) + i, fecha: new Date().toISOString(), estado: "nueva", ...x }));
+      const todas = extraerJson(txt).map((x, i) => ({ id: "i" + Date.now().toString(36) + i, fecha: new Date().toISOString(), estado: "nueva", ...x, cambio: Date.now() }));
       const nuevas = todas.filter(x => !repetida(x.titulo, registro) && !repetida(x.titulo, competencia));
       if (nuevas.length < todas.length) registroAnotar("ideas: quitadas " + (todas.length - nuevas.length) + " repetidas del registro de usadas");
       escribirJson(ideasArchivo(), [...nuevas, ...leerIdeas()]);
@@ -1503,7 +1519,7 @@ ipcMain.handle("estudio-idea-poner", async (e, ideaId, cambios) => {
   const permitido = {};
   if (["nueva", "guardada", "descartada", "en_cola"].includes(cambios && cambios.estado)) permitido.estado = cambios.estado;
   if (cambios && typeof cambios.nota === "string") permitido.nota = cambios.nota.slice(0, 2000);
-  ideas[i] = { ...ideas[i], ...permitido };
+  ideas[i] = { ...ideas[i], ...permitido, cambio: Date.now() };
   escribirJson(ideasArchivo(), ideas);
   return { ok: true };
 });
@@ -1535,7 +1551,7 @@ ipcMain.handle("estudio-crear", async (e, ideaId, opts) => {
   fs.mkdirSync(c, { recursive: true });
   const { id: _i, estado: _e, ...datosIdea } = idea;
   guardarEstudio(c, { creado: new Date().toISOString(), idea: datosIdea, revisiones: {} });
-  idea.estado = "usada"; idea.historia = id;
+  idea.estado = "usada"; idea.historia = id; idea.cambio = Date.now();
   escribirJson(ideasArchivo(), ideas);
   correrEtapa(e.sender, id, "guion", idea.nota || null, true);
   return { ok: true, id };
@@ -1880,7 +1896,7 @@ ipcMain.handle("estudio-borrar", async (e, id) => {
   try { await shell.trashItem(c); } catch (x) { return { ok: false, error: "No se pudo mover a la papelera: " + x.message }; }
   try {
     const ideas = leerIdeas(), idea = ideas.find(x => x.historia === id);
-    if (idea) { idea.estado = "nueva"; delete idea.historia; escribirJson(ideasArchivo(), ideas); }
+    if (idea) { idea.estado = "nueva"; delete idea.historia; idea.cambio = Date.now(); escribirJson(ideasArchivo(), ideas); }
   } catch (x) {}
   return { ok: true };
 });
@@ -1967,7 +1983,7 @@ ipcMain.handle("estudio-renumerar", async (e, de, a) => {
     for (const f of fs.readdirSync(g).filter(n => n.startsWith("historia-" + viejo + "-")))
       fs.renameSync(path.join(g, f), path.join(g, "historia-" + nn + "-" + f.slice(("historia-" + viejo + "-").length)));
   } catch (x) {}
-  try { const ideas = leerIdeas(), i = ideas.find(x => x.historia === de); if (i) { i.historia = a; escribirJson(ideasArchivo(), ideas); } } catch (x) {}
+  try { const ideas = leerIdeas(), i = ideas.find(x => x.historia === de); if (i) { i.historia = a; i.cambio = Date.now(); escribirJson(ideasArchivo(), ideas); } } catch (x) {}
   { const i = cola.indexOf(de); if (i >= 0) cola[i] = a; }
   return { ok: true };
 });

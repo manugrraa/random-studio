@@ -39,6 +39,8 @@ async function carpeta(token, nombre, padre) {
 const cacheCarpetas = new Map();          // «a/b/c» -> id (al archivar miles de archivos no se pregunta cada vez)
 async function rutaCarpetas(token, partes) {
   let id = null, clave = "";
+  // (30-11) la ruta puede empezar por una carpeta ya elegida en Drive: { id } (p. ej. «Carental la Carlota/AA terminado»)
+  if (partes[0] && typeof partes[0] === "object") { id = String(partes[0].id); clave = "#" + id; partes = partes.slice(1); }
   for (const p of partes) {
     clave += "/" + String(p).slice(0, 120);
     if (cacheCarpetas.has(clave)) { id = cacheCarpetas.get(clave); continue; }
@@ -122,4 +124,27 @@ ipcMain.handle("drive-espacio", async (e, token) => {
 /** v3.41: borra un archivo que subió la app (la copia de relevo de una historia ya terminada). */
 async function borrar(token, id) { await g(token, API + "/files/" + encodeURIComponent(id), { method: "DELETE" }); }
 
-module.exports = { subir, bajar, espacio, rutaCarpetas, md5, borrar };
+/* (30-11) para ordenar la carpeta de terminados que él elige: lo que hay dentro, mover y mandar a la papelera */
+async function hijos(token, padre) {
+  const out = []; let pag = "";
+  do {
+    const q = `'${padre}' in parents and trashed=false`;
+    const j = await (await g(token, API + "/files?pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=" + encodeURIComponent("nextPageToken,files(id,name,mimeType,size)")
+      + "&q=" + encodeURIComponent(q) + (pag ? "&pageToken=" + pag : ""))).json();
+    out.push(...(j.files || [])); pag = j.nextPageToken || "";
+  } while (pag);
+  return out.map(f => ({ ...f, carpeta: f.mimeType === CARPETA }));
+}
+async function mover(token, id, a, de) {
+  await g(token, API + "/files/" + encodeURIComponent(id) + "?supportsAllDrives=true&addParents=" + encodeURIComponent(a) + "&removeParents=" + encodeURIComponent(de), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{}" });
+}
+async function papelera(token, id) {
+  await g(token, API + "/files/" + encodeURIComponent(id) + "?supportsAllDrives=true", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) });
+}
+async function crearCarpeta(token, nombre, padre) {
+  const c = await (await g(token, API + "/files?supportsAllDrives=true&fields=id", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: nombre, mimeType: CARPETA, parents: [padre] }) })).json();
+  return c.id;
+}
+
+module.exports = { subir, bajar, espacio, rutaCarpetas, md5, borrar, hijos, mover, papelera, crearCarpeta };

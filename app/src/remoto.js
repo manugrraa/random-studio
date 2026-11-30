@@ -895,6 +895,7 @@ export function iniciarTrabajador(t) {
     } catch (e) {}
   };
 
+  let relevoFalloA = 0;      // (30-11) cuándo falló el último relevo (una hora sin pedir otro)
   const vueltaUna = async () => {
     if (!navigator.onLine || ocupadoCogiendo) return;
     let aj, t, l;
@@ -1044,7 +1045,7 @@ export function iniciarTrabajador(t) {
     try {
       // v3.41: solo se ofrece a seguir relevos si puede bajar la copia de Drive
       // (v3.49.2) con Studio grabando de fondo, no coge historias para animar (esperarían a Studio): que las coja el otro
-      const r = await pedidosApi("POST", { accion: "reclamar", tipos, rodar: puedeRodar, relevo: !!(s.estudioRelevoRecibir && driveConectadoTrabajo()) && !ocupadoAqui });
+      const r = await pedidosApi("POST", { accion: "reclamar", tipos, rodar: puedeRodar, relevo: !!(s.estudioRelevoRecibir && driveConectadoTrabajo()) && !ocupadoAqui && Date.now() - relevoFalloA > 3600000 });
       const p = r.pedido;
       // (9-11) una nueva aunque vaya por delante (solo el dueño): se hace aquí; devolverla la dejaba atada sin empezar
       if (!p) {
@@ -1081,7 +1082,9 @@ export function iniciarTrabajador(t) {
         let ok = false, err = "";
         try { const x = await s.estudioRelevoRecibir(p.historia_id, await driveTokenTrabajo(), rv.archivo, rv.md5); ok = !!(x && x.ok); err = (x && x.error) || ""; }
         catch (e) { err = e.message || String(e); }
-        if (!ok) { await pedidosApi("POST", { accion: "devolver", id: p.id }).catch(() => {}); toast("❌ No pude seguir el relevo de «" + (p.titulo || p.historia_id) + "»: " + err); return; }
+        // (30-11) al fallar, una hora sin pedir relevos: devolverlo hace sonar el timbre y se volvía a coger el mismo cada 15 s
+        // (la 56 del ordenador apagado, con una copia del 19-11 que llegaba vacía)
+        if (!ok) { relevoFalloA = Date.now(); anotar("relevo", "no se pudo seguir el relevo de " + p.historia_id + " (" + err + "): una hora sin pedir relevos"); await pedidosApi("POST", { accion: "devolver", id: p.id }).catch(() => {}); toast("❌ No pude seguir el relevo de «" + (p.titulo || p.historia_id) + "»: " + err); return; }
         m[p.id] = { tipo: "historia", historia: p.historia_id }; guardarMios(m);
         await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: p.historia_id, detalle: "🔁 relevo: sigue aquí desde «" + (rv.etapa || "su última etapa") + "»" });
         toast("🔁 Sigo aquí la historia " + p.historia_id.slice(0, 2) + " «" + (p.titulo || "") + "»: su equipo se desconectó");

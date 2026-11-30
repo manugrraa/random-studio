@@ -5,7 +5,9 @@
  *  - El estado (descartes, carpetas de montaje, nombres y la carpeta de Drive) vive en la nube, igual en todos los equipos.
  *    En el PC además se escribe en estado.json, que es donde el clon apunta el montaje (estado y resultado de cada carpeta).
  *  - Al montar, el PC baja SOLO los clips de esa carpeta a su carpeta de brutos (los que ya estén con el mismo tamaño, no). */
-import { cloudLoad, cloudSave, cloudToken, getSyncCode } from "./datos";
+import { cloudLoad, cloudSave, cloudToken, getSyncCode, EMPRESA_SCOPES, YT_CLIENT_ID, YT_REDIRECT, ytCanjear } from "./datos";
+import { almacenDe } from "./perfiles";
+import { empresaDe, perfilEnUso } from "./perfil_estado";
 
 const API = "https://www.googleapis.com/drive/v3/files";
 const CAMPOS_VIDEO = "id,name,size,mimeType,thumbnailLink,createdTime,modifiedTime,videoMediaMetadata(durationMillis,width,height)";
@@ -39,6 +41,103 @@ export async function driveNombre(id) {
   return (await pedir(API + "/" + encodeURIComponent(id) + "?supportsAllDrives=true&fields=id,name", token)).name;
 }
 
+/* ------------------------------------------------------------------ (30-11) escribir en Drive
+ * Él: «que se puedan eliminar clips y eliminar carpetas de Drive y crear nuevas carpetas desde RandomStudio, donde yo elija».
+ * Hace falta el permiso COMPLETO de Drive de la cuenta de la empresa (antes solo se pedía leer). Borrar = a la PAPELERA de
+ * Drive (se recupera desde drive.google.com durante 30 días), nunca un borrado definitivo. */
+let _completo = null;
+export async function driveCompleto() {
+  if (_completo !== null) return _completo;
+  try {
+    const t = await cloudToken();
+    const j = await (await fetch("https://oauth2.googleapis.com/tokeninfo?access_token=" + encodeURIComponent(t))).json();
+    _completo = String(j.scope || "").split(" ").includes("https://www.googleapis.com/auth/drive");
+  } catch (e) { _completo = false; }
+  return _completo;
+}
+/** Vuelve a entrar con la cuenta de la empresa pidiendo Drive completo; la sesión nueva vale para la empresa y sus negocios. */
+export async function pedirDriveCompleto() {
+  if (!(window.studioFS && window.studioFS.oauth)) throw new Error("El permiso de Drive se da desde RandomStudio de escritorio");
+  const params = new URLSearchParams({ client_id: YT_CLIENT_ID, redirect_uri: YT_REDIRECT, response_type: "code", access_type: "offline",
+    scope: EMPRESA_SCOPES, include_granted_scopes: "false", prompt: "select_account consent", state: "rs_drive_completo" });
+  const ret = String(await window.studioFS.oauth("https://accounts.google.com/o/oauth2/v2/auth?" + params.toString(), YT_REDIRECT, {}) || "");
+  const code = new URLSearchParams(ret.replace(/^[?#]/, "")).get("code");
+  if (!code) throw new Error("No se completó el permiso de Drive");
+  const t = await ytCanjear(code);
+  if (!t || !t.access_token) throw new Error("Google no dio el permiso de Drive");
+  const txt = JSON.stringify(t), yo = perfilEnUso(), emp = empresaDe(yo);
+  for (const id of new Set([yo, emp].filter(Boolean))) almacenDe(id).set("rds_yt_tokens", txt);
+  _completo = null;
+  if (!(await driveCompleto())) throw new Error("Esa cuenta no ha dado el permiso para editar Drive (marca la casilla de Drive al aceptar)");
+  return true;
+}
+/** Hace «fn» con permiso de escribir: si falta, lo pide (una ventana de Google) y lo vuelve a intentar. */
+export async function conDriveCompleto(fn) {
+  if (!(await driveCompleto())) {
+    if (!window.confirm("Para borrar, crear carpetas o subir a Drive, la cuenta de la empresa tiene que dar permiso para EDITAR su Drive (ahora solo puede leerlo).\n\n¿Lo das ahora? Se abre Google: elige la cuenta de la empresa y acepta.")) throw new Error("Sin permiso para editar Drive");
+    await pedirDriveCompleto();
+  }
+  return fn(await cloudToken());
+}
+async function editar(url, token, opts) {
+  const r = await fetch(url, { ...opts, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", ...((opts && opts.headers) || {}) } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    // (30-11) solo es «falta el permiso» si Google habla de los PERMISOS DE LA SESIÓN; «insufficientFilePermissions» es otra
+    // cosa (el archivo es de otra cuenta) y antes hacía pedir el permiso otra vez para nada
+    if (r.status === 403 && /authentication scopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(JSON.stringify(j))) _completo = false;
+    const err = new Error("Drive: " + ((j.error && j.error.message) || r.status));
+    err.razon = ((j.error && j.error.errors && j.error.errors[0]) || {}).reason || "";
+    err.estado = r.status;
+    throw err;
+  }
+  return j;
+}
+/** Manda a la papelera de Drive archivos o carpetas (una carpeta, con todo lo de dentro).
+ * (30-11) En una carpeta compartida, solo el DUEÑO de un archivo puede mandarlo a la papelera; quien puede editar la
+ * carpeta lo que puede es QUITARLO de ella (lo mismo que hace drive.google.com con los archivos de otros). Así que si
+ * Google dice «no tienes permiso para este archivo», se quita de la carpeta en la que está.
+ * Devuelve { papelera, quitados, fallos: [{ id, error }] }. */
+export async function drivePapelera(ids, padre) {
+  return conDriveCompleto(async (token) => {
+    const out = { papelera: 0, quitados: 0, fallos: [] };
+    for (const id of ids) {
+      const url = API + "/" + encodeURIComponent(id) + "?supportsAllDrives=true";
+      try { await editar(url, token, { method: "PATCH", body: JSON.stringify({ trashed: true }) }); out.papelera++; continue; }
+      catch (e) {
+        if (!(e.estado === 403 && /insufficientFilePermissions|forbidden|cannotTrash/i.test(e.razon + " " + e.message))) { out.fallos.push({ id, error: e.message }); continue; }
+      }
+      try {
+        const padres = padre ? [padre] : ((await editar(url + "&fields=parents", token, { method: "GET" })).parents || []);
+        if (!padres.length) throw new Error("no se sabe en qué carpeta está");
+        await editar(url + "&removeParents=" + encodeURIComponent(padres.join(",")), token, { method: "PATCH", body: "{}" });
+        out.quitados++;
+      } catch (e2) {
+        out.fallos.push({ id, error: /insufficientFilePermissions|sufficient permissions/i.test(e2.razon + " " + e2.message)
+          ? "es de otra cuenta y la de la empresa solo puede verlo (que su dueño le dé permiso de Editor en la carpeta)" : e2.message });
+      }
+    }
+    return out;
+  });
+}
+/** El texto para el aviso tras borrar. */
+export function resumenBorrado(r, que) {
+  const p = [];
+  if (r.papelera) p.push(r.papelera + " a la papelera de Drive");
+  if (r.quitados) p.push(r.quitados + " quitado" + (r.quitados === 1 ? "" : "s") + " de la carpeta (eran de otra cuenta: siguen en el Drive de su dueño)");
+  if (r.fallos.length) p.push(r.fallos.length + " no se pudo: " + r.fallos[0].error);
+  return "🗑 " + (que ? que + ": " : "") + (p.join(" · ") || "nada");
+}
+export async function driveCrearCarpeta(padre, nombre) {
+  nombre = String(nombre || "").replace(/[\\/]/g, "-").trim().slice(0, 120);
+  if (!nombre) throw new Error("Ponle un nombre a la carpeta");
+  return conDriveCompleto(async (token) => {
+    const j = await editar(API + "?supportsAllDrives=true&fields=id,name", token, { method: "POST",
+      body: JSON.stringify({ name: nombre, mimeType: "application/vnd.google-apps.folder", parents: [padre || "root"] }) });
+    return { id: j.id, nombre: j.name };
+  });
+}
+
 const esVideo = (f) => /^video\//.test(f.mimeType || "") || /\.(mp4|mov|m4v|avi|mkv|mts)$/i.test(f.name || "");
 const brutoDe = (f, carpeta) => ({
   rel: (carpeta ? carpeta + "/" : "") + f.name, nombre: f.name.replace(/\.[^.]+$/, ""), driveId: f.id,
@@ -53,7 +152,7 @@ export async function driveBrutos(raiz, tokenDado) {
   const sueltos = (await todos(`'${raiz}' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`, CAMPOS_VIDEO, token)).filter(esVideo);
   const dias = await Promise.all(subs.map(async s => {
     const vs = (await todos(`'${s.id}' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'`, CAMPOS_VIDEO, token)).filter(esVideo);
-    return { rel: s.name, nombre: s.name, fecha: s.createdTime, brutos: vs.map(f => brutoDe(f, s.name)).sort((a, b) => a.rel.localeCompare(b.rel, "es", { numeric: true })) };
+    return { rel: s.name, nombre: s.name, fecha: s.createdTime, driveId: s.id, brutos: vs.map(f => brutoDe(f, s.name)).sort((a, b) => a.rel.localeCompare(b.rel, "es", { numeric: true })) };
   }));
   const out = dias.filter(d => d.brutos.length).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   if (sueltos.length) out.push({ rel: "", nombre: "Sueltos (en la carpeta principal)", brutos: sueltos.map(f => brutoDe(f, "")) });
@@ -83,6 +182,7 @@ export function aplicarCambio(est0, cambio) {
     const n = String(cambio.nombre || "").trim().slice(0, 80);
     if (n) est.nombres[cambio.rel] = n; else delete est.nombres[cambio.rel];
   } else if (k === "drive") est.drive = cambio.drive || null;
+  else if (k === "salida") est.salida = cambio.salida || null;     // (30-11) la carpeta de Drive de los terminados
   return est;
 }
 /** Junta la nube (manda en lo que él decide) con lo del disco del PC (manda en cómo va cada montaje). */

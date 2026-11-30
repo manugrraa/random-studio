@@ -66,6 +66,37 @@ ipcMain.handle("locales-quitar", async (e, id) => {
   return { ok: true };
 });
 
+/* (30-11, él: «que se puedan meter perfiles ya creados dentro de los perfiles carpeta… para meter Carental dentro de
+ * ReachIt»): un perfil local pasa a ser un negocio de una empresa. Sus datos de este equipo (carpetas elegidas, datos,
+ * vídeos subidos a Drive, copias) se copian a los del negocio: lo que el negocio no tenga, se copia; sus carpetas
+ * elegidas mandan las del perfil local (son las de verdad). Luego sale de la lista de locales. No se borra nada. */
+// (30-11, él: «borra el Carental que hay dentro de ReachIt y mete el del perfil local»): el perfil local REEMPLAZA al
+// negocio en este equipo. Lo que tenía el negocio no se borra: se aparta a «perfiles/<negocio>.antes-<fecha>».
+function copiarTodo(de, a) {
+  fs.mkdirSync(a, { recursive: true });
+  let n = 0;
+  for (const f of fs.readdirSync(de, { withFileTypes: true })) {
+    const o = path.join(de, f.name), d = path.join(a, f.name);
+    if (f.isDirectory()) n += copiarTodo(o, d); else { fs.copyFileSync(o, d); n++; }
+  }
+  return n;
+}
+ipcMain.handle("locales-mover", async (e, id, destino) => {
+  if (!locales().some(p => p.id === id)) return { error: "No existe ese perfil local" };
+  if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(String(destino || "")) || /^local-/.test(destino)) return { error: "Negocio no válido" };
+  const base = path.join(app.getPath("userData"), "perfiles");
+  let n = 0;
+  try {
+    const dest = path.join(base, destino);
+    if (fs.existsSync(dest)) fs.renameSync(dest, dest + ".antes-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-"));
+    if (fs.existsSync(path.join(base, id))) n = copiarTodo(path.join(base, id), dest);
+  }
+  catch (x) { return { error: "No se pudieron copiar sus datos: " + x.message }; }
+  escribirJson(ARCHIVO(), locales().filter(p => p.id !== id));
+  try { require("./registro.cjs").anotar("perfiles", "el perfil local " + id + " pasa al negocio " + destino + " (" + n + " archivos copiados)"); } catch (x) {}
+  return { ok: true, copiados: n };
+});
+
 // ------------------------------------------------------------------ brutos
 const estadoArchivo = () => path.join(carpetas.carpetasDe().trabajo, "brutos", "estado.json");
 const estadoVacio = () => ({ descartados: [], carpetas: [], nombres: {} });
@@ -156,7 +187,12 @@ function terminadosLista() {
   return { base, lista };
 }
 ipcMain.handle("terminados-lista", async () => { try { return { ok: true, ...terminadosLista() }; } catch (x) { return { error: x.message }; } });
-ipcMain.handle("terminados-subir", async (e, id, token, perfilNombre) => {
+// (30-11) destino = { id, nombre }: la carpeta de Drive que él eligió para los terminados. Él: «que cada vídeo se suba con
+// su carpeta, y dentro de esa carpeta el vídeo y la miniatura» → <destino>/<nombre del vídeo>/. Sin destino, como siempre,
+// a RandomStudio/<perfil> - .Terminados/<vídeo>/
+const sinPerfil = (nombre, perfilNombre) => { const pre = (perfilNombre || "") + " - "; return perfilNombre && nombre.toLowerCase().startsWith(pre.toLowerCase()) ? nombre.slice(pre.length).trim() : nombre; };
+const normal = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\.[a-z0-9]{2,4}$/, "").replace(/[^a-z0-9]+/g, " ").trim();
+ipcMain.handle("terminados-subir", async (e, id, token, perfilNombre, destino) => {
   const sender = e.sender;
   try {
     const { lista } = terminadosLista();
@@ -164,15 +200,56 @@ ipcMain.handle("terminados-subir", async (e, id, token, perfilNombre) => {
     if (!t) return { error: "Ese vídeo ya no está" };
     const archivos = [t.video, t.miniatura].filter(Boolean);
     // (la carpeta, solo con el nombre del vídeo: sin el «Carental - » de delante si lo tiene)
-    const pre = (perfilNombre || "") + " - ", limpio = perfilNombre && t.nombre.toLowerCase().startsWith(pre.toLowerCase()) ? t.nombre.slice(pre.length).trim() : t.nombre;
-    const partes = ["RandomStudio", (perfilNombre || "Perfil") + " - .Terminados", limpio || t.nombre];
+    const limpio = sinPerfil(t.nombre, perfilNombre);
+    const partes = destino && /^[\w-]{10,}$/.test(String(destino.id || "")) ? [{ id: destino.id }, limpio || t.nombre]
+      : ["RandomStudio", (perfilNombre || "Perfil") + " - .Terminados", limpio || t.nombre];
     const hechos = [];
     for (let i = 0; i < archivos.length; i++)
       hechos.push(await drive.subir(token, archivos[i], partes, fr => { try { sender.send("terminados-progreso", { id, fraccion: (i + fr) / archivos.length }); } catch (x) {} }));
     const reg = leerJson(terminadosRegistro(), {}) || {};
-    reg[id] = { fecha: new Date().toISOString(), tam: t.tam, carpeta: "https://drive.google.com/drive/folders/" + hechos[0].carpeta, ver: hechos[0].ver, verificado: hechos.every(h => h.verificado) };
+    reg[id] = { fecha: new Date().toISOString(), tam: t.tam, carpeta: "https://drive.google.com/drive/folders/" + hechos[0].carpeta, ver: hechos[0].ver, verificado: hechos.every(h => h.verificado), destino: destino ? String(destino.nombre || "") : null };
     escribirJson(terminadosRegistro(), reg);
     return { ok: true, drive: reg[id] };
+  } catch (x) { return { error: x.message || String(x) }; }
+});
+/* (30-11, él: «que detecte si ya hay archivos con esos nombres subidos y los dé por subidos… y si no está subido, que pueda
+ * subir los que no están»). Mira la carpeta de Drive elegida:
+ *  - un vídeo está subido si hay dentro una carpeta con su nombre o un archivo que se llame como él (también dentro de las
+ *    subcarpetas). Se apunta como subido (no se vuelve a subir).
+ *  - lo que la 4.17.0 dejó suelto en la carpeta (el vídeo o la miniatura sin su carpeta): se mete en su carpeta; si su carpeta
+ *    ya lo tenía, el suelto es un repetido y va a la papelera de Drive (se recupera durante 30 días). */
+ipcMain.handle("terminados-detectar", async (e, token, perfilNombre, destino) => {
+  try {
+    if (!destino || !/^[\w-]{10,}$/.test(String(destino.id || ""))) return { error: "Elige primero la carpeta de Drive" };
+    const { lista } = terminadosLista();
+    const reg = leerJson(terminadosRegistro(), {}) || {};
+    const raiz = await drive.hijos(token, destino.id);
+    const carpetas = raiz.filter(f => f.carpeta), sueltos = raiz.filter(f => !f.carpeta);
+    const dentro = new Map();                 // id de carpeta -> sus archivos
+    for (const c of carpetas) dentro.set(c.id, await drive.hijos(token, c.id));
+    let detectados = 0, ordenados = 0, repetidos = 0;
+    for (const t of lista) {
+      const limpio = sinPerfil(t.nombre, perfilNombre);
+      const nombresCarpeta = new Set([normal(limpio), normal(t.nombre), normal(path.basename(path.dirname(t.video)))]);
+      // (la miniatura solo si su nombre lleva el del vídeo: una «miniatura.jpg» suelta podría ser de otro)
+      const archivos = [path.basename(t.video), ...(t.miniatura && normal(path.basename(t.miniatura)).includes(normal(t.nombre)) ? [path.basename(t.miniatura)] : [])];
+      let suya = carpetas.find(c => nombresCarpeta.has(normal(c.name)));
+      // los sueltos de este vídeo: a su carpeta (o a la papelera si su carpeta ya los tiene)
+      for (const f of sueltos.filter(f => archivos.includes(f.name) && !f.hecho)) {
+        f.hecho = true;
+        if (!suya) { const cid = await drive.crearCarpeta(token, limpio || t.nombre, destino.id); suya = { id: cid, name: limpio || t.nombre, carpeta: true }; carpetas.push(suya); dentro.set(cid, []); }
+        const ya = (dentro.get(suya.id) || []).some(x => x.name === f.name);
+        if (ya) { await drive.papelera(token, f.id); repetidos++; }
+        else { await drive.mover(token, f.id, suya.id, destino.id); dentro.get(suya.id).push(f); ordenados++; }
+      }
+      const enAlguna = [...dentro.values()].some(fs => fs.some(x => x.name === path.basename(t.video)));
+      if ((suya || enAlguna) && !(reg[t.id] && reg[t.id].tam === t.tam)) {
+        reg[t.id] = { fecha: new Date().toISOString(), tam: t.tam, carpeta: "https://drive.google.com/drive/folders/" + (suya ? suya.id : destino.id), detectado: true, destino: String(destino.nombre || "") };
+        detectados++;
+      }
+    }
+    escribirJson(terminadosRegistro(), reg);
+    return { ok: true, detectados, ordenados, repetidos };
   } catch (x) { return { error: x.message || String(x) }; }
 });
 ipcMain.handle("terminados-carpeta", async (e, token, perfilNombre) => {

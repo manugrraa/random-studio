@@ -16,7 +16,7 @@ import { accesoApi, olvidarEquipo } from "./seguridad";
  */
 
 const RESPALDO = { rderandom: AVATAR_RDR, randomhistorias: AVATAR_HISTORIAS };
-const LEMAS = { rderandom: "Canal principal", randomhistorias: "Historias animadas" };
+const LEMAS = { rderandom: "Canal principal", randomhistorias: "Historias animadas", reachit: "MDMarketing" };   // (30-11: ReachIt pasa a llamarse MDM · MDMarketing; el id sigue siendo «reachit»)
 
 /** Las cuentas que conoce este equipo (se rellena desde el servidor; los demás módulos la leen tal cual). */
 export const PERFILES = [];
@@ -33,7 +33,7 @@ function ponerPerfiles(lista) {
   // 29-11: la cuenta de Claude de cada perfil, al proceso principal (la usa al lanzar Claude y el clon)
   try { if (window.studioFS && window.studioFS.claudePorPerfil) window.studioFS.claudePorPerfil(Object.fromEntries(lista.filter(p => p.ia).map(p => [p.id, p.ia]))); } catch (e) {}
   const nNeg = (id) => lista.filter(x => x.padre === id).length;
-  const cuentas = lista.map(p => ({ ...p, lema: p.tipo === "empresa" ? `Empresa · ${nNeg(p.id)} ${nNeg(p.id) === 1 ? "negocio" : "negocios"}`
+  const cuentas = lista.map(p => ({ ...p, lema: p.tipo === "empresa" ? `${LEMAS[p.id] || "Empresa"} · ${nNeg(p.id)} ${nNeg(p.id) === 1 ? "negocio" : "negocios"}`
     : p.tipo === "negocio" ? "Negocio" : (LEMAS[p.id] || "Canal de YouTube"),
     avatar: RESPALDO[p.id] || inicial(p.nombre), activo: p.permiso === "aprobado" }));
   const conPermiso = cuentas.some(p => p.activo);
@@ -369,6 +369,33 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
     await actualizar();
   };
 
+  // 30-11: meter un perfil local dentro de un negocio de una empresa (Carental → ReachIt › Carental). Si la empresa aún no
+  // tiene ese negocio, se crea antes dentro de la empresa (⚙ Ajustes → Negocios) y luego se mete aquí.
+  const negociosDestino = lista.filter(x => x.tipo === "negocio" && x.activo);
+  const meterEnNegocio = async (p, n) => {
+    setMenu(null);
+    const emp = lista.find(x => x.id === n.padre);
+    if (!window.confirm(`¿Meter «${p.nombre}» dentro de ${emp ? emp.nombre : "la empresa"} › ${n.nombre}?
+
+«${n.nombre}» pasa a ser este perfil: sus carpetas, sus datos y su conexión con Drive sustituyen a lo que tenía «${n.nombre}» en este equipo (eso se guarda aparte, no se borra), y deja de salir suelto en la pantalla de perfiles.`)) return;
+    try {
+      // lo guardado en este equipo (ajustes de cada apartado, Drive para subir…): manda lo del perfil local
+      const de = "perfil:" + p.id + ":", a = "perfil:" + n.id + ":";
+      for (const k of Object.keys(window.localStorage)) {
+        if (!k.startsWith(de)) continue;
+        const resto = k.slice(de.length);
+        if (/^rds_yt_tokens$|^rds_modulos_off$/.test(resto)) continue;   // (la sesión y los apartados del negocio son los de la empresa)
+        _crudo.set.call(window.localStorage, a + resto, _crudo.get.call(window.localStorage, k));
+      }
+      if (leer(kFoto(p.id))) guardar(kFoto(n.id), leer(kFoto(p.id)));
+      try { if (localStorage.getItem(K_PERFIL) === p.id) localStorage.setItem(K_PERFIL, n.id); } catch (e) {}
+      const r = await window.studioFS.localesMover(p.id, n.id);
+      if (!r || r.error) throw new Error((r && r.error) || "No se pudo mover");
+      await actualizar();
+      if (emp) setEmpresaAbierta(emp.id);
+    } catch (e) { setError(e.message || String(e)); }
+  };
+
   const elegirFoto = async (e) => {
     const f = e.target.files && e.target.files[0];
     e.target.value = "";
@@ -433,6 +460,9 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
                     <button disabled={!leer(kFoto(p.id))} onClick={() => { guardar(kFoto(p.id), null); refrescar(n => n + 1); setMenu(null); }}
                       className="rsp-op" style={{ opacity: leer(kFoto(p.id)) ? 1 : 0.4 }}>{p.local ? "Quitar la foto" : "Usar la del canal de YouTube"}</button>
                     {p.local && <button onClick={() => renombrarLocal(p)} className="rsp-op">Cambiar el nombre…</button>}
+                    {p.local && window.studioFS && window.studioFS.localesMover && negociosDestino.map(n => (
+                      <button key={n.id} onClick={() => meterEnNegocio(p, n)} className="rsp-op">
+                        Meter en {(lista.find(x => x.id === n.padre) || {}).nombre || "empresa"} › {n.nombre}</button>))}
                     {p.local && <button onClick={() => quitarLocal(p)} className="rsp-op" style={{ color: "#F87171" }}>Quitar de este equipo…</button>}
                   </div>)}
                 {(bloq || abriendo === p.id) && (
@@ -477,7 +507,7 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
                 Cuenta de Google<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Con su canal de YouTube</div></button>
               <button className="rsp-op" onClick={() => { setMenu(null); setCreando(c => c || { nombre: "", brutos: "" }); }}>
                 Perfil local<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Sin Google · solo en este equipo</div></button>
-              <button className="rsp-op" onClick={() => { setMenu(null); setCreandoEmpresa("ReachIt"); }}>
+              <button className="rsp-op" onClick={() => { setMenu(null); setCreandoEmpresa(""); }}>
                 Empresa<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Una cuenta de Google con varios negocios · en la nube</div></button>
             </div>)}
         </div>}
@@ -509,7 +539,7 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
           <div style={{ fontFamily: "'Sora'", fontWeight: 700, fontSize: 16 }}>Nueva empresa</div>
           <div style={{ fontSize: 12.5, color: "#A3A3A3", lineHeight: 1.5 }}>Se entra con la cuenta de Google de su Drive. Vive en la nube: se abre desde el portátil, el ordenador y el móvil, y dentro tendrá sus negocios.</div>
           <input autoFocus value={creandoEmpresa} onChange={(e) => setCreandoEmpresa(e.target.value)} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") nuevaEmpresa(); }}
-            placeholder="Nombre (p. ej. ReachIt)" style={{ background: "#0b0b0b", border: "1px solid #2a2a2a", borderRadius: 9, padding: "10px 12px", color: "#F5F5F5", fontSize: 14 }} />
+            placeholder="Nombre (p. ej. MDM)" style={{ background: "#0b0b0b", border: "1px solid #2a2a2a", borderRadius: 9, padding: "10px 12px", color: "#F5F5F5", fontSize: 14 }} />
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button className="rsp-op" onClick={() => { setCreandoEmpresa(null); setError(""); }}>Cancelar</button>
             <button className="rsp-op" onClick={nuevaEmpresa} style={{ background: "linear-gradient(135deg,#FFD700,#D4AF37)", color: "#000" }}>Iniciar sesión con Google</button>

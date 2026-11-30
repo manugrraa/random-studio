@@ -100,6 +100,11 @@ ipcMain.handle("perfil-poner", async (e, id, info) => {
     PERFILES[id] = { nombre: String(info.nombre || id).slice(0, 80), canal: String(info.canal).slice(0, 40) };
     try { fs.writeFileSync(path.join(userData(), "perfiles.json"), JSON.stringify(PERFILES, null, 1)); } catch (x) {}
   }
+  // (30-11) un negocio de una empresa (solo nombre): sin esto sus carpetas por defecto salían con el id («Editados/reachit-carental»)
+  else if (info && info.nombre && !info.canal && (!PERFILES[id] || PERFILES[id].nombre !== String(info.nombre).slice(0, 80))) {
+    PERFILES[id] = { nombre: String(info.nombre).slice(0, 80), negocio: true, canal: (PERFILES.rderandom || {}).canal };
+    try { fs.writeFileSync(path.join(userData(), "perfiles.json"), JSON.stringify(PERFILES, null, 1)); } catch (x) {}
+  }
   activo = id;
   try { fs.writeFileSync(path.join(userData(), "perfil.json"), JSON.stringify({ perfil: id })); } catch (x) {}
   archivoCarpetas(id);

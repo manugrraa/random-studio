@@ -14,5 +14,6 @@ pruebas, trampas conocidas, historial corto de versiones.
 | Cuentas de Claude (de cuál se gasta) | [claude-cuentas.md](claude-cuentas.md) |
 | RandomEditor (motor, visor, línea de tiempo) | (pendiente: ver memoria randomeditor-motor-nuevo) |
 | RandomChat y alertas | [randomchat-alertas.md](randomchat-alertas.md) |
+| Brutos de un negocio (MDM): Drive, terminados, perfiles locales | [brutos-negocios.md](brutos-negocios.md) |
 | Redes (Instagram, TikTok, YouTube) | (pendiente) |
 | Nube (Supabase, backend Vercel) | (pendiente) |
