@@ -28,7 +28,10 @@ const QUE = [["tools", /\.py$/], [path.join("tools", "estudio"), /\.md$/], [path
   ["guiones", /^recopilaciones\.md$/],
   [path.join("roblox", "pueblo"), /\.luau$/],
   ["guiones", /^(prompt-produccion|prompt-para-amigo|canal_nuevo|ideas_aprobadas|ideas_cifras|ideas_temporada)\.md$/],
-  [path.join("historias", "_plantilla"), /\.(py|md|json)$/], ["_memoria", /\.md$/]];
+  [path.join("historias", "_plantilla"), /\.(py|md|json)$/], ["_memoria", /\.md$/],
+  // (4.23.0, 30-11) RIFE para los 60 fps de tools/sesenta.py: el ejecutable, su DLL y el modelo (17 MB, binarios: el kit
+  // compartido al momento solo lleva texto ≤3 MB, así que llegan a los demás equipos con la versión)
+  [path.join("tools", "rife"), /\.(exe|dll|md)$|^LICENSE$/], [path.join("tools", "rife", "rife-v4.6"), /\.(bin|param)$/]];
 // la memoria que es de las historias (la del portátil —disco, AppData, versiones— no le sirve al ordenador)
 const MEMORIA = path.join(os.homedir(), ".claude", "projects", "E--A-RdeRandom-RandomHistorias", "memory");
 const MEM_NO = /^(randomstudio-integracion|publicar-version-equipos|entorno-appdata-desviado|disco-c-lleno|optimizar-tokens|sesiones-coordinar-compilados)\.md$/;

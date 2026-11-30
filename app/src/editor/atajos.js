@@ -17,7 +17,7 @@ export const ATAJOS_EDITOR = [
   ["Transformar → Seguir lo de debajo", "Rastreo: un clip superpuesto (logo, imagen) se pone encima de algo y lo sigue"],
   ["Color → Medidores", "Forma de onda e histograma del clip en el cabezal, ya con su color (rojo = quemado)"],
   ["📅 Programar en redes (tras exportar)", "Abre el programador con el vídeo recién exportado resaltado: arrástralo al día y la red"],
-  ["Ctrl+Alt+C / Ctrl+Alt+V  ·  Ctrl+Alt+Shift+V", "Copiar atributos y pegarlos  ·  pegar SOLO tamaño y posición (también entre textos; y con clic derecho)"],
+  ["Ctrl+Alt+C / Ctrl+Alt+V  ·  Ctrl+Alt+Shift+V", "Copiar TODOS los atributos de un clip y pegarlos de una vez en los elegidos (eliges los apartados en Propiedades; también «Toda su pista»)  ·  pegar SOLO sitio y tamaño"],
   ["⚙ del editor → Atajos propios", "Pon tus teclas: una tecla tuya que hace lo mismo que otra del editor"],
   ["Zoom en cortes (barra de arriba)", "En los cortes de salto (dos trozos seguidos del mismo vídeo), uno sí y otro no entra a ×1,07; otra vez lo quita"],
   ["Guion → Destacar palabras", "Una palabra por tarjeta de subtítulos en amarillo (números, nombres, palabras fuertes); otra vez lo quita"],

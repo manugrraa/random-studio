@@ -12,18 +12,19 @@ import { Fps, Medidor, AjustesEditor, useAjuste } from "./Rendimiento";
 import { InspectorTexto } from "./Textos";
 import { PanelTransformar, PanelVelocidad } from "./Transformar";
 import { PanelColor } from "./PanelColor";
-import { PanelMascara } from "./Mascara";
+import { PanelMascara, ChipsMascaras } from "./Mascara";
+import { PanelAtributos, copiarDe, pegarEn, claseDe } from "./Atributos";
+import { usePredefinidos, idNuevo, copia as copiaP, ponerMascara, estiloTextoPara } from "./predefinidos";
 import { PanelVoces, SeccionVoz } from "./Voz";
 import { PanelSubtitulos, InspectorSub, plantillaDe } from "./Subtitulos";
 import { RecorteAudio } from "./RecorteAudio";
 import { PanelGuion } from "./Guion";
 
-// (5/11, él: "poder copiar atributos de un clip a otro, como la mejora de voz, el audio, etc. Como en CapCut y DaVinci")
-const ATRIBUTOS = ["vol", "fade_in", "fade_out", "silencio", "voz", "velocidad", "tono", "flujo", "filtro", "color", "mascara", "transform", "kf"];
 export { ATAJOS_EDITOR } from "./atajos";
 import { remapear } from "./atajos";
 const { useState, useEffect, useRef, useMemo } = React;
 const { fin, largo, tc, tcLargo } = M;
+const VACIO = [];
 
 /* ===================================== RandomEditor (v3.14) =====================================
    28/10, él: "quiero una copia de CapCut de PC; toma referencia de lo mejor de cada editor, que sea
@@ -102,7 +103,10 @@ export function RandomEditor({ toast }) {
   // (8/11, él: «que se puedan hacer más chicos los clips y los audios en el timeline») el alto de las pistas, a medida
   const [altoPistas, setAltoPistas] = useAjuste("red_alto_pistas", 0.7);
   const [conectadosOn, setConectados] = useAjuste("red_conectados", true);
-  const [estilosTexto, setEstilosTexto] = useAjuste("red_estilos_texto", []);
+  // (30-11, 4.23) las predefinidas (máscaras y textos) en un archivo: src/editor/predefinidos.js
+  const [predef, ponerPredef] = usePredefinidos(toast);
+  const estilosTexto = predef.textos || VACIO;
+  const setEstilosTexto = l => ponerPredef("textos", l);
   conectadosRef.current = conectadosOn;
   const [guias, setGuias] = useState(false);
   const [completa, setCompleta] = useState(false);
@@ -315,11 +319,12 @@ export function RandomEditor({ toast }) {
     const titulo = cual === "titulo";
     const W = pRef.current.ancho || 1080, H = pRef.current.alto || 1920;
     const propio = String(cual || "").startsWith("est:") ? estilosTexto.find(x=>"est:" + x.id === cual) : null;
-    const estilo = propio ? {x: W / 2, y: H / 2, ...propio.estilo} : {...(titulo ? presets.titulo : presets.normal), x: W / 2, ...(titulo && H > W ? {} : {y: H / 2})};
+    // (30-11, 4.23) un texto predefinido trae su estilo (pasado a este lienzo), su texto y lo que dura; antes salía su NOMBRE como texto
+    const estilo = propio ? {x: W / 2, y: H / 2, ...estiloTextoPara(propio, W, H)} : {...(titulo ? presets.titulo : presets.normal), x: W / 2, ...(titulo && H > W ? {} : {y: H / 2})};
     const t0 = M.cuantiza(en == null ? reloj.t : en, fps);
     const tot = M.total(pRef.current);
-    const dur = titulo && tot - t0 > 1 ? tot - t0 : 3;
-    const c = M.nuevoTexto(propio ? propio.nombre : titulo ? "Título del Short" : "Texto", estilo, t0, dur, titulo ? "titulo" : null);
+    const dur = propio ? (propio.dur > 0.05 ? propio.dur : 3) : titulo && tot - t0 > 1 ? tot - t0 : 3;
+    const c = M.nuevoTexto(propio ? (propio.texto || "Texto") : titulo ? "Título del Short" : "Texto", estilo, t0, dur, titulo ? "titulo" : null);
     cambiar(q=>({...q, pistas: M.colocar(q.pistas, c, pistaId, "texto")}));
     setSel(new Set([c.id]));
     setTimeout(()=>{ const ta = document.querySelector(".rd-insp textarea"); if(ta){ ta.focus(); ta.select(); } }, 80);
@@ -350,6 +355,18 @@ export function RandomEditor({ toast }) {
   const cambiarPistaSubs = (patch, gesto) => {
     const f = q => ({...q, pistas: q.pistas.map(x=>x.tipo!=="subtitulos" ? x : {...x, ...patch(x)})});
     if(gesto) alGesto("durante", f(pRef.current)); else cambiar(f);
+  };
+  /* (30-11, 4.23, él: «ajusté un subtítulo y no pude guardarlo como predefinido») la plantilla se guarda con el estilo de la
+     pista y, si se guarda desde una tarjeta, con el sitio y tamaño propios de esa tarjeta encima. Queda como la elegida:
+     los próximos subtítulos se generan ya así. */
+  const guardarPlantillaSubs = async (nombre, extra, idTarjeta) => {
+    const ps = pRef.current.pistas.find(x=>x.tipo==="subtitulos"); if(!ps){ toast("No hay subtítulos"); return; }
+    const estilo = {...(ps.estilo || {}), ...(extra || {})};
+    try { const h = await deHecho(["redsubsguardar", nombre, ps.plantilla || subsPid, JSON.stringify(estilo), String(subsMax)]);
+      setSubsInfo(h); setSubsPid(h.id);
+      cambiar(q=>({...q, pistas: q.pistas.map(x=>x.tipo!=="subtitulos" ? x : {...x, plantilla:h.id, estilo:{},
+        clips: idTarjeta ? x.clips.map(c=>{ if(c.id!==idTarjeta) return c; const { pos, ...r } = c; return r; }) : x.clips})}));
+      toast(`Plantilla «${nombre}» guardada y elegida: los próximos subtítulos se generan ya así`); } catch(e){}
   };
   const cambiarTarjeta = v => {
     const s = est.current.sel;
@@ -526,49 +543,57 @@ export function RandomEditor({ toast }) {
     } catch(e){} finally { setHaciendoCara(false); }
   };
   // ---- copiar y pegar atributos (Ctrl+Alt+C / Ctrl+Alt+V)
+  /* (8/11) también de textos y (19/11) del sitio de un subtítulo. 30-11 (4.23, él: «ahora se copian apartado por apartado y
+     clip por clip, y es un auténtico coñazo»): se copia el clip ENTERO y se pega de una vez en todos los elegidos (o en toda
+     su pista), eligiendo los apartados en el recuadro de Propiedades (src/editor/Atributos.jsx). Ctrl+Alt+V pega los
+     marcados; Ctrl+Alt+Shift+V, solo el sitio y el tamaño. */
   const portaAtrib = useRef(null);
-  // (8/11, él: «copiar atributos de clips y pegarlos en otros, para copiar el tamaño y la ubicación») también de TEXTOS
-  // (su estilo: sitio, tamaño, fuente, color…), y «Pegar solo tamaño y posición» (Ctrl+Alt+Shift+V)
-  const copia = x => JSON.parse(JSON.stringify(x));
-  const TAMPOS = ["escala", "x", "y", "rot"];
+  const [marcadosAtrib, setMarcadosAtrib] = useState([]);
   const copiarAtributos = () => {
-    const s = est.current.sel, c = M.todos(pRef.current).find(x=>s.has(x.id) && (x.ruta || x.tipo === "texto" || x.tipo === "sub"));
+    const s = est.current.sel, c = M.todos(pRef.current).find(x=>s.has(x.id) && claseDe(x));
     if(!c){ toast("Elige el clip del que copiar"); return; }
-    // 19/11, él: subtítulos movibles «tanto uno solo como copiar los atributos y añadírselo a otros»: su sitio y tamaño (c.pos)
-    portaAtrib.current = c.tipo === "sub" ? { de: String(c.texto || "el subtítulo").slice(0, 30), sub: true, pos: copia(c.pos || {}) }
-      : c.tipo === "texto"
-      ? { de: String(c.texto || "el texto").split("\n")[0].slice(0, 30), texto: true, estilo: copia(c.estilo || {}) }
-      : { de: c.nombre || "el clip", a: Object.fromEntries(ATRIBUTOS.filter(k=>c[k] !== undefined).map(k=>[k, copia(c[k])])) };
-    toast("📋 Atributos copiados de «" + portaAtrib.current.de + "»: elige otros y pulsa «Pegar atributos» (Ctrl+Alt+V) o «solo tamaño y posición» (Ctrl+Alt+Shift+V)");
+    const pa = copiarDe(c); portaAtrib.current = pa;
+    setMarcadosAtrib(pa.con.length ? pa.con.filter(x=>x !== "velocidad") : []);
+    toast(`Atributos de «${pa.de}» copiados${pa.con.length ? "" : " (los tiene todos de serie)"}: elige los clips y pulsa «Pegar» en Propiedades (Ctrl+Alt+V)`);
     repintar(x=>x+1);
   };
-  const pegarAtributos = solo => {
+  const pegarAtributos = (solo, enPista, ids) => {
     const pa = portaAtrib.current, s = est.current.sel;
     if(!pa){ toast("Primero copia los atributos de un clip (Ctrl+Alt+C o clic derecho)"); return; }
+    const aps = ids || (solo ? (pa.clase === "clip" ? ["transformar"] : pa.clase === "texto" ? ["sitio"] : ["pos"]) : marcadosAtrib);
+    if(!aps.length){ toast("Marca algún apartado que pegar"); return; }
+    const pistasSel = new Set(M.todos(pRef.current).filter(c=>s.has(c.id)).map(c=>c.pista));
     let n = 0;
     cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.bloqueada ? pi : ({...pi, clips: pi.clips.map(c=>{
-      if(!s.has(c.id)) return c;
-      if(pa.sub){
-        if(c.tipo !== "sub") return c;
-        n++; const { pos, ...resto } = c;
-        return Object.keys(pa.pos).length ? {...resto, pos: copia(pa.pos)} : resto;
-      }
-      if(pa.texto){
-        if(c.tipo !== "texto") return c;
-        n++; const e = c.estilo || {};
-        return {...c, estilo: solo ? {...e, x: pa.estilo.x, y: pa.estilo.y, tam: pa.estilo.tam, max_ancho: pa.estilo.max_ancho} : copia(pa.estilo)};
-      }
-      if(!c.ruta) return c;
-      n++;
-      if(solo){                       // solo el tamaño, la posición y el giro (y su animación)
-        const t = {...(c.transform || {})}, kf = {...(c.kf || {})};
-        TAMPOS.forEach(k=>{ const v = (pa.a.transform || {})[k]; if(v === undefined) delete t[k]; else t[k] = v; const l = (pa.a.kf || {})[k]; if(l) kf[k] = copia(l); else delete kf[k]; });
-        return {...c, transform: t, kf};
-      }
-      const x = {...c}; for(const k of ATRIBUTOS){ if(pa.a[k] === undefined) delete x[k]; else x[k] = copia(pa.a[k]); } return x;
+      if(!(enPista ? pistasSel.has(pi.id) : s.has(c.id)) || c.id === pa.id) return c;
+      const x = pegarEn(c, pa, aps); if(!x) return c;
+      n++; return x;
     })}))}));
-    toast(n ? "📋 " + (solo ? "Tamaño y posición" : "Atributos") + " de «" + pa.de + "» pegados en " + n + (n > 1 ? " clips" : " clip") : pa.sub ? "Elige los subtítulos en los que pegarlo" : pa.texto ? "Elige los textos en los que pegarlo" : "Elige los clips en los que pegarlo");
+    const que = pa.clase === "sub" ? "subtítulos" : pa.clase === "texto" ? "textos" : "clips";
+    toast(n ? `${solo ? "Sitio y tamaño" : "Atributos"} de «${pa.de}» pegados en ${n} ${n > 1 ? que : que.slice(0, -1)}` : `Elige los ${que} en los que pegarlo`);
   };
+  // cuántos reciben lo copiado: los elegidos y los de su pista
+  const destinosAtrib = enPista => { const pa = portaAtrib.current; if(!pa) return 0; const ts = M.todos(p), s = sel;
+    const pistasSel = new Set(ts.filter(c=>s.has(c.id)).map(c=>c.pista));
+    return ts.filter(c=>(enPista ? pistasSel.has(c.pista) : s.has(c.id)) && c.id !== pa.id && claseDe(c) === pa.clase && !(p.pistas.find(x=>x.id===c.pista) || {}).bloqueada).length; };
+  // ---- máscaras predefinidas (30-11, 4.23): guardar la del clip y ponerla con un clic en los elegidos
+  const guardarMascaraPredef = (c, nombre, conTrans) => {
+    if(!c.mascara){ toast("Este clip no tiene máscara"); return; }
+    const W = pRef.current.ancho || 1080, H = pRef.current.alto || 1920, t = c.transform || {};
+    const pre = { id: idNuevo(), nombre, W, H, mascara: copiaP(c.mascara),
+      ...(conTrans ? { transform: { escala: t.escala ?? 1, x: t.x || 0, y: t.y || 0, rot: t.rot || 0 } } : {}) };
+    const ya = (predef.mascaras || []).some(x=>x.nombre === nombre);
+    ponerPredef("mascaras", [...(predef.mascaras || []).filter(x=>x.nombre !== nombre), pre]);
+    toast(`Máscara «${nombre}» ${ya ? "reemplazada" : "guardada"}: sale en «Tus máscaras» en cualquier vídeo`);
+  };
+  const aplicarMascaraPredef = pre => {
+    const s = est.current.sel, W = pRef.current.ancho || 1080, H = pRef.current.alto || 1920;
+    let n = 0;
+    cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.tipo !== "video" || pi.bloqueada ? pi : {...pi, clips: pi.clips.map(c=>{ if(!s.has(c.id) || !c.ruta || c.efecto) return c; n++; return ponerMascara(c, pre, W, H); })})}));
+    toast(n ? `Máscara «${pre.nombre}» puesta en ${n} clip${n > 1 ? "s" : ""}${pre.transform ? " (con su sitio y tamaño)" : ""} · Ctrl+Z para deshacer` : "Elige los clips de vídeo en los que ponerla");
+    if(n) setPestInsp("mascara");
+  };
+  const quitarMascaraPredef = id => ponerPredef("mascaras", (predef.mascaras || []).filter(x=>x.id !== id));
   // ---- el volumen con puntos clave (◆): con puntos, mover la barra cambia el del cabezal (o pone uno)
   const tRelDe = c => Math.max(0, Math.min(M.largo(c), reloj.t - c.en));
   const ponerVol = (c, v, gesto) => {
@@ -761,7 +786,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           ["Eliminar y cerrar el hueco","Shift+Supr",eliminarCerrando],["Cerrar los huecos de esta pista","",()=>cerrarHuecos(new Set([menu.pista]))],
           ["Elegir todo del cabezal en adelante","A",()=>elegirDesdeAqui(reloj.t)],
           ["Copiar atributos","Ctrl+Alt+C",copiarAtributos],
-          ...(portaAtrib.current ? [["Pegar atributos de «" + portaAtrib.current.de + "»","Ctrl+Alt+V",()=>pegarAtributos()],["Pegar solo tamaño y posición","Ctrl+Alt+Shift+V",()=>pegarAtributos(true)]] : []),
+          ...(portaAtrib.current ? [["Pegar atributos de «" + portaAtrib.current.de + "»","Ctrl+Alt+V",()=>pegarAtributos()],["Pegar atributos en toda su pista","",()=>pegarAtributos(false, true)],["Pegar solo tamaño y posición","Ctrl+Alt+Shift+V",()=>pegarAtributos(true)]] : []),
           ...(elegidos.filter(c=>c.ruta && !c.imagen && !c.efecto).length > 1 ? [["Juntar como tomas (audición)","",()=>{ let n = 0; cambiar(q=>{ const [r, k] = M.juntarTomas(q, est.current.sel); n = k; return r; }); toast(n ? `Audición con ${n} tomas: cámbialas en Propiedades` : "Elige 2 o más clips de vídeo o audio"); setSel(new Set([elegidos.slice().sort((a,b)=>a.en-b.en)[0].id])); }]] : [])].map(([n,k,f])=>
           <button key={n} onClick={()=>{ setMenu(null); f(); }}><span>{n}</span><kbd>{k}</kbd></button>)}
       </div>
@@ -823,6 +848,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
       <div className="rd-medio-fila">
         <Biblioteca medios={medios} biblio={biblio} presets={presets} onMeter={meterFijo} onArchivos={estable("arch", meterArchivos)} onTexto={estable("tex", cual=>meterTexto(cual))}
           efectos={efectos} onEfecto={estable("efe", (e, s)=>meterEfecto(e, s))} estilosTexto={estilosTexto}
+          onQuitarTexto={estable("quitex", id=>setEstilosTexto(estilosTexto.filter(x=>x.id!==id)))}
           panelVoces={<PanelVoces info={voces} generar={estable("genvoz", generarVoz)} onMeter={estable("metvoz", meterVoz)}/>}
           panelGuion={<PanelGuion proyecto={p} reloj={reloj} onIr={t=>{ setJugando(0); ir(t); }}
             onQuitar={(rangos, aviso)=>{ setJugando(0); cambiar(q=>M.quitarTramos(q, rangos)); toast(aviso + " (Ctrl+Z para deshacer)"); }}
@@ -832,8 +858,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             ia={subsIa} setIa={setSubsIa} contexto={subsCtx} setContexto={setSubsCtx}
             onPlantilla={pid=>cambiarPistaSubs(()=>({plantilla:pid, estilo:{}}))} onEstilo={(patch, g)=>cambiarPistaSubs(x=>({estilo:{...(x.estilo||{}), ...patch}}), g)}
             onQuitar={()=>{ cambiar(q=>({...q, pistas: q.pistas.filter(x=>x.tipo!=="subtitulos")})); toast("Subtítulos quitados (Ctrl+Z para recuperarlos)"); }}
-            onGuardarPlantilla={estable("guardplant", async nombre=>{ try { const h = await deHecho(["redsubsguardar", nombre, pistaSubs.plantilla, JSON.stringify(pistaSubs.estilo || {}), String(subsMax)]);
-              setSubsInfo(h); cambiarPistaSubs(()=>({plantilla:h.id, estilo:{}})); setSubsPid(h.id); toast(`Plantilla «${nombre}» guardada`); } catch(e){} })}
+            onGuardarPlantilla={estable("guardplant", nombre=>guardarPlantillaSubs(nombre))}
             onBorrarPlantilla={async id=>{ try { setSubsInfo(await deHecho(["redsubsborrar", id])); toast("Plantilla quitada"); } catch(e){} }}/>}
           onMeterTodos={estable("todos", async r=>{ for(const m of r.clips) await meter(m, "video"); toast(`${r.clips.length} momentos al final de la principal, en tu orden`); })}/>
         <div className="rd-panel" style={{display:"flex",flexDirection:"column",minWidth:0,background:"#0b0b0b"}}>
@@ -866,7 +891,18 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           </div>
         </div>
         <div className="rd-panel rd-insp" style={{padding:12,display:"flex",flexDirection:"column",gap:10,fontSize:12.5,overflowY:"auto"}}>
-          <b style={{fontSize:13}}>{elegidos.length ? (uno ? uno.nombre : `${elegidos.length} elegidos`) : "Propiedades"}</b>
+          <div style={{display:"flex",alignItems:"center",gap:6}}>
+            <b style={{fontSize:13,flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{elegidos.length ? (uno ? uno.nombre : `${elegidos.length} elegidos`) : "Propiedades"}</b>
+            {uno && claseDe(uno) && <button onClick={copiarAtributos} className="rd-btn" style={{padding:"3px 8px",fontSize:11.5}}
+              title="Copia todo lo de este clip (posición y tamaño, máscara, color, audio, voz…) para pegarlo de una vez en otros (Ctrl+Alt+C)">{I.copiar} Copiar atributos</button>}
+          </div>
+          {/* 30-11 (4.23): lo copiado, con sus apartados, para pegarlo en todos los elegidos o en toda su pista */}
+          {portaAtrib.current && elegidos.length > 0 && <PanelAtributos pa={portaAtrib.current} marcados={marcadosAtrib} setMarcados={setMarcadosAtrib}
+            nElegidos={destinosAtrib(false)} nPista={destinosAtrib(true)} onPegar={enPista=>pegarAtributos(false, enPista)}
+            onCerrar={()=>{ portaAtrib.current = null; repintar(x=>x+1); }}/>}
+          {!uno && elegidos.some(c=>c.ruta && !c.efecto && (p.pistas.find(x=>x.id===c.pista) || {}).tipo === "video") &&
+            <ChipsMascaras lista={predef.mascaras} onAplicar={aplicarMascaraPredef} onQuitar={quitarMascaraPredef}
+              nElegidos={elegidos.filter(c=>c.ruta && !c.efecto && (p.pistas.find(x=>x.id===c.pista) || {}).tipo === "video").length}/>}
           {!elegidos.length && <div style={{color:"#888",lineHeight:1.6}}>Elige un clip para ver y cambiar sus propiedades.<br/>Todos los atajos, en Configuración del Studio.</div>}
           {!elegidos.length && <div style={{display:"flex",flexDirection:"column",gap:6,borderTop:"1px solid #222",paddingTop:8}}>
             <b style={{fontSize:12.5}}>Marcadores <span style={{color:"#777",fontWeight:400}}>· M pone uno en el cabezal</span></b>
@@ -885,7 +921,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             base={(plantillaDe(subsInfo, pistaSubs) || {}).estilo}
             onPos={pos=>cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.tipo!=="subtitulos" ? pi : {...pi, clips: pi.clips.map(x=>{ if(x.id!==uno.id) return x;
               const { pos: _, ...r } = x; return pos ? {...r, pos} : r; })})}))}
-            onCopiar={copiarAtributos} onPegar={()=>pegarAtributos()} pegarDe={portaAtrib.current && portaAtrib.current.sub ? portaAtrib.current.de : null}
+            onGuardarPlantilla={(nombre, estilo)=>guardarPlantillaSubs(nombre, estilo, uno.id)}
             onColor={(k, col)=>cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.tipo!=="subtitulos" ? pi : {...pi, clips: pi.clips.map(x=>x.id!==uno.id ? x : {...x,
               palabras: x.palabras.map((pp, j)=>j!==k ? pp : (col ? [pp[0], pp[1], pp[2], col] : [pp[0], pp[1], pp[2]]))})})}))}/>}
           {uno && uno.tipo === "texto" && <InspectorTexto c={uno} fuentes={fuentes} presets={presets} alGesto={alGesto} cambiarEstilo={cambiarEstilo} cambiarTexto={cambiarTexto} W={p.ancho} H={p.alto}
@@ -909,7 +945,8 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             onCara={uno.imagen ? null : o=>seguirCara(uno, o)} haciendoCara={haciendoCara}/>}
           {uno && uno.ruta && pestInsp==="velocidad" && <PanelVelocidad c={uno} alGesto={alGesto} cambiarClip={cambiarClip}/>}
           {uno && uno.ruta && pestInsp==="color" && esVideo && <PanelColor c={uno} alGesto={alGesto} cambiarClip={cambiarClip} reloj={reloj}/>}
-          {uno && uno.ruta && pestInsp==="mascara" && esVideo && <PanelMascara c={uno} W={p.ancho} H={p.alto} alGesto={alGesto} cambiarClip={cambiarClip}/>}
+          {uno && uno.ruta && pestInsp==="mascara" && esVideo && <PanelMascara c={uno} W={p.ancho} H={p.alto} alGesto={alGesto} cambiarClip={cambiarClip}
+            predef={predef.mascaras} onAplicarPredef={aplicarMascaraPredef} onQuitarPredef={quitarMascaraPredef} onGuardarPredef={(n, t)=>guardarMascaraPredef(uno, n, t)}/>}
           {(!uno || !uno.ruta || !["transformar","velocidad","color","mascara"].includes(pestInsp) || (["transformar","color","mascara"].includes(pestInsp) && !esVideo) || (pestInsp==="velocidad" && uno.imagen)) && <>
           {uno && <div style={{color:"#aaa",lineHeight:1.7,fontFamily:"ui-monospace, Consolas, monospace",fontSize:11.5}}>
             {uno.ruta ? <div style={{display:"grid",gridTemplateColumns:"auto 1fr",gap:"4px 8px",alignItems:"center",fontFamily:"system-ui",fontSize:12,color:"#ccc"}}>
@@ -954,8 +991,6 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
               {elegidos.some(c=>c.pista==="v1") && <button onClick={extraer} className="rd-ico" title="Extraer el audio a una pista (Ctrl+Shift+S)">{I.extraer}</button>}
               <button onClick={dividir} className="rd-ico" title="Dividir (Ctrl+B)">{I.dividir}</button>
               <button onClick={duplicar} className="rd-ico" title="Duplicar (Ctrl+D)">{I.duplicar}</button>
-              <button onClick={copiarAtributos} className="rd-ico" title="Copiar atributos: volumen, fundidos, mejora de voz, color, transformación… (Ctrl+Alt+C)" style={{fontSize:12,width:"auto",padding:"0 8px"}}>📋 Copiar</button>
-              <button onClick={()=>pegarAtributos()} className="rd-ico" title="Pegar atributos en los clips elegidos (Ctrl+Alt+V)" style={{fontSize:12,width:"auto",padding:"0 8px",opacity: portaAtrib.current ? 1 : 0.55}}>📥 Pegar</button>
               <button onClick={eliminar} className="rd-ico peligro" title="Eliminar (Supr)">{I.borrar}</button>
             </div>
             {uno && uno.ruta && !uno.imagen && !uno.efecto && <SeccionVoz c={uno} procesar={procesarVoz} toast={toast}

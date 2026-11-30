@@ -53,29 +53,35 @@ function Carpeta({ r, onAbrir, fav, onFav }) {
 }
 
 // los textos que se pueden meter: el normal y el de los títulos de los Shorts
-function Textos({ presets, onTexto, favs, onFav, soloFavs, vacio, estilos = [] }) {
+function Textos({ presets, onTexto, favs, onFav, soloFavs, vacio, estilos = [], onQuitar }) {
   if(!presets) return <div style={{fontSize:12.5,color:"#888",padding:8}}>Cargando…</div>;
   const todos = [
     { id:"titulo", nombre:"Título", ayuda:"Como los títulos de los Shorts: en la línea cámara/juego, una línea, contorno y sombra", estilo:presets.titulo, muestra:"Título del Short 😭" },
     { id:"normal", nombre:"Texto", ayuda:"Un texto normal en el centro (cámbiale lo que quieras)", estilo:presets.normal, muestra:"Texto" },
     // (8/11, fase 3) los estilos que guardaste tú, desde las propiedades de un texto
-    ...estilos.map(x=>({ id:"est:" + x.id, nombre:x.nombre, ayuda:"Tu estilo guardado", estilo:{color_borde:"#000", borde:0, ...x.estilo}, muestra:x.nombre })),
+    // (30-11, 4.23) los textos predefinidos: con su texto y lo que dura
+    ...estilos.map(x=>({ id:"est:" + x.id, propio:x, nombre:x.nombre, ayuda:`Tu texto predefinido${x.dur ? ` · ${(+x.dur).toFixed(1)} s` : ""}${x.texto ? "" : " (solo el estilo)"}`,
+      estilo:{color_borde:"#000", borde:0, ...x.estilo}, muestra:String(x.texto || x.nombre).split("\n")[0].slice(0, 24) })),
   ];
   const items = soloFavs ? todos.filter(it=>favs.includes(it.id)) : todos;
   if(!items.length) return vacio;
-  return items.map(it=>(
+  return <>
+    {!soloFavs && !estilos.length && <div style={{fontSize:11,color:"#888",lineHeight:1.5,padding:"2px 2px 4px"}}>Tus textos predefinidos salen aquí. Para crear uno: elige un texto en la línea de tiempo y, en Propiedades, «Textos predefinidos» › Guardar.</div>}
+    {items.map(it=>(
     <div key={it.id} data-medio draggable onDragStart={e=>{ e.dataTransfer.setData("application/x-randomeditor", JSON.stringify({texto:it.id, nombre:it.nombre})); e.dataTransfer.effectAllowed = "copy"; }}
       className="rd-medio" title={it.ayuda} style={{flexDirection:"column",alignItems:"stretch",padding:8,gap:6}}>
       <div style={{height:58,borderRadius:6,background:"repeating-linear-gradient(45deg,#1b1b1b 0 10px,#202020 10px 20px)",display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}>
         <span style={{fontFamily:familiaCss(it.estilo.fuente),fontSize:it.id==="titulo"?22:24,color:it.estilo.color,whiteSpace:"nowrap",
-          WebkitTextStroke:`${Math.max(2, it.estilo.borde/4)}px ${it.estilo.color_borde}`,paintOrder:"stroke fill",filter:it.estilo.sombra?"drop-shadow(1px 2px 0 rgba(0,0,0,.6))":undefined}}>{it.muestra}</span>
+          WebkitTextStroke:`${Math.max(2, (it.estilo.borde || 0)/4)}px ${it.estilo.color_borde || "#000"}`,paintOrder:"stroke fill",filter:it.estilo.sombra?"drop-shadow(1px 2px 0 rgba(0,0,0,.6))":undefined}}>{it.muestra}</span>
       </div>
       <div style={{display:"flex",alignItems:"center",gap:6}}>
         <div style={{flex:1,minWidth:0}}><div style={{fontSize:12,fontWeight:650}}>{it.nombre}</div><div style={{fontSize:10.5,color:"#8a8a8a",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{it.ayuda}</div></div>
         <Estrella on={favs.includes(it.id)} onClick={()=>onFav("texto", it.id)}/>
+        {it.propio && onQuitar && <button onClick={()=>{ if(window.confirm(`¿Quitar el texto predefinido «${it.nombre}»?`)) onQuitar(it.propio.id); }} className="rd-ico" style={{width:24,height:28}} title="Quitar este predefinido">{I.cerrar}</button>}
         <button onClick={()=>onTexto(it.id)} className="rd-ico" style={{width:28,height:28}} title="En el cabezal (Ctrl+T: texto normal)">{I.mas}</button>
       </div>
-    </div>));
+    </div>))}
+  </>;
 }
 
 // 31/10: los EFECTOS (reluciente, destellos...): solo el efecto o el efecto y su sonido, cada uno en su pista
@@ -109,7 +115,7 @@ const igualBiblio = (a, b) => Object.keys(b).every(k=>{
   return false;
 });
 export const Biblioteca = React.memo(BibliotecaBase, igualBiblio);
-function BibliotecaBase({ medios, biblio, presets, onMeter, onArchivos, onTexto, onMeterTodos, panelSubs, panelVoces, panelGuion, efectos, onEfecto, estilosTexto }) {
+function BibliotecaBase({ medios, biblio, presets, onMeter, onArchivos, onTexto, onMeterTodos, panelSubs, panelVoces, panelGuion, efectos, onEfecto, estilosTexto, onQuitarTexto }) {
   const [pestana, setPestana] = useState(()=>{ try { return localStorage.getItem("red_pestana") || "clips"; } catch(e){ return "clips"; } });
   const [cat, setCat] = useState("");
   const [busca, setBusca] = useState("");
@@ -170,7 +176,7 @@ function BibliotecaBase({ medios, biblio, presets, onMeter, onArchivos, onTexto,
         {cats.map(x=><button key={x} onClick={()=>setCat(x)} className={"rd-chip"+(cat===x?" on":"")}>{x} · {(lista||[]).filter(m=>m.categoria===x).length}</button>)}
       </div>}
       <div style={{overflowY:"auto",flex:1,padding:"4px 8px 8px",display:"flex",flexDirection:"column",gap:4}}>
-        {pestana==="texto" && <Textos presets={presets} onTexto={onTexto} favs={favsAqui} onFav={alternarFav} soloFavs={soloFavs} vacio={sinFavs} estilos={estilosTexto}/>}
+        {pestana==="texto" && <Textos presets={presets} onTexto={onTexto} favs={favsAqui} onFav={alternarFav} soloFavs={soloFavs} vacio={sinFavs} estilos={estilosTexto} onQuitar={onQuitarTexto}/>}
         {pestana==="subtitulos" && panelSubs && React.cloneElement(panelSubs, { favs: favsAqui, onFav: id=>alternarFav("subtitulos", id), soloFavs, vacioFavs: sinFavs })}
         {pestana==="voces" && panelVoces}
         {pestana==="guion" && panelGuion}

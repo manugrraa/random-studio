@@ -46,4 +46,8 @@ export const I = {
   exportar: S(<><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 15v4a2 2 0 002 2h10a2 2 0 002-2v-4"/></>, {w:15}),
   oir: S(<path d="M8 5v14l11-7z"/>, {fill:true, w:13}),
   parar: S(<path d="M6 6h12v12H6z"/>, {fill:true, w:13}),
+  // (30-11, 4.23) predefinidas y atributos
+  cerrar: S(<path d="M6 6l12 12M18 6L6 18"/>, {w:13}),
+  guardar: S(<><path d="M5 3h11l3 3v13a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></>, {w:14}),
+  mascara: S(<><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="5"/></>, {w:14}),
 };

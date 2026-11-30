@@ -1,5 +1,6 @@
 import React from "react";
-import { fin } from "./modelo";
+import { fin, largo } from "./modelo";
+import { I } from "./iconos";
 const { useState, useEffect, useLayoutEffect, useRef, useMemo } = React;
 
 /* RandomEditor · los TEXTOS (28/10, él: "un apartado de texto: texto normal y uno predefinido con la
@@ -161,6 +162,13 @@ export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, ca
   const e = c.estilo || {};
   const [busca, setBusca] = useState("");
   const [nomEst, setNomEst] = useState("");
+  const [conTexto, setConTexto] = useState(true);
+  // (30-11, 4.23) un texto predefinido: su estilo, su texto (si se quiere), lo que dura y el lienzo en que se hizo
+  const guardarPredef = () => { const n = nomEst.trim(); if(!n) return;
+    const viejo = estilos.find(y=>y.nombre === n);
+    setEstilos([...estilos.filter(y=>y.nombre !== n), { id: viejo ? viejo.id : Date.now().toString(36), nombre: n, estilo: {...e},
+      ...(conTexto && String(c.texto || "").trim() ? { texto: c.texto } : {}), dur: +largo(c).toFixed(3), W, H }]);
+    setNomEst(""); };
   const fam = useMemo(()=>{
     const q = busca.trim().toLowerCase();
     return (fuentes || []).filter(f=>!q || f.familia.toLowerCase().includes(q)).slice(0, 400);
@@ -175,19 +183,25 @@ export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, ca
     <div style={{display:"flex",flexDirection:"column",gap:10}}>
       <textarea value={c.texto} rows={3} className="rd-input" style={{resize:"vertical",fontFamily:"inherit",lineHeight:1.4}}
         onFocus={()=>alGesto("inicio")} onBlur={()=>alGesto("fin")} onChange={ev=>cambiarTexto(ev.target.value)} placeholder="Escribe el texto…"/>
-      {/* 8/11 (fase 3, CapCut «Mis estilos»): guardar el estilo de este texto y ponerlo en otros con un clic */}
-      {setEstilos && <div style={{display:"flex",flexDirection:"column",gap:5,border:"1px solid #262626",borderRadius:7,padding:7}}>
-        <span style={fila}><b style={{fontSize:12}}>Mis estilos</b><span style={{color:"#777",fontSize:10.5}}>clic = ponérselo a lo elegido</span></span>
+      {/* 8/11 (fase 3, CapCut «Mis estilos»): guardar el estilo de este texto y ponerlo en otros con un clic.
+          30-11 (4.23): TEXTOS PREDEFINIDOS, en un archivo (no en la ventana); guardan también el texto y lo que dura, y salen en
+          la Biblioteca › Texto para meterlos con un clic o arrastrándolos */}
+      {setEstilos && <div style={{display:"flex",flexDirection:"column",gap:6,border:"1px solid #262626",borderRadius:7,padding:8}}>
+        <span style={fila}><b style={{fontSize:12}}>Textos predefinidos</b><span style={{color:"#777",fontSize:10.5}}>clic = su estilo a lo elegido</span></span>
         {!!estilos.length && <div style={{display:"flex",flexWrap:"wrap",gap:4}}>
-          {estilos.map(x=><span key={x.id} style={{display:"inline-flex",alignItems:"center",gap:2}}>
-            <button className="rd-chip" onClick={()=>cambiarEstilo({...x.estilo})} title="Poner este estilo (fuente, tamaño, color, sombras, sitio y animación)"
+          {estilos.map(x=><span key={x.id} style={{display:"inline-flex",alignItems:"center",gap:1}}>
+            <button className="rd-chip" onClick={()=>cambiarEstilo({...x.estilo})} title="Ponerle este estilo a los textos elegidos (fuente, tamaño, color, contorno, sombras, sitio y animación)"
               style={{fontFamily:familiaCss(x.estilo.fuente),color:x.estilo.color || "#fff"}}>{x.nombre}</button>
-            <button className="rd-ico" style={{width:16,height:18,fontSize:11}} title="Quitar este estilo" onClick={()=>setEstilos(estilos.filter(y=>y.id!==x.id))}>×</button></span>)}
+            <button className="rd-ico" style={{width:18,height:20}} title="Quitar este predefinido" onClick={()=>{ if(window.confirm(`¿Quitar el texto predefinido «${x.nombre}»?`)) setEstilos(estilos.filter(y=>y.id!==x.id)); }}>{I.cerrar}</button></span>)}
         </div>}
         <div style={{display:"flex",gap:5}}>
-          <input value={nomEst} onChange={ev=>setNomEst(ev.target.value)} placeholder="Nombre (p. ej. «Ficha roja»)" className="rd-input" style={{flex:1,minWidth:0,padding:"4px 7px"}}/>
-          <button className="rd-btn" style={{padding:"4px 8px"}} disabled={!nomEst.trim()} onClick={()=>{ setEstilos([...estilos.filter(y=>y.nombre!==nomEst.trim()), {id:Date.now().toString(36), nombre:nomEst.trim(), estilo:{...e}}]); setNomEst(""); }}>Guardar</button>
+          <input value={nomEst} onChange={ev=>setNomEst(ev.target.value)} placeholder="Nombre (p. ej. «Título RandomVerso»)" className="rd-input" style={{flex:1,minWidth:0,padding:"4px 7px"}}
+            onKeyDown={ev=>{ if(ev.key==="Enter") guardarPredef(); }}/>
+          <button className="rd-btn" style={{padding:"4px 8px"}} disabled={!nomEst.trim()} onClick={guardarPredef} title="Con el mismo nombre, se reemplaza">{I.guardar} Guardar</button>
         </div>
+        <label style={{...fila,cursor:"pointer",fontSize:11.5,color:"#bbb"}}><span>Guardar también el texto («{String(c.texto || "").split("\n")[0].slice(0, 18)}»)</span>
+          <input type="checkbox" checked={conTexto} onChange={ev=>setConTexto(ev.target.checked)}/></label>
+        <div style={{fontSize:10.5,color:"#777",lineHeight:1.45}}>Se mete desde Biblioteca › Texto (clic en + o arrástralo a la línea de tiempo), con su estilo, su sitio y lo que dura.</div>
       </div>}
       <div style={{display:"flex",flexDirection:"column",gap:4}}>
         <span style={fila}>Fuente<span style={{color:"#999",fontSize:11}}>{actual ? `${actual.familia}${actual.estilo !== "Regular" ? " · " + actual.estilo : ""}` : ""}</span></span>

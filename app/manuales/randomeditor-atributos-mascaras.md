@@ -1,0 +1,59 @@
+# RandomEditor → atributos, máscaras y predefinidas
+
+**Qué hace (en sus palabras, 30-11):** «copiar todos los atributos de un clip y pegarlos de una vez en varios»; «las
+herramientas de la máscara tienen que ser perfectas»; «guardar una máscara como predefinida y en otros vídeos aplicarla
+con un clic»; «los textos y subtítulos predefinidos tienen que poder guardarse y reutilizarse».
+Caso real: vídeos verticales con su cámara recortada arriba (máscara en la capa de encima) y vídeos de RandomVerso debajo.
+
+## Copiar y pegar atributos (4.23)
+- `src/editor/Atributos.jsx`: `APARTADOS` por clase (`clip`, `texto`, `sub`), `copiarDe(c)` (copia el clip entero y anota
+  qué apartados tienen algo: `con`), `pegarEn(c, pa, ids)` (solo los apartados `ids`; lo que en el original está de serie
+  se borra en el destino, así sirve para quitar), `PanelAtributos` (el recuadro de Propiedades).
+- Apartados de un clip: Posición/tamaño/giro (`transform` + kf escala/x/y/rot/opacidad), Máscara, Color y filtro, Efecto
+  de entrada, Volumen/fundidos/silencio (+ kf vol), Mejora de voz, Velocidad (desmarcada de serie: cambia lo que dura).
+  Texto: Sitio y tamaño · Fuente/color/contorno/sombras (todo lo demás del estilo) · Animación. Subtítulo: su `pos`.
+- `RandomEditor.jsx`: `copiarAtributos` (botón «Copiar atributos» arriba del inspector, Ctrl+Alt+C, clic derecho),
+  `pegarAtributos(solo, enPista, ids)` (botón «Pegar en N elegidos», «Toda su pista», Ctrl+Alt+V; Ctrl+Alt+Shift+V = solo
+  sitio y tamaño), `marcadosAtrib` (los apartados marcados), `destinosAtrib`. El clip de origen nunca se pisa.
+
+## Máscaras (4.23)
+- `src/editor/Mascara.jsx`. El contorno sigue saliendo de `contorno()` = `clon/mascara.py` (no se añadieron campos: lo
+  que se ve es lo que se exporta). Unidades: px del lienzo del clip; `x`,`y` desde el centro; la libre guarda `puntos`
+  desde el centro.
+- `EditorMascara` (visor): asas en 4 lados y 4 esquinas (el lado de enfrente fijo), asa de giro (se pasa abajo si arriba
+  no cabe), etiqueta ancho × alto. Imán (`lineasIman`): bordes y centro del lienzo, del vídeo encajado (`natural`, lo pasa
+  Vista), del lienzo final si el clip está movido/ampliado, y la línea cámara/juego 738 en vertical. Shift = fino (¼),
+  Ctrl = desde el centro, Alt = sin imán. Sin giro, los bordes quedan SIEMPRE en píxeles enteros (el centro puede ir en ,5).
+  Libre: clic mete el punto en el lado más cercano; los puntos se pegan a bordes y a los otros puntos; doble clic quita.
+- `PanelMascara`: cada valor escrito (`Num`: Enter o al salir; ↑/↓ un paso, Shift ×10): Centro X/Y, Ancho, Alto y los
+  cuatro BORDES absolutos (Izquierda/Derecha/Arriba/Abajo, desde arriba a la izquierda), puntos de la libre uno a uno,
+  giro, redondeo, difuminado, invertir; «Centrar», «Todo el ancho», «Todo el alto».
+
+## Predefinidas (4.23)
+- Archivo: `<RandomClon>\_trabajo\random_editor\predefinidos.json` = `{ mascaras:[…], textos:[…] }`, por equipo (no viaja a
+  la nube). `electron/main.cjs` (`red-predef-leer` / `red-predef-guardar`; si está roto se aparta como `.roto-<ts>.json`),
+  `preload.cjs` (`redPredefLeer`, `redPredefGuardar`), `src/editor/predefinidos.js` (`usePredefinidos`, `ponerMascara`,
+  `estiloTextoPara`). Cada una guarda el lienzo `W×H` en que se hizo y se escala a otro tamaño.
+- **Máscara**: `{id, nombre, W, H, mascara, transform?}`. Se guarda en Propiedades › Máscara › «Guardar como predefinida»
+  (con o sin «el sitio y el tamaño del clip»; mismo nombre = reemplaza). Se pone con un clic en «Tus máscaras» (arriba de
+  la pestaña Máscara, o en el inspector con varios elegidos): `aplicarMascaraPredef` la pone en TODOS los clips de vídeo
+  elegidos; con `transform`, también su escala/x/y/giro (y quita sus kf de posición).
+- **Texto**: `{id, nombre, estilo, texto?, dur, W, H}`. Se guarda en el inspector del texto › «Textos predefinidos».
+  Sale en Biblioteca › Texto (clic en + o arrastrar): `meterTexto("est:<id>")` mete su texto, su estilo y lo que dura.
+  Antes (8/11) eran «Mis estilos» en el localStorage de la ventana y metían el NOMBRE como texto; se migran solos al
+  archivo la primera vez (la copia vieja queda en `red_estilos_texto_migrados`).
+
+## Pruebas
+Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
+(copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,
+plantilla de subtítulos desde una tarjeta) y `prueba_mascara.mjs` (asas: imán a 738, Shift, Alt, Ctrl, mover, giro, borde
+escrito). Ojo: las pruebas escriben en el `predefinidos.json` y `plantillas_subs.json` de verdad; borrar lo de prueba.
+En la ventana de pruebas (sin foco) `blur()` no dispara: probar los campos con Enter (keydown).
+
+## Trampas
+- `Num` aplica lo que hay ESCRITO en el campo (no el estado de React, que en un Enter rápido iba un paso por detrás).
+- Con el clip girado, el imán de los lados no actúa (los bordes no son rectos en el lienzo).
+- La lista de textos vacía era un `[]` nuevo en cada repintado: la Biblioteca (memo) se repintaba siempre → `VACIO`.
+
+## Historial
+- 4.23.0 (30-11): todo lo de arriba.

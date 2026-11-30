@@ -13,9 +13,9 @@
   - `plantillaDe` y `estiloTarjeta(pl, c)`.
   - `CapaSubtitulos`: el visor. Pinta fotograma a fotograma con `reloj.oir`. Al arrastrar: sin elegir esa tarjeta se mueven TODAS (`pista.estilo.x/y`, y las que tienen `pos` se desplazan lo mismo); si está elegida, solo las elegidas (su `pos`). Imán al centro.
   - `PanelSubtitulos`: la pestaña con las plantillas, el estilo de todas (Horizontal, Altura…) y «Todas a este sitio».
-  - `InspectorSub`: el texto, el color por palabra, y el sitio y tamaño propios (Como todos / Copiar / Pegar).
+  - `InspectorSub`: el texto, el color por palabra, el sitio y tamaño propios (Como todos) y (4.23) «Guardar como plantilla» desde esa tarjeta.
 - `src/editor/RandomEditor.jsx`:
-  - `copiarAtributos` y `pegarAtributos` (Ctrl+Alt+C / Ctrl+Alt+V y el clic derecho). Con una tarjeta de subtítulo copian y pegan `pos`.
+  - `copiarAtributos` y `pegarAtributos` (Ctrl+Alt+C / Ctrl+Alt+V, el clic derecho y, desde la 4.23, el recuadro de Propiedades: ver `randomeditor-atributos-mascaras.md`). Con una tarjeta de subtítulo copian y pegan `pos`.
   - Aquí se monta `InspectorSub` (onPos).
   - `generarSubs` lanza `redsubs`.
 - Vista.jsx monta `CapaSubtitulos` con sel, onElegir y onGesto.
@@ -26,3 +26,13 @@ Modo de pruebas con STUDIO_CAPTURA, STUDIO_EDITOR=1, **STUDIO_SEP="¦"** (si no,
 
 ## Plantillas propias
 «Guardar como plantilla» (clon.py redsubsguardar → `subtitulos.guardar_plantilla`) guarda `pista.estilo` (sitio común x/y incluido) con el nombre que él ponga, por ejemplo «Shorts arriba». Los `pos` de cada tarjeta NO van en la plantilla.
+
+### 4.23 (30-11): guardar el estilo de verdad
+Él ajustó UN subtítulo (altura y tamaño: eso va a la `pos` de la tarjeta) y no pudo guardarlo: el botón solo salía en la
+pestaña Subtítulos y solo si `pista.estilo` tenía cambios. Ahora:
+- `guardarPlantillaSubs(nombre, extra, idTarjeta)` en RandomEditor: plantilla = `pista.estilo` + (si se guarda desde una
+  tarjeta) su `pos`. Queda ELEGIDA (`setSubsPid`): la pista pasa a ella con `estilo:{}`, esa tarjeta pierde su `pos` (ya es
+  la de todos) y los próximos subtítulos se generan así. Mismo nombre = reemplaza (id `p_<nombre>`).
+- «Guardar como plantilla» sale siempre que haya subtítulos (pestaña Subtítulos) y en el inspector de una tarjeta.
+- La tarjeta de la plantilla elegida dice «Predeterminada». Las plantillas viven en `_trabajo/random_editor/plantillas_subs.json`
+  de cada equipo (las escribe `clon.py redsubsguardar`).

@@ -288,7 +288,7 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
         const c = pc && pc.clips.find(x=>sel.has(x.id) && tv >= x.en && tv < fin(x));
         const va = pc && pc.id !== "v1" ? capas.current[pc.id] : visible.current;
         const nat = va && (va.videoWidth || va.naturalWidth) ? [va.videoWidth || va.naturalWidth, va.videoHeight || va.naturalHeight] : natural;
-        if(c && editarMascara && c.mascara) return <EditorMascara c={c} tRel={tv - c.en} W={W} H={H} k={k} onGesto={onGesto} cambiarClip={cambiarClip}/>;
+        if(c && editarMascara && c.mascara) return <EditorMascara c={c} tRel={tv - c.en} W={W} H={H} k={k} natural={nat} onGesto={onGesto} cambiarClip={cambiarClip}/>;
         return c ? <Transformador c={c} tRel={tv - c.en} W={W} H={H} k={k} natural={nat} onGesto={onGesto} cambiarClip={cambiarClip}/> : null;
       })()}
       {guias && <div style={{position:"absolute",inset:0,pointerEvents:"none"}}>

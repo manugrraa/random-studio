@@ -153,6 +153,7 @@ export function PanelSubtitulos({ onPosTodas, info, pista, elegida, setElegida, 
   return (
     <div style={{display:"flex",flexDirection:"column",gap:10,paddingBottom:6}}>
       <div style={{fontSize:10.5,fontWeight:700,color:"#888",letterSpacing:0.4,padding:"4px 2px 0"}}>PLANTILLAS</div>
+      <div style={{fontSize:11,color:"#888",lineHeight:1.45}}>Clic en una = queda como predeterminada (los próximos subtítulos se generan con ella). Ajusta el estilo abajo o en un subtítulo y «Guardar como plantilla».</div>
       {soloFavs && !info.plantillas.some(pl=>favs.includes(pl.id)) && vacioFavs}
       {info.plantillas.filter(pl=>!soloFavs || favs.includes(pl.id)).map(pl=>{
         const on = (pista ? pista.plantilla : elegida) === pl.id;
@@ -165,7 +166,8 @@ export function PanelSubtitulos({ onPosTodas, info, pista, elegida, setElegida, 
             style={{width:"100%",flexDirection:"column",alignItems:"stretch",padding:8,gap:6,cursor:"pointer",textAlign:"left",borderColor:on?"rgba(212,175,55,0.7)":undefined,background:on?"rgba(212,175,55,0.08)":undefined}}
             title={pl.ayuda}>
             <div style={{height:50,borderRadius:6,background:"repeating-linear-gradient(45deg,#1b1b1b 0 10px,#202020 10px 20px)",display:"flex",alignItems:"center",justifyContent:"center",overflow:"hidden"}}><Muestra pl={pl} info={info}/></div>
-            <div style={{fontSize:12,fontWeight:650,color:on?"var(--gold)":"#eee"}}>{pl.nombre}{on ? " ✓" : ""}</div>
+            <div style={{fontSize:12,fontWeight:650,color:on?"var(--gold)":"#eee",display:"flex",justifyContent:"space-between",gap:6}}>{pl.nombre}
+              {elegida === pl.id && <span style={{fontSize:10,fontWeight:600,color:"var(--gold)"}} title="Los subtítulos nuevos se generan con esta">Predeterminada</span>}</div>
             <div style={{fontSize:10.5,color:"#8a8a8a",lineHeight:1.35}}>{pl.ayuda}</div>
           </button>
           </div>);
@@ -200,14 +202,14 @@ export function PanelSubtitulos({ onPosTodas, info, pista, elegida, setElegida, 
           <button onClick={()=>onPlantilla(pista.plantilla)} className="rd-btn" style={{flex:1,justifyContent:"center"}} title="Vuelve al estilo de la plantilla">Restablecer estilo</button>
           <button onClick={onQuitar} className="rd-btn" style={{flex:1,justifyContent:"center"}}>Quitar subtítulos</button>
         </div>
-        {onGuardarPlantilla && pista.estilo && Object.keys(pista.estilo).length > 0 && (nombrePl == null
+        {onGuardarPlantilla && (nombrePl == null
           ? <button onClick={()=>setNombrePl((actual ? actual.nombre : "Mi plantilla") + " (mía)")}
               className="rd-btn primario" style={{justifyContent:"center"}} title="Guarda este estilo como una plantilla más (sale en la lista para los próximos vídeos)">Guardar como plantilla</button>
           : <div style={{display:"flex",gap:6}}>
               <input autoFocus value={nombrePl} onChange={ev=>setNombrePl(ev.target.value)} className="rd-input" style={{flex:1,minWidth:0}} placeholder="Nombre de tu plantilla"
                 onKeyDown={ev=>{ ev.stopPropagation(); if(ev.key==="Enter" && nombrePl.trim()){ onGuardarPlantilla(nombrePl.trim()); setNombrePl(null); } if(ev.key==="Escape") setNombrePl(null); }} />
               <button onClick={()=>{ if(nombrePl.trim()){ onGuardarPlantilla(nombrePl.trim()); setNombrePl(null); } }} className="rd-btn primario">Guardar</button>
-              <button onClick={()=>setNombrePl(null)} className="rd-btn">✕</button>
+              <button onClick={()=>setNombrePl(null)} className="rd-ico" title="Cancelar">{"×"}</button>
             </div>)}
       </>}
     </div>);
@@ -215,8 +217,9 @@ export function PanelSubtitulos({ onPosTodas, info, pista, elegida, setElegida, 
 
 // ---- el inspector de una tarjeta
 const COLORES_PALABRA = [[null, "Normal"], ["#00ff1d", "Verde"], ["#ff0000", "Rojo"], ["#ffdd00", "Amarillo"]];
-export function InspectorSub({ c, alGesto, cambiar, onColor, base, onPos, onCopiar, onPegar, pegarDe }) {
+export function InspectorSub({ c, alGesto, cambiar, onColor, base, onPos, onGuardarPlantilla }) {
   const e = { ...(base || {}), ...(c.pos || {}) };
+  const [nombrePl, setNombrePl] = useState(null);
   const desl = (n, k, mn, mx, st, f) => <label style={{display:"flex",flexDirection:"column",gap:2,fontSize:11.5,color:"#aaa"}}>
     <span style={{display:"flex",justifyContent:"space-between"}}>{n}<b style={{color:"#ddd",fontWeight:600}}>{f(e[k] || 0)}</b></span>
     <input type="range" min={mn} max={mx} step={st} value={e[k] || 0} onPointerDown={()=>alGesto("inicio")} onPointerUp={()=>alGesto("fin")}
@@ -231,9 +234,18 @@ export function InspectorSub({ c, alGesto, cambiar, onColor, base, onPos, onCopi
         <div style={{fontSize:11,color:"#888",lineHeight:1.45}}>También puedes arrastrarlo en el visor mientras esté elegido (si eliges varios, se mueven juntos). Sin elegir nada, arrastrar mueve todos.</div>
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
           {c.pos && <button onClick={()=>onPos(null)} className="rd-btn" style={{flex:1,justifyContent:"center"}} title="Vuelve al sitio y tamaño de todos (los de la pestaña Subtítulos)">Como todos</button>}
-          {onCopiar && <button onClick={onCopiar} className="rd-btn" style={{flex:1,justifyContent:"center"}} title="Ctrl+Alt+C: copia su sitio y tamaño para pegarlo en otros subtítulos">Copiar atributos</button>}
-          {onPegar && pegarDe && <button onClick={onPegar} className="rd-btn" style={{flex:1,justifyContent:"center"}} title="Ctrl+Alt+V">Pegar de «{pegarDe}»</button>}
         </div>
+        {/* 30-11 (4.23, él: «ajusté un subtítulo y no pude guardarlo como predefinido»): este, como plantilla para todos */}
+        {onGuardarPlantilla && (nombrePl == null
+          ? <button onClick={()=>setNombrePl("Mis subtítulos")} className="rd-btn primario" style={{justifyContent:"center"}}
+              title="Guarda el estilo de los subtítulos con el sitio y el tamaño de este como plantilla: todos pasan a verse así y los próximos se generan ya así">Guardar como plantilla</button>
+          : <div style={{display:"flex",gap:6}}>
+              <input autoFocus value={nombrePl} onChange={ev=>setNombrePl(ev.target.value)} className="rd-input" style={{flex:1,minWidth:0}} placeholder="Nombre de la plantilla"
+                onFocus={ev=>ev.target.select()} onKeyDown={ev=>{ ev.stopPropagation(); if(ev.key==="Enter" && nombrePl.trim()){ onGuardarPlantilla(nombrePl.trim(), c.pos || {}); setNombrePl(null); } if(ev.key==="Escape") setNombrePl(null); }}/>
+              <button onClick={()=>{ if(nombrePl.trim()){ onGuardarPlantilla(nombrePl.trim(), c.pos || {}); setNombrePl(null); } }} className="rd-btn primario">Guardar</button>
+              <button onClick={()=>setNombrePl(null)} className="rd-ico" title="Cancelar">{"×"}</button>
+            </div>)}
+        <div style={{fontSize:11,color:"#888",lineHeight:1.45}}>Para ponerle este sitio a otros: «Copiar atributos» arriba, elige los demás y «Pegar».</div>
       </div>}
       <textarea value={c.texto} rows={2} className="rd-input" style={{resize:"vertical",fontFamily:"inherit",lineHeight:1.4}}
         onFocus={()=>alGesto("inicio")} onBlur={()=>alGesto("fin")} onChange={ev=>cambiar(ev.target.value)}/>

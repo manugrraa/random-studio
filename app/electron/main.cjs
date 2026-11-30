@@ -536,6 +536,26 @@ ipcMain.handle("red-lista", async () => {
     return { lista: l };
   } catch (x) { return { error: x.message }; }
 });
+// 30-11 (4.23, él: «guardar una máscara como predefinida y en otros vídeos aplicarla con un clic»): las PREDEFINIDAS
+// del RandomEditor (máscaras, textos…), para cualquier proyecto. Un JSON por equipo: { mascaras:[…], textos:[…] }
+const RED_PREDEF = () => path.join(CLON_DIR, "_trabajo", "random_editor", "predefinidos.json");
+function redPredefLeer() {
+  const f = RED_PREDEF();
+  if (!fs.existsSync(f)) return {};
+  try { return JSON.parse(fs.readFileSync(f, "utf8")) || {}; }
+  catch (x) { try { fs.renameSync(f, f.replace(/\.json$/, ".roto-" + Date.now() + ".json")); } catch (y) {} return {}; }   // (roto: se aparta, nunca se pisa a ciegas)
+}
+ipcMain.handle("red-predef-leer", async () => { try { return { datos: redPredefLeer() }; } catch (x) { return { error: x.message, datos: {} }; } });
+ipcMain.handle("red-predef-guardar", async (e, tipo, lista) => {
+  try {
+    const k = String(tipo || "").replace(/[^a-z_]/gi, "");
+    if (!k) return { error: "Tipo de predefinida vacío" };
+    const d = redPredefLeer(); d[k] = Array.isArray(lista) ? lista : [];
+    const f = RED_PREDEF(); fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f + ".tmp", JSON.stringify(d, null, 1), "utf8"); fs.renameSync(f + ".tmp", f);
+    return { datos: d };
+  } catch (x) { return { error: x.message }; }
+});
 // 28/10, él: "en el editor añade la opción de poder exportar como vídeo": a donde él elija
 ipcMain.handle("red-elegir-destino", async (e, nombre) => {
   // (4/11) por defecto, en la carpeta de salida del perfil (Editados\<perfil>)
