@@ -146,6 +146,19 @@ para él ya están gastados. Y la gráfica no enseñaba el pico real del día (2
   En el navegador a 375 px con un BBVA simulado: 126 € con «87,34 € retenidos», «⏳ Retenido» en Movimientos, pico del día
   en el globo, gráfica a todo el ancho y la página quieta.
 
+## Retenidos a mano (4.28.2, 1-12)
+Su caso real: BBVA 79,94 € y RandomCash 169,94 €: 90 € retenidos. La última lectura era de antes de la 4.28.1, y además puede
+que el BBVA por Enable Banking no dé el disponible ni liste lo retenido. Por eso:
+- **A mano**: en Inicio «＋ Apuntar dinero retenido», y en cualquier gasto la casilla «⏳ Retenido» (`pendiente: true`, id
+  normal). Cuenta ya como gastado. En una cuenta enlazada al banco el saldo se cuadra SIN los retenidos si el banco da el
+  contable (así se restan encima) y CON ellos si da el disponible (ya los resta: no se resta dos veces, y entran en
+  `listado` para no crear «Retenido por el banco»). Se quita solo cuando entra un cargo del banco del mismo importe entre 2
+  días antes y 15 después. Los retenidos del banco (`pend:…`) los sigue quitando el banco; los de a mano, no.
+- **Diagnóstico sin cifras** en la fila `cash_banco` (`datos.diag`: `tiposSaldo` por cuenta y cuántos pendientes listó) para
+  saber qué da el BBVA de verdad: `select datos->'diag' from cash_banco`.
+- Pruebas: 5 más (sin retenido 169,94; con 90 a mano 79,94; releer no lo quita; cobrado se va sin duplicar; disponible + a
+  mano sin restar dos veces).
+
 ## Fases
 1. (4.19.0) Esto.
 2. (4.21.0) BBVA automático por el servidor: ver arriba.
