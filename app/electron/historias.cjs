@@ -1515,9 +1515,20 @@ ipcMain.handle("estudio-ideas-juntar", async (e, deNube) => {
   return { ok: true, ideas: juntas, cambiado };
 });
 
-ipcMain.handle("estudio-ideas-generar", async (e, cuantas, pista, comentarios) => {
+// (30-11, Manu: «elegir el tipo y que cada pulsación pida SOLO 2 ideas de ese tipo, para gastar menos») opciones.tipo =
+// anime | miedo | aleatoria (sin él, el reparto de siempre); opciones.viral = un viral de la lista «Virales»: UNA idea sobre él
+ipcMain.handle("estudio-ideas-generar", async (e, cuantas, pista, comentarios, opciones) => {
   if (ideasProc) return { ok: false, error: "Ya está generando ideas" };
   const n = Math.max(1, Math.min(10, Number(cuantas) || 5));
+  const op = opciones && typeof opciones === "object" ? opciones : {};
+  const tipo = ["anime", "miedo", "aleatoria"].includes(op.tipo) ? op.tipo : "";
+  const viral = op.viral && typeof op.viral === "object" && op.viral.titulo ? op.viral : null;
+  const deTipo = tipo ? `\n\nREPARTO DE ESTA TANDA (manda sobre el punto 8 del reparto): las ${n} ideas son TODAS de tipo "${tipo}".` : "";
+  const deViral = viral ? `\n\nTEMA OBLIGATORIO: UN VIRAL DE AHORA MISMO. La idea gira en torno a este viral (que se reconozca al instante), adaptado a nuestras reglas de siempre; nada de política ni temas sensibles:
+- Viral: ${String(viral.titulo).slice(0, 200)}
+- Qué es: ${String(viral.resumen || "").slice(0, 600)}
+- Por qué está de moda: ${String(viral.por_que || "").slice(0, 400)}
+- Dónde: ${String(viral.plataforma || "").slice(0, 60)}` : "";
   const sender = e.sender;
   // (5/11, él: "añadir ideas de gente que sugiera temas en los comentarios"): los comentarios recientes del canal
   const coms = Array.isArray(comentarios) ? comentarios.filter(c => c && c.texto).slice(0, 60) : [];
@@ -1527,7 +1538,7 @@ y propón menos). En cada idea que salga de un comentario añade el campo "de" c
 "comentario" con su frase tal cual:\n` + coms.map(c => "- @" + String(c.autor || "alguien").slice(0, 40) + ": " + String(c.texto).replace(/\s+/g, " ").slice(0, 220)).join("\n") : "";
   const registro = registroUsadas(), competencia = titulosCompetencia();
   const prompt = instrucciones("reglas") + "\n\n---\n\n" + instrucciones("ideas") + `\n\nPropón ${n} ideas.` + (pista ? `\nPista del usuario: ${String(pista).slice(0, 500)}` : "")
-    + deComentarios + `\nFecha de hoy: ${new Date().toISOString().slice(0, 10)}.`
+    + deComentarios + deTipo + deViral + `\nFecha de hoy: ${new Date().toISOString().slice(0, 10)}.`
     // (29-11, Fase 5, Manu: «un registro de ideas usadas para no repetir… no quiero que se repita la misma idea dos veces»):
     // Claude recibe el REGISTRO (ideas creadas, en la cola o descartadas y los títulos de las historias que existen) y, al
     // volver, se quitan las que se parezcan demasiado a algo del registro. Cada idea de anime lleva el nombre de su anime.
@@ -1536,7 +1547,8 @@ y propón menos). En cada idea que salga de un comentario añade el campo "de" c
     + (competencia.length ? `\n\nYA LO HAN HECHO OTROS CANALES (análisis semanal de la competencia: NO hagas la misma historia que ellos; busca otro ángulo):\n` + competencia.slice(0, 150).map(x => "- " + x).join("\n") : "");
   ideasProc = claude.generar(prompt, { cwd: raiz(), herramientas: "lectura", segundos: 900, perfil: "randomhistorias" })   // (30-11) de la cuenta de RandomHistorias
     .then(txt => {
-      const todas = extraerJson(txt).map((x, i) => ({ id: "i" + Date.now().toString(36) + i, fecha: new Date().toISOString(), estado: "nueva", ...x, cambio: Date.now() }));
+      const todas = extraerJson(txt).map((x, i) => ({ id: "i" + Date.now().toString(36) + i, fecha: new Date().toISOString(), estado: "nueva", ...x,
+        ...(tipo && !x.tipo ? { tipo } : {}), ...(viral ? { viral: String(viral.titulo).slice(0, 200), viralId: viral.id || null } : {}), cambio: Date.now() }));
       const nuevas = todas.filter(x => !repetida(x.titulo, registro) && !repetida(x.titulo, competencia));
       if (nuevas.length < todas.length) registroAnotar("ideas: quitadas " + (todas.length - nuevas.length) + " repetidas del registro de usadas");
       escribirJson(ideasArchivo(), [...nuevas, ...leerIdeas()]);
@@ -1561,6 +1573,36 @@ ipcMain.handle("estudio-idea-borrar", async (e, ideaId) => {
   escribirJson(ideasArchivo(), leerIdeas().filter(x => x.id !== ideaId));
   try { const b = leerJson(borradasArchivo(), {}) || {}; b[String(ideaId)] = Date.now(); escribirJson(borradasArchivo(), Object.fromEntries(Object.entries(b).sort((x, y) => y[1] - x[1]).slice(0, 1000))); } catch (x) {}
   return { ok: true };
+});
+
+/* (30-11, Manu/Maggi: «lunes y jueves Maggi analiza lo viral sano de todas las plataformas… una lista Virales: título,
+ * al desplegar un resumen, fecha, plataforma y fuente; botón Crear idea y botón descartar»). Viven en estudio/virales.json
+ * (las manda tools/estudio/mandar_viral.py desde una sesión de Claude) y se juntan con la nube como las ideas.
+ * estado: nuevo | usado (ya tiene idea) | descartado. */
+const viralesArchivo = () => path.join(estudioDir(), "virales.json");
+const leerVirales = () => { const v = leerJson(viralesArchivo(), []); return Array.isArray(v) ? v : []; };
+ipcMain.handle("estudio-virales", async () => ({ ok: true, virales: leerVirales() }));
+ipcMain.handle("estudio-viral-poner", async (e, id, cambios) => {
+  const vs = leerVirales(), i = vs.findIndex(x => x.id === id);
+  if (i < 0) return { ok: false, error: "viral no encontrado" };
+  const c = cambios || {}, ok = {};
+  if (["nuevo", "usado", "descartado"].includes(c.estado)) ok.estado = c.estado;
+  if (typeof c.ideaId === "string") ok.ideaId = c.ideaId.slice(0, 40);
+  vs[i] = { ...vs[i], ...ok, cambio: Date.now() };
+  escribirJson(viralesArchivo(), vs);
+  return { ok: true, virales: vs };
+});
+ipcMain.handle("estudio-virales-juntar", async (e, deNube) => {
+  const porId = new Map(leerVirales().map(v => [v.id, v]));
+  let cambiado = false;
+  for (const n of Array.isArray(deNube) ? deNube : []) {
+    if (!n || typeof n.id !== "string" || !n.titulo) continue;
+    const l = porId.get(n.id);
+    if (!l || (Number(n.cambio) || 0) > (Number(l.cambio) || 0)) { porId.set(n.id, n); cambiado = true; }
+  }
+  const juntos = [...porId.values()].sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || ""))).slice(0, 300);
+  if (cambiado) escribirJson(viralesArchivo(), juntos);
+  return { ok: true, virales: juntos, cambiado };
 });
 
 function slugDe(t) {
@@ -2045,5 +2087,9 @@ function liberarStudio(t, sender) {
   if (tarea === t) tarea = null;
   try { sacarDeCola(sender || (t && t.sender)); } catch (e) {}
 }
-module.exports = { etapasDe, reservarStudio, liberarStudio, emitir, claveFish, urlArchivo, ocupadaHistorias: () => !!(tarea || fondo || empaquetando) };   // (29-11) la cola de ReachIt espera mientras hay una historia en marcha
+module.exports = { etapasDe, reservarStudio, liberarStudio, emitir, claveFish, urlArchivo, ocupadaHistorias: () => !!(tarea || fondo || empaquetando),
+  // (30-11, él: «los de Carental están en la cola pero no se hace ninguno»): el Ordenador siempre tiene alguna historia en
+  // marcha, y la cola esperaba a que no hubiera NINGUNA. Ahora solo espera si una historia usa Roblox Studio (escena,
+  // animatic, render) o se está empaquetando; con el guion o las voces, monta a la vez.
+  studioOcupado: () => !!(fondo || empaquetando || (tarea && USAN_STUDIO.includes(tarea.etapa))) };   // (29-11) la cola de ReachIt espera mientras hay una historia en marcha
 

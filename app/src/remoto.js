@@ -69,7 +69,7 @@ async function ejecutar(o) {
     // (9-11) un pedido que no llegó a empezar no tiene historia: no hay nada que parar (antes, sin id, se paraba TODO lo de
     // este equipo, aunque fuera otra historia)
     case "cancelar": return a.historia || !a.pedido ? s.historiasCancelar(a.historia || undefined) : { ok: true, nada: true };
-    case "ideas_generar": return s.estudioIdeasGenerar(Number(a.n) || 5, String(a.pista || ""));
+    case "ideas_generar": return s.estudioIdeasGenerar(Number(a.n) || 5, String(a.pista || ""), null, { tipo: a.tipo || "" });   // (30-11) por tipo
     case "idea_poner": return s.estudioIdeaPoner(a.id, { estado: a.estado });
     // (v3.38.1: ya no hay orden «crear»: toda historia nueva pasa por la cola, que es la que impide repetirlas)
     case "borrar": return Array.isArray(a.ids) ? borrarVarias(a.ids.map(String).filter(x => /^\d{2}_[\w-]+$/.test(x)).slice(0, 200)) : borrarHistoria(a.id);

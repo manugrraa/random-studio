@@ -117,7 +117,13 @@ contextBridge.exposeInMainWorld("studioFS", {
   estudioIdeasJuntar: (deNube) => ipcRenderer.invoke("estudio-ideas-juntar", deNube),
   estudioCompetencia: () => ipcRenderer.invoke("estudio-competencia"),   // (29-11) análisis semanal de la competencia
   estudioCompetenciaGuardar: (d) => ipcRenderer.invoke("estudio-competencia-guardar", d),
-  estudioIdeasGenerar: (n, pista, comentarios) => ipcRenderer.invoke("estudio-ideas-generar", n, pista, comentarios),
+  estudioIdeasGenerar: (n, pista, comentarios, opciones) => ipcRenderer.invoke("estudio-ideas-generar", n, pista, comentarios, opciones),   // (30-11) opciones: { tipo, viral }
+  checklistsEntrada: () => ipcRenderer.invoke("checklists-entrada"),                 // (30-11) buzón de las checklists
+  checklistsHechos: (archivos) => ipcRenderer.invoke("checklists-hechos", archivos),
+  checklistsEspejo: (datos) => ipcRenderer.invoke("checklists-espejo", datos),
+  estudioVirales: () => ipcRenderer.invoke("estudio-virales"),                                                      // (30-11) lista «Virales»
+  estudioViralPoner: (id, cambios) => ipcRenderer.invoke("estudio-viral-poner", id, cambios),
+  estudioViralesJuntar: (deNube) => ipcRenderer.invoke("estudio-virales-juntar", deNube),
   estudioIdeaPoner: (id, cambios) => ipcRenderer.invoke("estudio-idea-poner", id, cambios),
   estudioBorrar: (id) => ipcRenderer.invoke("estudio-borrar", id),
   historiasPararTodo: () => ipcRenderer.invoke("historias-parar-todo"),

@@ -14,6 +14,7 @@ import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
 import { iniciarVigilante } from "./vigilante";
 import { AvisoActualizacion } from "./actualizar";
 import { UsoClaude } from "./uso_claude";
+import { ChecklistsView } from "./checklists";
 import { EstadoHistoriasLateral } from "./cola";
 import { RandomChatView, useSesionChat } from "./randomchat";
 import { ConfigView, GlobalSearch } from "./ajustes";
@@ -851,6 +852,8 @@ export function App() {
     {id:"convertidor", desc:"YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
     {id:"randomchat", desc:"El chat de los directos, en su propia ventana", label:"RandomChat", icon:Icons.chat, grupo:"produccion", pc:true},
     {id:"agent", desc:"Plantillas para Claude", label:"Agente", icon:Icons.sparkles, grupo:"asistente"},
+    // (30-11, 4.22.0) una checklist por apartado (RandomHistorias, RandomCash, RandomStudio…), la misma en todos los perfiles y el móvil
+    {id:"checklists", desc:"Lo pendiente de cada apartado", label:"Checklists", icon:Icons.tasks, grupo:"asistente"},
     ...(esAdmin(rolEquipo) ? [{id:"cash", desc:"Tus cuentas, cifradas", label:"RandomCash", icon:Icons.chart, grupo:"asistente"}] : []),
     ...(esAdmin(rolEquipo) ? [{id:"admin", desc:"Equipos, cuentas y accesos", label:"Administración", icon:Icons.shield, grupo:"abajo", badge:solicitudes}] : []),
     {id:"config", desc:"Cuenta, apartados y ajustes", label:"Configuración", icon:Icons.gear, grupo:"abajo"},
@@ -1287,6 +1290,7 @@ export function App() {
         {view==="tasks" && <TasksView taskLists={taskLists} setTaskLists={setTaskLists} dailyArchive={dailyArchive} toast={toast} onTaskDeleted={(id)=>addTomb(id,"task")} onListDeleted={(id)=>addTomb(id,"list")} askConfirm={(cfg)=>setConfirm({...cfg, onConfirm:()=>{ cfg.onConfirm(); setConfirm(null); }})}/>}
         {view==="stats" && <EstadisticasRedes videos={videos} goals={goals} onConnect={connectGoogle} toast={toast}/>}
         {view==="scheduled" && <ScheduledView videos={videos} trashYtIds={trash.map(t=>t.youtubeId).filter(Boolean)} onOpen={setEditing} onUpdateVideo={(id,patch)=>setVideos(vs=>vs.map(v=>v.id===id?{...v,...patch,updatedAt:Date.now()}:v))} onAddVideos={(nuevos)=>setVideos(vs=>[...vs, ...nuevos])} subHistory={subHistory} onRecordSubs={recordSubs} onConnect={connectGoogle} formats={formats} toast={toast} goals={goals} setGoals={setGoals}/>}
+        {view==="checklists" && <ChecklistsView toast={toast}/>}
         {view==="agent" && <AgentView promptTemplates={promptTemplates} setPromptTemplates={setPromptTemplates} toast={toast}/>}
         {view==="directos" && <DirectosView toast={toast}/>}
         {view==="clips" && <ClipsView toast={toast}/>}

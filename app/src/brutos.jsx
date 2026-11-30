@@ -188,7 +188,9 @@ export function BrutosView({ toast }) {
   const [sel, setSel] = useState(new Set());
   const [abierta, setAbierta] = useState(null);           // id de la carpeta abierta a la derecha
   // (29-11, Fase 4) filtros en desplegables: qué grabación y qué clips se ven (antes: «Ver también los descartados»)
-  const [mostrar, setMostrar] = useState(() => ls("rds_brutos_mostrar", "sinusar"));
+  // (30-11, él: «me gustaba como estaba antes: te señalaba en qué carpeta se habían metido, pero no se movían de su grabación»)
+  // por defecto se ven TODOS, cada uno en su grabación con «▸ carpeta»; «sin usar» sigue en el desplegable (clave nueva: vuelve a «todos»)
+  const [mostrar, setMostrar] = useState(() => ls("rds_brutos_mostrar2", "todos"));
   const [grabacion, setGrabacion] = useState("");
   const [filtroCarpetas, setFiltroCarpetas] = useState("todas");
   const [mas, setMas] = useState(false);
@@ -196,7 +198,7 @@ export function BrutosView({ toast }) {
   const [estrecho, setEstrecho] = useState(() => window.matchMedia && window.matchMedia("(max-width: 760px)").matches);
   useEffect(() => { if (!window.matchMedia) return; const m = window.matchMedia("(max-width: 760px)"); const h = () => setEstrecho(m.matches); m.addEventListener("change", h); return () => m.removeEventListener("change", h); }, []);
   const [pestana, setPestana] = useState("videos");
-  useEffect(() => { try { localStorage.setItem("rds_brutos_mostrar", mostrar); } catch (e) {} }, [mostrar]);
+  useEffect(() => { try { localStorage.setItem("rds_brutos_mostrar2", mostrar); } catch (e) {} }, [mostrar]);
   const [nombrando, setNombrando] = useState(null);       // nombre de la carpeta nueva que se está escribiendo
   const [plegados, setPlegados] = useState(() => new Set(JSON.parse(ls("rds_brutos_plegados", "[]"))));
   const [viendo, setViendo] = useState(null);             // bruto que se está viendo
@@ -420,8 +422,22 @@ export function BrutosView({ toast }) {
     Los brutos se montan en el PC, que es donde están los vídeos y tu Claude. Ábrelo desde RandomStudio de escritorio.</div>;
 
   const totalBrutos = (dias || []).reduce((a, d) => a + d.brutos.length, 0);
+  // (30-11, él: «están en la cola pero no se hace ninguno»): quién monta la cola, a la vista (antes, escondido en «⋯»)
+  const enCola = negocio ? est.carpetas.filter(c => c.estado === "en cola").length : 0;
+  const mont = est.montador, montVivo = mont && Date.now() - Date.parse(mont.visto || 0) < 15 * 60000;
+  const avisoCola = negocio && (enCola > 0 || montador) && (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 14px", borderRadius: 12, fontSize: 13,
+      background: montVivo ? "rgba(74,222,128,.08)" : "rgba(251,146,60,.1)", border: "1px solid " + (montVivo ? "rgba(74,222,128,.3)" : "rgba(251,146,60,.4)") }}>
+      {montVivo
+        ? <span>🖥 Monta la cola: <b>{mont.nombre}</b> · activo {(() => { const m = Math.round((Date.now() - Date.parse(mont.visto)) / 60000); return m < 1 ? "ahora" : "hace " + m + " min"; })()}{enCola ? " · " + enCola + " en cola (las monta de una en una; espera si una historia está usando Roblox Studio)" : ""}</span>
+        : <span>⚠️ <b>{enCola} carpeta{enCola === 1 ? "" : "s"} en cola</b> y ningún PC está montando la cola{mont ? " (el último fue " + mont.nombre + ", " + new Date(mont.visto).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + ")" : ""}. Actívalo en el PC que esté siempre encendido.</span>}
+      <span style={{ flex: 1 }} />
+      {enPC && <button onClick={() => { ponerMontador(!montador); toast(!montador ? "Este PC monta ya la cola (en cualquier perfil; empieza en menos de un minuto)" : "Este PC ya no monta la cola"); }}
+        style={{ ...boton(montador), padding: "5px 11px", fontSize: 12.5 }}>{montador ? "✓ Este PC monta la cola" : "Que este PC monte la cola"}</button>}
+    </div>);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {avisoCola}
       {/* (29-11, Fase 4) sin título repetido: el título está en la cabecera; aquí sus acciones (portal) y una barra de filtros */}
       <AccionesDeVista>
         {negocio && <button onClick={() => abrirCarpetaDrive([])} title="La carpeta de Drive donde subes los brutos de este negocio (cada subcarpeta = una grabación)"
@@ -641,7 +657,7 @@ export function BrutosView({ toast }) {
                     </span>); })}
                   {c.clips.length > 8 && <span style={{ fontSize: 11, color: "var(--text-3)", alignSelf: "center" }}>+{c.clips.length - 8}</span>}
                 </div>}
-                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
+                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}
               </div>);
@@ -669,7 +685,8 @@ export function BrutosView({ toast }) {
     </div>);
 }
 
-function DetalleCarpeta({ c, porRel, ponerCar, montar, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
+// (30-11) «preparando» le llega por props: en la 4.19.0 se usaba sin pasarlo y al abrir una carpeta la app se quedaba en negro
+function DetalleCarpeta({ c, porRel, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
   const [nota, setNota] = useState(c.nota || "");
   const [tit, setTit] = useState({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" });
   const [nomC, setNomC] = useState(c.nombre || "");   // (30-11) antes se guardaba en la nube con cada letra

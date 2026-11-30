@@ -44,3 +44,11 @@ Leer antes de tocar `src/brutos.jsx`, `src/brutos_drive.js`, `src/salida_drive.j
 - Si Drive no lo deja reproducir (recién subido y sin procesar, formato raro), sale el aviso y «Abrirlo en Drive».
 - **Terminados:** ▶ en cada fila (o clic en la miniatura) lo reproduce desde el disco.
 - Gasta conexión como verlo en Drive (1 min a 1080p ≈ 50-100 MB). No pasa por Supabase.
+
+## La cola de montaje (30-11, 4.22.0)
+- **Solo monta el PC marcado como montador** («Que este PC monte la cola»). Antes estaba escondido en «⋯» y las carpetas se quedaban «en cola» para siempre sin avisar. Ahora, si hay carpetas en cola, Brutos enseña arriba quién monta (y hace cuánto dio señales) o «⚠️ ningún PC está montando la cola» con el botón para activarlo.
+- El montador apunta en la nube que está vivo (`est.montador = { id, nombre, visto }`, como mucho una escritura cada 10 min por negocio).
+- **Ya no espera a que no haya NINGUNA historia**: solo si una historia usa Roblox Studio (escena, animatic, render) o se está empaquetando (`studioOcupado()` en historias.cjs). Con el guion o las voces, monta a la vez.
+- **Clips bajados de Drive**: tras un montaje bien hecho se BORRAN del PC los que bajó la cola (apuntados en `trabajo/brutos/bajados_cola.json`); nunca los que ya estaban en el PC; de Drive no se borra nada. Si falla, se quedan para reintentar sin volver a bajar. Ojo: para retocar ese montaje en el RandomEditor harían falta otra vez.
+- Brutos muestra por defecto TODOS los clips en su grabación (con «▸ carpeta»): meterlos en una carpeta de montaje NO los mueve en Drive (antes el filtro «sin usar» los escondía y parecía que la grabación desaparecía).
+- 4.19.0 dejó la app en negro al abrir una carpeta (`preparando` sin pasar a `DetalleCarpeta`): arreglado.

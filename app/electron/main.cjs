@@ -1040,6 +1040,7 @@ require("./carpetas.cjs");
 require("./contador.cjs");
 // v3.40 (Carental): perfiles locales (sin Google) y brutos para montar con el clon
 require("./brutos.cjs");
+require("./checklists.cjs");   // (30-11, 4.22.0) el buzón de las checklists (checklist.py desde las sesiones de Claude)
 require("./audio.cjs");
 // (16/11) solo en el modo de pruebas: perfil de CPU de una ventana (para medir la fluidez del editor sin adivinar)
 if (process.env.STUDIO_CAPTURA) ipcMain.handle("prueba-perfil", async (e, accion) => {

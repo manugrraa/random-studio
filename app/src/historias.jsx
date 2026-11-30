@@ -565,10 +565,55 @@ function TipoIdea({ i, grande }) {
 const animeCorto = (i) => String(i.anime || "").replace(/\s*\(.*$/, "").trim() || "Anime";
 const bordeTipo = (i) => { const t = TIPOS_IDEA[tipoIdea(i)]; return t ? t.color : null; };
 
+/* (30-11, Manu/Maggi) La lista «Virales»: lo viral sano de todas las plataformas que analiza Maggi lunes y jueves
+ * (tools/estudio/mandar_viral.py). Cada uno se despliega (qué es, por qué está de moda, plataforma, fuente, fecha);
+ * «Crear idea» pide a Claude una idea completa sobre él (sale en Ideas y sigue el proceso normal); «Descartar» lo aparta. */
+function ListaVirales({ virales, generando, onCrear, onPoner }) {
+  const [abiertos, setAbiertos] = useState({});
+  const [ver, setVer] = useState("nuevo");
+  const lista = (virales || []).filter(v => ver === "todos" ? true : (v.estado || "nuevo") === ver);
+  const fila = { display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderRadius: 11, background: "var(--card-2)", border: "1px solid var(--border)" };
+  const btn = (prim) => ({ fontSize: 12, fontWeight: 700, borderRadius: 8, padding: "5px 10px", border: "1px solid " + (prim ? "var(--gold)" : "var(--border)"), color: prim ? "var(--gold)" : "var(--text-2)" });
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 12, color: "var(--text-3)" }}>
+        {[["nuevo", "Por mirar"], ["usado", "Con idea"], ["descartado", "Descartados"], ["todos", "Todos"]].map(([k, t]) =>
+          <button key={k} onClick={() => setVer(k)} style={{ ...btn(ver === k), padding: "4px 9px" }}>{t} ({(virales || []).filter(v => k === "todos" || (v.estado || "nuevo") === k).length})</button>)}
+        <span style={{ flex: 1 }} />
+        <span>Los manda Maggi (lunes y jueves) con <code>tools/estudio/mandar_viral.py</code></span>
+      </div>
+      {!lista.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{ver === "nuevo" ? "No hay virales por mirar." : "Nada por aquí."}</div>}
+      {lista.map(v => {
+        const ab = !!abiertos[v.id];
+        return (
+          <div key={v.id} style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+            <div style={{ ...fila, cursor: "pointer", opacity: v.estado === "descartado" ? .55 : 1 }} onClick={() => setAbiertos(x => ({ ...x, [v.id]: !x[v.id] }))}>
+              <span style={{ fontSize: 11, color: "var(--text-3)", width: 12 }}>{ab ? "▼" : "▶"}</span>
+              <span style={{ fontSize: 11, fontWeight: 800, color: "#fb923c", flex: "none" }}>{v.plataforma || "Viral"}</span>
+              <b style={{ fontSize: 13.5, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.titulo}</b>
+              <span style={{ fontSize: 11.5, color: "var(--text-3)", flex: "none" }}>{v.fecha || ""}</span>
+              {v.estado === "usado" ? <span style={{ fontSize: 11.5, fontWeight: 700, color: "#4ade80" }}>✓ con idea</span>
+                : <button disabled={generando} onClick={(e) => { e.stopPropagation(); onCrear(v); }} style={{ ...btn(true), opacity: generando ? .5 : 1 }} title="Claude crea una idea completa sobre este viral (sale en Ideas)">💡 Crear idea</button>}
+              {v.estado === "descartado"
+                ? <button onClick={(e) => { e.stopPropagation(); onPoner(v, "nuevo"); }} style={btn(false)}>Recuperar</button>
+                : v.estado !== "usado" && <button onClick={(e) => { e.stopPropagation(); onPoner(v, "descartado"); }} style={btn(false)}>Descartar</button>}
+            </div>
+            {ab && <div style={{ padding: "10px 14px 12px 32px", fontSize: 13, color: "var(--text-2)", lineHeight: 1.55, display: "flex", flexDirection: "column", gap: 6 }}>
+              {v.resumen && <div><b style={{ color: "var(--text)" }}>Qué es: </b>{v.resumen}</div>}
+              {v.por_que && <div><b style={{ color: "var(--text)" }}>Por qué está de moda: </b>{v.por_que}</div>}
+              <div style={{ fontSize: 12, color: "var(--text-3)" }}>{[v.plataforma, v.fecha, v.de ? "lo mandó " + v.de : ""].filter(Boolean).join(" · ")}
+                {v.fuente && <> · <a href={/^https?:/.test(v.fuente) ? v.fuente : undefined} target="_blank" rel="noreferrer" style={{ color: "var(--gold)" }}>{/^https?:/.test(v.fuente) ? "fuente" : v.fuente}</a></>}</div>
+            </div>}
+          </div>);
+      })}
+    </div>);
+}
+
 function Ideas({ toast, onCreada }) {
   const [ideas, setIdeas] = useState(null);
   const [generando, setGenerando] = useState(false);
   const [pista, setPista] = useState("");
+  const [virales, setVirales] = useState([]);       // (30-11) lista «Virales» (la manda Maggi con mandar_viral.py)
   // (29-11, Fase 5) cada categoría es un APARTADO (y dentro de Anime, un apartado por anime); los filtros, en desplegables
   const [filtro, setFiltro] = useState("todas");
   const [tipoF, setTipoF] = useState(() => { try { return localStorage.getItem("rds_ideas_tipo") || "anime"; } catch (e) { return "anime"; } });
@@ -599,21 +644,39 @@ function Ideas({ toast, onCreada }) {
       const j = await SF().estudioIdeasJuntar(deNube);
       if (j.cambiado) setIdeas(j.ideas);
       const firma = (l) => JSON.stringify(l.map(i => [i.id, Number(i.cambio) || 0, i.estado]).sort());
-      if (firma(j.ideas) !== firma(deNube)) { await cloudSave(code, { ideas: j.ideas, guardado: new Date().toISOString() }); nubeFecha.current = await cloudFecha(code).catch(() => 0); }
+      // (30-11) los virales viajan en la misma copia que las ideas
+      const vNube = (nube && nube.data && Array.isArray(nube.data.virales)) ? nube.data.virales : [];
+      const jv = SF().estudioViralesJuntar ? await SF().estudioViralesJuntar(vNube) : { virales: vNube };
+      setVirales(jv.virales || []);
+      if (firma(j.ideas) !== firma(deNube) || firma(jv.virales || []) !== firma(vNube)) { await cloudSave(code, { ideas: j.ideas, virales: jv.virales || [], guardado: new Date().toISOString() }); nubeFecha.current = await cloudFecha(code).catch(() => 0); }
     } catch (e) { console.warn("ideas: no se pudo sincronizar", e.message); }
   }, []);
-  const cargar = useCallback(async (yaSubir) => { const r = await SF().estudioIdeas(); setIdeas(r.ideas); setGenerando(r.generando); sincronizar(yaSubir === true); }, [sincronizar]);
+  const cargar = useCallback(async (yaSubir) => { const r = await SF().estudioIdeas(); setIdeas(r.ideas); setGenerando(r.generando);
+    if (SF().estudioVirales) { const v = await SF().estudioVirales().catch(() => null); if (v && v.virales) setVirales(v.virales); }
+    sincronizar(yaSubir === true); }, [sincronizar]);
   useEffect(() => { const t = setInterval(() => sincronizar(false), 90000); return () => clearInterval(t); }, [sincronizar]);
   useEffect(() => {
     cargar(true);
     const off = SF().onEstudioIdeas(d => { setGenerando(false); toast(d.ok ? `💡 ${d.n} ideas nuevas` : "No se pudieron generar: " + d.error); cargar(true); });
     return () => off && off();
   }, [cargar, toast]);
-  const generar = async () => {
-    const r = await SF().estudioIdeasGenerar(5, pista.trim());
+  // (30-11, Manu: «elegir el tipo… cada pulsación pide SOLO 2 ideas de ese tipo, para gastar menos uso de Claude»)
+  const generar = async (tipo) => {
+    const r = await SF().estudioIdeasGenerar(2, pista.trim(), null, { tipo });
     if (!r.ok) return toast(r.error);
     setGenerando(true);
   };
+  // (30-11) «Crear idea» de un viral: UNA idea completa sobre él; el viral queda «usado»
+  const ideaDeViral = async (v) => {
+    const r = await SF().estudioIdeasGenerar(1, "", null, { viral: v });
+    if (!r.ok) return toast(r.error);
+    setGenerando(true);
+    const x = await SF().estudioViralPoner(v.id, { estado: "usado" }).catch(() => null);
+    if (x && x.virales) setVirales(x.virales);
+    toast("💡 Claude está creando la idea de «" + v.titulo + "»: saldrá en su categoría");
+    sincronizar(true);
+  };
+  const ponerViral = async (v, estado) => { const x = await SF().estudioViralPoner(v.id, { estado }); if (x && x.virales) setVirales(x.virales); sincronizar(true); };
   const poner = async (i, estado) => { await SF().estudioIdeaPoner(i.id, { estado }); cargar(true); };
   // v3.33: las historias nuevas van a la cola compartida; la coge el primer equipo disponible (el portátil, si está libre)
   // v3.37.5: un solo envío por idea (el botón se bloquea al momento; el servidor además rechaza las repetidas)
@@ -662,9 +725,11 @@ function Ideas({ toast, onCreada }) {
       <div style={{ ...tarjeta, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <input value={pista} onChange={e => setPista(e.target.value)} placeholder="(opcional) Una pista: tema, fiesta, un anime, algo que quieras probar…"
           style={{ flex: "1 1 280px", fontSize: 13, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
-        <button onClick={generar} disabled={generando} className="grad-gold" style={{ ...botonOro, opacity: generando ? 0.6 : 1 }}>{generando ? "Claude está pensando…" : "💡 Generar 5 ideas"}</button>
+        {generando ? <button disabled className="grad-gold" style={{ ...botonOro, opacity: 0.6 }}>Claude está pensando…</button>
+          : [["miedo", "😱 2 de miedo"], ["anime", "⚔️ 2 de anime"], ["aleatoria", "🎲 2 aleatorias"]].map(([t, txt]) =>
+            <button key={t} onClick={() => generar(t)} className="grad-gold" style={botonOro} title={"Pide a Claude 2 ideas de " + t + " (gasta menos que una tanda grande)"}>{txt}</button>)}
         {generando && <div style={{ flexBasis: "100%" }}><Barra /></div>}
-        <div style={{ flexBasis: "100%", fontSize: 11.5, color: "var(--text-3)" }}>Cada tanda: 2 de anime, 2 de miedo (que acaban bien) y 1 aleatoria. Nunca repite una idea del registro de usadas ({usadas}) ni las historias que ya existen.
+        <div style={{ flexBasis: "100%", fontSize: 11.5, color: "var(--text-3)" }}>Cada botón pide 2 ideas de ese tipo (las de miedo acaban bien). Nunca repite una idea del registro de usadas ({usadas}) ni las historias que ya existen.
           {" "}Competencia (Gelo y Custerk): {analizando ? "analizando…" : comp ? `${comp.canales.reduce((a, k) => a + k.videos.length, 0)} vídeos, mirados ${(() => { const d = Math.floor((Date.now() - new Date(comp.fecha).getTime()) / 86400000); return d <= 0 ? "hoy" : d === 1 ? "ayer" : "hace " + d + " días"; })()}` : "sin analizar"}
           {" "}<button onClick={() => analizar(true)} disabled={analizando} style={{ fontSize: 11.5, fontWeight: 700, color: "var(--gold)" }}>{analizando ? "…" : "Analizar ahora"}</button></div>
       </div>
@@ -676,10 +741,12 @@ function Ideas({ toast, onCreada }) {
           {Object.entries(TIPOS_IDEA).filter(([k]) => k !== "anime").map(([k, t]) => apartado(k, t.txt.charAt(0) + t.txt.slice(1).toLowerCase(), cuenta(i => tipoIdea(i) === k), t.color))}
           {lista.some(i => !tipoIdea(i)) && apartado("", "Sin categoría", cuenta(i => !tipoIdea(i)))}
           {apartado("*", "Todas", cuenta(() => true))}
+          <div style={{ height: 1, background: "var(--border)", margin: "6px 4px" }} />
+          {apartado("virales", "🔥 Virales", virales.filter(v => v.estado === "nuevo").length, "#fb923c")}
         </nav>
         <div style={{ flex: "1 1 480px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <b style={{ fontFamily: "'Sora'", fontSize: 17 }}>{tipoF === "*" ? "Todas" : tipoF === "" ? "Sin categoría" : tipoF === "anime" && animeF ? animeF : (TIPOS_IDEA[tipoF] || { txt: "" }).txt.charAt(0) + (TIPOS_IDEA[tipoF] || { txt: "" }).txt.slice(1).toLowerCase()}</b>
+            <b style={{ fontFamily: "'Sora'", fontSize: 17 }}>{tipoF === "virales" ? "🔥 Virales" : tipoF === "*" ? "Todas" : tipoF === "" ? "Sin categoría" : tipoF === "anime" && animeF ? animeF : (TIPOS_IDEA[tipoF] || { txt: "" }).txt.charAt(0) + (TIPOS_IDEA[tipoF] || { txt: "" }).txt.slice(1).toLowerCase()}</b>
             <span style={{ fontSize: 12, color: "var(--text-3)" }}>{vis.length} {vis.length === 1 ? "idea" : "ideas"}</span>
             <span style={{ flex: 1 }} />
             <select value={filtro} onChange={e => setFiltro(e.target.value)} aria-label="Estado de las ideas" style={selIdeas}>
@@ -696,7 +763,8 @@ function Ideas({ toast, onCreada }) {
             </select>
           </div>
       {!ideas && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Cargando…</div>}
-      {ideas && !vis.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>Nada por aquí todavía.</div>}
+      {tipoF === "virales" && <ListaVirales virales={virales} generando={generando} onCrear={ideaDeViral} onPoner={ponerViral} />}
+      {ideas && !vis.length && tipoF !== "virales" && <div style={{ fontSize: 13, color: "var(--text-3)" }}>Nada por aquí todavía.</div>}
       {/* (30-11, él: «las ideas en una lista, que se puedan desplegar para leer la trama; si no, solo el anime y el título,
           y los tres botones») — cerrada: categoría/anime + título + Montar · ⭐ · Descartar; al pulsarla se despliega la trama */}
       <div style={{ ...tarjeta, padding: 0, overflow: "hidden" }}>

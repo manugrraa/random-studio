@@ -53,14 +53,27 @@ async function cambiarCarpeta(perfil, token, id, patch) {
 
 let vuelta = null, ultimoAviso = "";
 const anotar = (t) => { try { if (t !== ultimoAviso && window.studioFS && window.studioFS.registro) window.studioFS.registro("cola", t); } catch (e) {} ultimoAviso = t; };
+// (30-11, él: «están en la cola pero no se hace ninguno»): si ningún PC estaba marcado como montador, nadie lo decía. Ahora
+// el montador apunta en la nube que está vivo (est.montador, como mucho una escritura cada 10 min) y Brutos lo enseña.
+const _vivoA = {};
+async function apuntarVivo(n, token, est) {
+  const yo = (await cabecerasEquipo("GET", "/x"))["X-Disp-Id"] || "pc";
+  const m = est && est.montador;
+  if (m && m.id === yo && Date.now() - Date.parse(m.visto || 0) < 600000) return;
+  if (Date.now() - (_vivoA[n.id] || 0) < 600000) return;
+  _vivoA[n.id] = Date.now();
+  let nombre = "Este PC"; try { const sg = await import("./seguridad"); if (sg.estadoEquipo && sg.estadoEquipo.nombre) nombre = sg.estadoEquipo.nombre; } catch (e) {}
+  try { const fresca = (await leer(n.id, token)) || estadoVacio(); await guardar(n.id, token, { ...fresca, montador: { id: yo, nombre, visto: new Date().toISOString() } }); } catch (e) {}
+}
 async function unaVuelta() {
   if (!esMontador() || !window.studioFS || !window.studioFS.colaMontar) return;
   const oc = await window.studioFS.colaOcupada().catch(() => ({}));
-  if (oc.montando || oc.historias) return;
   for (const n of PERFILES.filter(p => p.tipo === "negocio" && p.activo)) {
     const token = await tokenDeEmpresa(n.padre).catch(() => null);
-    if (!token) continue;
-    let est; try { est = await leer(n.id, token); } catch (e) { continue; }
+    if (!token) { anotar("cola: sin la sesión de Google de la empresa de " + n.nombre + " en este equipo (entra una vez en el negocio)"); continue; }
+    let est; try { est = await leer(n.id, token); } catch (e) { anotar("cola: no se pudo leer la cola de " + n.nombre + ": " + e.message); continue; }
+    await apuntarVivo(n, token, est);
+    if (oc.montando || oc.historias) { if (est && est.carpetas.some(x => x.estado === "en cola")) anotar("cola: hay carpetas en cola, esperando a que " + (oc.montando ? "acabe el montaje en marcha" : "Roblox Studio quede libre")); continue; }
     const c = est && est.carpetas.slice().reverse().find(x => x.estado === "en cola");   // la más antigua primero
     if (!c) continue;
     // reservar: se marca «montando» con este equipo y se vuelve a leer para ver que nadie se adelantó

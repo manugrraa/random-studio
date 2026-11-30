@@ -24,6 +24,23 @@ const leerJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8"))
 const escribirJson = (f, j) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(j, null, 1)); };
 const estadoArchivo = (perfil) => path.join(carpetas.carpetasDe(perfil).trabajo, "brutos", "estado.json");
 
+// (30-11, él: «si hace falta descargarse los clips para montarlos, te los descargas, los montas y cuando esté montado
+// borras los que te has descargado de Drive… de mi ordenador; del Drive no, del Drive los borro yo»). Se apunta qué bajó la
+// cola (bajados_cola.json) para borrar SOLO eso al acabar bien (nunca los brutos que ya estaban en el PC).
+const bajadosArchivo = (perfil) => path.join(carpetas.carpetasDe(perfil).trabajo, "brutos", "bajados_cola.json");
+function borrarBajados(perfil, items) {
+  const f = bajadosArchivo(perfil), reg = leerJson(f, {}) || {}, raiz = carpetas.carpetasDe(perfil).bruto;
+  let n = 0, mb = 0;
+  for (const it of items) {
+    const destino = raiz && path.resolve(raiz, String(it.rel || ""));
+    if (!destino || !reg[destino]) continue;
+    try { mb += fs.statSync(destino).size / 1e6; fs.unlinkSync(destino); n++; } catch (x) {}
+    delete reg[destino];
+    try { const d = path.dirname(destino); if (d !== path.resolve(raiz) && !fs.readdirSync(d).length) fs.rmdirSync(d); } catch (x) {}
+  }
+  escribirJson(f, reg);
+  return { n, mb: Math.round(mb) };
+}
 async function bajar(perfil, token, items, alPaso) {
   const raiz = carpetas.carpetasDe(perfil).bruto;
   if (!raiz) throw new Error("El perfil no tiene carpeta de brutos");
@@ -39,22 +56,25 @@ async function bajar(perfil, token, items, alPaso) {
     const r = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(it.id) + "?alt=media&supportsAllDrives=true", { headers: { Authorization: "Bearer " + token } });
     if (!r.ok || !r.body) throw new Error("Drive " + r.status + " al bajar " + it.rel);
     const tmp = destino + ".bajando", out = fs.createWriteStream(tmp), lector = r.body.getReader();
-    for (;;) { const { done, value } = await lector.read(); if (done) break; if (!out.write(Buffer.from(value))) await new Promise(ok => out.once("drain", ok)); }
-    await new Promise((ok, mal) => out.end(err => err ? mal(err) : ok()));
+    try {
+      for (;;) { const { done, value } = await lector.read(); if (done) break; if (!out.write(Buffer.from(value))) await new Promise(ok => out.once("drain", ok)); }
+      await new Promise((ok, mal) => out.end(err => err ? mal(err) : ok()));
+    } catch (x) { try { out.destroy(); fs.unlinkSync(tmp); } catch (y) {} throw x; }   // (30-11) sin restos «.bajando»
     fs.renameSync(tmp, destino);
+    try { const f = bajadosArchivo(perfil), reg = leerJson(f, {}) || {}; reg[destino] = new Date().toISOString(); escribirJson(f, reg); } catch (x) {}
   }
 }
 
 ipcMain.handle("cola-ocupada", async () => {
   let historias = false;
-  try { historias = require("./historias.cjs").ocupadaHistorias(); } catch (e) {}
+  try { const h = require("./historias.cjs"); historias = h.studioOcupado ? h.studioOcupado() : h.ocupadaHistorias(); } catch (e) {}
   return { montando: enMarcha, historias };
 });
 
 ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, items, modelo) => {
   if (enMarcha) return { error: "Ya se está montando otra carpeta de la cola" };
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil)) || !carpeta || !carpeta.id) return { error: "Pedido no válido" };
-  try { if (require("./historias.cjs").ocupadaHistorias()) return { error: "Hay una historia en marcha: se monta en cuanto acabe", esperar: true }; } catch (x) {}
+  try { const h = require("./historias.cjs"); if (h.studioOcupado ? h.studioOcupado() : h.ocupadaHistorias()) return { error: "Una historia está usando Roblox Studio: se monta en cuanto acabe", esperar: true }; } catch (x) {}
   enMarcha = { perfil, id: carpeta.id, nombre: carpeta.nombre, inicio: Date.now(), paso: "empezando" };
   const paso = (t) => { enMarcha && (enMarcha.paso = t); };
   try {
@@ -81,7 +101,10 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
       p.on("error", () => ok(-1));
     });
     const final = ((leerJson(f, {}).carpetas) || []).find(x => x.id === carpeta.id) || null;
-    return { ok: codigo === 0 && final && final.estado === "montado", codigo, carpeta: final };
+    const ok = codigo === 0 && final && final.estado === "montado";
+    let borrados = null;
+    if (ok) { borrados = borrarBajados(perfil, items || []); try { require("./registro.cjs").anotar("cola", "«" + carpeta.nombre + "» montado; borrados del PC " + borrados.n + " clips bajados de Drive (" + borrados.mb + " MB)"); } catch (x) {} }
+    return { ok, codigo, carpeta: final, borrados };
   } catch (x) {
     return { error: x.message || String(x) };
   } finally { enMarcha = null; }
