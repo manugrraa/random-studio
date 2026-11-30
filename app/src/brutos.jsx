@@ -405,6 +405,16 @@ export function BrutosView({ toast }) {
     if (!r) return;
     try { await window.studioFS.carpetasGuardar(perfilActual(), "bruto", r); toast("Brutos: " + r); listar(); } catch (e) { toast(e.message || String(e)); }
   };
+  // (4.23.1) volver a bajar de Drive los clips de una carpeta ya montada, para editarla en el RandomEditor
+  const bajarClips = async (c) => {
+    if (!(negocio && est.drive && est.drive.id)) return true;
+    const items = c.clips.map(r => porRel[r]).filter(b => b && b.driveId).map(b => ({ id: b.driveId, rel: b.rel, bytes: b.bytes }));
+    if (!items.length) { toast("Sus clips ya no están en Drive"); return false; }
+    toast(`Bajando ${items.length} clip(s) de Drive para editar «${c.nombre}»…`);
+    const r = await window.studioFS.brutosDriveBajar(await cloudToken(), items);
+    if (!r || r.error) { toast("Drive: " + ((r && r.error) || "no se pudo bajar")); return false; }
+    return true;
+  };
   const montar = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
     if (!enPC) { toast("Montar se hace en el PC (en la Fase 3 se podrá mandar a montar desde aquí)"); return; }
@@ -654,7 +664,7 @@ export function BrutosView({ toast }) {
                     </span>); })}
                   {c.clips.length > 8 && <span style={{ fontSize: 11, color: "var(--text-3)", alignSelf: "center" }}>+{c.clips.length - 8}</span>}
                 </div>}
-                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
+                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} bajarClips={negocio && enPC ? bajarClips : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}
               </div>);
@@ -683,7 +693,7 @@ export function BrutosView({ toast }) {
 }
 
 // (30-11) «preparando» le llega por props: en la 4.19.0 se usaba sin pasarlo y al abrir una carpeta la app se quedaba en negro
-function DetalleCarpeta({ c, porRel, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
+function DetalleCarpeta({ c, porRel, bajarClips, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
   const [nota, setNota] = useState(c.nota || "");
   const [tit, setTit] = useState({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" });
   const [nomC, setNomC] = useState(c.nombre || "");   // (30-11) antes se guardaba en la nube con cada letra
@@ -692,6 +702,20 @@ function DetalleCarpeta({ c, porRel, ponerCar, montar, preparando, aCola, enPC, 
   const modo = c.titulo_modo || "ninguno";   // (7/11, él: «el título lo elijo yo»)
   const campo = { width: "100%", boxSizing: "border-box", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: 9, padding: "8px 10px", color: "var(--text)", fontSize: 13 };
   const r = c.resultado;
+  // (4.23.1, él: «los clips no se tienen que borrar del ordenador hasta que yo le dé el visto bueno») cómo están sus clips en este PC
+  const [enPc, setEnPc] = useState(null);
+  const [bajando, setBajando] = useState(false);
+  const mirarPc = () => { if (bajarClips && r && window.studioFS.colaClipsPc) window.studioFS.colaClipsPc(perfilActual(), c.clips).then(setEnPc).catch(() => {}); };
+  useEffect(mirarPc, [c.id, !!r, c.clips.length]);
+  const editar = async () => {
+    if (enPc && enPc.faltan > 0 && bajarClips) { setBajando(true); const ok = await bajarClips(c); setBajando(false); mirarPc(); if (!ok) return; }
+    window.studioFS.abrirEditor({ proyecto: r.proyecto });
+  };
+  const vistoBueno = async () => {
+    if (!confirm("¿Visto bueno a «" + c.nombre + "»?\n\nSe borran de este PC sus " + enPc.bajados + " clips bajados de Drive (" + enPc.mb + " MB). En Drive siguen. Si luego quieres retocarlo, «Editar en el RandomEditor» los vuelve a bajar.")) return;
+    const x = await window.studioFS.colaVistoBueno(perfilActual(), c.nombre, c.clips);
+    toast("Borrados del PC " + x.n + " clips (" + x.mb + " MB). En Drive siguen."); mirarPc();
+  };
   return (
     <div style={{ borderTop: "1px solid var(--border)", padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
       <input value={nomC} onChange={e => setNomC(e.target.value)} onBlur={() => { if (nomC.trim() && nomC !== c.nombre) ponerCar({ nombre: nomC.trim() }); }}
@@ -754,13 +778,19 @@ function DetalleCarpeta({ c, porRel, ponerCar, montar, preparando, aCola, enPC, 
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <button onClick={() => window.studioFS.clonAbrir(r.mp4)} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Ver vídeo</button>
-            <button onClick={() => window.studioFS.abrirEditor({ proyecto: r.proyecto })} style={{ ...boton(true), padding: "6px 10px", fontSize: 12 }}
-              title="Todo suelto en su línea de tiempo: cortes, planos, fichas, subtítulos, música y SFX. «Exportar vídeo» rehace este mismo archivo">Editar en el RandomEditor</button>
+            <button onClick={editar} disabled={bajando} style={{ ...boton(true), padding: "6px 10px", fontSize: 12, opacity: bajando ? .6 : 1 }}
+              title="Todo suelto en su línea de tiempo: cortes, planos, fichas, subtítulos, música y SFX. «Exportar vídeo» rehace este mismo archivo. Si faltan sus clips en este PC, los baja antes de Drive">
+              {bajando ? "Bajando los clips…" : enPc && enPc.faltan > 0 ? "Bajar los clips y editar" : "Editar en el RandomEditor"}</button>
             <button onClick={() => window.studioFS.clonAbrir(r.mp4.replace(/[\\/][^\\/]+$/, ""))} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Abrir carpeta</button>
             {drive && <button onClick={() => subirDrive(c.id)} disabled={!!subiendo} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>
               {subiendo ? `Subiendo ${Math.round((subiendo.fraccion || 0) * 100)} %` : c.drive ? "Volver a subir a Drive" : "Subir a Drive"}</button>}
             {c.drive && c.drive.carpeta && <a href={c.drive.carpeta} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)", alignSelf: "center" }}>Ver en Drive</a>}
           </div>
+          {enPc && enPc.bajados > 0 && <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12, color: "var(--text-2)" }}>
+            <span>Sus {enPc.bajados} clips bajados de Drive siguen en este PC ({enPc.mb} MB) hasta que le des el visto bueno.</span>
+            <button onClick={vistoBueno} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Visto bueno · borrar sus clips del PC</button>
+          </div>}
+          {enPc && enPc.faltan > 0 && <div style={{ fontSize: 12, color: "var(--text-3)" }}>{enPc.faltan} de sus clips no están en este PC: «Bajar los clips y editar» los trae de Drive.</div>}
         </div>)}
     </div>);
 }

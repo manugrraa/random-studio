@@ -305,6 +305,7 @@ ipcMain.handle("brutos-drive-bajar", async (e, token, items) => {
       }
       await new Promise((ok, mal) => out.end(err => err ? mal(err) : ok()));
       fs.renameSync(tmp, destino);
+      try { require("./cola.cjs").apuntarBajado(carpetas.perfilActivo(), destino); } catch (x) {}   // (4.23.1) se borra con el visto bueno
       bajados++;
     }
     try { sender.send("brutos-progreso", null); } catch (x) {}

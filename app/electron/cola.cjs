@@ -29,6 +29,11 @@ const estadoArchivo = (perfil) => path.join(carpetas.carpetasDe(perfil).trabajo,
 // cola (bajados_cola.json) para borrar SOLO eso al acabar bien (nunca los brutos que ya estaban en el PC).
 // (4.22.3) en los datos del perfil (AppData), no en «temporales»: si esa carpeta cambia, el registro no se pierde
 const bajadosArchivo = (perfil) => path.join(carpetas.dirDatos(perfil), "bajados_cola.json");
+// (4.23.1, él: «los clips no se tienen que borrar del ordenador hasta que yo le dé el visto bueno… ahora voy a editar los
+// vídeos en el RandomEditor y no puedo»). Ya NO se borran al acabar el montaje: solo con «Visto bueno» en la carpeta.
+function apuntarBajado(perfil, destino) {
+  try { const f = bajadosArchivo(perfil), reg = leerJson(f, {}) || {}; reg[destino] = new Date().toISOString(); escribirJson(f, reg); } catch (x) {}
+}
 function borrarBajados(perfil, items) {
   const f = bajadosArchivo(perfil), reg = leerJson(f, {}) || {}, raiz = carpetas.carpetasDe(perfil).bruto;
   let n = 0, mb = 0;
@@ -62,7 +67,7 @@ async function bajar(perfil, token, items, alPaso) {
       await new Promise((ok, mal) => out.end(err => err ? mal(err) : ok()));
     } catch (x) { try { out.destroy(); fs.unlinkSync(tmp); } catch (y) {} throw x; }   // (30-11) sin restos «.bajando»
     fs.renameSync(tmp, destino);
-    try { const f = bajadosArchivo(perfil), reg = leerJson(f, {}) || {}; reg[destino] = new Date().toISOString(); escribirJson(f, reg); } catch (x) {}
+    apuntarBajado(perfil, destino);
   }
 }
 
@@ -133,12 +138,31 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
       try { require("./registro.cjs").anotar("cola", "«" + carpeta.nombre + "» falló: " + motivo, { codigo, stderr: colaErr.slice(-600) }); } catch (x) {}
       return { ok: false, codigo, carpeta: final, error: motivo };
     }
-    let borrados = null;
-    if (ok) { borrados = borrarBajados(perfil, items || []); try { require("./registro.cjs").anotar("cola", "«" + carpeta.nombre + "» montado; borrados del PC " + borrados.n + " clips bajados de Drive (" + borrados.mb + " MB)"); } catch (x) {} }
-    return { ok, codigo, carpeta: final, borrados };
+    return { ok, codigo, carpeta: final };
   } catch (x) {
     return { error: x.message || String(x) };
   } finally { enMarcha = null; }
 });
 
-module.exports = {};
+/** Los clips de una carpeta en ESTE PC: cuántos faltan y cuántos bajó de Drive (y se pueden borrar con el visto bueno). */
+ipcMain.handle("cola-clips-pc", async (e, perfil, rels) => {
+  const raiz = carpetas.carpetasDe(perfil).bruto;
+  if (!raiz) return { faltan: (rels || []).length, bajados: 0, mb: 0 };
+  const reg = leerJson(bajadosArchivo(perfil), {}) || {};
+  let faltan = 0, bajados = 0, mb = 0;
+  for (const rel of Array.isArray(rels) ? rels : []) {
+    const d = path.resolve(raiz, String(rel));
+    let tam = -1; try { tam = fs.statSync(d).size; } catch (x) {}
+    if (tam < 0) faltan++;
+    else if (reg[d]) { bajados++; mb += tam / 1e6; }
+  }
+  return { faltan, bajados, mb: Math.round(mb) };
+});
+/** Visto bueno: borra del PC los clips de la carpeta que se bajaron de Drive (de Drive no se borra nada). */
+ipcMain.handle("cola-visto-bueno", async (e, perfil, nombre, rels) => {
+  const r = borrarBajados(perfil, (Array.isArray(rels) ? rels : []).map(rel => ({ rel })));
+  try { require("./registro.cjs").anotar("cola", "visto bueno a «" + nombre + "»: borrados del PC " + r.n + " clips bajados de Drive (" + r.mb + " MB)"); } catch (x) {}
+  return { ok: true, ...r };
+});
+
+module.exports = { apuntarBajado };
