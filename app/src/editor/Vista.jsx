@@ -267,21 +267,32 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
   // (16/11, fase 4) los filtros de color, solo cuando cambian las pistas (no en cada fotograma de la vara)
   const filtrosHtml = React.useMemo(()=>proyecto.pistas.filter(x=>x.tipo==="video").flatMap(x=>x.clips).filter(conColor).map(c=>svgFiltro("rfc_" + c.id, c)).join(""), [proyecto.pistas]);
   const estiloV = {position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"contain",opacity:0,transition:"none"};
+  // la altura de cada pista de vídeo: la de más abajo en la línea de tiempo, al fondo
+  const vids = proyecto.pistas.filter(x=>x.tipo==="video"), zDe = id => 1 + vids.length - vids.findIndex(x=>x.id===id);
   return (
-    <div ref={lienzo} data-lienzo style={{position:"relative",height:"100%",aspectRatio:`${W}/${H}`,maxWidth:"100%",maxHeight:"100%",background:"#000",boxShadow:"0 0 0 1px rgba(255,255,255,0.06)",overflow:"hidden"}}>
+    /* 30-11 (4.24, él: «que todo el reproductor sea un lienzo, pero que el vídeo salga solo en el medio»): el lienzo ya no
+       recorta; lo de dentro (vídeos, subtítulos, textos) va en su caja recortada y las asas de la máscara y del recuadro de
+       transformar se ven y se cogen también fuera, en todo el visor */
+    <div ref={lienzo} data-lienzo style={{position:"relative",height:"100%",aspectRatio:`${W}/${H}`,maxWidth:"100%",maxHeight:"100%",background:"#000",boxShadow:"0 0 0 1px rgba(255,255,255,0.06)"}}>
       {/* 31/10: el color de cada clip (filtro SVG: lo pinta la gráfica, mismas fórmulas que al exportar) */}
       <svg width="0" height="0" style={{position:"absolute"}} dangerouslySetInnerHTML={{__html: filtrosHtml}}/>
+      <div style={{position:"absolute",inset:0,overflow:"hidden"}}>
+      {/* 30-11 (4.24, él: «el V más alto es el que se ve por encima»): las capas de vídeo en el ORDEN DE LA LÍNEA DE TIEMPO,
+          también la principal (antes iba siempre al fondo y una pista puesta debajo de ella la tapaba) */}
+      <div style={{position:"absolute",inset:0,isolation:"isolate"}}>
       {/* (16/11) aquí van los reproductores del grupo (se crean y se sueltan desde el código, uno por archivo) */}
-      <div ref={contV} style={{position:"absolute",inset:0}}/>
-      {/* las pistas superpuestas, de abajo arriba (la primera de la lista es la de más arriba) */}
+      <div ref={contV} style={{position:"absolute",inset:0,zIndex:zDe("v1")}}/>
+      {/* las pistas superpuestas (la primera de la lista es la de más arriba) */}
       {[...proyecto.pistas].reverse().filter(pi=>pi.tipo==="video" && pi.id!=="v1").map(pi=>{
         const img = pi.clips.length > 0 && pi.clips.every(c=>IMAGEN.test(c.ruta));
-        const est = {...estiloV, visibility:"hidden", opacity:1};
+        const est = {...estiloV, visibility:"hidden", opacity:1, zIndex:zDe(pi.id)};
         return img ? <img key={pi.id + "i"} ref={el=>{ capas.current[pi.id] = el; }} alt="" style={est}/>
                    : <video key={pi.id} ref={el=>{ capas.current[pi.id] = el; }} playsInline preload="auto" style={est}/>;
       })}
+      </div>
       {reloj && <CapaSubtitulos proyecto={proyecto} reloj={reloj} info={subs} sel={sel} onElegir={onElegirTexto} onGesto={onGesto}/>}
       {reloj && <CapaTextos proyecto={proyecto} reloj={reloj} sel={sel} onElegir={onElegirTexto} onGesto={onGesto}/>}
+      </div>
       {reloj && cambiarClip && (()=>{
         // el clip ELEGIDO de la principal que se ve ahora: su recuadro para moverlo/escalarlo/girarlo
         const pv = proyecto.pistas.filter(x=>x.tipo==="video"), pc = pv.find(pi=>pi.clips.some(x=>sel && sel.has(x.id) && tv >= x.en && tv < fin(x)));
@@ -291,7 +302,7 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
         if(c && editarMascara && c.mascara) return <EditorMascara c={c} tRel={tv - c.en} W={W} H={H} k={k} natural={nat} onGesto={onGesto} cambiarClip={cambiarClip}/>;
         return c ? <Transformador c={c} tRel={tv - c.en} W={W} H={H} k={k} natural={nat} onGesto={onGesto} cambiarClip={cambiarClip}/> : null;
       })()}
-      {guias && <div style={{position:"absolute",inset:0,pointerEvents:"none"}}>
+      {guias && <div style={{position:"absolute",inset:0,pointerEvents:"none",overflow:"hidden"}}>
         {/* el centro y lo que tapa la interfaz de YouTube Shorts (título abajo, botones a la derecha) */}
         <div style={{position:"absolute",left:"50%",top:0,bottom:0,borderLeft:"1px dashed rgba(255,255,255,0.35)"}}/>
         <div style={{position:"absolute",top:"50%",left:0,right:0,borderTop:"1px dashed rgba(255,255,255,0.35)"}}/>

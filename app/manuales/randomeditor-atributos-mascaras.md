@@ -43,6 +43,26 @@ Caso real: vídeos verticales con su cámara recortada arriba (máscara en la ca
   Antes (8/11) eran «Mis estilos» en el localStorage de la ventana y metían el NOMBRE como texto; se migran solos al
   archivo la primera vez (la copia vieja queda en `red_estilos_texto_migrados`).
 
+## Capas, mover grupos entre pistas y el visor-lienzo (4.24)
+Él (30-11): «el V más alto es el que se ve por encima»; «si tengo 10 elementos seleccionados no puedo moverlos para arriba
+y para abajo»; «cuando la máscara se va por la derecha no puedes recuperarla: que todo el reproductor sea un lienzo».
+- **Orden de capas = orden de la línea de tiempo, también la principal.** Su «RandomVerso - Actualización V0.2» tenía la
+  pista del fondo DEBAJO de la principal (arrastrar un clip por debajo de la última pista crea una ahí) y el visor y la
+  exportación pintaban siempre la principal al fondo. Ahora:
+  - `Vista.jsx`: las capas de vídeo (la de la principal, `contV`, y las superpuestas) van en una caja con `isolation` y cada
+    una con `zIndex` por su sitio en `proyecto.pistas` (`zDe`). Subtítulos y textos, siempre encima.
+  - `clon/random_editor.py` › `comando_exportar`: si hay pistas de vídeo debajo de la principal, se pinta sobre negro de
+    abajo arriba (las de debajo, la principal como una capa más con `_capa` —su máscara transparente—, las de encima); el
+    sonido de la principal sale de la cadena de siempre y su imagen encadenada va a `nullsink`. Sin pistas debajo, igual que
+    antes. En ese modo el «golpe»/desenfoque de entrada de la principal no se pinta (solo lo usa Carental).
+- **Grupos entre pistas** (`LineaTiempo.jsx` › `moverGrupo`): los elegidos del tipo del clip cogido suben o bajan las mismas
+  pistas que el ratón; los de otro tipo solo se mueven en el tiempo. Si alguno se saldría de las pistas o caería en una
+  bloqueada o encima de otro clip, se queda en la última altura buena («Ocupado…»). Arrastrar solo en vertical ya cuenta.
+- **El visor es un lienzo**: `[data-lienzo]` ya no recorta; vídeos, subtítulos y textos van en una caja con `overflow:hidden`
+  y las asas (máscara y transformar) se ven y se cogen fuera, en todo el panel.
+- Prueba: `prueba_capas.mjs` (scratchpad del 30-11) y una exportación de 3 s con la cámara (máscara 0-738) en la principal y
+  el fondo en una pista debajo.
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,
@@ -56,4 +76,5 @@ En la ventana de pruebas (sin foco) `blur()` no dispara: probar los campos con E
 - La lista de textos vacía era un `[]` nuevo en cada repintado: la Biblioteca (memo) se repintaba siempre → `VACIO`.
 
 ## Historial
-- 4.23.0 (30-11): todo lo de arriba.
+- 4.23.0 (30-11): atributos, máscaras y predefinidas.
+- 4.24.0 (30-11): capas en el orden de la línea de tiempo (visor y exportación), grupos entre pistas, visor-lienzo.

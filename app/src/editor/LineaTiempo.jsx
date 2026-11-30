@@ -361,16 +361,17 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
     if(herramienta === "cuchilla"){ onDividirEn(c.id, cuantiza(encaje(tDeX(e.clientX), null), fps)); return; }
     if(e.shiftKey || e.ctrlKey){ setSel(s=>{ const n = new Set(s); n.has(c.id) ? n.delete(c.id) : n.add(c.id); return n; }); return; }
     if(!sel.has(c.id)) setSel(new Set([c.id]));
-    const x0 = e.clientX, s0 = caja.current.scrollLeft, inicial = pRef.current;
+    const x0 = e.clientX, y0 = e.clientY, s0 = caja.current.scrollLeft, inicial = pRef.current;
     // 28/10, él: "que los elementos seleccionados se muevan todos juntos cuando mueva uno": cogiendo uno
     // de los elegidos (sin las pistas bloqueadas), se mueve el grupo entero, cada uno en su pista
     const grupo = modo === "mover" && sel.has(c.id) && sel.size > 1
       ? new Set(inicial.pistas.filter(pi=>!pi.bloqueada).flatMap(pi=>pi.clips.filter(y=>sel.has(y.id)).map(y=>y.id))) : null;
     let movido = false, nueva = null;       // (5/11) la pista nueva que se crea al soltar fuera de las pistas
+    const vert = { d: 0 };                  // (4.24) cuántas pistas sube o baja el grupo
     arrastrando.current = true;
     onGesto("inicio");
     const mover = (ev, desdeAuto) => {
-      if(!movido && Math.abs(ev.clientX - x0) < 3 && modo === "mover") return;
+      if(!movido && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 3 && modo === "mover") return;      // (4.24: también solo en vertical)
       movido = true;
       if(!desdeAuto) autoDesplazar(ev, mover);
       encajado.current = null;
@@ -399,7 +400,7 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
           return;
         }
       }
-      if(grupo && grupo.size > 1){ moverGrupo(inicial, grupo, dt, ev.clientX, ev.altKey); return; }
+      if(grupo && grupo.size > 1){ moverGrupo(inicial, grupo, dt, ev.clientX, ev.altKey, ev.clientY, pista, vert); return; }
       let destino = pista.id, base = inicial.pistas;
       // 5/11, él: "que se puedan crear nuevos canales, tanto visual como de audio, simplemente moviendo el clip a la
       // ranura donde se crearía el nuevo canal": encima de la primera pista o debajo de la última, una pista nueva
@@ -492,7 +493,11 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
   };
   // el grupo elegido, todos a la vez la misma distancia: el imán pega el borde (de cualquiera) que caiga más
   // cerca de algo; nadie pasa de 0, y en la principal libre ninguno se monta encima de otro que no se mueve
-  const moverGrupo = (inicial, grupo, dt, clientX, sinIman) => {
+  /* 30-11 (4.24, él: «si tengo 10 elementos seleccionados no puedo moverlos para arriba y para abajo a mi gusto»): el grupo
+     también cambia de PISTA. Los del mismo tipo que el clip que se coge suben o bajan las mismas pistas que el ratón (los de
+     otro tipo solo se mueven en el tiempo); si alguno se saldría de las pistas que hay o caería en una bloqueada, el grupo
+     se queda en la última altura que valía. */
+  const moverGrupo = (inicial, grupo, dt, clientX, sinIman, clientY, pistaAgarre, vert) => {
     const elegidos = inicial.pistas.flatMap(pi=>pi.clips.filter(y=>grupo.has(y.id)));
     let delta = Math.max(dt, -Math.min(...elegidos.map(y=>y.en)));
     let pegado = null;
@@ -505,14 +510,33 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
       if(pegado != null) delta = Math.max(delta + mejor, -Math.min(...elegidos.map(y=>y.en)));
     }
     delta = Math.max(cuantiza(delta, fps), -Math.min(...elegidos.map(y=>y.en)));
-    const ps = inicial.pistas.map(pi=>!pi.clips.some(y=>grupo.has(y.id)) ? pi : {...pi, clips: pi.clips.map(y=>!grupo.has(y.id) ? y
-      : {...y, en: Math.max(0, y.en + delta + (pi.id==="v1" && mag ? (delta > 0 ? 0.0005 : -0.0005) : 0))})});
-    // (8/11) ningún elegido se monta encima de uno que no se mueve, en ninguna pista (salvo la principal magnética)
-    if(ps.some(pi=>!(pi.id==="v1" && mag) && pi.clips.some(y=>grupo.has(y.id) && solapa({clips: pi.clips.filter(x=>!grupo.has(x.id))}, y.en, largo(y))))) return;
+    // la altura: cuántas pistas (del tipo del clip cogido) se ha movido el ratón
+    const tipo = pistaAgarre && pistaAgarre.tipo, destinoDe = {};
+    if(vert && tipo && tipo !== "subtitulos" && clientY != null){
+      const lista = inicial.pistas.filter(x=>x.tipo===tipo), ip = lista.findIndex(x=>x.id===pistaAgarre.id);
+      const f = pistaBajo(clientY), j = f ? lista.findIndex(x=>x.id===f[0]) : -1;
+      let d = j >= 0 ? j - ip : vert.d;
+      const usadas = lista.map((x, i)=>x.clips.some(y=>grupo.has(y.id)) ? i : -1).filter(i=>i >= 0);
+      d = Math.max(-Math.min(...usadas), Math.min(lista.length - 1 - Math.max(...usadas), d));
+      if(usadas.some(i=>lista[i + d].bloqueada)) d = vert.d;
+      vert.d = d;
+      if(d) usadas.forEach(i=>lista[i].clips.forEach(y=>{ if(grupo.has(y.id)) destinoDe[y.id] = lista[i + d].id; }));
+    }
+    const corrido = (y, pi) => ({...y, en: Math.max(0, y.en + delta + (pi.id==="v1" && mag ? (delta > 0 ? 0.0005 : -0.0005) : 0))});
+    let ps = inicial.pistas.map(pi=>!pi.clips.some(y=>grupo.has(y.id)) ? pi : {...pi, clips: pi.clips
+      .filter(y=>!(destinoDe[y.id] && destinoDe[y.id] !== pi.id)).map(y=>!grupo.has(y.id) ? y : corrido(y, pi))});
+    if(Object.keys(destinoDe).length){
+      const llegan = {};
+      inicial.pistas.forEach(pi=>pi.clips.forEach(y=>{ const dd = destinoDe[y.id]; if(dd && dd !== pi.id) (llegan[dd] = llegan[dd] || []).push(y); }));
+      ps = ps.map(pi=>!llegan[pi.id] ? pi : {...pi, clips: [...pi.clips, ...llegan[pi.id].map(y=>corrido(y, pi))]});
+    }
+    // (8/11) ningún elegido se monta encima de otro, en ninguna pista (salvo la principal magnética)
+    if(ps.some(pi=>!(pi.id==="v1" && mag) && pi.clips.some(y=>grupo.has(y.id) && solapa({clips: pi.clips.filter(x=>x.id!==y.id)}, y.en, largo(y))))){
+      avisar("Ocupado: ahí se montarían encima de otros clips", clientX); return; }
     encajado.current = pegado;
     mostrarGuia(pegado);
     onGesto("durante", {...inicial, pistas: ps});
-    avisar(`${elegidos.length} elementos · ${delta >= 0 ? "+" : "−"}${tc(Math.abs(delta), fps)}`, clientX);
+    avisar(`${elegidos.length} elementos · ${delta >= 0 ? "+" : "−"}${tc(Math.abs(delta), fps)}${vert && vert.d ? ` · ${vert.d < 0 ? "↑" : "↓"} ${Math.abs(vert.d)} pista${Math.abs(vert.d) > 1 ? "s" : ""}` : ""}`, clientX);
   };
   // los clips no se repintan al desplazar ni al reproducir: sus manejadores no cambian de identidad
   const downRef = useRef(onDown); downRef.current = onDown;
