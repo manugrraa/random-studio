@@ -45,3 +45,7 @@ La elección viaja en la orden «ajustes» (ya existía) y en el estado de cada 
 - 4.11.0 (23-11-2026, Claudie): primera versión (una elección para todos).
 - 4.11.1 (23-11-2026, Claudie): elección por equipo (tarjeta de Equipos y Ajustes); al arrancar, solo un equipo que nunca
   eligió toma la de los demás.
+- 4.18.1 (30-11-2026, Maggi): **el marcador «Uso de Claude» de la barra lateral abre «Claude de <perfil>»** (`ElegirClaude` en
+  `src/uso_claude.jsx`): se elige la cuenta del perfil en el que estás (`IaPerfilPanel`, la misma de Ajustes → IA) y se ve lo
+  gastado de cada cuenta, con «↻ Actualizar». El marcador enseña el uso de la cuenta DEL PERFIL (si este equipo la tiene);
+  sin cuenta en el perfil, la del equipo como antes. P. ej.: Carental → Maggi y RandomHistorias → Claudie, cada uno en su equipo.

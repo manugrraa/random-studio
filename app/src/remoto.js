@@ -543,12 +543,15 @@ export function sincronizarTerminadas(ya) {
           if (b && b.ok) { bajadas++; tocado = true; }
         }
       // la de aquí es la buena (o más nueva) y Drive tiene otra: se sube
-      } else if (f.drive && !(png && png.md5 === l.mini_md5) && subidas < 3) {
+      // (30-11) UNA vez por miniatura: el 30-11 el portátil subió las mismas 6 más de 1.600 veces (mandaba luego la lista
+      // vieja del disco, el servidor la daba por buena y en la vuelta siguiente «faltaba» otra vez) y tumbó la base de datos
+      } else if (f.drive && !(png && png.md5 === l.mini_md5) && subidas < 3 && (_term.miniSubidas || {})[l.nombre] !== l.mini_md5) {
+        _term.miniSubidas = { ...(_term.miniSubidas || {}), [l.nombre]: l.mini_md5 }; guardarTerm();
         const u = await s.terminadaMiniSubir(dt, perfilDrive(), l.nombre).catch(e => ({ ok: false, error: e.message }));
         if (u && u.ok) {
           subidas++;
           const archivos = (f.drive.archivos || []).filter(a => !(png && a.id === png.id) && a.nombre !== u.nombre);
-          l.drive = { ...f.drive, archivos: [...archivos, { id: u.id, md5: u.md5, nombre: u.nombre, tam: u.tam }] };
+          f.drive = l.drive = { ...f.drive, fecha: new Date().toISOString(), archivos: [...archivos, { id: u.id, md5: u.md5, nombre: u.nombre, tam: u.tam }] };
         }
       }
     }
@@ -560,7 +563,8 @@ export function sincronizarTerminadas(ya) {
       if (f && f.borrada && !(msDe(l.fecha) > msDe(f.borrada))) continue;
       const fila = { nombre: l.nombre, fecha: l.fecha };
       if (l.historia_id) fila.historia_id = l.historia_id;
-      if (l.drive) fila.drive = l.drive;
+      // (30-11) la de Drive solo se manda si es MÁS NUEVA que la de la lista (si no, se pisaba la buena con la vieja del disco)
+      if (l.drive && (!f || !f.drive || msDe(l.drive.fecha) > msDe(f.drive.fecha))) fila.drive = l.drive;
       if (l.mini_md5) { fila.mini_md5 = l.mini_md5; fila.mini_fecha = l.mini_fecha; }
       if ("recop" in l) fila.recop = l.recop;
       const firma = JSON.stringify(fila);

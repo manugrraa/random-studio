@@ -1150,16 +1150,19 @@ export async function cloudToken() {
   if (token) await asegurarEquipo(YT_BACKEND, token);
   return token;
 }
+// (30-11, él: «pone guardando, guardando, pero no se termina de sincronizar») con la base de datos atascada, una petición
+// podía quedarse colgada para siempre y la app se quedaba en «Guardando…»: ahora se corta a los 25 s y se reintenta
+const conTope = (ms) => { try { return { signal: AbortSignal.timeout(ms) }; } catch (e) { return {}; } };
 export async function cloudLoad(code) {
   const token = await cloudToken();
-  const r = await fetch(YT_BACKEND + "/api/datos?code=" + encodeURIComponent(code), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) } });
+  const r = await fetch(YT_BACKEND + "/api/datos?code=" + encodeURIComponent(code), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) }, ...conTope(25000) });
   const j = await r.json().catch(()=>({}));
   if(!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j.data ? { data: j.data, updated_at: j.updated_at } : null;
 }
 export async function cloudFecha(code) {
   const token = await cloudToken();
-  const r = await fetch(YT_BACKEND + "/api/datos?solo=fecha&code=" + encodeURIComponent(code), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) } });
+  const r = await fetch(YT_BACKEND + "/api/datos?solo=fecha&code=" + encodeURIComponent(code), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) }, ...conTope(20000) });
   const j = await r.json().catch(()=>({}));
   if(!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j.updated_at ? new Date(j.updated_at).getTime() : 0;
@@ -1168,7 +1171,7 @@ export async function cloudSave(code, payload) {
   const token = await cloudToken();
   const r = await fetch(YT_BACKEND + "/api/datos", {
     method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo("POST", "/api/datos")) },
-    body: JSON.stringify({ code, data: payload })
+    body: JSON.stringify({ code, data: payload }), ...conTope(25000)
   });
   const j = await r.json().catch(()=>({}));
   if(!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));

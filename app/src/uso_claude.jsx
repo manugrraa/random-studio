@@ -2,6 +2,8 @@
  * cuántas historias pedir. En el escritorio lo lee de su Claude (cada 10 min, o al pulsarlo); en el móvil, del estado
  * que publican los equipos (UsoClaude con «uso»). Verde: vas bien · ámbar: con calma · rojo: casi en el límite. */
 import React from "react";
+import { IaPerfilPanel } from "./modulos";
+import { PERFILES, perfilActual } from "./perfiles";
 const { useState, useEffect } = React;
 
 const color = (p) => p >= 85 ? "var(--red)" : p >= 60 ? "#F59E0B" : "var(--green)";
@@ -47,9 +49,10 @@ function Barra({ nombre, v }) {
 }
 
 /** El marcador. Sin «uso», lo lee él solo de este equipo (escritorio). */
-export function UsoClaude({ uso, compacto, lateral }) {
+export function UsoClaude({ uso, compacto, lateral, toast }) {
   const propio = uso === undefined;
   const [u, setU] = useState(null);
+  const [eligiendo, setEligiendo] = useState(false);   // (30-11) el panel de la cuenta de Claude de este perfil
   const [leyendo, setLeyendo] = useState(false);
   const leer = async (forzar) => {
     if (!window.studioFS || !window.studioFS.claudeUso) return;
@@ -62,18 +65,23 @@ export function UsoClaude({ uso, compacto, lateral }) {
     const t = setInterval(() => leer(false), 10 * 60000);
     return () => clearInterval(t);
   }, [propio]);
-  const d = propio ? u : uso;
-  if (!d || (!d.ok && propio && !d.error)) return null;
+  const d0 = propio ? u : uso;
+  if (!d0 || (!d0.ok && propio && !d0.error)) return null;
+  // (30-11, él: «que al pulsar en uso de Claude, en cada perfil, pueda elegir la cuenta de Claude de ese perfil»):
+  // en la barra lateral se ve el uso de la cuenta que usa EL PERFIL en el que estás (si este equipo la tiene)
+  const perfil = lateral && propio ? (PERFILES.find(x => x.id === perfilActual()) || null) : null;
+  const delPerfil = perfil && perfil.ia && d0.cuentas && d0.cuentas[perfil.ia];
+  const d = delPerfil && delPerfil.ok ? { ...d0, ok: true, cuenta: perfil.ia, cinco: delPerfil.cinco, semana: delPerfil.semana } : d0;
   const titulo = d.ok
     ? "Uso de Claude" + (d.cuenta ? " (cuenta «" + d.cuenta + "»)" : "") + "\n· 5 horas: " + (d.cinco ? d.cinco.pct + "% (se restablece " + cuando(d.cinco.reinicio) + ")" : "—")
       + "\n· Semana: " + (d.semana ? d.semana.pct + "% (se restablece " + cuando(d.semana.reinicio) + ")" : "—")
-      + "\n\n" + consejo(d) + (propio ? "\n\nPulsa para actualizar." : "")
+      + "\n\n" + consejo(d) + (propio ? (lateral ? "\n\nPulsa para elegir la cuenta de Claude de este perfil." : "\n\nPulsa para actualizar.") : "")
     : "Uso de Claude: " + (d.error || "no disponible");
   if (lateral) {
     // plegada: solo el porcentaje más alto, con su color; desplegada: «Claude» y una fila por ventana
     const max = d.ok ? Math.max((d.cinco && d.cinco.pct) || 0, (d.semana && d.semana.pct) || 0) : null;
-    return (
-      <button onClick={() => propio && leer(true)} title={titulo} className="uso-claude"
+    return (<>
+      <button onClick={() => { if (propio) { setEligiendo(true); leer(true); } }} title={titulo} className="uso-claude"
         style={{ display: "flex", flexDirection: compacto ? "row" : "column", alignItems: compacto ? "center" : "stretch", gap: 3, width: "100%",
           opacity: leyendo ? 0.6 : 1, cursor: propio ? "pointer" : "default", padding: "3px 6px", margin: "0 -6px", borderRadius: 7 }}>
         {compacto
@@ -83,7 +91,9 @@ export function UsoClaude({ uso, compacto, lateral }) {
               {d.ok ? <><FilaLateral nombre="5 h" v={d.cinco} /><FilaLateral nombre="Semana" v={d.semana} /></>
                 : <span style={{ fontSize: 11, color: "var(--text-3)", textAlign: "left" }}>sin datos</span>}
             </>}
-      </button>);
+      </button>
+      {eligiendo && <ElegirClaude uso={d0} perfil={perfil} leyendo={leyendo} onActualizar={() => leer(true)} onCerrar={() => setEligiendo(false)} toast={toast} />}
+    </>);
   }
   return (
     <button onClick={() => propio && leer(true)} title={titulo} className="uso-claude"
@@ -93,6 +103,37 @@ export function UsoClaude({ uso, compacto, lateral }) {
       {d.ok ? <><Barra nombre="5h" v={d.cinco} />{!compacto && <Barra nombre="Semana" v={d.semana} />}</>
         : <span style={{ fontSize: 11, color: "var(--text-3)" }}>sin datos</span>}
     </button>);
+}
+
+/** (30-11) Al pulsar el marcador de la barra lateral: la cuenta de Claude de ESTE perfil y lo gastado de cada cuenta. */
+function ElegirClaude({ uso, perfil, leyendo, onActualizar, onCerrar, toast }) {
+  const [, setVuelta] = useState(0);
+  const cuentas = Object.entries((uso && uso.cuentas) || {});
+  const cap = (n) => n.charAt(0).toUpperCase() + n.slice(1);
+  return (
+    <div onClick={onCerrar} style={{ position: "fixed", inset: 0, zIndex: 80, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+      <div onClick={e => e.stopPropagation()} style={{ width: "min(460px, 100%)", display: "flex", flexDirection: "column", gap: 14, padding: 18, borderRadius: 16, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <b style={{ fontSize: 15, flex: 1 }}>Claude de {perfil ? perfil.nombre : "este perfil"}</b>
+          <button onClick={onCerrar} style={{ fontSize: 16, color: "var(--text-3)" }} title="Cerrar">✕</button>
+        </div>
+        {perfil ? <IaPerfilPanel key={perfil.id} toast={(t) => { setVuelta(v => v + 1); if (toast) toast(t); }} />
+          : <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Entra en un perfil para elegir su cuenta.</div>}
+        {cuentas.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
+            <div style={{ display: "flex", alignItems: "center" }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-2)", flex: 1 }}>Lo gastado de cada cuenta</span>
+              <button onClick={onActualizar} disabled={leyendo} style={{ fontSize: 12, fontWeight: 700, color: "var(--text-2)", opacity: leyendo ? .5 : 1 }}>{leyendo ? "Mirando…" : "↻ Actualizar"}</button>
+            </div>
+            {cuentas.map(([n, x]) => (
+              <div key={n} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                <span style={{ fontSize: 12.5, fontWeight: 700 }}>{cap(n)}{perfil && perfil.ia === n ? <span style={{ color: "var(--gold)" }}> · la de este perfil</span> : null}</span>
+                {x.ok ? <><FilaLateral nombre="5 h" v={x.cinco} /><FilaLateral nombre="Semana" v={x.semana} /></>
+                  : <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>sin datos{x.error ? ": " + x.error : ""}</span>}
+              </div>))}
+          </div>)}
+      </div>
+    </div>);
 }
 
 /** Del estado de los equipos, el uso más reciente (el de la cuenta que se está gastando). */

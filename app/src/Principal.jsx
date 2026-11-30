@@ -329,7 +329,7 @@ export function App() {
       });
       if(localHuella !== remoteHuella){
         // Nosotros tenemos algo que el remoto no → subir lo nuestro (sin tocar la UI)
-        try { await pushLocal(); } catch(e){}
+        try { await pushLocal(); } catch(e){ setSyncStatus("offline"); }
       } else {
         // Idénticos: solo marcamos como sincronizado, sin tocar nada
         lastSyncedRef.current = localHuella;
@@ -339,7 +339,7 @@ export function App() {
     }
     // Hay novedades reales de otro dispositivo → integrarlas (sin perder lo tuyo) y republicar
     applyMerged(merged);
-    try { await pushMerged(merged); } catch(e){}
+    try { await pushMerged(merged); } catch(e){ setSyncStatus("offline"); }
     if(!silent) toast("Cambios de otro dispositivo integrados");
     return true;
   };
@@ -353,7 +353,14 @@ export function App() {
       // v3: en el sondeo, primero solo la fecha; se baja todo solo si hay algo nuevo
       if(silent && lastRemoteTsRef.current){
         const f = await cloudFecha(syncCode);
-        if(f && f <= lastRemoteTsRef.current) return;
+        // (30-11, él: «para sincronizarlo le tengo que dar a reintentar yo») la nube ha contestado: si estábamos sin
+        // conexión o con algo a medio subir, se sube ya; si no, solo se quita el aviso
+        if(f && f <= lastRemoteTsRef.current){
+          if(syncStatusRef.current === "offline" || syncStatusRef.current === "saving" || syncStatusRef.current === "connecting"){
+            if(fp(stateRef.current) !== lastSyncedRef.current) await pushLocal(); else setSyncStatus("online");
+          }
+          return;
+        }
       }
       const remote = await cloudLoad(syncCode);
       if(remote && remote.updated_at) lastRemoteTsRef.current = Math.max(lastRemoteTsRef.current||0, new Date(remote.updated_at).getTime());
@@ -1111,7 +1118,7 @@ export function App() {
           <span className={manualSyncing?"spinning":""} style={{display:"flex"}}>{Icons.refresh}</span></button>}
       </div>
       <EstadoHistoriasLateral plegada={plegada} toast={toast}/>
-      {window.studioFS && <div className="fila"><UsoClaude compacto={plegada} lateral/></div>}
+      {window.studioFS && <div className="fila"><UsoClaude compacto={plegada} lateral toast={toast}/></div>}
     </>);
   })();
   return (
