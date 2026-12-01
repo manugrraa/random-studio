@@ -856,8 +856,8 @@ export function App() {
     {id:"agent", desc:"Plantillas para Claude", label:"Agente", icon:Icons.sparkles, grupo:"asistente"},
     // (30-11, 4.22.0) una checklist por apartado (RandomHistorias, RandomCash, RandomStudio…), la misma en todos los perfiles y el móvil
     {id:"checklists", desc:"Lo pendiente de cada apartado", label:"Checklists", icon:Icons.tasks, grupo:"asistente"},
-    ...(esAdmin(rolEquipo) ? [{id:"cash", desc:"Tus cuentas, cifradas", label:"RandomCash", icon:Icons.chart, grupo:"asistente"}] : []),
-    ...(esAdmin(rolEquipo) ? [{id:"fit", desc:"Tu gimnasio: rutinas, entrenos y progreso", label:"RandomFit", icon:Icons.pesa, grupo:"asistente"}] : []),
+    // (1-12, 4.31.0, él: «en ningún perfil tienen que salir los apartados de RandomCash ni RandomFit, no tienen nada que ver
+    // con la creación de vídeo») ya no están en la barra: se abren solo con sus enlaces (cash.html y fit.html, src/entrada_app.jsx)
     ...(esAdmin(rolEquipo) ? [{id:"admin", desc:"Equipos, cuentas y accesos", label:"Administración", icon:Icons.shield, grupo:"abajo", badge:solicitudes}] : []),
     {id:"config", desc:"Cuenta, apartados y ajustes", label:"Configuración", icon:Icons.gear, grupo:"abajo"},
     {id:"trash", desc:"Vídeos borrados", label:"Papelera", icon:Icons.trash, badge:trash.length, grupo:"abajo"},

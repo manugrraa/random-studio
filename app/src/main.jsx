@@ -6,6 +6,7 @@ import { EditorApp } from "./editor/EditorApp";
 import { ChatApp } from "./chatventana";
 import { CashApp } from "./cash/CashApp";
 import { FitApp } from "./fit/FitApp";   // (1-12) RandomFit: su gimnasio
+import { EntradaApp } from "./entrada_app";   // (1-12) RandomCash y RandomFit, aparte: sin pantalla de perfiles
 import { PantallaBloqueo, PantallaPerfiles, comprobarAcceso, entrarEnPerfil, usarPerfilPuesto } from "./perfiles";
 import { AvisoActualizacion, publicarSiToca } from "./actualizar";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
@@ -91,4 +92,9 @@ document.addEventListener("pointerdown", (e) => {
 }, { passive: true });
 document.addEventListener("touchstart", () => {}, { passive: true });   // iOS: sin esto no aplica :active
 
-ReactDOM.createRoot(document.getElementById("root")).render(esEditor ? <EditorApp/> : esChat ? <ChatApp/> : (esCash && q.get("perfil")) ? <CashApp/> : (esFit && q.get("perfil")) ? <FitApp/> : <Inicio/>);
+// (1-12, 4.31.0, él: «separarlos de RandomStudio… que se pueda entrar sin tener que elegir el perfil») cash.html y fit.html
+// no pasan por la pantalla de perfiles: entran con la cuenta guardada en este dispositivo (o «Entrar con Google» una vez)
+const entradaApp = (app, hijo) => <EntradaApp app={app} codigo={codigoEntrar}>{hijo}</EntradaApp>;
+ReactDOM.createRoot(document.getElementById("root")).render(esEditor ? <EditorApp/> : esChat ? <ChatApp/>
+  : esCash ? (q.get("perfil") ? <CashApp/> : entradaApp("cash", <CashApp/>))
+  : esFit ? (q.get("perfil") ? <FitApp/> : entradaApp("fit", <FitApp/>)) : <Inicio/>);
