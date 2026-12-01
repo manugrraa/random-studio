@@ -626,12 +626,46 @@ const APPS_PC = {
 };
 const appDeArgs = (argv) => { const a = (argv || []).find(x => /^--app=/i.test(String(x))); const t = a && String(a).slice(6).toLowerCase(); return APPS_PC[t] ? t : null; };
 const appWins = {};
-/** El .ico de la app FUERA del asar (los accesos directos y la barra de tareas no leen dentro). */
+/** El .ico de la app FUERA del asar (los accesos directos y la barra de tareas no leen dentro).
+ * (4.32.6) Con su huella en el nombre (cash-1a2b3c4d.ico): si el nombre no cambia, Windows sigue enseñando el icono
+ * viejo de su caché aunque el archivo sea nuevo (le pasó con los logos nuevos del 1-12). */
 function iconoApp(t) {
-  const dest = path.join(app.getPath("userData"), "iconos", t + ".ico");
-  try { const orig = fs.readFileSync(path.join(__dirname, "..", "build", t + ".ico"));
-    if (!fs.existsSync(dest) || fs.statSync(dest).size !== orig.length) { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, orig); } } catch (e) {}
-  return dest;
+  const dir = path.join(app.getPath("userData"), "iconos");
+  try {
+    const orig = fs.readFileSync(path.join(__dirname, "..", "build", t + ".ico"));
+    const dest = path.join(dir, t + "-" + require("crypto").createHash("sha1").update(orig).digest("hex").slice(0, 8) + ".ico");
+    if (!fs.existsSync(dest)) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(dest, orig); }
+    return dest;
+  } catch (e) { return path.join(dir, t + ".ico"); }
+}
+/** (4.32.6) Al abrir: los accesos directos de RandomStudio, RandomCash y RandomFit (escritorio, menú Inicio y anclados a la
+ * barra de tareas) se ponen al icono de esta versión. Solo cambia el icono; no se crea ni se borra ninguno. */
+function iconosAlDia() {
+  if (process.platform !== "win32" || !app.isPackaged || process.env.STUDIO_CAPTURA) return;
+  const exe = process.execPath.toLowerCase();
+  const dirs = [app.getPath("desktop"), path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs"),
+    path.join(app.getPath("appData"), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"), path.dirname(path.dirname(process.execPath))];
+  let cambio = false;
+  for (const dir of dirs) {
+    let lista = []; try { lista = fs.readdirSync(dir).filter(f => /\.lnk$/i.test(f)); } catch (e) { continue; }
+    for (const f of lista) {
+      const lnk = path.join(dir, f);
+      try {
+        const d = shell.readShortcutLink(lnk);
+        if (!d.target || d.target.toLowerCase() !== exe) continue;
+        const m = /--app=(\w+)/.exec(d.args || ""), t = m && APPS_PC[m[1]] ? m[1] : "icon";
+        const ico = iconoApp(t);
+        if ((d.icon || "").toLowerCase() === ico.toLowerCase()) continue;
+        shell.writeShortcutLink(lnk, "update", { icon: ico, iconIndex: 0 });
+        cambio = true;
+      } catch (e) {}
+    }
+  }
+  // los .ico de antes (sin huella o de otra versión) sobran
+  try { const dir = path.join(app.getPath("userData"), "iconos"), vivos = new Set(["icon", ...Object.keys(APPS_PC)].map(t => path.basename(iconoApp(t))));
+    for (const f of fs.readdirSync(dir)) if (!vivos.has(f)) try { fs.unlinkSync(path.join(dir, f)); } catch (e) {} } catch (e) {}
+  if (cambio) { try { require("child_process").spawn("ie4uinit.exe", ["-show"], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch (e) {}
+    try { require("./registro.cjs").anotar("apps", "iconos de los accesos directos al día"); } catch (x) {} }
 }
 function abrirAppPC(t) {
   const w0 = appWins[t];
@@ -844,7 +878,7 @@ app.whenReady().then(() => {
   // (1-12) abierto desde el acceso directo de RandomCash / RandomFit: solo esa ventana, sin el Studio
   const t = appDeArgs(process.argv);
   if (t) abrirAppPC(t); else createWindow();
-  setTimeout(crearAccesosApps, 8000);
+  setTimeout(() => { crearAccesosApps(); iconosAlDia(); }, 8000);
 });
 // 3-11: el registro de todo lo que hace la app (electron/registro.cjs); lo primero, el arranque con su versión
 app.whenReady().then(() => {
