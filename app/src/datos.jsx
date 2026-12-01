@@ -1106,10 +1106,19 @@ export function mergeTaskLists(localLists, remoteLists, localTombs, remoteTombs)
   return result;
 }
 
-// Poda tombstones caducados
+// Poda tombstones caducados y REPETIDOS: uno por (tipo, id), el borrado más reciente.
+// (1-12) Al juntar los dos equipos se sumaban las dos listas sin quitar repetidos y se doblaban en cada sincronización:
+// RandomHistorias llegó a 101.302 lápidas (6 distintas, 5,4 MB) y la nube ya no podía guardarlas a tiempo.
 export function pruneTombs(tombs) {
   const now = Date.now();
-  return (tombs||[]).filter(t=>t && (now-(t.at||0)) < TOMB_TTL);
+  const uno = new Map();
+  for (const t of (tombs||[])) {
+    if (!t || !t.id || (now-(t.at||0)) >= TOMB_TTL) continue;
+    const k = (t.kind||"") + "\u0000" + t.id;
+    const prev = uno.get(k);
+    if (!prev || (t.at||0) > (prev.at||0)) uno.set(k, t);
+  }
+  return [...uno.values()];
 }
 
 // Fusiona dos archivos de tareas diarias por semana, sin duplicados (clave: título+día)
