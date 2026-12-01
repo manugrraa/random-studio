@@ -19,8 +19,14 @@ Sobre todo en el **móvil** (iPhone), y dentro del Studio para no tener más app
   ningún perfil. Se entra SOLO por su enlace, `https://manugrraa.github.io/random-studio/cash.html`, que nunca enseña la
   pantalla de perfiles: `src/entrada_app.jsx` entra con la cuenta del Studio que tenga sesión en ese dispositivo (la
   última de esta app, `rs_app_cash`, la del Studio o RDeRandom) y, si no hay ninguna, «Entrar con Google» una vez (se
-  recuerda). El permiso del equipo es el de siempre (el portátil lo da). La ventana del PC (`#cash?perfil=…`) sigue en el
-  código, pero ya no hay botón que la abra.
+  recuerda). El permiso del equipo es el de siempre (el portátil lo da).
+- **En el PC (4.32.0).** Él: «una entrada en el PC, fuera de los perfiles… en el escritorio con acceso rápido, y en la barra
+  de tareas». Acceso directo «RandomCash» (y «RandomFit») = `RandomStudio.exe --app=cash` (`--app=fit`), creado una sola
+  vez por equipo en el escritorio y el menú Inicio (`crearAccesosApps` en `electron/main.cjs`; marca en
+  `userData/accesos_apps.json`: si él lo borra, no vuelve). Abre SOLO su ventana (`abrirAppPC`, `#cash` sin perfil →
+  `entrada_app.jsx`), con su icono (`build/cash.ico`, copiado fuera del asar a `userData/iconos`) y su propio grupo en la
+  barra de tareas (AppUserModelID `com.rderandom.cash`; anclarla la reabre con `--app=`). Con el Studio abierto la ventana
+  sale de él (`second-instance`); si no, se abre sola y al cerrarla se cierra todo. Claude funciona (es la app del PC).
 - **Entradas (antes de la 4.31.0):** PC → «RandomCash» en la barra lateral del Studio (solo equipos admin) abre su ventana (`cash-abrir`,
   `#cash?perfil=…` con la sesión de Google de la ventana principal). Móvil → `cash.html` (misma build, con su nombre,
   `cash.webmanifest` e iconos `cash-180/192/512.png`); «Añadir a pantalla de inicio» deja su icono verde. Google siempre
