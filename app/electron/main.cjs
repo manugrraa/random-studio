@@ -615,36 +615,67 @@ function abrirEditor(req) {
   return editorWin;
 }
 ipcMain.handle("editor-abrir", async (e, req) => { abrirEditor(req); return true; });
-// 30-11: RandomCash (sus cuentas, cifradas) en su propia ventana, con la sesión del perfil de la ventana principal
-let cashWin = null;
-ipcMain.handle("cash-abrir", async (e) => {
-  if (cashWin && !cashWin.isDestroyed()) { if (cashWin.isMinimized()) cashWin.restore(); cashWin.show(); cashWin.focus(); return true; }
-  let perfil = "";
-  try { perfil = await e.sender.executeJavaScript("localStorage.getItem('rs_perfil') || ''"); } catch (x) {}
-  cashWin = new BrowserWindow({ width: 1240, height: 860, minWidth: 380, minHeight: 600, backgroundColor: "#09090B", title: "RandomCash", show: false, autoHideMenuBar: true, icon: ICONO,
+// (1-12, 4.32.0) RandomCash y RandomFit, APARTE del Studio también en el PC. Él: «vamos a ponerle una entrada en el PC,
+// fuera de los perfiles… lo pondré en el escritorio con acceso rápido, y en la barra de tareas». Cada una tiene su acceso
+// directo (RandomStudio.exe --app=cash / --app=fit, en el escritorio y en el menú Inicio) que abre SOLO su ventana, sin la
+// pantalla de perfiles (entra con la cuenta guardada: src/entrada_app.jsx), con su icono y su propio grupo en la barra de
+// tareas (su AppUserModelID). Si el Studio ya está abierto, la ventana sale de él; si no, se abre sola, sin el Studio.
+const APPS_PC = {
+  cash: { titulo: "RandomCash", ancho: 1240, id: "com.rderandom.cash", desc: "Tus cuentas" },
+  fit: { titulo: "RandomFit", ancho: 1200, id: "com.rderandom.fit", desc: "Tu gimnasio" },
+};
+const appDeArgs = (argv) => { const a = (argv || []).find(x => /^--app=/i.test(String(x))); const t = a && String(a).slice(6).toLowerCase(); return APPS_PC[t] ? t : null; };
+const appWins = {};
+/** El .ico de la app FUERA del asar (los accesos directos y la barra de tareas no leen dentro). */
+function iconoApp(t) {
+  const dest = path.join(app.getPath("userData"), "iconos", t + ".ico");
+  try { const orig = fs.readFileSync(path.join(__dirname, "..", "build", t + ".ico"));
+    if (!fs.existsSync(dest) || fs.statSync(dest).size !== orig.length) { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, orig); } } catch (e) {}
+  return dest;
+}
+function abrirAppPC(t) {
+  const w0 = appWins[t];
+  if (w0 && !w0.isDestroyed()) { if (w0.isMinimized()) w0.restore(); w0.show(); w0.focus(); return w0; }
+  const c = APPS_PC[t];
+  const win = new BrowserWindow({ width: c.ancho, height: 860, minWidth: 380, minHeight: 600, backgroundColor: "#09090B", title: c.titulo, show: false,
+    autoHideMenuBar: true, icon: path.join(__dirname, "..", "build", t + ".png"),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false } });
-  cashWin.once("ready-to-show", () => { try { cashWin.show(); } catch (x) {} });
-  cashWin.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "cash", query: { perfil: String(perfil || "") } });
-  cashWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
-  cashWin.webContents.on("will-navigate", (ev, u) => { if (!u.startsWith("file:")) ev.preventDefault(); });
-  cashWin.on("closed", () => { cashWin = null; });
-  return true;
-});
-// 1-12: RandomFit (su gimnasio) en su propia ventana, igual que RandomCash
-let fitWin = null;
-ipcMain.handle("fit-abrir", async (e) => {
-  if (fitWin && !fitWin.isDestroyed()) { if (fitWin.isMinimized()) fitWin.restore(); fitWin.show(); fitWin.focus(); return true; }
-  let perfil = "";
-  try { perfil = await e.sender.executeJavaScript("localStorage.getItem('rs_perfil') || ''"); } catch (x) {}
-  fitWin = new BrowserWindow({ width: 1200, height: 860, minWidth: 380, minHeight: 600, backgroundColor: "#09090B", title: "RandomFit", show: false, autoHideMenuBar: true, icon: ICONO,
-    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false } });
-  fitWin.once("ready-to-show", () => { try { fitWin.show(); } catch (x) {} });
-  fitWin.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "fit", query: { perfil: String(perfil || "") } });
-  fitWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
-  fitWin.webContents.on("will-navigate", (ev, u) => { if (!u.startsWith("file:")) ev.preventDefault(); });
-  fitWin.on("closed", () => { fitWin = null; });
-  return true;
-});
+  // su propio grupo en la barra de tareas: «Anclar a la barra de tareas» la vuelve a abrir con --app=
+  if (process.platform === "win32" && app.isPackaged) try { win.setAppDetails({ appId: c.id, appIconPath: iconoApp(t), appIconIndex: 0,
+    relaunchCommand: '"' + process.execPath + '" --app=' + t, relaunchDisplayName: c.titulo }); } catch (e) {}
+  win.once("ready-to-show", () => { try { win.show(); } catch (x) {} });
+  win.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: t });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  win.webContents.on("will-navigate", (ev, u) => { if (!u.startsWith("file:")) ev.preventDefault(); });
+  win.on("closed", () => { delete appWins[t]; if ((!mainWindow || mainWindow.isDestroyed()) && !Object.keys(appWins).length && !process.env.STUDIO_CAPTURA) app.quit(); });
+  appWins[t] = win;
+  return win;
+}
+ipcMain.handle("cash-abrir", async () => { abrirAppPC("cash"); return true; });
+ipcMain.handle("fit-abrir", async () => { abrirAppPC("fit"); return true; });
+/** Los accesos directos de RandomCash y RandomFit (escritorio y menú Inicio), una sola vez por equipo: si él los borra o
+ *  los mueve, no se vuelven a crear solos. */
+function crearAccesosApps() {
+  if (process.platform !== "win32" || !app.isPackaged || process.env.STUDIO_CAPTURA) return;
+  const marca = path.join(app.getPath("userData"), "accesos_apps.json");
+  let hechos = {}; try { hechos = JSON.parse(fs.readFileSync(marca, "utf8")); } catch (e) {}
+  const inicio = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs");
+  let cambio = false;
+  for (const [t, c] of Object.entries(APPS_PC)) {
+    for (const [donde, dir] of [["escritorio", app.getPath("desktop")], ["inicio", inicio]]) {
+      const k = t + ":" + donde, lnk = path.join(dir, c.titulo + ".lnk");
+      if (hechos[k] === process.execPath && fs.existsSync(lnk)) continue;
+      if (hechos[k] && hechos[k] === process.execPath) continue;   // (lo borró él: se respeta)
+      try {
+        shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? "replace" : "create", { target: process.execPath, args: "--app=" + t, cwd: path.dirname(process.execPath),
+          icon: iconoApp(t), iconIndex: 0, appUserModelId: c.id, description: c.titulo + " · " + c.desc });
+        hechos[k] = process.execPath; cambio = true;
+        try { require("./registro.cjs").anotar("apps", "acceso directo de " + c.titulo + " en " + donde); } catch (x) {}
+      } catch (e) {}
+    }
+  }
+  if (cambio) try { fs.writeFileSync(marca, JSON.stringify(hechos, null, 1)); } catch (e) {}
+}
 // 8/11 (fase 3): «Programar en redes» desde el editor: la ventana principal va al programador con ese vídeo resaltado
 ipcMain.handle("editor-programar", async (e, ruta) => {
   if (!mainWindow) return false;
@@ -726,7 +757,7 @@ function createWindow() {
   // (17/11, él: "no me deja abrir el RandomStudio"): cerrar la ventana principal CIERRA el Studio entero. Antes la ventana
   // invisible del contador de suscriptores (contador.cjs, mientras el RandomChat está encendido) lo mantenía vivo sin ninguna
   // ventana, y al volver a abrirlo el nuevo cedía el sitio a ese Studio sin pantalla: no se veía nada.
-  mainWindow.on("closed", () => { mainWindow = null; if (!process.env.STUDIO_CAPTURA) app.quit(); });
+  mainWindow.on("closed", () => { mainWindow = null; if (!process.env.STUDIO_CAPTURA && !Object.keys(appWins).length) app.quit(); });   // (1-12) si RandomCash o RandomFit siguen abiertos, siguen
   // STUDIO_CAPTURA=carpeta: abre cada pestaña de STUDIO_PESTANAS ("Clips,Directos"),
   // guarda una captura de cada una y se cierra (pruebas del clon sin tocar la pantalla)
   if (process.env.STUDIO_CAPTURA) {
@@ -792,7 +823,9 @@ function createWindow() {
   }
 }
 
-app.on("second-instance", () => {
+app.on("second-instance", (ev, argv) => {
+  // (1-12) el acceso directo de RandomCash / RandomFit con el Studio ya abierto: solo su ventana
+  const t = appDeArgs(argv); if (t) { abrirAppPC(t); return; }
   // (17/11) si por lo que sea no queda ventana principal, se vuelve a crear (antes no pasaba nada y parecía que no abría)
   if (!mainWindow || mainWindow.isDestroyed()) { mainWindow = null; createWindow(); return; }
   if (!mainWindow.isVisible()) mainWindow.show();
@@ -801,7 +834,13 @@ app.on("second-instance", () => {
 });
 
 // v3.14, él: "al pulsar Alt se baja un menú de la ventana del Studio... no quiero que exista"
-app.whenReady().then(() => { Menu.setApplicationMenu(null); createWindow(); });
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
+  // (1-12) abierto desde el acceso directo de RandomCash / RandomFit: solo esa ventana, sin el Studio
+  const t = appDeArgs(process.argv);
+  if (t) abrirAppPC(t); else createWindow();
+  setTimeout(crearAccesosApps, 8000);
+});
 // 3-11: el registro de todo lo que hace la app (electron/registro.cjs); lo primero, el arranque con su versión
 app.whenReady().then(() => {
   try {
