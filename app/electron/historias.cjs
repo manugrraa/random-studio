@@ -740,6 +740,12 @@ async function probarEleven(forzar) {
 app.whenReady().then(() => setTimeout(() => probarEleven(false), 12000));
 // v3.43.4: clave de fish.audio (voz del narrador «esqueleto», tools/voz_fish.py), cifrada igual que la de ElevenLabs
 const claveFishArchivo = () => path.join(app.getPath("userData"), "fishaudio.key");
+/** (1-12) "" si la clave de fish.audio se lee; si no, por qué (falta o está guardada pero no se puede descifrar aquí). */
+function errorFish() {
+  if (claveFish()) return "";
+  try { const b = fs.readFileSync(claveFishArchivo()); if (b.length) safeStorage.decryptString(b); } catch (e) { if (e.code !== "ENOENT") return "La clave de fish.audio guardada en este equipo no se puede leer (Windows cambió la llave con que se guardó): vuelve a pegarla"; }
+  return "Falta la clave de fish.audio (la voz del narrador, «Esqueleto»)";
+}
 function claveFish() {
   try { const b = fs.readFileSync(claveFishArchivo()); return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(b).replace(/\s+/g, "") : ""; } catch (e) { return ""; }
 }
@@ -1011,17 +1017,13 @@ function correrEtapa(sender, id, etapaId, nota, encadenar) {
     // cambios del animatic: Claude corrige la escena y rehace las fotos; después se vuelve a montar el animatic
     return lanzarAgente(sender, id, "escena", promptEtapa(id, "animatic", nota), (ok, snd) => { if (ok) lanzar(snd, id, e.args, "animatic", seguir); });
   }
-  if (etapaId === "voces" && claveEleven() && elevenPrueba.ok === false) {
-    // (6-11) la prueba guardada puede ser vieja: se repite AHORA y, si ya va, las voces siguen solas sin pulsar nada
-    probarEleven(true).then(p => {
-      if (p.ok !== false) { try { correrEtapa(sender, id, etapaId, nota, encadenar); } catch (x) { try { sender.send("historias-progreso", { id, tipo: "fin", ok: false, etapa: "voces", informe: x.message }); } catch (y) {} } return; }
-      try { sender.send("historias-progreso", { id, tipo: "fin", ok: false, bloqueada: true, etapa: "voces", informe: p.error + ". Arréglalo y pulsa «Seguir»." }); } catch (x) {}
-    });
-    return { ok: true, comprobando: true };
-  }
-  if (etapaId === "voces" && !claveEleven()) {
-    try { sender.send("historias-progreso", { id, tipo: "fin", ok: false, etapa: "voces", informe: "Falta la clave de ElevenLabs para hacer las voces: ponla en RandomHistorias → Ajustes y pulsa «Seguir»." }); } catch (x) {}
-    return { ok: false, error: "Falta la clave de ElevenLabs" };
+  // (1-12, él: «las voces ya no las hacemos con ElevenLabs: las hacemos con la voz de esqueleto de Fish Audio») la etapa de
+  // voces necesita la clave de fish.audio (el narrador). ElevenLabs ya no la frena: solo hace frases de personajes, efectos
+  // nuevos y de plan B si fish.audio falla (tools/estudio/voces.md); si le falta, Claude lo dice en su informe.
+  if (etapaId === "voces" && errorFish()) {
+    const err = errorFish();
+    try { sender.send("historias-progreso", { id, tipo: "fin", ok: false, bloqueada: true, etapa: "voces", informe: err + ": ponla en RandomHistorias → Ajustes y pulsa «Seguir»." }); } catch (x) {}
+    return { ok: false, error: err };
   }
   if (e.tipo === "agente") return lanzarAgente(sender, id, etapaId, promptEtapa(id, etapaId, nota), seguir);
   return lanzar(sender, id, e.args, etapaId, seguir);
@@ -1704,7 +1706,7 @@ ipcMain.handle("estudio-ajustes", async (e, nuevos) => {
   const cl = claude.estadoClaude();
   return { ok: true, ajustes: ajustes(), eleven: !!claveEleven(), fish: !!claveFish(), claude: !!claude.exeClaude() && cl.ok !== false, claudeInstalado: !!claude.exeClaude(),
     claudeOk: cl.ok, claudeError: cl.error, claudeCuentas: claude.resumenCuentas(), blender: !!studioExe(), roblox: !!studioExe(), proyecto: existe(histDir()),
-    elevenError: elevenPrueba.ok === false ? elevenPrueba.error : "", origen: esOrigen(),
+    elevenError: elevenPrueba.ok === false ? elevenPrueba.error : "", fishError: errorFish(), origen: esOrigen(),
     gpu: gpuNombre(), whisper: leerJson(path.join(estudioDir(), "_whisper.json"), null),
     // v3.41: la salud del equipo (Git Bash, espacio libre en el disco del proyecto y fecha del kit)
     rescateKit, bash: !!claude.rutaBash(), disco: discoLibre(), kit: (leerJson(path.join(__dirname, "..", "proyecto", "manifiesto.json"), {}) || {}).fecha || null,

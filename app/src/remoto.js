@@ -212,7 +212,7 @@ export function iniciarRemotoEscritorio(t) {
     }
     const datos = {
       tipo: "escritorio", version: APP_VERSION, ts: Date.now(), historias, disponible: _disponible, enCurso: enCursoAqui(), limiteHasta: limiteAqui(),
-      capacidad: { proyecto: !!aj.proyecto, claude: !!aj.claude, claudeInstalado: aj.claudeInstalado !== false, claudeError: aj.claudeError || "", blender: !!aj.blender, eleven: !!aj.eleven,
+      capacidad: { proyecto: !!aj.proyecto, claude: !!aj.claude, claudeInstalado: aj.claudeInstalado !== false, claudeError: aj.claudeError || "", blender: !!aj.blender, eleven: !!aj.eleven, fish: aj.fish, fishError: aj.fishError || "",
         // v3.41: la salud del equipo (la pestaña «Equipos» dice qué le falta a cada uno y cómo arreglarlo)
         bash: aj.bash !== false, disco: aj.disco || null, elevenError: aj.elevenError || "", gpu: aj.gpu || null, whisper: aj.whisper || null, drive: driveConectadoTrabajo(), kit: aj.kit || null, rescateKit: aj.rescateKit || null, esperandoLimite: Object.keys(esperas()).length },
       numeros: l.historias.map(h => parseInt(h.id, 10)).filter(n => !isNaN(n)),
@@ -1118,7 +1118,7 @@ export function iniciarTrabajador(t) {
         const sig = et.find(e => e.estado === "pendiente");
         if (sig && pasaDe(sig.id)) { avisarDetalle(pid, "en espera: hoy se trabaja solo hasta «" + (ETAPA_TXT[hasta] || hasta) + "»"); continue; }
         // v3.41.6: sin una clave de ElevenLabs que funcione, las voces ni se intentan (antes fallaban cada 2 min, en bucle)
-        if (sig && sig.id === "voces" && aj.elevenError) continue;
+        if (sig && sig.id === "voces" && aj.fishError) continue;   // (1-12) las voces son de fish.audio, no de ElevenLabs
         // v3.48: con Studio grabando de fondo, las que necesitan Studio esperan y este equipo sigue con guiones y voces
         // (19-11, Manu: «solo lo hacen en el ordenador, no se pasan al portátil») en el ordenador también se OFRECEN al
         // portátil: antes se quedaban «preparada · espera» todo el rato que el ordenador grababa otra de fondo
