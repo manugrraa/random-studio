@@ -21,6 +21,7 @@ const SF = () => window.studioFS;
    juntan, así que quien llama recibe lo mismo que antes. */
 const _pesadas = {};          // { equipo: { huella, historias, ideas } }
 export async function remotoApi(metodo, cuerpo) {
+  if (import.meta.env.DEV && window.__rhFalso) return window.__rhFalso("remoto", metodo, cuerpo);   // (solo en vite: pruebas sin servidor)
   if (metodo === "GET") {
     const j = await remotoLlamar("GET", null, "?ligero=1");
     for (const e of j.equipos || []) {
@@ -84,6 +85,15 @@ async function ejecutar(o) {
     case "claude_cuenta": return s.claudeElegir ? s.claudeElegir(String(a.cuenta || ""), Number(a.cuando) || Date.now(), typeof a.paso === "boolean" ? a.paso : undefined) : { ok: false, error: "Este equipo necesita la versión 4.11.0" };
   }
   throw new Error("Orden desconocida");
+}
+
+/** (1-12) Las opciones de un pedido de ideas hecho desde el móvil: el tipo (miedo/anime/aleatoria) y el viral, si lo hay. */
+export function ideasOpciones(args) {
+  const a = args || {}, o = {};
+  if (["anime", "miedo", "aleatoria"].includes(a.tipo)) o.tipo = a.tipo;
+  const v = a.viral;
+  if (v && typeof v === "object" && v.titulo) o.viral = { id: String(v.id || "").slice(0, 60), titulo: String(v.titulo).slice(0, 200), resumen: String(v.resumen || "").slice(0, 600), por_que: String(v.por_que || "").slice(0, 400), plataforma: String(v.plataforma || "").slice(0, 60) };
+  return o;
 }
 
 let _iniciado = false;
@@ -463,6 +473,7 @@ export async function ordenA(para, que, args) { return remotoApi("POST", { accio
 
 // ------------------------------------------------------------------ cola compartida (v3.33): /api/pedidos
 export async function pedidosApi(metodo, cuerpo) {
+  if (import.meta.env.DEV && window.__rhFalso) return window.__rhFalso("pedidos", metodo, cuerpo);
   const token = await tokenTrabajo();
   const r = await fetch(YT_BACKEND + "/api/pedidos", {
     method: metodo,
@@ -532,16 +543,31 @@ const guardarTerm = () => { try { localStorage.setItem(K_TERM, JSON.stringify(_t
 const msDe = (x) => (x ? Date.parse(x) || 0 : 0);
 const pngDe = (f) => ((f && f.drive && f.drive.archivos) || []).find(a => /miniatura\.png$/i.test(a.nombre)) || null;
 const avisarTerm = () => { try { window.dispatchEvent(new Event("rs-terminadas")); } catch (e) {} };
+let _termBajando = null;     // (1-12) { nombre, hechas, total } mientras el portátil baja Shorts de Drive
+const corto = (n) => String(n || "").replace(/\s*\(.*\)\s*$/, "");
 /** Lo que ve la pestaña Terminadas: la lista del servidor (sin las borradas), lo de este equipo y los nombres de los equipos. */
 export function terminadasEstado() {
   return { filas: Object.values(_term.filas).filter(f => !f.borrada), locales: _termLocales, equipos: _term.equipos || {}, error: _termError,
-    sinServidor: Date.now() < _termSinServidor };
+    sinServidor: Date.now() < _termSinServidor, bajando: _termBajando, web: !(SF() && SF().terminadasLocales) };
 }
 export function sincronizarTerminadas(ya) {
   const s = SF();
-  if (!s || !s.terminadasLocales) return Promise.resolve();
   if (_termCorre) return _termCorre;
   if (!ya && Date.now() - _termUltima < 20000) return Promise.resolve();
+  // (1-12) en el móvil (sin disco): solo la lista compartida, para verlas y abrir su Drive
+  if (!s || !s.terminadasLocales) {
+    _termCorre = (async () => {
+      try {
+        const r = await pedidosApi("POST", { accion: "terminadas", desde: _term.desde });
+        _termError = "";
+        for (const f of r.filas || []) { _term.filas[f.nombre] = f; if (!_term.desde || msDe(f.actualizado) > msDe(_term.desde)) _term.desde = f.actualizado; }
+        if (r.equipos) _term.equipos = { ...(_term.equipos || {}), ...r.equipos };
+        guardarTerm();
+      } catch (e) { _termError = e.message || String(e); }
+      avisarTerm();
+    })().finally(() => { _termCorre = null; _termUltima = Date.now(); });
+    return _termCorre;
+  }
   _termCorre = (async () => {
     let loc = await s.terminadasLocales().catch(() => null);
     if (!loc || !loc.ok) return;
@@ -620,16 +646,49 @@ export function sincronizarTerminadas(ya) {
       try { await pedidosApi("POST", { accion: "terminadas_poner", filas: trozo.map(x => x.fila) }); for (const x of trozo) _term.firmas[x.fila.nombre] = x.firma; }
       catch (e) { _termError = e.message || String(e); break; }
     }
-    // 5) el portátil guarda TODOS los Shorts: baja de Drive el que le falte (uno por vuelta; los demás equipos, al abrirlo)
-    // (las que no se pueden bajar, o que borraste a mano de Editados, no se reintentan hasta reiniciar la app)
+    // 5) el portátil guarda TODOS los Shorts: baja de Drive los que le falten (los demás equipos, al abrirlos).
+    // (1-12, él: «al abrir RandomStudio en el portátil, que se descargue solo todo lo que ha hecho el otro equipo») todos los
+    // que falten en esta vuelta, de uno en uno y de fondo, con UN aviso al final: «3 historias nuevas del Ordenador».
+    // Las que no se pueden bajar, o que borraste a mano de Editados, no se reintentan hasta reiniciar la app.
     if (loc.origen && dt && s.estudioEntregaBajar) {
       const faltan = Object.values(_term.filas).filter(f => !f.borrada && !_termNoBajar.has(f.nombre) && f.drive && (f.drive.archivos || []).some(a => /\.mp4$/i.test(a.nombre))
         && !loc.filas.some(l => l.nombre === f.nombre && l.local));
+      const bajadasDe = {};
       for (const falta of faltan) {
+        _termBajando = { nombre: falta.nombre, hechas: Object.values(bajadasDe).reduce((a, n) => a + n, 0), total: faltan.length }; avisarTerm();
         const x = await s.estudioEntregaBajar(dt, falta.drive).catch(e => ({ ok: false, error: e.message }));
-        if (x && x.bajado) { toast("⬇ «" + falta.nombre + "» ya está en Editados\\RandomHistorias"); try { window.dispatchEvent(new Event("rs-entregas")); } catch (e) {} setTimeout(() => sincronizarTerminadas(true), 3000); break; }
+        if (x && x.bajado) {
+          const de = (_term.equipos || {})[falta.equipo] || "otro equipo";
+          bajadasDe[de] = (bajadasDe[de] || 0) + 1;
+          anotar("terminadas", "bajada de Drive «" + falta.nombre + "» (la hizo " + de + ")");
+          continue;
+        }
         _termNoBajar.add(falta.nombre);
-        if (x && !x.ok) { anotar("terminadas", "no pude bajar «" + falta.nombre + "» de Drive: " + (x.error || "?")); break; }
+        if (x && !x.ok) { anotar("terminadas", "no pude bajar «" + falta.nombre + "» de Drive: " + (x.error || "?")); if (/token|401|403|sesi[oó]n|permiso/i.test(x.error || "")) break; }
+      }
+      _termBajando = null;
+      const partes = Object.entries(bajadasDe).map(([de, n]) => (n === 1 ? "1 historia nueva" : n + " historias nuevas") + " de" + (/^el |^la /i.test(de) ? " " : "l ") + corto(de));
+      if (partes.length) {
+        const txt = partes.join(" y ") + ": ya están en Editados\\RandomHistorias";
+        toast("⬇ " + txt.charAt(0).toUpperCase() + txt.slice(1));
+        avisar("⬇ Historias nuevas", txt, "bajadas" + Date.now());
+        const l2 = await s.terminadasLocales().catch(() => null); if (l2 && l2.ok) _termLocales = l2.filas;
+        try { window.dispatchEvent(new CustomEvent("rs-entregas", { detail: { bajadas: true } })); } catch (e) {}
+      }
+    }
+    // 6) (1-12) una terminada de otro equipo que NO está en Drive no la puede bajar nadie: el 1-12 había 7 del Ordenador así
+    // (su subida automática no las subió). El portátil le pide a ese equipo que la suba (una vez cada 6 h por Short, como
+    // mucho 3 por vuelta); al subirla, entra en la lista con su Drive y el paso 5 la baja sola.
+    if (loc.origen) {
+      const pedidas = _term.pidoSubir || (_term.pidoSubir = {});
+      const sinDrive = Object.values(_term.filas).filter(f => !f.borrada && !f.drive && f.equipo && f.historia_id && /^\d{2}_[\w-]+$/.test(f.historia_id)
+        && !loc.filas.some(l => l.nombre === f.nombre) && Date.now() - (pedidas[f.nombre] || 0) > 6 * 3600000).slice(0, 3);
+      for (const f of sinDrive) {
+        pedidas[f.nombre] = Date.now();
+        try {
+          await remotoApi("POST", { accion: "orden", para: f.equipo, que: "drive_subir", args: { id: f.historia_id, que: "short" } });
+          anotar("terminadas", "le pido a " + ((_term.equipos || {})[f.equipo] || "otro equipo") + " que suba a Drive «" + f.nombre + "» (no estaba)");
+        } catch (e) { anotar("terminadas", "no pude pedir la subida de «" + f.nombre + "»: " + (e.message || e)); }
       }
     }
     guardarTerm(); avisarTerm();
@@ -1020,7 +1079,7 @@ export function iniciarTrabajador(t) {
           avisar("▶ Límite restablecido", "Sigo con la historia " + id.slice(0, 2), "l" + id);
         } else if (vencida[0] === "i" && m[id] && !m[id].fin) {
           delete ultimoAviso[id + "trabajando"];
-          await s.estudioIdeasGenerar(Number(m[id].n) || 5, String(m[id].pista || ""));
+          await s.estudioIdeasGenerar(Number(m[id].n) || 5, String(m[id].pista || ""), null, m[id].opc || {});
           avisarPedido(Number(id), "trabajando", { detalle: "pensando ideas" });
         }
       } catch (e) {}
@@ -1215,9 +1274,11 @@ export function iniciarTrabajador(t) {
         if (toast) toast("📥 Pedido de la cola: «" + (p.titulo || c.id) + "» (historia " + c.id.slice(0, 2) + ")");
       } else {
         const coms = p.args && p.args.comentarios ? await comentariosDelCanal().catch(() => []) : [];
-        const g = await s.estudioIdeasGenerar(Number(p.args && p.args.n) || 5, String((p.args && p.args.pista) || ""), coms);
+        // (1-12) desde el móvil también se piden por tipo (2 de miedo / anime / aleatorias) y desde un viral
+        const opc = ideasOpciones(p.args);
+        const g = await s.estudioIdeasGenerar(Number(p.args && p.args.n) || 5, String((p.args && p.args.pista) || ""), coms, opc);
         if (g && g.ok === false) { await pedidosApi("POST", { accion: "estado", id: p.id, estado: "fallido", detalle: g.error }); return; }
-        m[p.id] = { tipo: "ideas", n: Number(p.args && p.args.n) || 5, pista: String((p.args && p.args.pista) || "") }; guardarMios(m);
+        m[p.id] = { tipo: "ideas", n: Number(p.args && p.args.n) || 5, pista: String((p.args && p.args.pista) || ""), opc }; guardarMios(m);
         await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", detalle: "pensando ideas" });
       }
     } catch (e) {} finally { ocupadoCogiendo = false; }
