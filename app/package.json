@@ -1,13 +1,13 @@
 {
   "name": "rderandom-studio",
   "productName": "RandomStudio",
-  "version": "4.32.3",
+  "version": "4.32.4",
   "description": "RandomStudio: gestor de contenido de RDeRandom (escritorio + web)",
   "private": true,
   "main": "electron/arranque.cjs",
   "scripts": {
     "extraer": "node tools/extraer.mjs",
-    "icono": "node tools/icono.mjs",
+    "icono": "python tools/iconos_apps.py D",
     "dev": "vite",
     "build": "vite build",
     "publicar": "node tools/publicar.mjs",

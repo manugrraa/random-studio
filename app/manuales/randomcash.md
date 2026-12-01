@@ -218,3 +218,11 @@ cabeceras pegajosas y sus barras de abajo, y `.rc-app/.rf-app` a 100dvh ya miden
 - Las pantallas usan `est` ya descifrado; nunca guardar `est` fuera de `nube.guardar` (iría en claro).
 - En `vite` dev, cada cambio de código recarga el módulo y RandomCash se bloquea (es normal).
 - `nombreMes(..., true)` da «noviembre de 2026»: capitalizar solo la primera letra (`may`), no con CSS.
+
+## Icono (1-12, 4.32.4)
+El mismo diseño en RandomStudio (dorado), RandomCash (verde, con €) y RandomFit (naranja, con mancuerna). Él eligió entre 4 bocetos la **variante D**:
+- la R en medio, en Arial Bold como la del Studio;
+- el filo redondeado del color de la R;
+- el símbolo abajo a la derecha (no se pinta por debajo de 40 px).
+
+Todos los tamaños (iPhone 180, 192/512, `build/*.png` y `*.ico`, y el icono incrustado en `index.html`) salen de `tools/iconos_apps.py` (`npm run icono`). Con `python tools/iconos_apps.py bocetos <png>` se saca otra hoja de variantes.

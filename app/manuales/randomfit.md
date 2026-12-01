@@ -126,3 +126,11 @@ Su rutina, su historia y el plan de la app están en `E:\A RdeRandom\RandomStudi
 - Revisar la rutina cuando haya 2-3 semanas de datos: con `datosParaClaude` o leyendo la copia `-fit`.
 - Su peso real: se apunta en la app.
 - Avisos al móvil (como RandomCash) si los quiere: recordatorio del entreno del día y fin del descanso con la pantalla bloqueada.
+
+## Icono (1-12, 4.32.4)
+El mismo diseño en RandomStudio (dorado), RandomCash (verde, con €) y RandomFit (naranja, con mancuerna). Él eligió entre 4 bocetos la **variante D**:
+- la R en medio, en Arial Bold como la del Studio;
+- el filo redondeado del color de la R;
+- el símbolo abajo a la derecha (no se pinta por debajo de 40 px).
+
+Todos los tamaños (iPhone 180, 192/512, `build/*.png` y `*.ico`, y el icono incrustado en `index.html`) salen de `tools/iconos_apps.py` (`npm run icono`). Con `python tools/iconos_apps.py bocetos <png>` se saca otra hoja de variantes.
