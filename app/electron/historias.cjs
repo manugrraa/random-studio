@@ -713,7 +713,11 @@ let elevenPrueba = { ok: null, error: "", cuando: 0 };
 async function probarEleven(forzar) {
   if (!forzar && elevenPrueba.cuando && Date.now() - elevenPrueba.cuando < 6 * 3600000) return elevenPrueba;
   const k = claveEleven();
-  if (!k) return (elevenPrueba = { ok: false, error: "Falta la clave de ElevenLabs", cuando: Date.now() });
+  if (!k) {
+    // (1-12) la clave está guardada pero Windows ya no la puede descifrar en este equipo
+    let ileg = false; try { const b = fs.readFileSync(claveArchivo()); if (b.length) { safeStorage.decryptString(b); } } catch (e) { ileg = e.code !== "ENOENT"; }
+    return (elevenPrueba = { ok: false, error: ileg ? "La clave de ElevenLabs guardada en este equipo no se puede leer (Windows cambió la llave con que se guardó): vuelve a pegarla" : "Falta la clave de ElevenLabs", cuando: Date.now() });
+  }
   let voz = "kIyh6OkdYnM02DNUILKo";
   try { const m = leer(path.join(raiz(), "historias", "_plantilla", "planos.py"), "").match(/"random"\s*:\s*"([A-Za-z0-9]+)"/); if (m) voz = m[1]; } catch (e) {}
   try {

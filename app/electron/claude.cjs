@@ -76,6 +76,10 @@ function cuentasAqui() {
   try { return fs.readdirSync(app.getPath("userData")).map(f => (f.match(/^claude-([a-z0-9-]+)\.token$/) || [])[1]).filter(c => c && NOMBRE_CUENTA.test(c)).sort(); }
   catch (e) { return []; }
 }
+/** (1-12) ¿El archivo del permiso existe pero no se puede descifrar en este equipo? */
+function ilegible(cuenta) {
+  try { const b = fs.readFileSync(archivoCuenta(cuenta)); if (!b.length) return false; safeStorage.decryptString(b); return false; } catch (e) { return e.code !== "ENOENT"; }
+}
 function tokenDe(cuenta) {
   if (!cuenta) return "";
   try { const b = fs.readFileSync(archivoCuenta(cuenta)); return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(b).replace(/\s+/g, "") : ""; } catch (e) { return ""; }
@@ -177,6 +181,9 @@ async function probarCuenta(cuenta) {
     const m = e.message || String(e);
     // v3.37.2: el motivo real (antes todo salía como «caducada», también un permiso mal copiado)
     const conPermiso = !!tokenDe(cuenta);
+    // (1-12) el archivo del permiso está, pero Windows ya no lo puede descifrar (cambió la llave de este equipo): antes salía
+    // «la sesión ha caducado» y se probaba con la sesión normal de Claude Code, y parecía un problema de permisos del equipo
+    if (cuenta && !conPermiso && ilegible(cuenta)) return { ok: false, error: "El permiso de «" + cuenta + "» guardado en este equipo no se puede leer (Windows cambió la llave con que se guardó): vuelve a pegarlo en Ajustes de RandomHistorias", limite: 0 };
     // (4.11.0) sin límite NO es «no funciona»: el permiso vale y se usa otra cuenta mientras tanto
     const lim = /limit/i.test(m) ? limiteReal(m) : 0;
     if (lim) limiteDe(m, cuenta);          // (la aparta hasta su hora)
