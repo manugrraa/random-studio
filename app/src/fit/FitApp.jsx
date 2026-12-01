@@ -167,7 +167,7 @@ export function FitApp() {
         <Ic n="play" tam={18} relleno color="#1a0b00" /><span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{enCurso.nombre}</span>
         <span style={{ fontVariantNumeric: "tabular-nums" }}>{mmss((Date.now() - enCurso.inicio) / 1000)}</span></button>}
       {enCurso && abierto && <EntrenoEnMarcha est={est} en={enCurso} cambiar={ponEnCurso} toast={toast} onMinimizar={() => setAbierto(false)}
-        onTerminar={terminar} onDescartar={() => { ponEnCurso(null); setAbierto(false); toast("Entreno descartado"); }} />}
+        onTerminar={terminar} onDescartar={() => { ponEnCurso(null); setAbierto(false); toast("Entreno cancelado: no se ha guardado nada"); }} />}
       {resumen && <ResumenEntreno est={resumen.est} en={resumen.en} onCerrar={() => setResumen(null)} />}
       {detalle && <DetalleEntreno est={est} en={detalle} cambiar={cambiar} onCerrar={() => setDetalle(null)} />}
       {peso && <ApuntarPeso est={est} cambiar={cambiar} onCerrar={() => setPeso(false)} />}
