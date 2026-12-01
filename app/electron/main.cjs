@@ -630,6 +630,21 @@ ipcMain.handle("cash-abrir", async (e) => {
   cashWin.on("closed", () => { cashWin = null; });
   return true;
 });
+// 1-12: RandomFit (su gimnasio) en su propia ventana, igual que RandomCash
+let fitWin = null;
+ipcMain.handle("fit-abrir", async (e) => {
+  if (fitWin && !fitWin.isDestroyed()) { if (fitWin.isMinimized()) fitWin.restore(); fitWin.show(); fitWin.focus(); return true; }
+  let perfil = "";
+  try { perfil = await e.sender.executeJavaScript("localStorage.getItem('rs_perfil') || ''"); } catch (x) {}
+  fitWin = new BrowserWindow({ width: 1200, height: 860, minWidth: 380, minHeight: 600, backgroundColor: "#09090B", title: "RandomFit", show: false, autoHideMenuBar: true, icon: ICONO,
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false } });
+  fitWin.once("ready-to-show", () => { try { fitWin.show(); } catch (x) {} });
+  fitWin.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "fit", query: { perfil: String(perfil || "") } });
+  fitWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  fitWin.webContents.on("will-navigate", (ev, u) => { if (!u.startsWith("file:")) ev.preventDefault(); });
+  fitWin.on("closed", () => { fitWin = null; });
+  return true;
+});
 // 8/11 (fase 3): «Programar en redes» desde el editor: la ventana principal va al programador con ese vídeo resaltado
 ipcMain.handle("editor-programar", async (e, ruta) => {
   if (!mainWindow) return false;

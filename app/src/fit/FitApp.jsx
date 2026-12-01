@@ -1,0 +1,176 @@
+/* RandomFit (1-12): su gimnasio, dentro de RandomStudio. Él: «como RandomCash, una aplicación aparte… copiar Hevy… pero
+ * privada» (sin red social; el perfil se queda para ver el progreso). Ventana propia en el PC (#fit) y su propio icono en
+ * el móvil (fit.html), que es donde se usa: en el gimnasio, entre series. Manual: app/manuales/randomfit.md */
+import React from "react";
+import * as M from "./modelo";
+import { cargar, guardar, guardarEnCurso, hayNuevoEnNube, leerEnCurso, traerNube } from "./nube";
+import { Boton, Ic, Logo, mmss, NARANJA, ROJO, Tarjeta } from "./ui";
+import { Ajustes, ApuntarPeso, DetalleEntreno, Ejercicios, Entrenador, Historial, Hoy, Progreso, registrarCrearPropio, Rutinas } from "./vistas";
+import { EntrenoEnMarcha, ResumenEntreno } from "./entreno";
+const { useState, useEffect, useRef, useCallback } = React;
+
+const ESTILOS = `
+.rf-app{min-height:100dvh;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;display:flex}
+.rf-app button,.rf-entreno button,.rf-ventana button{background:none;border:none;color:inherit;font:inherit;cursor:pointer}
+.rf-lado{width:220px;flex:none;border-right:1px solid var(--border);background:var(--bg-2);padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100dvh;box-sizing:border-box}
+.rf-nav{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;font-size:14.5px;font-weight:600;color:var(--text-2);text-align:left}
+.rf-nav.on{background:rgba(255,122,26,.13);color:${NARANJA}}
+.rf-cuerpo{flex:1;min-width:0;display:flex;flex-direction:column}
+.rf-cabecera{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;background:var(--header-bg);backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.rf-contenido{padding:16px;max-width:1180px;width:100%;margin:0 auto;box-sizing:border-box;padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+.rf-rejilla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.rf-abajo{display:none}
+.rf-entreno{position:fixed;inset:0;z-index:200;background:var(--bg);color:var(--text);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;font-family:Inter,system-ui,sans-serif}
+.rf-tabla{display:flex;flex-direction:column;gap:4px}
+.rf-fila{display:grid;grid-template-columns:38px minmax(54px,1.1fr) minmax(52px,1fr) minmax(46px,.9fr) 40px 44px;gap:6px;align-items:center;padding:3px 2px;border-radius:9px}
+.rf-fila.rf-cab{font-size:11px;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:.03em;text-align:center}
+.rf-fila.rf-cab>span:nth-child(2){text-align:left}
+.rf-fila.hecha{background:rgba(34,197,94,.10)}
+.rf-num{background:var(--card-2);border:1px solid var(--border);border-radius:8px;padding:9px 4px;color:var(--text);font-size:16px;font-weight:700;text-align:center;width:100%;box-sizing:border-box;font-family:inherit;min-width:0;font-variant-numeric:tabular-nums}
+.rf-num::placeholder{color:var(--text-3);font-weight:500}
+.rf-fila.hecha .rf-num{background:transparent;border-color:transparent}
+.rf-rir{font-size:14px;padding:9px 2px}
+.rf-check{height:38px;border-radius:9px!important;display:flex;align-items:center;justify-content:center}
+.rf-descanso{position:fixed;left:0;right:0;bottom:0;z-index:220;display:flex;align-items:center;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg-2);border-top:1px solid var(--border);box-shadow:0 -10px 30px rgba(0,0,0,.4)}
+.rf-marcha{position:fixed;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:${NARANJA};color:#1a0b00;font-weight:800;box-shadow:0 10px 30px rgba(255,122,26,.35);max-width:560px;margin:0 auto}
+html,body{overscroll-behavior:none}
+@media (max-width: 820px){
+  .rf-app{height:100dvh;overflow:hidden}
+  .rf-cuerpo{height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+  .rf-lado,.rf-solo-pc{display:none}
+  .rf-rejilla{grid-template-columns:minmax(0,1fr)}
+  .rf-abajo{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--bg-2);border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+  .rf-abajo button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--text-3);padding:4px 0}
+  .rf-abajo button.on{color:${NARANJA}}
+  .rf-marcha{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+}
+@media (max-width: 380px){ .rf-fila{grid-template-columns:32px minmax(46px,1fr) minmax(48px,1fr) minmax(42px,.9fr) 34px 40px;gap:4px} }
+@media (min-width: 821px){ .rf-solo-movil{display:none!important} .rf-fondo-ventana{align-items:center!important} .rf-ventana{border-radius:18px!important} }
+`;
+const VISTAS = [
+  { id: "hoy", nombre: "Hoy", ic: "hoy" }, { id: "rutinas", nombre: "Rutinas", ic: "rutinas" }, { id: "historial", nombre: "Historial", ic: "historial" },
+  { id: "progreso", nombre: "Progreso", ic: "progreso" }, { id: "entrenador", nombre: "Entrenador", ic: "entrenador" },
+  { id: "ejercicios", nombre: "Ejercicios", ic: "ejercicios" }, { id: "ajustes", nombre: "Ajustes", ic: "ajustes" },
+];
+
+export function FitApp() {
+  const [est, setEst] = useState(null); const estRef = useRef(null);
+  const [fase, setFase] = useState("cargando");      // cargando | abierto | error
+  const [aviso, setAviso] = useState("");
+  const [sync, setSync] = useState("ok");            // ok | guardando | sin
+  const [toastTxt, setToastTxt] = useState("");
+  const [vista, setVista] = useState(() => { try { return localStorage.getItem("rf_vista") || "hoy"; } catch (e) { return "hoy"; } });
+  const [enCurso, setEnCurso] = useState(() => leerEnCurso());
+  const [abierto, setAbierto] = useState(() => !!leerEnCurso());   // el entreno en marcha a pantalla completa
+  const [resumen, setResumen] = useState(null);
+  const [detalle, setDetalle] = useState(null);
+  const [peso, setPeso] = useState(false);
+  const [, tic] = useState(0);
+
+  useEffect(() => { document.title = "RandomFit"; }, []);
+  const toast = useCallback((t) => { setToastTxt(t); clearTimeout(toast._t); toast._t = setTimeout(() => setToastTxt(""), 3200); }, []);
+
+  const tGuardar = useRef(null);
+  const guardarYa = useCallback(async () => {
+    if (!estRef.current) return;
+    setSync("guardando");
+    const antes = estRef.current, r = await guardar(antes);
+    if (r.ok) { if (r.juntado && estRef.current === antes) { estRef.current = r.est; setEst(r.est); } setSync("ok"); } else setSync("sin");
+  }, []);
+  const cambiar = useCallback((fn, msg) => {
+    const nuevo = typeof fn === "function" ? fn(estRef.current) : fn;
+    estRef.current = nuevo; setEst(nuevo); if (msg) toast(msg);
+    clearTimeout(tGuardar.current); setSync("guardando"); tGuardar.current = setTimeout(guardarYa, 800);
+  }, [guardarYa, toast]);
+  useEffect(() => { registrarCrearPropio((x) => cambiar(e => M.poner(e, "propios", x), "Ejercicio creado")); }, [cambiar]);
+
+  const abrirApp = useCallback(async () => {
+    setFase("cargando");
+    const r = await cargar();
+    let e = r.est;
+    // (1-12) sin nube también se entrena (el gimnasio sin cobertura, o el servidor sin desplegar): se empieza con su rutina
+    // aquí y, al volver la conexión, se junta con la nube por id (las rutinas iniciales tienen ids fijos: no se duplican)
+    if (!e) e = M.estadoVacio();
+    estRef.current = e; setEst(e); setFase("abierto");
+    if (r.sinConexion) { setSync("sin"); setAviso(r.error || ""); toast("Sin conexión: se guarda en este dispositivo y se sube al volver"); }
+    else if (r.subir || r.nuevo) guardarYa();
+  }, [guardarYa, toast]);
+  useEffect(() => { abrirApp(); }, [abrirApp]);
+
+  // traer lo de otros equipos y reintentar lo pendiente
+  useEffect(() => {
+    if (fase !== "abierto") return;
+    const mirar = async () => { if (document.hidden) return; if (await hayNuevoEnNube()) { const e = await traerNube(estRef.current).catch(() => null); if (e) { estRef.current = e; setEst(e); setSync("ok"); } } };
+    const t = setInterval(mirar, 45000), t2 = setInterval(() => { if (sync === "sin") guardarYa(); }, 60000);
+    const vis = () => { if (!document.hidden) mirar(); }; const online = () => guardarYa();
+    document.addEventListener("visibilitychange", vis); window.addEventListener("online", online);
+    return () => { clearInterval(t); clearInterval(t2); document.removeEventListener("visibilitychange", vis); window.removeEventListener("online", online); };
+  }, [fase, sync, guardarYa]);
+  useEffect(() => { if (!enCurso || abierto) return; const t = setInterval(() => tic(n => n + 1), 1000); return () => clearInterval(t); }, [enCurso, abierto]);
+
+  const ir = (v) => { setVista(v); try { localStorage.setItem("rf_vista", v); } catch (e) {} const cu = document.querySelector(".rf-cuerpo"); if (cu) cu.scrollTop = 0; window.scrollTo(0, 0); };
+  // acepta el entreno o una función sobre el último (cada toque se guarda en este dispositivo)
+  const ponEnCurso = useCallback((x) => { setEnCurso(prev => { const n = typeof x === "function" ? x(prev) : x; guardarEnCurso(n); return n; }); }, []);
+  const empezar = (rutina) => {
+    if (enCurso) { setAbierto(true); return; }
+    const en = M.nuevoEntreno(estRef.current, rutina);
+    ponEnCurso(en); setAbierto(true);
+  };
+  const terminar = () => {
+    // solo se guardan las series marcadas (sin el objetivo ni el consejo del entrenador, que son de la pantalla)
+    const final = { ...enCurso, fin: Date.now(), ejercicios: enCurso.ejercicios
+      .map(({ consejo, tono, ...x }) => ({ ...x, series: x.series.filter(s => s.hecha).map(({ objetivo, ...s }) => s) })).filter(x => x.series.length) };
+    setResumen({ en: final, est: estRef.current });            // los récords se miran contra lo de antes
+    cambiar(e => M.poner(e, "entrenos", final));
+    ponEnCurso(null); setAbierto(false);
+  };
+
+  if (fase !== "abierto") return <><style>{ESTILOS}</style><div className="rf-app" style={{ alignItems: "center", justifyContent: "center", padding: 20 }}>
+    {fase === "cargando" && <span style={{ color: "var(--text-3)" }}>Abriendo RandomFit…</span>}
+    {fase === "error" && <Tarjeta style={{ maxWidth: 420 }}><Logo /><div style={{ color: ROJO, fontSize: 14 }}>{aviso}</div><Boton tipo="naranja" onClick={abrirApp}>Reintentar</Boton></Tarjeta>}
+  </div></>;
+
+  const nombreVista = (VISTAS.find(v => v.id === vista) || VISTAS[0]).nombre;
+  return (
+    <><style>{ESTILOS}</style>
+    <div className="rf-app">
+      <nav className="rf-lado">
+        <div style={{ padding: "4px 12px 18px" }}><Logo tam={21} /></div>
+        {VISTAS.map(v => <button key={v.id} className={"rf-nav" + (vista === v.id ? " on" : "")} onClick={() => ir(v.id)}><Ic n={v.ic} />{v.nombre}</button>)}
+      </nav>
+      <div className="rf-cuerpo">
+        <header className="rf-cabecera">
+          <span className="rf-solo-movil" style={{ flex: 1 }}><Logo tam={19} /></span>
+          <span style={{ flex: 1 }} className="rf-solo-pc" />
+          <span style={{ fontSize: 12, color: sync === "sin" ? ROJO : "var(--text-3)", display: "flex", alignItems: "center", gap: 5 }} title={sync === "sin" ? "Se guarda en este dispositivo y se subirá al volver la conexión" + (aviso ? " (" + aviso + ")" : "") : "Guardado en tu nube privada"}>
+            <Ic n="nube" tam={15} />{sync === "guardando" ? "Guardando…" : sync === "sin" ? "Sin conexión" : "Al día"}</span>
+          <span className="rf-solo-movil" style={{ display: "flex", gap: 2 }}>
+            <button onClick={() => ir("ejercicios")} title="Ejercicios" style={{ padding: 6, color: vista === "ejercicios" ? NARANJA : "var(--text-2)" }}><Ic n="ejercicios" /></button>
+            <button onClick={() => ir("ajustes")} title="Ajustes" style={{ padding: 6, color: vista === "ajustes" ? NARANJA : "var(--text-2)" }}><Ic n="ajustes" /></button>
+          </span>
+        </header>
+        <main className="rf-contenido">
+          <h1 style={{ fontSize: 22, margin: "2px 0 14px", fontWeight: 800, fontFamily: "Sora, Inter, sans-serif" }}>{nombreVista}</h1>
+          {vista === "hoy" && <Hoy est={est} empezar={empezar} enCurso={!!enCurso} ir={ir} abrirEntreno={setDetalle} apuntarPeso={() => setPeso(true)} />}
+          {vista === "rutinas" && <Rutinas est={est} cambiar={cambiar} empezar={empezar} enCurso={!!enCurso} toast={toast} />}
+          {vista === "historial" && <Historial est={est} abrirEntreno={setDetalle} />}
+          {vista === "progreso" && <Progreso est={est} cambiar={cambiar} apuntarPeso={() => setPeso(true)} />}
+          {vista === "entrenador" && <Entrenador est={est} cambiar={cambiar} />}
+          {vista === "ejercicios" && <Ejercicios est={est} />}
+          {vista === "ajustes" && <Ajustes est={est} cambiar={cambiar} sync={sync} toast={toast} />}
+        </main>
+      </div>
+      <nav className="rf-abajo">
+        {VISTAS.filter(v => v.id !== "ajustes" && v.id !== "ejercicios").map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><Ic n={v.ic} tam={21} />{v.nombre}</button>)}
+      </nav>
+      {enCurso && !abierto && <button className="rf-marcha" onClick={() => setAbierto(true)}>
+        <Ic n="play" tam={18} relleno color="#1a0b00" /><span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{enCurso.nombre}</span>
+        <span style={{ fontVariantNumeric: "tabular-nums" }}>{mmss((Date.now() - enCurso.inicio) / 1000)}</span></button>}
+      {enCurso && abierto && <EntrenoEnMarcha est={est} en={enCurso} cambiar={ponEnCurso} toast={toast} onMinimizar={() => setAbierto(false)}
+        onTerminar={terminar} onDescartar={() => { ponEnCurso(null); setAbierto(false); toast("Entreno descartado"); }} />}
+      {resumen && <ResumenEntreno est={resumen.est} en={resumen.en} onCerrar={() => setResumen(null)} />}
+      {detalle && <DetalleEntreno est={est} en={detalle} cambiar={cambiar} onCerrar={() => setDetalle(null)} />}
+      {peso && <ApuntarPeso est={est} cambiar={cambiar} onCerrar={() => setPeso(false)} />}
+      {toastTxt && <div style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(150px + env(safe-area-inset-bottom,0px))", zIndex: 400, background: "var(--card-2)", border: "1px solid var(--border-2)", borderRadius: 12, padding: "10px 16px", fontSize: 14, fontWeight: 600, boxShadow: "var(--sombra-2)", maxWidth: "90vw", textAlign: "center" }}>{toastTxt}</div>}
+    </div></>);
+}

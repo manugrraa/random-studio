@@ -1,0 +1,329 @@
+/* RandomFit (1-12): el modelo. Sin React: se puede probar con node.
+ * Estado: { v, rutinas, carpetas, entrenos, medidas, propios, perfil, ajustes, borrados }
+ *  - rutina: { id, nombre, carpeta, orden, nota, ejercicios: [{ id, ej, rango:[min,max], descanso, series:[{t, kg}], nota }] , cambio }
+ *  - entreno: { id, nombre, rutinaId, inicio, fin, fecha, ejercicios: [{ id, ej, rango, descanso, series:[{t, kg, reps, seg, min, km, rir, hecha}], nota }], nota, cambio }
+ *  - t de una serie: "n" normal · "a" aproximación (no cuenta) · "f" al fallo · "d" drop set
+ * Juntar dos copias (dos equipos): por id gana el «cambio» más nuevo; lo borrado va en «borrados» (id → cuándo). */
+import { EJ, EJERCICIOS, GRUPOS, MUSCULOS } from "./ejercicios.js";
+
+export const uid = (p = "x") => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const ahora = () => Date.now();
+export const hoyISO = (d = new Date()) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
+export const aFecha = (iso) => { const [y, m, d] = String(iso).split("-").map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+export const sumarDias = (iso, n) => { const d = aFecha(iso); d.setDate(d.getDate() + n); return hoyISO(d); };
+export const lunesDe = (iso) => { const d = aFecha(iso); const dw = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dw); return hoyISO(d); };
+export const diaSemana = (iso) => (aFecha(iso).getDay() + 6) % 7;      // 0 = lunes … 6 = domingo
+export const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+export const DIAS_C = ["L", "M", "X", "J", "V", "S", "D"];
+
+export function ejercicio(est, id) { return EJ[id] || (est && (est.propios || []).find(p => p.id === id)) || { id, nombre: id, m: "", s: [], eq: "", tipo: "peso", como: "" }; }
+export function todosLosEjercicios(est) { return [...EJERCICIOS, ...((est && est.propios) || []).filter(p => !p.borrado)]; }
+
+export const kgTxt = (n) => n == null || n === "" ? "" : (Math.round(Number(n) * 100) / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 });
+export const pasoDe = (kg) => (kg != null && kg < 20 ? 1 : 2.5);
+export const redondear = (kg, paso) => { if (kg == null || isNaN(kg)) return null; const p = paso || pasoDe(kg); return Math.max(0, Math.round(kg / p) * p); };
+
+// ------------------------------------------------------------------ estado inicial: su rutina
+const S = (n, kg, t = "n") => Array.from({ length: n }, () => ({ t, kg }));
+const X = (ej, rango, descanso, series, nota) => ({ id: uid("re"), ej, rango, descanso, series, nota: nota || "" });
+export const CARPETA_REACOND = "c_reacond", CARPETA_5 = "c_5dias";
+
+export function rutinasIniciales() {
+  const t = ahora();
+  const R = (id, nombre, carpeta, orden, nota, ejercicios) => ({ id, nombre, carpeta, orden, nota, ejercicios, cambio: t });
+  const rr = [12, 15], RIR = "RIR 3-4: acaba cada serie sabiendo que podrías hacer 3-4 más.";
+  return {
+    carpetas: [
+      { id: CARPETA_REACOND, nombre: "Semana 1 · Reacondicionamiento", orden: 0, cambio: t },
+      { id: CARPETA_5, nombre: "Rutina 5 días", orden: 1, cambio: t },
+    ],
+    rutinas: [
+      // semana 1 (1-7 dic): 2 series, ~55-60 % de sus pesos de antes, 12-15 reps, RIR 3-4, nada al fallo
+      R("r1_a", "A · Espalda y bíceps", CARPETA_REACOND, 0, RIR, [
+        X("jalon_prono", rr, 120, [{ t: "a", kg: 20 }, ...S(2, 30)]), X("remo_sentado", rr, 120, S(2, 25)), X("remo_iso", rr, 120, S(2, 25)),
+        X("pullover_polea", rr, 90, S(2, null)), X("face_pull", rr, 90, S(2, null)),
+        X("curl_bayesiano", rr, 90, S(2, 10)), X("curl_predicador_maq", rr, 90, S(2, 12.5)), X("curl_martillo_polea", rr, 90, S(2, 5))]),
+      R("r1_b", "B · Pecho, hombro y tríceps", CARPETA_REACOND, 1, RIR, [
+        X("press_isolateral", rr, 120, [{ t: "a", kg: 15 }, ...S(2, 25)]), X("press_inclinado_maq", rr, 120, S(2, null)), X("aperturas_maq", rr, 90, S(2, 10)),
+        X("elev_lat_maq", rr, 90, S(2, 12.5)), X("triceps_sentado", rr, 120, S(2, 55)), X("ext_triceps_cabeza", rr, 90, S(2, null))]),
+      R("r1_c", "C · Pierna", CARPETA_REACOND, 2, RIR + " En la prensa, el peso con el que hagas 15 limpias y te sobren 4.", [
+        X("prensa", rr, 150, [{ t: "a", kg: null }, ...S(2, null)]), X("ext_cuadriceps", rr, 90, S(2, 45)), X("curl_femoral_sentado", rr, 90, S(2, 30)),
+        X("abduccion", rr, 60, S(2, 35)), X("aduccion", rr, 60, S(2, 30)), X("gemelo_maq", rr, 60, S(2, null)), X("rodillas_colgado", [6, 12], 60, S(2, null))]),
+      R("r1_d", "D · Torso completo (si el cuerpo responde)", CARPETA_REACOND, 3, RIR, [
+        X("dominada_asistida", [8, 12], 120, S(2, null)), X("press_pecho_maq", rr, 120, S(2, 30)), X("remo_mancuerna", rr, 90, S(2, null)),
+        X("cruces_polea_bajo", rr, 90, S(2, null)), X("pajaros_maq", rr, 90, S(2, null)), X("elev_lat_polea", rr, 90, S(2, null))]),
+      // la rutina de verdad: pesos de partida = los de su mejor momento, ajustados al rango
+      R("r5_a", "A · Espalda y bíceps", CARPETA_5, 0, "Lunes.", [
+        X("jalon_prono", [8, 12], 150, [{ t: "a", kg: 25 }, ...S(3, 45)]), X("remo_sentado", [8, 12], 150, S(3, 37.5)), X("remo_iso", [8, 12], 120, S(3, 37.5)),
+        X("pullover_polea", [12, 15], 90, S(2, null)), X("face_pull", [12, 15], 90, S(2, null)),
+        X("curl_bayesiano", [8, 12], 90, S(3, 15)), X("curl_predicador_maq", [8, 12], 90, S(3, 17.5)), X("curl_martillo_polea", [10, 15], 90, S(2, 7.5))]),
+      R("r5_b", "B · Pecho, hombro y tríceps", CARPETA_5, 1, "Martes.", [
+        X("press_isolateral", [6, 10], 150, [{ t: "a", kg: 20 }, ...S(3, 37.5)]), X("press_inclinado_maq", [8, 12], 150, S(3, null)), X("aperturas_maq", [10, 15], 90, S(3, 15)),
+        X("elev_lat_maq", [12, 15], 90, S(3, 17.5)), X("triceps_sentado", [8, 12], 120, S(3, 85)), X("ext_triceps_cabeza", [10, 15], 90, S(3, null))]),
+      R("r5_c", "C · Pierna", CARPETA_5, 2, "Miércoles. Corta (~45 min) para que no sea el día que se salta.", [
+        X("prensa", [8, 12], 180, [{ t: "a", kg: null }, ...S(3, null)]), X("ext_cuadriceps", [10, 15], 90, S(3, 70)), X("curl_femoral_sentado", [10, 12], 90, S(3, 50)),
+        X("abduccion", [12, 15], 60, S(2, 60)), X("aduccion", [12, 15], 60, S(2, 50)), X("gemelo_maq", [10, 15], 60, S(3, null)), X("rodillas_colgado", [8, 15], 60, S(3, null))]),
+      R("r5_d", "D · Torso completo", CARPETA_5, 3, "Viernes. Segunda vez en la semana para espalda y pecho.", [
+        X("dominada_asistida", [6, 10], 150, S(3, null)), X("press_pecho_maq", [8, 12], 150, S(3, 45)), X("remo_mancuerna", [8, 12], 90, S(3, null)),
+        X("cruces_polea_bajo", [12, 15], 90, S(2, null)), X("pajaros_maq", [12, 15], 90, S(2, null)), X("elev_lat_polea", [12, 15], 60, S(2, null))]),
+      R("r5_e", "E · Hombro, brazos y core", CARPETA_5, 4, "Sábado, opcional: el primero que se cae si la semana no da.", [
+        X("press_militar_maq", [8, 12], 120, S(3, null)), X("elev_lat_maq", [12, 15], 90, S(3, 17.5)),
+        X("curl_polea_una", [10, 12], 60, S(3, 15), "Superserie con la extensión a una mano: una detrás de otra."), X("ext_triceps_una", [10, 12], 90, S(3, 7.5), "Superserie con el curl a una mano."),
+        X("curl_inclinado", [10, 12], 90, S(2, null)), X("pushdown", [10, 15], 90, S(2, null)), X("piernas_colgado", [6, 12], 60, S(3, null))]),
+    ],
+  };
+}
+
+export function estadoVacio() {
+  const r = rutinasIniciales(), t = ahora();
+  return {
+    v: 1, rutinas: r.rutinas, carpetas: r.carpetas, entrenos: [], medidas: [], propios: [], borrados: {},
+    perfil: { altura: 178, nacimiento: "", objetivo: "Recuperar la masa y la dureza de antes, y superarlas", cambio: t },
+    // plan: qué rutina toca cada día (0 = lunes); inicio: el día que volvió (marca las fases)
+    ajustes: { inicio: "2026-12-01", diasObjetivo: 5, diasMinimo: 4, plan: { 0: "A", 1: "B", 2: "C", 4: "D", 5: "E" }, descansoDefecto: 90, cambio: t },
+  };
+}
+
+/** Las fases desde que volvió: semana 1 reacondicionamiento, 2 y 3 vuelta a sus pesos, luego progresión. */
+export function fase(est, iso = hoyISO()) {
+  const ini = lunesDe((est.ajustes && est.ajustes.inicio) || iso);
+  const sem = Math.floor((aFecha(lunesDe(iso)) - aFecha(ini)) / (7 * 86400000)) + 1;
+  if (sem <= 1) return { sem: 1, id: "reacond", nombre: "Semana 1 · Reacondicionamiento", factor: null, texto: "2 series por ejercicio a ~55-60 % de tus pesos de antes, RIR 3-4. Nada al fallo: hoy se viene a que los tendones vuelvan a tolerar la carga." };
+  if (sem === 2) return { sem, id: "vuelta1", nombre: "Semana 2 · Vuelta a tus pesos", factor: 0.775, texto: "3 series a ~75-80 % de tus pesos de antes, RIR 2-3. Ya con la rutina de 5 días." };
+  if (sem === 3) return { sem, id: "vuelta2", nombre: "Semana 3 · Casi en tus pesos", factor: 0.95, texto: "~90-100 % de tus pesos de antes, RIR 1-2. A partir de aquí manda la doble progresión." };
+  const enCiclo = (sem - 4) % 7;          // cada 7 semanas, una de descarga
+  if (enCiclo === 6) return { sem, id: "descarga", nombre: "Semana " + sem + " · Descarga", factor: null, texto: "Mismo peso, la mitad de series. El cuerpo asimila lo de las últimas semanas: no es perder el tiempo." };
+  return { sem, id: "progresion", nombre: "Semana " + sem + " · Progresión", factor: null, texto: "Doble progresión: cuando todas las series llegan arriba del rango, sube el peso mínimo." };
+}
+
+/** La rutina que toca hoy según el plan de la semana y la fase. */
+export function rutinaDeHoy(est, iso = hoyISO()) {
+  const f = fase(est, iso), letra = (est.ajustes.plan || {})[diaSemana(iso)];
+  if (!letra) return null;
+  const carpeta = f.id === "reacond" ? CARPETA_REACOND : CARPETA_5;
+  const lista = vivas(est.rutinas).filter(r => r.carpeta === carpeta);
+  return lista.find(r => r.nombre.trim().toUpperCase().startsWith(letra + " ")) || lista.find(r => r.nombre.trim().toUpperCase().startsWith(letra)) || null;
+}
+
+// ------------------------------------------------------------------ guardar / borrar / juntar
+export const vivas = (lista) => (lista || []).filter(x => x && !x.borrado);
+export function poner(est, campo, item) {
+  const lista = est[campo] || [], x = { ...item, cambio: ahora() };
+  const i = lista.findIndex(y => y.id === x.id);
+  return { ...est, [campo]: i >= 0 ? lista.map((y, j) => j === i ? x : y) : [...lista, x] };
+}
+export function borrar(est, campo, id) {
+  return { ...est, [campo]: (est[campo] || []).filter(y => y.id !== id), borrados: { ...(est.borrados || {}), [id]: ahora() } };
+}
+export function ponerObjeto(est, campo, cambios) { return { ...est, [campo]: { ...(est[campo] || {}), ...cambios, cambio: ahora() } }; }
+
+const LISTAS = ["rutinas", "carpetas", "entrenos", "medidas", "propios"];
+export function juntar(a, b) {
+  if (!a) return b; if (!b) return a;
+  const borrados = { ...(a.borrados || {}) };
+  for (const [k, v] of Object.entries(b.borrados || {})) borrados[k] = Math.max(borrados[k] || 0, v);
+  const out = { ...a, v: Math.max(a.v || 1, b.v || 1), borrados };
+  for (const campo of LISTAS) {
+    const m = new Map();
+    for (const x of [...(a[campo] || []), ...(b[campo] || [])]) {
+      if (!x || !x.id) continue;
+      const y = m.get(x.id);
+      if (!y || (x.cambio || 0) > (y.cambio || 0)) m.set(x.id, x);
+    }
+    out[campo] = [...m.values()].filter(x => !(borrados[x.id] && borrados[x.id] >= (x.cambio || 0)));
+  }
+  for (const campo of ["perfil", "ajustes"]) out[campo] = ((b[campo] || {}).cambio || 0) > ((a[campo] || {}).cambio || 0) ? b[campo] : a[campo];
+  out.entrenos.sort((x, y) => (y.inicio || 0) - (x.inicio || 0));
+  return out;
+}
+
+// ------------------------------------------------------------------ series, marcas y estadísticas
+export const cuenta = (s) => s && s.hecha && s.t !== "a";
+export const e1rm = (kg, reps) => (kg > 0 && reps > 0 ? kg * (1 + Math.min(reps, 15) / 30) : 0);   // Epley (con tope: a muchas reps se dispara)
+export function volumenSerie(est, ejId, s) { const e = ejercicio(est, ejId); return cuenta(s) && (e.tipo === "peso") ? (Number(s.kg) || 0) * (Number(s.reps) || 0) : 0; }
+export function volumenEntreno(est, en) { let v = 0; for (const x of en.ejercicios || []) for (const s of x.series || []) v += volumenSerie(est, x.ej, s); return v; }
+export function seriesEntreno(en) { let n = 0; for (const x of en.ejercicios || []) for (const s of x.series || []) if (cuenta(s)) n++; return n; }
+export const duracionMin = (en) => en && en.fin && en.inicio ? Math.max(1, Math.round((en.fin - en.inicio) / 60000)) : 0;
+export const terminados = (est) => vivas(est.entrenos).filter(e => e.fin).sort((a, b) => b.inicio - a.inicio);
+
+/** Cada sesión en la que hizo ese ejercicio (de la más nueva a la más vieja), con sus mejores cifras. */
+export function sesionesDe(est, ejId, antesDe) {
+  const out = [];
+  for (const en of terminados(est)) {
+    if (antesDe && en.inicio >= antesDe) continue;
+    const xs = (en.ejercicios || []).filter(x => x.ej === ejId);
+    const series = xs.flatMap(x => (x.series || []).filter(cuenta));
+    if (!series.length) continue;
+    let mejorE1 = 0, pesoMax = 0, vol = 0, repsMax = 0, mejorSerie = null, segMax = 0, minTot = 0, kmTot = 0;
+    for (const s of series) {
+      const kg = Number(s.kg) || 0, r = Number(s.reps) || 0, e1 = e1rm(kg, r);
+      if (e1 > mejorE1) { mejorE1 = e1; mejorSerie = s; }
+      pesoMax = Math.max(pesoMax, kg); vol += kg * r; repsMax = Math.max(repsMax, r);
+      segMax = Math.max(segMax, Number(s.seg) || 0); minTot += Number(s.min) || 0; kmTot += Number(s.km) || 0;
+    }
+    out.push({ fecha: en.fecha, inicio: en.inicio, entrenoId: en.id, series, normales: xs.flatMap(x => (x.series || []).filter(s => cuenta(s) && s.t !== "d")), mejorE1, pesoMax, vol, repsMax, mejorSerie, segMax, minTot, kmTot, rango: (xs[0] || {}).rango });
+  }
+  return out;
+}
+export const ultimaSesion = (est, ejId, antesDe) => sesionesDe(est, ejId, antesDe)[0] || null;
+
+/** Los récords de un ejercicio (antes de una fecha, si se pide). */
+export function records(est, ejId, antesDe) {
+  const ss = sesionesDe(est, ejId, antesDe);
+  const r = { e1rm: 0, peso: 0, vol: 0, reps: 0, seg: 0 };
+  for (const s of ss) { r.e1rm = Math.max(r.e1rm, s.mejorE1); r.peso = Math.max(r.peso, s.pesoMax); r.vol = Math.max(r.vol, s.vol); r.reps = Math.max(r.reps, s.repsMax); r.seg = Math.max(r.seg, s.segMax); }
+  return r;
+}
+/** Los récords que bate un entreno recién terminado. */
+export function recordsNuevos(est, en) {
+  const out = [];
+  for (const x of en.ejercicios || []) {
+    if (out.some(o => o.ej === x.ej)) continue;
+    const series = (x.series || []).filter(cuenta); if (!series.length) continue;
+    const antes = records(est, x.ej, en.inicio);
+    if (!sesionesDe(est, x.ej, en.inicio).length) continue;            // la primera vez no es récord: es la marca de partida
+    const e = ejercicio(est, x.ej);
+    let e1 = 0, peso = 0, vol = 0, reps = 0, seg = 0;
+    for (const s of series) { e1 = Math.max(e1, e1rm(+s.kg || 0, +s.reps || 0)); peso = Math.max(peso, +s.kg || 0); vol += (+s.kg || 0) * (+s.reps || 0); reps = Math.max(reps, +s.reps || 0); seg = Math.max(seg, +s.seg || 0); }
+    const que = [];
+    if (e.tipo === "peso") {
+      if (peso > antes.peso + 0.01) que.push("peso máximo " + kgTxt(peso) + " kg");
+      if (e1 > antes.e1rm + 0.05) que.push("1RM estimado " + kgTxt(Math.round(e1 * 10) / 10) + " kg");
+      if (vol > antes.vol + 0.01) que.push("volumen " + kgTxt(vol) + " kg");
+    } else if (e.tipo === "corporal" || e.tipo === "asistido") { if (reps > antes.reps) que.push(reps + " repeticiones"); }
+    else if (e.tipo === "tiempo") { if (seg > antes.seg) que.push(seg + " s"); }
+    if (que.length) out.push({ ej: x.ej, nombre: e.nombre, que });
+  }
+  return out;
+}
+
+/** Resumen de un periodo [desde, hasta] (fechas ISO, ambas incluidas). */
+export function resumen(est, desde, hasta) {
+  const ens = terminados(est).filter(e => e.fecha >= desde && e.fecha <= hasta);
+  let min = 0, vol = 0, series = 0, reps = 0;
+  for (const e of ens) { min += duracionMin(e); vol += volumenEntreno(est, e); series += seriesEntreno(e); for (const x of e.ejercicios || []) for (const s of x.series || []) if (cuenta(s)) reps += Number(s.reps) || 0; }
+  return { entrenos: ens.length, dias: new Set(ens.map(e => e.fecha)).size, min, vol, series, reps, lista: ens };
+}
+
+/** Series hechas por grupo muscular en un periodo (el músculo principal cuenta 1; los secundarios, media). */
+export function seriesPorGrupo(est, desde, hasta) {
+  const out = Object.fromEntries(Object.keys(GRUPOS).map(g => [g, 0]));
+  const grupoDe = (m) => Object.keys(GRUPOS).find(g => GRUPOS[g].includes(m));
+  for (const en of terminados(est)) {
+    if (en.fecha < desde || en.fecha > hasta) continue;
+    for (const x of en.ejercicios || []) {
+      const e = ejercicio(est, x.ej), n = (x.series || []).filter(cuenta).length; if (!n) continue;
+      const g = grupoDe(e.m); if (g) out[g] += n;
+      for (const s2 of new Set((e.s || []).map(grupoDe).filter(Boolean))) if (s2 !== g) out[s2] += n * 0.5;
+    }
+  }
+  return out;
+}
+
+/** Semanas (de lunes a domingo) hacia atrás: días entrenados, volumen y minutos. */
+export function semanas(est, n = 8, iso = hoyISO()) {
+  const out = []; let l = lunesDe(iso);
+  for (let i = 0; i < n; i++) { const r = resumen(est, l, sumarDias(l, 6)); out.unshift({ lunes: l, ...r }); l = sumarDias(l, -7); }
+  return out;
+}
+/** Semanas seguidas (contando la actual solo si ya cumple) que llegó al mínimo de días. */
+export function racha(est, iso = hoyISO()) {
+  const min = (est.ajustes && est.ajustes.diasMinimo) || 4;
+  let n = 0, l = lunesDe(iso);
+  const estaSemana = resumen(est, l, sumarDias(l, 6)).dias;
+  if (estaSemana >= min) n++;
+  for (let i = 0; i < 260; i++) { l = sumarDias(l, -7); if (resumen(est, l, sumarDias(l, 6)).dias >= min) n++; else break; }
+  return { semanas: n, estaSemana, min, objetivo: (est.ajustes && est.ajustes.diasObjetivo) || 5 };
+}
+
+// ------------------------------------------------------------------ el entrenador: qué peso poner y por qué
+const subida = (kg) => (kg >= 20 ? 2.5 : 1);
+/** Lo que el entrenador propone para un ejercicio de una rutina: kg por serie, reps objetivo y el porqué. */
+export function propuesta(est, rEj, opc = {}) {
+  const e = ejercicio(est, rEj.ej), rango = rEj.rango || [8, 12], f = opc.fase || fase(est);
+  const series = rEj.series || [];
+  const ult = ultimaSesion(est, rEj.ej, opc.antesDe);
+  const normalesUlt = ult ? ult.normales : [];
+  let kgs = series.map(s => s.kg), texto = "", tono = "neutro";
+  const esBase = opc.carpeta === CARPETA_5;
+  if (e.tipo !== "peso" && e.tipo !== "asistido") {
+    texto = e.tipo === "cardio" ? "A ritmo de poder hablar (zona 2)." : e.tipo === "tiempo" ? "Suma unos segundos a lo de la última vez." : ult ? "La última vez: " + normalesUlt.map(s => (s.reps || 0)).join(" · ") + " reps. Intenta una más en cada serie." : "Al máximo controlado, sin balanceo.";
+    return { kgs, texto, tono, reps: series.map((s, i) => (normalesUlt[i] || {}).reps || null) };
+  }
+  if (f.factor && esBase && series.some(s => s.kg)) {
+    // semanas 2 y 3: un porcentaje de sus pesos de antes, salvo que ya esté por encima
+    kgs = series.map((s, i) => { if (s.t === "a" || !s.kg) return s.kg; const k = redondear(s.kg * f.factor); const u = (normalesUlt[i - series.filter((x, j) => j < i && x.t === "a").length] || {}).kg; return u && u > k ? u : k; });
+    texto = "Al " + Math.round(f.factor * 100) + " % de tus pesos de antes (" + f.nombre.split("·")[1].trim().toLowerCase() + ").";
+    return { kgs, texto, tono: "sube", reps: series.map(() => null) };
+  }
+  if (!ult) { texto = series.some(s => s.kg) ? "Primera vez: comprueba que el peso te deja hacer " + rango[0] + "-" + rango[1] + " limpias." : "Primera vez: busca un peso con el que hagas " + rango[1] + " limpias dejando 2-3 en reserva. Apúntalo y la app te guía desde ahí."; return { kgs, texto, tono: "nuevo", reps: series.map(() => null) }; }
+  // (una serie guardada sin peso no cuenta como «0 kg»: se usa la de al lado)
+  const reps = normalesUlt.map(s => Number(s.reps) || 0), kgU = normalesUlt.map(s => (s.kg != null && s.kg !== "" && +s.kg > 0 ? +s.kg : null));
+  for (let j = 0; j < kgU.length; j++) if (kgU[j] == null) kgU[j] = kgU.slice(0, j).reverse().find(v => v != null) ?? kgU.slice(j + 1).find(v => v != null) ?? null;
+  const todasArriba = reps.length && reps.every(r => r >= rango[1]);
+  const caida = reps.length >= 2 && reps[0] >= 6 && (reps[0] - reps[reps.length - 1]) / reps[0] >= 0.4;
+  const pocas = reps.length && reps[0] < rango[0];
+  let i = 0;
+  kgs = series.map(s => { if (s.t === "a") return s.kg; const u = i < kgU.length ? kgU[i] : kgU[kgU.length - 1]; i++; if (u == null) return s.kg; if (e.tipo === "asistido") return todasArriba ? Math.max(0, u - subida(u)) : u; return todasArriba ? u + subida(u) : pocas ? redondear(u * 0.92) : u; });
+  if (e.tipo === "asistido") texto = todasArriba ? "Llegaste arriba del rango: quita " + kgTxt(subida(kgU[0] || 0)) + " kg de ayuda." : "Misma ayuda; busca llegar a " + rango[1] + " en todas.";
+  else if (todasArriba) { texto = "Llegaste a " + rango[1] + " en todas las series: sube a " + kgTxt(kgs.find((k, j) => series[j].t !== "a")) + " kg y vuelve a empezar por " + rango[0] + "."; tono = "sube"; }
+  else if (caida) { texto = "La última vez las reps cayeron mucho (" + reps.join("→") + "): mismo peso, descansa " + Math.max(2, Math.round((rEj.descanso || 90) / 60 + 1)) + " min entre series y busca que la última no baje de " + rango[0] + "."; tono = "ojo"; }
+  else if (pocas) { texto = "La última vez no llegaste a " + rango[0] + " reps: baja un poco el peso y haz el rango entero."; tono = "baja"; }
+  else { texto = "Mismo peso. Objetivo: " + reps.map(r => Math.min(rango[1], r + 1)).join(" · ") + " reps (una más que la última vez)."; }
+  return { kgs, texto, tono, reps };
+}
+
+/** Empezar un entreno desde una rutina (con los pesos que propone el entrenador) o vacío. */
+export function nuevoEntreno(est, rutina, iso = hoyISO()) {
+  const f = fase(est, iso), t = ahora();
+  const ejercicios = rutina ? (rutina.ejercicios || []).map(rEj => {
+    const p = propuesta(est, rEj, { fase: f, carpeta: rutina.carpeta });
+    let n = 0;
+    return { id: uid("ee"), ej: rEj.ej, rango: rEj.rango, descanso: rEj.descanso, nota: rEj.nota || "", consejo: p.texto, tono: p.tono,
+      series: (rEj.series || []).map((s, i) => { const r = s.t === "a" ? null : p.reps[n++]; return { t: s.t || "n", kg: p.kgs[i] != null ? p.kgs[i] : s.kg, reps: null, objetivo: s.t === "a" ? 10 : (r ? Math.min(rEj.rango ? rEj.rango[1] : r + 1, r + 1) : (rEj.rango ? rEj.rango[0] : null)), hecha: false }; }) };
+  }) : [];
+  return { id: uid("en"), nombre: rutina ? rutina.nombre : "Entreno libre", rutinaId: rutina ? rutina.id : null, inicio: t, fin: null, fecha: iso, ejercicios, nota: "", fase: f.id };
+}
+export function ejercicioParaEntreno(est, ejId) {
+  const e = ejercicio(est, ejId), ult = ultimaSesion(est, ejId);
+  const base = ult ? ult.normales.map(s => ({ t: "n", kg: s.kg, reps: null, objetivo: s.reps, hecha: false })) : [];
+  const series = base.length ? base : e.tipo === "cardio" ? [{ t: "n", min: null, km: null, hecha: false }] : [1, 2, 3].map(() => ({ t: "n", kg: null, reps: null, objetivo: null, hecha: false }));
+  return { id: uid("ee"), ej: ejId, rango: e.tipo === "peso" ? [8, 12] : null, descanso: e.tipo === "cardio" ? 0 : 90, nota: "", series };
+}
+
+/** Lo que se vio en el entreno al terminarlo: récords, caídas de reps y lo que hay que hacer la próxima vez. */
+export function analisisEntreno(est, en) {
+  const notas = [];
+  for (const x of en.ejercicios || []) {
+    const e = ejercicio(est, x.ej); if (e.tipo !== "peso") continue;
+    const ns = (x.series || []).filter(s => cuenta(s) && s.t !== "d"); if (ns.length < 2) continue;
+    const reps = ns.map(s => +s.reps || 0), rango = x.rango || [8, 12];
+    if (reps[0] >= 6 && (reps[0] - reps[reps.length - 1]) / reps[0] >= 0.4) notas.push(e.nombre + ": de " + reps[0] + " a " + reps[reps.length - 1] + " reps. Descansa más o baja un poco el peso.");
+    else if (reps.every(r => r >= rango[1])) notas.push(e.nombre + ": rango completado. La próxima vez, más peso.");
+  }
+  return notas;
+}
+
+// ------------------------------------------------------------------ para Claude (el entrenador con IA, en el PC)
+export function datosParaClaude(est, iso = hoyISO()) {
+  const f = fase(est, iso), ult = terminados(est).filter(e => e.fecha >= sumarDias(iso, -56));
+  const lineas = [];
+  const p = est.perfil || {}, peso = vivas(est.medidas).filter(m => m.peso).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+  lineas.push("PERFIL: altura " + (p.altura || "?") + " cm; peso " + (peso ? peso.peso + " kg (" + peso.fecha + ")" : "sin apuntar") + "; nacimiento " + (p.nacimiento || "?") + "; objetivo: " + (p.objetivo || "") + ".");
+  lineas.push("FASE: " + f.nombre + " — " + f.texto);
+  lineas.push("PLAN SEMANAL: " + Object.entries(est.ajustes.plan || {}).map(([d, l]) => DIAS[d] + " " + l).join(", ") + ". Objetivo " + est.ajustes.diasObjetivo + " días (mínimo " + est.ajustes.diasMinimo + ").");
+  lineas.push("RUTINAS:");
+  for (const r of vivas(est.rutinas)) lineas.push("- [" + ((vivas(est.carpetas).find(c => c.id === r.carpeta) || {}).nombre || "") + "] " + r.nombre + ": " + (r.ejercicios || []).map(x => ejercicio(est, x.ej).nombre + " " + (x.series || []).filter(s => s.t !== "a").length + "x" + (x.rango ? x.rango.join("-") : "")).join("; "));
+  lineas.push("ENTRENOS DE LAS ÚLTIMAS 8 SEMANAS (" + ult.length + "):");
+  for (const en of ult.slice(0, 40)) {
+    lineas.push("- " + en.fecha + " " + en.nombre + " (" + duracionMin(en) + " min): " + (en.ejercicios || []).map(x => { const ss = (x.series || []).filter(cuenta); if (!ss.length) return null; const e = ejercicio(est, x.ej); return e.nombre + " " + ss.map(s => e.tipo === "cardio" ? (s.min || 0) + "min" : e.tipo === "tiempo" ? (s.seg || 0) + "s" : (s.kg != null && s.kg !== "" ? kgTxt(s.kg) + "x" : "") + (s.reps || 0) + (s.rir != null && s.rir !== "" ? "@RIR" + s.rir : "")).join(","); }).filter(Boolean).join("; "));
+  }
+  const g = seriesPorGrupo(est, sumarDias(lunesDe(iso), -7), sumarDias(lunesDe(iso), -1));
+  lineas.push("SERIES POR GRUPO LA SEMANA PASADA: " + Object.entries(g).map(([k, v]) => k + " " + v).join(", "));
+  const meds = vivas(est.medidas).sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(-12);
+  if (meds.length) lineas.push("MEDIDAS: " + meds.map(m => m.fecha + " " + (m.peso ? m.peso + "kg" : "") + (m.cintura ? " cintura " + m.cintura : "")).join("; "));
+  return lineas.join("\n");
+}
+export const SISTEMA_ENTRENADOR = "Eres el entrenador personal de Manu dentro de RandomFit: un entrenador profesional senior, con muchos años de experiencia en hipertrofia y recomposición. Manu tiene 20 años (21 a mediados de diciembre de 2026), mide 1,78 m, entrena desde los 15 y vuelve tras 6 meses parado, con buena base de masa muscular. No le gusta la barra libre (prefiere máquinas, poleas y mancuernas); los abdominales en el suelo le aburren (core colgado de la barra, camino a la calistenia); va fatal de cardio y lo empieza de forma progresiva en enero; toma creatina. Contesta en español de España, directo y concreto: qué hacer, con qué peso o series, y por qué en una frase. Usa SUS datos (abajo). Nada de diagnósticos médicos: si habla de dolor articular o lesión, dile que pare ese ejercicio y lo vea un fisio o médico. Sin emojis.";
+
+export { EJ, EJERCICIOS, GRUPOS, MUSCULOS };
