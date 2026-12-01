@@ -1081,14 +1081,14 @@ function AjustesEstudio({ toast }) {
         <ClaudeEstado a={a} toast={toast} recargar={cargar} />
         <div style={{ fontSize: 13, fontWeight: 600, marginTop: 8, color: a.blender ? "var(--green)" : "var(--red)" }}>{a.blender ? "● Roblox Studio está listo" : "● Falta Roblox Studio con su conector (sin él no se hacen escenas ni render)"}</div>
         <div style={{ fontSize: 13, fontWeight: 600, marginTop: 8, color: a.proyecto ? "var(--green)" : "var(--red)" }}>{a.proyecto ? "● El proyecto de historias está en este equipo" : "● Falta el proyecto de historias (Configuración → Carpetas)"}</div>
-        <div style={{ fontSize: 13, fontWeight: 600, marginTop: 8, color: a.eleven ? "var(--green)" : "#F59E0B" }}>{a.eleven ? "● Clave de ElevenLabs guardada (cifrada en este equipo)" : "● Falta la clave de ElevenLabs para las voces"}</div>
+        <div style={{ fontSize: 13, fontWeight: 600, marginTop: 8, color: a.eleven ? "var(--green)" : "#F59E0B" }}>{a.eleven ? "● Clave de ElevenLabs guardada (cifrada en este equipo)" : "● Sin clave de ElevenLabs (solo para frases de personajes y efectos nuevos)"}</div>
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
           <input type="password" value={clave} onChange={e => setClave(e.target.value)} placeholder={a.eleven ? "Cambiar la clave…" : "Pega aquí tu clave de ElevenLabs"} autoComplete="off"
             style={{ flex: 1, fontSize: 13, padding: "9px 11px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
           <button onClick={async () => { const x = await SF().estudioClaveEleven(clave); setClave(""); toast(x.eleven ? "Clave guardada" : "Clave borrada"); cargar(); }} className="grad-gold" style={botonOro}>{clave ? "Guardar" : a.eleven ? "Borrar" : "Guardar"}</button>
         </div>
         <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 6 }}>La sacas de elevenlabs.io → Developers → API Keys. Se guarda cifrada en este equipo y no sale de él (cada equipo necesita la suya).</div>
-        <div style={{ fontSize: 13, fontWeight: 600, marginTop: 14, color: a.fish ? "var(--green)" : "var(--text-3)" }}>{a.fish ? "● Clave de fish.audio guardada (cifrada en este equipo)" : "● Sin clave de fish.audio (solo hace falta para el narrador «esqueleto»)"}</div>
+        <div style={{ fontSize: 13, fontWeight: 600, marginTop: 14, color: a.fish ? "var(--green)" : "var(--red)" }}>{a.fish ? "● Clave de fish.audio guardada (cifrada en este equipo): la voz del narrador «Esqueleto»" : a.fishError ? "● " + a.fishError : "● Sin clave de fish.audio (solo hace falta para el narrador «esqueleto»)"}</div>
         <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
           <input type="password" value={claveFish} onChange={e => setClaveFish(e.target.value)} placeholder={a.fish ? "Cambiar la clave…" : "Pega aquí tu clave de fish.audio"} autoComplete="off"
             style={{ flex: 1, fontSize: 13, padding: "9px 11px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
@@ -1741,8 +1741,10 @@ function SaludEquipo({ e, ultima, onGit, onCuda }) {
   const p = [];
   if (!cap.proyecto) p.push(["Le falta el proyecto de historias", "Ábrelo en ese equipo: RandomHistorias → Ajustes."]);
   if (cap.claude === false) p.push([cap.claudeError || "Claude no funciona", "Pega el permiso de larga duración en RandomHistorias → Ajustes de ese equipo."]);
-  if (cap.eleven === false) p.push([/no se puede leer/.test(cap.elevenError || "") ? cap.elevenError : "Sin clave de ElevenLabs","No podrá hacer voces: ponla en RandomHistorias → Ajustes de ese equipo."]);
-  else if (cap.elevenError) p.push(["La voz no funciona: " + cap.elevenError, null]);
+  // (1-12) las voces son de fish.audio (narrador «Esqueleto»); ElevenLabs solo para personajes, efectos nuevos y plan B
+  if (cap.fishError) p.push([cap.fishError, "No podrá hacer las voces del narrador: ponla en RandomHistorias → Ajustes de ese equipo."]);
+  if (cap.eleven === false) p.push([/no se puede leer/.test(cap.elevenError || "") ? cap.elevenError : "Sin clave de ElevenLabs", "Solo afecta a frases de personajes y efectos nuevos (el narrador es de fish.audio)."]);
+  else if (cap.elevenError) p.push(["ElevenLabs no funciona: " + cap.elevenError, "Solo afecta a frases de personajes y efectos nuevos."]);
   if (cap.blender === false) p.push(["Sin Roblox Studio", "No podrá hacer la escena ni el render: instala Roblox Studio y activa su conector (Asistente › Servidores)."]);
   if (cap.bash === false) p.push(["Sin Git Bash: Claude trabaja con PowerShell (mucho más lento)", null, "git"]);
   if (cap.drive === false) p.push(["Sin Drive conectado", "No sube los Shorts ni puede hacer relevos: conéctalo en RandomHistorias → Ajustes."]);
