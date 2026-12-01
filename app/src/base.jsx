@@ -167,11 +167,14 @@ export const Icons = {
 /* ============================ TOAST ============================ */
 export function useToast() {
   const [toasts, setToasts] = useState([]);
-  const push = (msg, kind="gold") => {
+  // (1-12) SIEMPRE la misma función: antes era nueva en cada repintado de la app, y las vistas que la tienen en sus
+  // dependencias (Historias, Ideas…) se recargaban enteras cada vez: 313 lecturas de la lista de historias en 22 min, con
+  // la app congelada, y sincronizaciones con la nube de más
+  const push = useCallback((msg, kind="gold") => {
     const id = Math.random();
     setToasts(t => [...t, {id, msg, kind}]);
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 3000);
-  };
+  }, []);
   const node = (
     <div style={{position:"fixed", bottom:"calc(env(safe-area-inset-bottom, 0px) + 24px)", right:"calc(env(safe-area-inset-right, 0px) + 24px)", zIndex:9999, display:"flex", flexDirection:"column", gap:10}}>
       {toasts.map(t => (

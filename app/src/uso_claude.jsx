@@ -2,6 +2,7 @@
  * cuántas historias pedir. En el escritorio lo lee de su Claude (cada 10 min, o al pulsarlo); en el móvil, del estado
  * que publican los equipos (UsoClaude con «uso»). Verde: vas bien · ámbar: con calma · rojo: casi en el límite. */
 import React from "react";
+import ReactDOM from "react-dom";
 import { IaPerfilPanel } from "./modulos";
 import { PERFILES, perfilActual } from "./perfiles";
 const { useState, useEffect } = React;
@@ -110,8 +111,10 @@ function ElegirClaude({ uso, perfil, leyendo, onActualizar, onCerrar, toast }) {
   const [, setVuelta] = useState(0);
   const cuentas = Object.entries((uso && uso.cuentas) || {});
   const cap = (n) => n.charAt(0).toUpperCase() + n.slice(1);
-  return (
-    <div onClick={onCerrar} style={{ position: "fixed", inset: 0, zIndex: 80, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+  // (1-12) a la raíz de la página: dentro de la barra lateral quedaba atrapado en su capa y lo de la zona principal (botones,
+  // porcentajes) se pintaba ENCIMA del recuadro
+  return ReactDOM.createPortal(
+    <div onClick={onCerrar} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
       <div onClick={e => e.stopPropagation()} style={{ width: "min(460px, 100%)", display: "flex", flexDirection: "column", gap: 14, padding: 18, borderRadius: 16, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <b style={{ fontSize: 15, flex: 1 }}>Claude de {perfil ? perfil.nombre : "este perfil"}</b>
@@ -133,7 +136,7 @@ function ElegirClaude({ uso, perfil, leyendo, onActualizar, onCerrar, toast }) {
               </div>))}
           </div>)}
       </div>
-    </div>);
+    </div>, document.body);
 }
 
 /** Del estado de los equipos, el uso más reciente (el de la cuenta que se está gastando). */

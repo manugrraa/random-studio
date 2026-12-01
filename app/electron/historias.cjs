@@ -46,11 +46,23 @@ function dirEntrega(t) {
   return d;
 }
 
+/* (1-12, él: «va fatal, se queda pillado, las ventanas tardan en abrirse») el vigía de tirones apuntó 200 tirones en
+ * 20 min: la lista y el detalle de las historias reducían CADA VEZ las miniaturas (PNG de 1080×1920) y las ~50 fotos de
+ * planos (~30 ms cada una, todo seguido): 1,5-2 s con el proceso principal parado, cada pocos segundos. Ahora cada
+ * miniatura reducida se guarda en memoria por ruta, tamaño de archivo y fecha: solo se rehace si el archivo cambia. */
+const _miniCache = new Map();          // clave -> data URL (orden de uso: la más vieja sale primero)
+const MAX_MINIS = 700;              // (~30 KB cada una: ~20 MB como mucho)
 function miniDataUrl(p, ancho) {
   try {
+    const st = fs.statSync(p);
+    const k = p + "|" + ancho + "|" + st.size + "|" + Math.round(st.mtimeMs);
+    const ya = _miniCache.get(k);
+    if (ya !== undefined) { _miniCache.delete(k); _miniCache.set(k, ya); return ya; }
     const img = nativeImage.createFromPath(p);
-    if (img.isEmpty()) return null;
-    return img.resize({ width: ancho, quality: "good" }).toDataURL();
+    const url = img.isEmpty() ? null : img.resize({ width: ancho, quality: "good" }).toDataURL();
+    _miniCache.set(k, url);
+    if (_miniCache.size > MAX_MINIS) _miniCache.delete(_miniCache.keys().next().value);
+    return url;
   } catch (e) { return null; }
 }
 
@@ -312,7 +324,13 @@ ipcMain.handle("historias-lista", () => {
 ipcMain.handle("historias-detalle", async (e, id) => {
   const c = carpetaDe(id);
   const fotos = path.join(c, "planos_fotos");
-  const ps = planos(c).map(p => ({ ...p, foto: existe(path.join(fotos, p.id + ".png")) ? miniDataUrl(path.join(fotos, p.id + ".png"), 150) : null }));
+  // (1-12) cediendo el turno cada pocas fotos: la primera vez que se abre una historia ya no congela la app 2 s
+  const ps = [];
+  for (const [i, p] of planos(c).entries()) {
+    const f = path.join(fotos, p.id + ".png");
+    ps.push({ ...p, foto: existe(f) ? miniDataUrl(f, 150) : null });
+    if (i % 4 === 3) await ceder();
+  }
   return { ok: true, ...resumen(id), planos: ps };
 });
 
@@ -1269,14 +1287,18 @@ const PARTES = {
   kit: ["tools", "roblox", "historias/_plantilla", "guiones/prompt-produccion.md", "guiones/canal_nuevo.md"],
 };
 const baseDir = () => path.join(estudioDir(), "_base");
-function huellaDe(cual) {
+// (1-12) recorría y leía toda la base y el kit DE GOLPE: 1,8 s con la app congelada cada vez que se miraba (vigía de
+// tirones). Ahora cede el turno cada 25 archivos.
+async function huellaDe(cual) {
   const crypto = require("crypto"), h = crypto.createHash("sha1");
-  const archivo = (f, rel) => { const st = fs.statSync(f);
+  let n = 0;
+  const archivo = async (f, rel) => { const st = fs.statSync(f);
     // el kit por contenido (es pequeño); la base por tamaño (son archivos grandes que no se editan)
-    h.update(rel + "|" + (cual === "kit" ? crypto.createHash("sha1").update(fs.readFileSync(f)).digest("hex") : st.size) + "\n"); };
-  const ver = (d) => { let ns = []; try { ns = fs.readdirSync(d).sort(); } catch (e) { return; }
-    for (const n of ns) { if (n === "__pycache__" || n.endsWith(".pyc")) continue; const f = path.join(d, n); if (fs.statSync(f).isDirectory()) ver(f); else archivo(f, path.relative(raiz(), f).replace(/\\/g, "/")); } };
-  for (const p of PARTES[cual]) { const f = path.join(raiz(), p); if (!existe(f)) continue; if (fs.statSync(f).isFile()) archivo(f, p); else ver(f); }
+    h.update(rel + "|" + (cual === "kit" ? crypto.createHash("sha1").update(fs.readFileSync(f)).digest("hex") : st.size) + "\n");
+    if (++n % 25 === 0) await ceder(); };
+  const ver = async (d) => { let ns = []; try { ns = fs.readdirSync(d).sort(); } catch (e) { return; }
+    for (const nm of ns) { if (nm === "__pycache__" || nm.endsWith(".pyc")) continue; const f = path.join(d, nm); if (fs.statSync(f).isDirectory()) await ver(f); else await archivo(f, path.relative(raiz(), f).replace(/\\/g, "/")); } };
+  for (const p of PARTES[cual]) { const f = path.join(raiz(), p); if (!existe(f)) continue; if (fs.statSync(f).isFile()) await archivo(f, p); else await ver(f); }
   return h.digest("hex").slice(0, 16);
 }
 const esOrigen = () => existe(path.join(raiz(), ".origen_kit"));
@@ -1285,8 +1307,8 @@ ipcMain.handle("base-estado", async () => {
   try {
     const o = esOrigen();
     return { ok: true, origen: o,
-      huella: o ? huellaDe("base") : null, subida: jsonDe("base", "subida"), instalada: jsonDe("base", "instalada"),
-      huellaKit: o ? huellaDe("kit") : null, subidaKit: jsonDe("kit", "subida"), instaladaKit: jsonDe("kit", "instalada") };
+      huella: o ? await huellaDe("base") : null, subida: jsonDe("base", "subida"), instalada: jsonDe("base", "instalada"),
+      huellaKit: o ? await huellaDe("kit") : null, subidaKit: jsonDe("kit", "subida"), instaladaKit: jsonDe("kit", "instalada") };
   } catch (e) { return { ok: false, error: e.message }; }
 });
 ipcMain.handle("base-subir", async (e, token, cual) => {
@@ -1294,7 +1316,7 @@ ipcMain.handle("base-subir", async (e, token, cual) => {
   if (!esOrigen()) return { ok: false, error: "Solo la sube el portátil" };
   try {
     fs.mkdirSync(baseDir(), { recursive: true });
-    const f = path.join(baseDir(), cual + ".tgz"), huella = huellaDe(cual);
+    const f = path.join(baseDir(), cual + ".tgz"), huella = await huellaDe(cual);
     const r = await tar(["-czf", f, "--exclude", "*/__pycache__", "--exclude", "*.pyc", "-C", raiz(), ...PARTES[cual].filter(p => existe(path.join(raiz(), p)))]);
     if (!r.ok) return r;
     const up = await drive.subir(token, f, ["RandomStudio", "RandomHistorias", "_Base"]);
