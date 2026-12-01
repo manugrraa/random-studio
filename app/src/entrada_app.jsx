@@ -59,6 +59,7 @@ export function EntradaApp({ app, codigo, children }) {
   };
 
   React.useEffect(() => {
+    document.title = "Random" + a.nombre;   // (4.32.0) en el PC, la ventana y la barra de tareas dicen su nombre desde el principio
     // tras volver de Google, la dirección vuelve a ser la de esta app (para que al recargar no se abra el Studio)
     try { if (!new RegExp(a.pagina.replace(".", "\\.") + "$", "i").test(location.pathname) && !location.hash) history.replaceState(null, "", a.pagina); } catch (e) {}
     if (codigo) conCodigo(codigo); else mirar().catch(e => { setError(e.message || String(e)); setFase("entrar"); });
