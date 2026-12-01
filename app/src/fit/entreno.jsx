@@ -149,7 +149,7 @@ export function EntrenoEnMarcha({ est, en, cambiar, onTerminar, onDescartar, onM
         <Boton icono="mas" onClick={() => setElegir("nuevo")} style={{ background: NARANJA_SUAVE, color: NARANJA, border: "1px solid rgba(255,122,26,.35)" }}>Añadir ejercicio</Boton>
         <textarea value={en.nota || ""} onChange={ev => { const v = ev.target.value; cambiar(p => ({ ...p, nota: v })); }} placeholder="Notas del entreno (cómo te has sentido, molestias, la máquina que no había…)"
           style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 12, color: "var(--text)", fontSize: 15, minHeight: 70, fontFamily: "inherit", resize: "vertical" }} />
-        <Boton tipo="rojo" onClick={() => { if (confirm("¿Descartar este entreno? No se guarda nada.")) onDescartar(); }}>Descartar entreno</Boton>
+        <Boton tipo="rojo" onClick={() => setTerminar("cancelar")}>Cancelar entreno</Boton>
       </div>
 
       {descanso && (() => { const q = Math.max(0, (descanso.fin - Date.now()) / 1000); return (
@@ -168,11 +168,21 @@ export function EntrenoEnMarcha({ est, en, cambiar, onTerminar, onDescartar, onM
         setElegir(null);
       }} />}
       {info && <InfoEjercicio est={est} id={info} onCerrar={() => setInfo(null)} />}
-      {terminar && <Ventana titulo="¿Terminar el entreno?" onCerrar={() => setTerminar(false)} pie={<>
+      {/* (1-12) él: «que se pueda cancelar un entrenamiento sin necesidad de guardarlo… debería poner cancelar entreno».
+          La ventana de Terminar lleva también «Cancelar entreno», con un segundo paso para no borrarlo sin querer. */}
+      {terminar === true && <Ventana titulo="¿Terminar el entreno?" onCerrar={() => setTerminar(false)} pie={<>
         <Boton onClick={() => setTerminar(false)} style={{ flex: 1 }}>Seguir</Boton>
         <Boton tipo="naranja" onClick={() => { setTerminar(false); onTerminar(); }} style={{ flex: 1 }} disabled={!hechas}>Terminar y guardar</Boton></>}>
         <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>
           {hechas ? <>Llevas <b style={{ color: "var(--text)" }}>{hechas}</b> series hechas en {mmss(seg)}.{hechas < total ? " Las " + (total - hechas) + " que no marcaste no se guardan." : ""}</> : "No has marcado ninguna serie: márcalas con el check para que cuenten."}
+        </div>
+        <Boton tipo="rojo" icono="basura" onClick={() => setTerminar("cancelar")} style={{ width: "100%", marginTop: 14 }}>Cancelar entreno sin guardar</Boton>
+      </Ventana>}
+      {terminar === "cancelar" && <Ventana titulo="¿Cancelar el entreno?" onCerrar={() => setTerminar(false)} pie={<>
+        <Boton onClick={() => setTerminar(false)} style={{ flex: 1 }}>Seguir entrenando</Boton>
+        <Boton tipo="rojo" onClick={() => { setTerminar(false); onDescartar(); }} style={{ flex: 1 }}>Sí, cancelar</Boton></>}>
+        <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>
+          No se guarda nada de este entreno{hechas ? <> (las <b style={{ color: "var(--text)" }}>{hechas}</b> series marcadas también se borran)</> : ""}. Ni el historial, ni el progreso, ni los récords lo verán.
         </div>
       </Ventana>}
     </div>);
