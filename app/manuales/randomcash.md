@@ -202,6 +202,12 @@ vendidos (variable, lo apunta él), Telepizza Jaén 50 € fijos y lo que venga 
 2. (4.21.0) BBVA automático por el servidor: ver arriba.
 3. (4.22.0) Metas, inteligencia y avisos: ver arriba. Queda para cuando MDM crezca: hucha de Hacienda y asesoría de autónomos.
 
+## Hueco negro arriba en el iPhone (4.32.1, 1-12)
+`styles.css` ya pone el hueco de la barra del iPhone en el `body` y la cabecera de RandomCash (`.rc-cabecera`) y la de
+RandomFit (`.rf-cabecera`, y el entreno) lo volvían a sumar: un hueco negro enorme arriba con la app instalada. Ahora
+`main.jsx` pone `html.rs-app-aparte` en Cash y Fit y `styles.css` deja su `body` sin relleno: el hueco lo ponen solo sus
+cabeceras pegajosas y sus barras de abajo, y `.rc-app/.rf-app` a 100dvh ya miden lo que deben.
+
 ## Trampas
 - Las pantallas usan `est` ya descifrado; nunca guardar `est` fuera de `nube.guardar` (iría en claro).
 - En `vite` dev, cada cambio de código recarga el módulo y RandomCash se bloquea (es normal).

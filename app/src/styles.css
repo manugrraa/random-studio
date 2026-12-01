@@ -79,6 +79,8 @@
     touch-action: manipulation;
     overscroll-behavior-y: none;
   }
+  /* (1-12) RandomCash y RandomFit ya ponen el hueco del iPhone en su cabecera y sus barras: sin esto salía doble (hueco negro arriba) */
+  html.rs-app-aparte body { padding: 0; }
   body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top, 0px); background: var(--bg); z-index: 60; pointer-events: none; }
   input, textarea, select { font-size: 16px; font-family: inherit; }
   @media (min-width: 761px) { input, textarea, select { font-size: 13.5px; } }
