@@ -1741,7 +1741,7 @@ function SaludEquipo({ e, ultima, onGit, onCuda }) {
   const p = [];
   if (!cap.proyecto) p.push(["Le falta el proyecto de historias", "Ábrelo en ese equipo: RandomHistorias → Ajustes."]);
   if (cap.claude === false) p.push([cap.claudeError || "Claude no funciona", "Pega el permiso de larga duración en RandomHistorias → Ajustes de ese equipo."]);
-  if (cap.eleven === false) p.push(["Sin clave de ElevenLabs", "No podrá hacer voces: ponla en RandomHistorias → Ajustes de ese equipo."]);
+  if (cap.eleven === false) p.push([/no se puede leer/.test(cap.elevenError || "") ? cap.elevenError : "Sin clave de ElevenLabs","No podrá hacer voces: ponla en RandomHistorias → Ajustes de ese equipo."]);
   else if (cap.elevenError) p.push(["La voz no funciona: " + cap.elevenError, null]);
   if (cap.blender === false) p.push(["Sin Roblox Studio", "No podrá hacer la escena ni el render: instala Roblox Studio y activa su conector (Asistente › Servidores)."]);
   if (cap.bash === false) p.push(["Sin Git Bash: Claude trabaja con PowerShell (mucho más lento)", null, "git"]);
