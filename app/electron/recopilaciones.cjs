@@ -29,8 +29,18 @@ const carpetaRec = (nn) => path.join(recDir(), nnValido(nn));
 const jsonRec = (nn) => path.join(carpetaRec(nn), "recopilacion.json");
 const nombreSeguro = (t) => { const n = path.basename(String(t || "")); if (!n || n.startsWith(".") || n.startsWith("_")) throw new Error("historia no válida"); return n; };
 
+// (1-12) como en historias.cjs: cada miniatura reducida se recuerda mientras el archivo no cambie (antes ~30 ms por Short y
+// por apertura, con la app parada)
+const _miniRec = new Map();
 function miniUrl(p, ancho) {
-  try { const im = nativeImage.createFromPath(p); return im.isEmpty() ? null : im.resize({ width: ancho, quality: "good" }).toDataURL(); } catch (e) { return null; }
+  try {
+    const st = fs.statSync(p), k = p + "|" + ancho + "|" + st.size + "|" + Math.round(st.mtimeMs);
+    if (_miniRec.has(k)) return _miniRec.get(k);
+    const im = nativeImage.createFromPath(p), url = im.isEmpty() ? null : im.resize({ width: ancho, quality: "good" }).toDataURL();
+    _miniRec.set(k, url);
+    if (_miniRec.size > 400) _miniRec.delete(_miniRec.keys().next().value);
+    return url;
+  } catch (e) { return null; }
 }
 const urlArchivo = (f) => require("./historias.cjs").urlArchivo(f);
 

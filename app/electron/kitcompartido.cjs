@@ -37,6 +37,7 @@ const estadoF = (R) => path.join(R, "estudio", "_base", "kit_compartido.json");
 const listaF = (R) => path.join(R, "estudio", "_base", "kit_lista.json");
 const esOrigen = (R) => fs.existsSync(path.join(R, ".origen_kit"));
 
+const _shas = new Map();     // ruta -> { k: "tamaño:fecha", h: sha }
 /** Todos los archivos de texto del alcance: { rel: { sha, ts } } (ts = última modificación, ms). */
 function listar(R, alcance) {
   const out = {};
@@ -44,7 +45,11 @@ function listar(R, alcance) {
     let st; try { st = fs.statSync(f); } catch (e) { return; }
     if (st.isDirectory()) { for (const n of fs.readdirSync(f).sort()) { const r = rel + "/" + n; if (!FUERA.test(r)) ver(path.join(f, n), r); } return; }
     if (!TEXTO.test(rel) || st.size > MAX) return;
-    const h = shaArchivo(f); if (h) out[rel] = { sha: h, ts: Math.round(st.mtimeMs) };
+    // (1-12) la huella de cada archivo se recuerda mientras no cambien su tamaño ni su fecha: antes se leía y se calculaba
+    // TODO el kit en cada vuelta (~190 ms con la app parada, cada pocos segundos)
+    const k = st.size + ":" + st.mtimeMs, ya = _shas.get(f);
+    const h = ya && ya.k === k ? ya.h : shaArchivo(f);
+    if (h) { _shas.set(f, { k, h }); out[rel] = { sha: h, ts: Math.round(st.mtimeMs) }; }
   };
   for (const p of alcance) ver(path.join(R, p), p.replace(/\\/g, "/"));
   return out;

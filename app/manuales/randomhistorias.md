@@ -79,3 +79,27 @@ Probado el 1-12 a 375 px y a 1280 px:
 - **Ideas:** los chips, el desplegable de anime, desplegar, Guardar y Montar (escriben en la nube y en la cola), «2 de miedo» (pedido con su tipo) y Virales → Crear idea (pedido y viral «usado»).
 - **Terminadas:** el enlace de Drive en el móvil.
 - **Cola, Historias y Equipos:** nada se sale de los 375 px.
+
+## Rendimiento (1-12, 4.32.12)
+Él: «va fatal, se queda pillado, sobre todo al tabular; las ventanas de encima se ven mal; a veces no deja escribir».
+
+**Lo que se vio.** El vigía de tirones (`%APPDATA%\RDeRandom Studio\vigia_tirones.json`) apuntó 200 tirones del proceso principal en 20 minutos, de unos 2 s cada uno. En Windows el teclado, el ratón y el movimiento de las ventanas pasan por el proceso principal, así que cada tirón congela todas las ventanas: lo que escribes no llega y luego entra de golpe, y Alt+Tab se queda pillado.
+
+**Causas:**
+- `historias-lista` reducía en cada llamada la miniatura de las ~40 historias (PNG de 1080×1920, unos 30 ms cada una). `historias-detalle` reducía de golpe las ~50 fotos de planos (1,5-2 s sin ceder el turno).
+- `useToast` (`base.jsx`) devolvía una función nueva en cada repintado. Las vistas que la tienen en sus dependencias se recargaban enteras sin parar: 313 lecturas de la lista y 142 del detalle en 22 minutos, y Ideas forzaba la sincronización con la nube.
+- `huellaDe()` (base/kit) recorría todo de golpe (1,8 s). `kitc.cambios()` releía el kit entero en cada `estudio-ajustes` (~190 ms, cada pocos segundos).
+- El recuadro «Claude de …» de la barra lateral quedaba atrapado en su capa y la zona principal se pintaba encima.
+- (Desde la 4.32.7) Al volver a la ventana se bajaban las 101.302 lápidas duplicadas de RandomHistorias.
+
+**Arreglos:**
+- La miniatura reducida se guarda en memoria por ruta, tamaño y fecha (`_miniCache` en historias.cjs y `_miniRec` en recopilaciones.cjs).
+- El detalle cede el turno cada 4 fotos y `huellaDe` cada 25 archivos.
+- `useToast` usa `useCallback`.
+- `kitc.listar` recuerda la huella de cada archivo mientras no cambien su tamaño ni su fecha.
+- El recuadro de Claude se pinta con un portal en `document.body`.
+
+**Regla para el futuro:**
+- Nada síncrono y pesado en el proceso principal: ni `*Sync` en bucles grandes ni `nativeImage` sin caché.
+- Mira el vigía antes de suponer.
+- Las funciones que se pasan a las vistas deben ser estables.
