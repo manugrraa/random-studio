@@ -44,6 +44,8 @@ try {
   else if (sessionStorage.getItem("rf_app") === "1" && /[?&#](code|access_token|state|error)=/.test(location.search + location.hash)) esFit = true;   // vuelta de Google
   else sessionStorage.removeItem("rf_app");
 } catch (e) {}
+// (1-12) Cash y Fit ponen ellos el hueco de la barra del iPhone (cabecera pegajosa, barras de abajo): el body no lo suma otra vez
+if (esCash || esFit) document.documentElement.classList.add("rs-app-aparte");
 const q = new URLSearchParams(location.search);
 if (esChat || ((esCash || esFit) && q.get("perfil"))) usarPerfilPuesto(q.get("perfil"));     // (el perfil de la ventana principal: su sesión de YouTube)
 // vuelta de Google al pedir entrar con una cuenta (pantalla de perfiles)
