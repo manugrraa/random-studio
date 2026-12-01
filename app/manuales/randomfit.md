@@ -4,7 +4,10 @@ Lee esto antes de tocar:
 - `src/fit/*`;
 - el enganche en `src/main.jsx` (`#fit` / `fit.html`);
 - `electron/main.cjs` (`fit-abrir`) y `electron/preload.cjs` (`abrirFit`);
-- la entrada «RandomFit» de la barra lateral (`Principal.jsx`, solo en equipos admin);
+- la entrada propia `src/entrada_app.jsx` (desde la 4.31.0 ya no está en la barra lateral de ningún perfil: él quiere
+  RandomFit aparte del Studio, «que se pueda entrar sin tener que elegir el perfil». Se entra solo por
+  `https://manugrraa.github.io/random-studio/fit.html`, con la cuenta guardada en ese dispositivo o «Entrar con Google»
+  una vez; lo mismo que RandomCash, ver `randomcash.md`);
 - `tools/publicar.mjs` (`fit.html`);
 - `rderandom-backend/api/datos.js` (código `-fit`).
 

@@ -14,7 +14,14 @@ Sobre todo en el **móvil** (iPhone), y dentro del Studio para no tener más app
 - La nube solo acepta el bloque `{cabecera, datos, cambio}` cifrado, y solo de equipos administradores (`esAdmin`).
 
 ## Cómo funciona
-- **Entradas:** PC → «RandomCash» en la barra lateral del Studio (solo equipos admin) abre su ventana (`cash-abrir`,
+- **Aparte del Studio (1-12, 4.31.0).** Él: «separarlo de RandomStudio… que se pueda entrar sin tener que elegir el
+  perfil… en ningún perfil tienen que salir los apartados de RandomCash ni RandomFit». Ya NO está en la barra lateral de
+  ningún perfil. Se entra SOLO por su enlace, `https://manugrraa.github.io/random-studio/cash.html`, que nunca enseña la
+  pantalla de perfiles: `src/entrada_app.jsx` entra con la cuenta del Studio que tenga sesión en ese dispositivo (la
+  última de esta app, `rs_app_cash`, la del Studio o RDeRandom) y, si no hay ninguna, «Entrar con Google» una vez (se
+  recuerda). El permiso del equipo es el de siempre (el portátil lo da). La ventana del PC (`#cash?perfil=…`) sigue en el
+  código, pero ya no hay botón que la abra.
+- **Entradas (antes de la 4.31.0):** PC → «RandomCash» en la barra lateral del Studio (solo equipos admin) abre su ventana (`cash-abrir`,
   `#cash?perfil=…` con la sesión de Google de la ventana principal). Móvil → `cash.html` (misma build, con su nombre,
   `cash.webmanifest` e iconos `cash-180/192/512.png`); «Añadir a pantalla de inicio» deja su icono verde. Google siempre
   vuelve a la raíz: `sessionStorage.rc_app` recuerda que se estaba entrando en RandomCash.
