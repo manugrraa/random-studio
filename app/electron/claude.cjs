@@ -255,6 +255,9 @@ function guardarCuenta(nombre, token) {
   const t = String(token || "").replace(/\s+/g, "");
   if (!t) { try { fs.unlinkSync(archivoCuenta(c)); } catch (x) {} registro.anotar("claude", "quitado de este equipo el permiso de la cuenta «" + c + "»"); return; }
   if (!/^sk-ant-[\w-]+$/.test(t)) throw new Error("Eso no parece un permiso de Claude (empieza por sk-ant-)");
+  // (1-12) él pegó dos permisos seguidos en una cuenta (salen juntos al copiar dos terminales): Claude daba 401 sin más
+  const n = (t.match(/sk-ant-/g) || []).length;
+  if (n > 1) throw new Error("Has pegado " + n + " permisos juntos: pega solo UNO en cada cuenta (cada «claude setup-token» da uno)");
   if (!safeStorage.isEncryptionAvailable()) throw new Error("Windows no deja cifrar el permiso en este equipo");
   fs.writeFileSync(archivoCuenta(c), safeStorage.encryptString(t));
   const cfg = leerCfg(); delete cfg.limites[c]; guardarCfg(cfg);
@@ -391,13 +394,13 @@ async function leerUsoUna(cli, cuenta) {
       }
     }
     const t = largo || cli;
-    if (!t) return fin({ ok: false, cuando: Date.now(), error: "Sin permiso de Claude en este equipo" });
+    if (!t) return fin({ ok: false, cuando: Date.now(), error: cuenta && ilegible(cuenta) ? "el permiso guardado no se puede leer en este equipo: vuelve a pegarlo" : "Sin permiso de Claude en este equipo" });
     const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: cabeceras(t),
       body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 1, system: "You are Claude Code, Anthropic's official CLI for Claude.", messages: [{ role: "user", content: "ok" }] }) });
     const h = (k) => r.headers.get("anthropic-ratelimit-unified-" + k);
     const v = (k) => { const x = h(k + "-utilization"); return x == null ? null : ventana(Number(x) * 100, Number(h(k + "-reset")) * 1000); };
     const cinco = v("5h"), semana = v("7d");
-    if (!cinco && !semana) return fin({ ok: false, cuando: Date.now(), error: "Claude no dijo el uso (" + r.status + ")" });
+    if (!cinco && !semana) return fin({ ok: false, cuando: Date.now(), error: r.status === 401 ? "Claude rechaza este permiso (401): sácalo otra vez con «claude setup-token» y pega solo ese" : "Claude no dijo el uso (" + r.status + ")" });
     return fin({ ok: true, cuando: Date.now(), cinco, semana, estado: h("status") || "" });
   } catch (e) { return fin({ ok: false, cuando: Date.now(), error: e.message || String(e) }); }
 }
