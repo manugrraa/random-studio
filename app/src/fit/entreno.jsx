@@ -1,0 +1,200 @@
+/* RandomFit (1-12): el entreno en marcha. Pensado para el móvil entre serie y serie: botones grandes, una mano, casi sin
+ * escribir. Cada toque se guarda en este dispositivo (nube.guardarEnCurso): si Safari recarga, sigue donde iba.
+ *  - «Anterior»: lo que hizo la última vez en esa misma serie.
+ *  - Check: si no escribió reps, se apunta el objetivo (o lo de la última vez) y arranca el descanso de ese ejercicio.
+ *  - Descanso: barra abajo con −15 / +15 / Saltar; al acabar, pitido y vibración (donde se pueda).
+ *  - Pantalla encendida mientras dura (Wake Lock, si el navegador lo deja). */
+import React from "react";
+import * as M from "./modelo";
+import { AMARILLO, Boton, Ic, mmss, NARANJA, NARANJA_SUAVE, ROJO, VERDE, VERDE_SUAVE, Ventana, miles } from "./ui";
+import { EligeEjercicio, InfoEjercicio } from "./vistas";
+const { useState, useEffect, useRef } = React;
+
+let _ctx = null;
+function pitar() {
+  try {
+    _ctx = _ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = _ctx.currentTime;
+    [0, 0.22, 0.44].forEach((d, i) => { const o = _ctx.createOscillator(), g = _ctx.createGain(); o.frequency.value = i === 2 ? 1180 : 880; o.connect(g); g.connect(_ctx.destination);
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.35, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.18); o.start(t0 + d); o.stop(t0 + d + 0.2); });
+  } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+}
+const despertarAudio = () => { try { _ctx = _ctx || new (window.AudioContext || window.webkitAudioContext)(); if (_ctx.state === "suspended") _ctx.resume(); } catch (e) {} };
+
+const ETIQ = { a: "A", f: "F", d: "D" };
+const SIG = { n: "a", a: "f", f: "d", d: "n" };
+const COLOR_T = { a: AMARILLO, f: ROJO, d: "#A78BFA" };
+const TONO = { sube: VERDE, ojo: AMARILLO, baja: AMARILLO, nuevo: "var(--text-3)", neutro: "var(--text-2)" };
+
+export function EntrenoEnMarcha({ est, en, cambiar, onTerminar, onDescartar, onMinimizar, toast }) {
+  const [, tic] = useState(0);
+  const [descanso, setDescanso] = useState(null);      // { fin, total, ej }
+  const [elegir, setElegir] = useState(null);          // null | "nuevo" | id del ejercicio a sustituir
+  const [info, setInfo] = useState(null);
+  const [menu, setMenu] = useState(null);
+  const [terminar, setTerminar] = useState(false);
+  useEffect(() => { const t = setInterval(() => tic(n => n + 1), 1000); return () => clearInterval(t); }, []);
+  // pantalla encendida mientras dura el entreno
+  useEffect(() => {
+    let lock = null, vivo = true;
+    const pedir = async () => { try { if (navigator.wakeLock && document.visibilityState === "visible") lock = await navigator.wakeLock.request("screen"); } catch (e) {} };
+    pedir(); const vis = () => { if (vivo && document.visibilityState === "visible") pedir(); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { vivo = false; document.removeEventListener("visibilitychange", vis); try { lock && lock.release(); } catch (e) {} };
+  }, []);
+  // fin del descanso
+  useEffect(() => { if (descanso && Date.now() >= descanso.fin) { setDescanso(null); pitar(); toast("Descanso terminado: a por la siguiente serie"); } });
+
+  // cada cambio se aplica sobre el último estado (dos toques seguidos no se pisan)
+  const ponEj = (i, fn) => cambiar(p => ({ ...p, ejercicios: p.ejercicios.map((x, j) => j === i ? fn(x) : x) }));
+  const ponSerie = (i, k, cambios) => ponEj(i, x => ({ ...x, series: x.series.map((s, j) => j === k ? { ...s, ...cambios } : s) }));
+  const anteriores = useRef({});
+  const anteriorDe = (ej) => { if (!(ej in anteriores.current)) anteriores.current[ej] = M.ultimaSesion(est, ej, en.inicio); return anteriores.current[ej]; };
+
+  const marcar = (i, k) => {
+    despertarAudio();
+    const x = en.ejercicios[i], s = x.series[k], e = M.ejercicio(est, x.ej);
+    if (s.hecha) { ponSerie(i, k, { hecha: false }); return; }
+    const ult = anteriorDe(x.ej), idxN = x.series.slice(0, k).filter(y => y.t !== "a").length, prev = ult && s.t !== "a" ? (ult.normales[idxN] || ult.normales[ult.normales.length - 1]) : null;
+    const c = { hecha: true };
+    if (e.tipo === "cardio") { if (!s.min) c.min = prev && prev.min || 15; }
+    else if (e.tipo === "tiempo") { if (!s.seg) c.seg = prev && prev.seg || 30; }
+    else {
+      if ((s.reps == null || s.reps === "")) { const r = s.objetivo || (prev && prev.reps) || (x.rango ? x.rango[0] : null); if (!r) { toast("Escribe las repeticiones"); return; } c.reps = r; }
+      // sin peso: el de la serie de arriba (como en Hevy) o el de la última vez; si no hay ninguno, que lo escriba
+      if (e.tipo === "peso" && (s.kg == null || s.kg === "")) {
+        const arriba = x.series.slice(0, k).reverse().find(y => y.kg != null && y.kg !== "" && y.t !== "a");
+        const kg = arriba ? arriba.kg : prev && prev.kg ? prev.kg : null;
+        if (kg == null) { toast("Escribe el peso de esta serie"); return; }
+        c.kg = kg;
+      }
+    }
+    ponSerie(i, k, c);
+    const seg = x.descanso || (est.ajustes && est.ajustes.descansoDefecto) || 90;
+    if (seg > 0 && e.tipo !== "cardio") setDescanso({ fin: Date.now() + seg * 1000, total: seg, ej: e.nombre });
+  };
+  const anadirSerie = (i) => ponEj(i, x => { const u = x.series[x.series.length - 1] || {}; return { ...x, series: [...x.series, { t: "n", kg: u.kg != null ? u.kg : null, reps: null, objetivo: u.objetivo || null, min: null, km: null, seg: null, hecha: false }] }; });
+  const quitarSerie = (i, k) => ponEj(i, x => ({ ...x, series: x.series.filter((_, j) => j !== k) }));
+  const mover = (i, d) => cambiar(p => { const l = p.ejercicios.slice(); const j = i + d; if (j < 0 || j >= l.length) return p; [l[i], l[j]] = [l[j], l[i]]; return { ...p, ejercicios: l }; });
+  const quitarEj = (i) => cambiar(p => ({ ...p, ejercicios: p.ejercicios.filter((_, j) => j !== i) }));
+
+  const seg = Math.floor((Date.now() - en.inicio) / 1000);
+  const hechas = en.ejercicios.reduce((a, x) => a + x.series.filter(M.cuenta).length, 0), total = en.ejercicios.reduce((a, x) => a + x.series.filter(s => s.t !== "a").length, 0);
+  const vol = M.volumenEntreno(est, en);
+
+  return (
+    <div className="rf-entreno" onPointerDown={despertarAudio}>
+      <header style={{ position: "sticky", top: 0, zIndex: 5, background: "var(--header-bg)", backdropFilter: "blur(14px)", borderBottom: "1px solid var(--border)", padding: "calc(10px + env(safe-area-inset-top,0px)) 14px 10px", display: "flex", alignItems: "center", gap: 10 }}>
+        <button onClick={onMinimizar} title="Minimizar (el entreno sigue)" style={{ color: "var(--text-2)", padding: 4 }}><Ic n="minimizar" tam={22} /></button>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{en.nombre}</div>
+          <div style={{ fontSize: 12, color: "var(--text-3)", fontVariantNumeric: "tabular-nums" }}>{mmss(seg)} · {hechas}/{total} series · {miles(vol)} kg</div>
+        </div>
+        <Boton tipo="naranja" peque onClick={() => setTerminar(true)}>Terminar</Boton>
+      </header>
+
+      <div style={{ padding: "12px 12px calc(120px + env(safe-area-inset-bottom,0px))", display: "flex", flexDirection: "column", gap: 12, maxWidth: 760, margin: "0 auto", width: "100%", boxSizing: "border-box" }}>
+        {en.ejercicios.map((x, i) => {
+          const e = M.ejercicio(est, x.ej), ult = anteriorDe(x.ej);
+          const cols = e.tipo === "cardio" ? ["min", "km"] : e.tipo === "tiempo" ? ["seg"] : e.tipo === "corporal" ? ["kg", "reps"] : ["kg", "reps"];
+          const rot = { kg: e.tipo === "asistido" ? "ayuda" : e.tipo === "corporal" ? "+kg" : "kg", reps: "reps", min: "min", km: "km", seg: "seg" };
+          let n = 0;
+          return (
+            <section key={x.id} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: "12px 10px 10px" }}>
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "0 4px" }}>
+                <button onClick={() => setInfo(x.ej)} style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
+                  <div style={{ fontWeight: 800, fontSize: 15.5, color: NARANJA }}>{e.nombre}</div>
+                  <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 2 }}>{x.rango ? x.rango[0] + "-" + x.rango[1] + " reps · " : ""}descanso {mmss(x.descanso || 0)}</div>
+                </button>
+                <button onClick={() => setMenu(menu === i ? null : i)} style={{ padding: "2px 6px", color: "var(--text-2)", fontSize: 20, lineHeight: 1 }} title="Opciones">⋯</button>
+              </div>
+              {menu === i && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "8px 4px 0" }}>
+                <Boton peque icono="arriba" onClick={() => { mover(i, -1); setMenu(null); }}>Subir</Boton>
+                <Boton peque icono="abajo" onClick={() => { mover(i, 1); setMenu(null); }}>Bajar</Boton>
+                <Boton peque icono="copiar" onClick={() => { setElegir(x.id); setMenu(null); }}>Sustituir</Boton>
+                <Boton peque icono="reloj" onClick={() => { const v = prompt("Descanso en segundos", String(x.descanso || 90)); if (v != null && !isNaN(+v)) ponEj(i, y => ({ ...y, descanso: Math.max(0, Math.round(+v)) })); setMenu(null); }}>Descanso</Boton>
+                <Boton peque tipo="rojo" icono="basura" onClick={() => { quitarEj(i); setMenu(null); }}>Quitar</Boton>
+              </div>}
+              {x.consejo && <div style={{ margin: "8px 4px 0", fontSize: 12.5, lineHeight: 1.45, color: TONO[x.tono] || "var(--text-2)", display: "flex", gap: 6 }}><span style={{ marginTop: 1 }}><Ic n="entrenador" tam={13} /></span><span>{x.consejo}</span></div>}
+              {x.nota && <div style={{ margin: "6px 4px 0", fontSize: 12.5, color: "var(--text-3)" }}>{x.nota}</div>}
+              <div className="rf-tabla" style={{ marginTop: 10 }}>
+                <div className="rf-fila rf-cab"><span>Serie</span><span>Anterior</span>{cols.map(c => <span key={c}>{rot[c]}</span>)}{cols.length === 1 && <span />}<span>RIR</span><span /></div>
+                {x.series.map((s, k) => {
+                  const num = s.t === "a" ? null : ++n;
+                  const prev = ult && s.t !== "a" ? ult.normales[num - 1] : null;
+                  const prevTxt = !prev ? "—" : e.tipo === "cardio" ? (prev.min || 0) + " min" : e.tipo === "tiempo" ? (prev.seg || 0) + " s" : (prev.kg ? M.kgTxt(prev.kg) + " × " : "") + (prev.reps || 0);
+                  const ph = { kg: prev && prev.kg ? M.kgTxt(prev.kg) : "", reps: s.objetivo ? String(s.objetivo) : prev ? String(prev.reps || "") : "", min: prev && prev.min ? String(prev.min) : "", km: "", seg: prev && prev.seg ? String(prev.seg) : "" };
+                  return (
+                    <div key={k} className={"rf-fila" + (s.hecha ? " hecha" : "")}>
+                      <button onClick={() => ponSerie(i, k, { t: SIG[s.t || "n"] })} title="Tipo de serie: normal, aproximación (A), al fallo (F), drop (D)"
+                        style={{ fontWeight: 800, color: COLOR_T[s.t] || "var(--text)", borderRadius: 8, padding: "6px 0" }}>{ETIQ[s.t] || num}</button>
+                      <span style={{ color: "var(--text-3)", fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{prevTxt}</span>
+                      {cols.map(c => <input key={c} inputMode="decimal" value={s[c] == null ? "" : String(s[c]).replace(".", ",")} placeholder={ph[c]}
+                        onChange={ev => { const v = ev.target.value.replace(",", "."); ponSerie(i, k, { [c]: v === "" ? null : isNaN(+v) ? s[c] : (/\.$/.test(v) ? v : +v) }); }}
+                        onBlur={ev => { const v = ev.target.value.replace(",", "."); if (v !== "" && !isNaN(+v)) ponSerie(i, k, { [c]: +v }); }}
+                        className="rf-num" />)}
+                      {cols.length === 1 && <span />}
+                      <input inputMode="numeric" value={s.rir == null ? "" : s.rir} placeholder="–" onChange={ev => { const v = ev.target.value; ponSerie(i, k, { rir: v === "" ? null : isNaN(+v) ? s.rir : Math.max(0, Math.min(10, +v)) }); }} className="rf-num rf-rir" />
+                      <button onClick={() => marcar(i, k)} className="rf-check" title={s.hecha ? "Desmarcar" : "Serie hecha"} style={{ background: s.hecha ? VERDE : "var(--card-2)", color: s.hecha ? "#04150a" : "var(--text-3)" }}><Ic n="check" tam={18} grueso={3} /></button>
+                    </div>);
+                })}
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                <Boton peque icono="mas" onClick={() => anadirSerie(i)} style={{ flex: 1 }}>Añadir serie</Boton>
+                {x.series.length > 1 && <Boton peque tipo="nada" onClick={() => quitarSerie(i, x.series.length - 1)}>Quitar la última</Boton>}
+              </div>
+            </section>);
+        })}
+        <Boton icono="mas" onClick={() => setElegir("nuevo")} style={{ background: NARANJA_SUAVE, color: NARANJA, border: "1px solid rgba(255,122,26,.35)" }}>Añadir ejercicio</Boton>
+        <textarea value={en.nota || ""} onChange={ev => { const v = ev.target.value; cambiar(p => ({ ...p, nota: v })); }} placeholder="Notas del entreno (cómo te has sentido, molestias, la máquina que no había…)"
+          style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 12, color: "var(--text)", fontSize: 15, minHeight: 70, fontFamily: "inherit", resize: "vertical" }} />
+        <Boton tipo="rojo" onClick={() => { if (confirm("¿Descartar este entreno? No se guarda nada.")) onDescartar(); }}>Descartar entreno</Boton>
+      </div>
+
+      {descanso && (() => { const q = Math.max(0, (descanso.fin - Date.now()) / 1000); return (
+        <div className="rf-descanso">
+          <div style={{ position: "absolute", left: 0, top: 0, height: 3, width: (100 - q / descanso.total * 100) + "%", background: NARANJA, transition: "width 1s linear" }} />
+          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase" }}>Descanso</div><div style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{mmss(q)}</div></div>
+          <Boton peque onClick={() => setDescanso(d => ({ ...d, fin: Math.max(Date.now(), d.fin - 15000) }))}>−15</Boton>
+          <Boton peque onClick={() => setDescanso(d => ({ ...d, fin: d.fin + 15000, total: d.total + 15 }))}>+15</Boton>
+          <Boton peque tipo="naranja" onClick={() => setDescanso(null)}>Saltar</Boton>
+        </div>); })()}
+
+      {elegir && <EligeEjercicio est={est} onCerrar={() => setElegir(null)} onElegir={(id) => {
+        const nuevo = M.ejercicioParaEntreno(est, id);
+        if (elegir === "nuevo") cambiar(p => ({ ...p, ejercicios: [...p.ejercicios, nuevo] }));
+        else cambiar(p => ({ ...p, ejercicios: p.ejercicios.map(x => x.id === elegir ? { ...nuevo, rango: x.rango || nuevo.rango, descanso: x.descanso, series: nuevo.series.length >= x.series.length ? nuevo.series : x.series.map(s => ({ ...s, kg: null, hecha: false })) } : x) }));
+        setElegir(null);
+      }} />}
+      {info && <InfoEjercicio est={est} id={info} onCerrar={() => setInfo(null)} />}
+      {terminar && <Ventana titulo="¿Terminar el entreno?" onCerrar={() => setTerminar(false)} pie={<>
+        <Boton onClick={() => setTerminar(false)} style={{ flex: 1 }}>Seguir</Boton>
+        <Boton tipo="naranja" onClick={() => { setTerminar(false); onTerminar(); }} style={{ flex: 1 }} disabled={!hechas}>Terminar y guardar</Boton></>}>
+        <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>
+          {hechas ? <>Llevas <b style={{ color: "var(--text)" }}>{hechas}</b> series hechas en {mmss(seg)}.{hechas < total ? " Las " + (total - hechas) + " que no marcaste no se guardan." : ""}</> : "No has marcado ninguna serie: márcalas con el check para que cuenten."}
+        </div>
+      </Ventana>}
+    </div>);
+}
+
+/** La tarjeta del final: duración, volumen, récords y lo que vio el entrenador. */
+export function ResumenEntreno({ est, en, onCerrar }) {
+  const recs = M.recordsNuevos(est, en), notas = M.analisisEntreno(est, en);
+  return (
+    <Ventana titulo="Entreno guardado" onCerrar={onCerrar} pie={<Boton tipo="naranja" onClick={onCerrar} style={{ flex: 1 }}>Listo</Boton>}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+        {[["Duración", M.duracionMin(en) + " min"], ["Volumen", miles(M.volumenEntreno(est, en)) + " kg"], ["Series", M.seriesEntreno(en)]].map(([a, b]) =>
+          <div key={a} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 10 }}><div style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase" }}>{a}</div><div style={{ fontSize: 19, fontWeight: 800 }}>{b}</div></div>)}
+      </div>
+      {recs.length > 0 && <div style={{ background: VERDE_SUAVE, border: "1px solid rgba(34,197,94,.35)", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
+        <b style={{ color: VERDE, display: "flex", gap: 6, alignItems: "center" }}><Ic n="trofeo" tam={16} /> {recs.length === 1 ? "Récord nuevo" : recs.length + " récords nuevos"}</b>
+        {recs.map(r => <div key={r.ej} style={{ fontSize: 13.5 }}><b>{r.nombre}</b>: {r.que.join(", ")}</div>)}
+      </div>}
+      {notas.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <b style={{ fontSize: 13, color: "var(--text-2)" }}>Lo que ha visto tu entrenador</b>
+        {notas.map((t, i) => <div key={i} style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.45 }}>· {t}</div>)}
+      </div>}
+      {!recs.length && !notas.length && <div style={{ fontSize: 14, color: "var(--text-2)" }}>Apuntado. La próxima vez, al empezar, cada ejercicio te dirá qué peso poner.</div>}
+    </Ventana>);
+}

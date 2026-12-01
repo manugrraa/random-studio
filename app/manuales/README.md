@@ -17,6 +17,7 @@ pruebas, trampas conocidas, historial corto de versiones.
 | RandomChat y alertas | [randomchat-alertas.md](randomchat-alertas.md) |
 | Brutos de un negocio (MDM): Drive, terminados, perfiles locales | [brutos-negocios.md](brutos-negocios.md) |
 | RandomCash (sus cuentas, cifradas; ventana en PC y cash.html en el móvil) | [randomcash.md](randomcash.md) |
+| RandomFit (su gimnasio: rutinas, entreno en marcha, progreso; ventana en PC y fit.html en el móvil) | [randomfit.md](randomfit.md) |
 | Redes (Instagram, TikTok, YouTube) | (pendiente) |
 | Nube (Supabase, backend Vercel) | (pendiente) |
 

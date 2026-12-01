@@ -87,7 +87,9 @@ export function App() {
   // 2/11: el RandomChat igual (su ventana se mueve y se encoge donde él quiera)
   const setView = v => { if(v==="editor"){ abrirEnEditor(); return; }
     // 30-11: RandomCash, en su ventana (PC) o en su página (móvil, con su propio icono)
-    if(v==="cash"){ if(window.studioFS && window.studioFS.abrirCash) window.studioFS.abrirCash(); else location.href = "cash.html"; return; } if(v==="randomchat" && chatEnVentana){ window.studioFS.chatVentana(); return; } setView0(v); };
+    if(v==="cash"){ if(window.studioFS && window.studioFS.abrirCash) window.studioFS.abrirCash(); else location.href = "cash.html"; return; }
+    // 1-12: RandomFit (su gimnasio), igual que RandomCash
+    if(v==="fit"){ if(window.studioFS && window.studioFS.abrirFit) window.studioFS.abrirFit(); else location.href = "fit.html"; return; } if(v==="randomchat" && chatEnVentana){ window.studioFS.chatVentana(); return; } setView0(v); };
   useEffect(()=>{ try { localStorage.setItem("rds_vista", view); } catch(e){} },[view]);
   const [plegada, setPlegada] = useState(()=>{ try { return localStorage.getItem("rds_barra_plegada")==="1"; } catch(e){ return false; } });
   useEffect(()=>{ try { localStorage.setItem("rds_barra_plegada", plegada?"1":"0"); } catch(e){} },[plegada]);
@@ -855,6 +857,7 @@ export function App() {
     // (30-11, 4.22.0) una checklist por apartado (RandomHistorias, RandomCash, RandomStudio…), la misma en todos los perfiles y el móvil
     {id:"checklists", desc:"Lo pendiente de cada apartado", label:"Checklists", icon:Icons.tasks, grupo:"asistente"},
     ...(esAdmin(rolEquipo) ? [{id:"cash", desc:"Tus cuentas, cifradas", label:"RandomCash", icon:Icons.chart, grupo:"asistente"}] : []),
+    ...(esAdmin(rolEquipo) ? [{id:"fit", desc:"Tu gimnasio: rutinas, entrenos y progreso", label:"RandomFit", icon:Icons.pesa, grupo:"asistente"}] : []),
     ...(esAdmin(rolEquipo) ? [{id:"admin", desc:"Equipos, cuentas y accesos", label:"Administración", icon:Icons.shield, grupo:"abajo", badge:solicitudes}] : []),
     {id:"config", desc:"Cuenta, apartados y ajustes", label:"Configuración", icon:Icons.gear, grupo:"abajo"},
     {id:"trash", desc:"Vídeos borrados", label:"Papelera", icon:Icons.trash, badge:trash.length, grupo:"abajo"},

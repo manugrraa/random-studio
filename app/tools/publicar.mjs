@@ -26,3 +26,18 @@ for (const [re, por] of cambios) {
 }
 fs.writeFileSync(path.join(raiz, "..", "cash.html"), cash);
 console.log("OK: cash.html (RandomCash) creada");
+
+// 1-12: RandomFit (su gimnasio), igual: la MISMA build con su nombre, su icono naranja y su manifiesto
+let fit = fs.readFileSync(origen, "utf8");
+for (const [re, por] of [
+  [/<title>[^<]*<\/title>/, "<title>RandomFit</title>"],
+  [/<meta name="apple-mobile-web-app-title" content="[^"]*">/, '<meta name="apple-mobile-web-app-title" content="RandomFit">'],
+  [/<meta name="theme-color" content="[^"]*">/, '<meta name="theme-color" content="#09090B">'],
+  [/<link rel="manifest" href="[^"]*">/, '<link rel="manifest" href="fit.webmanifest">'],
+  [/<link rel="apple-touch-icon" href="[^"]*">/, '<link rel="apple-touch-icon" href="fit-180.png">'],
+]) {
+  if (!re.test(fit)) { console.error("fit.html: no encuentro " + re); process.exit(1); }
+  fit = fit.replace(re, por);
+}
+fs.writeFileSync(path.join(raiz, "..", "fit.html"), fit);
+console.log("OK: fit.html (RandomFit) creada");

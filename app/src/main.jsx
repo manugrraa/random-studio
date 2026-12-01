@@ -5,6 +5,7 @@ import { App } from "./Principal";
 import { EditorApp } from "./editor/EditorApp";
 import { ChatApp } from "./chatventana";
 import { CashApp } from "./cash/CashApp";
+import { FitApp } from "./fit/FitApp";   // (1-12) RandomFit: su gimnasio
 import { PantallaBloqueo, PantallaPerfiles, comprobarAcceso, entrarEnPerfil, usarPerfilPuesto } from "./perfiles";
 import { AvisoActualizacion, publicarSiToca } from "./actualizar";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
@@ -35,8 +36,15 @@ try {
   else if (sessionStorage.getItem("rc_app") === "1" && /[?&#](code|access_token|state|error)=/.test(location.search + location.hash)) esCash = true;   // vuelta de Google
   else sessionStorage.removeItem("rc_app");
 } catch (e) {}
+// 1-12: RandomFit (su gimnasio), igual que RandomCash: ventana propia en el PC (#fit) y fit.html en el móvil
+let esFit = location.hash === "#fit" || /fit\.html$/i.test(location.pathname);
+try {
+  if (esFit) sessionStorage.setItem("rf_app", "1");
+  else if (sessionStorage.getItem("rf_app") === "1" && /[?&#](code|access_token|state|error)=/.test(location.search + location.hash)) esFit = true;   // vuelta de Google
+  else sessionStorage.removeItem("rf_app");
+} catch (e) {}
 const q = new URLSearchParams(location.search);
-if (esChat || (esCash && q.get("perfil"))) usarPerfilPuesto(q.get("perfil"));     // (el perfil de la ventana principal: su sesión de YouTube)
+if (esChat || ((esCash || esFit) && q.get("perfil"))) usarPerfilPuesto(q.get("perfil"));     // (el perfil de la ventana principal: su sesión de YouTube)
 // vuelta de Google al pedir entrar con una cuenta (pantalla de perfiles)
 const codigoEntrar = q.get("state") === "rs_entrar" ? q.get("code") : null;
 if (codigoEntrar) history.replaceState(null, "", location.pathname);
@@ -52,7 +60,7 @@ function Inicio() {
     comprobarAcceso().then(r => {
       // v3.40.1: las historias siguen en marcha en cualquier perfil (y en esta pantalla): el escritorio publica su estado,
       // recoge órdenes y coge pedidos desde que se abre, con la sesión de RandomHistorias
-      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); iniciarChecklists(); }
+      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash && !esFit) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); iniciarChecklists(); }
       const auto = r.auto || (vueltaGoogle && (r.lista || []).find(p => p.activo && p.id === localStorage.getItem("rs_perfil")) || {}).id;
       if (!r.bloqueado && auto && !codigoEntrar) entrarEnPerfil(auto).then(() => { setPerfil(auto); setEstado(r); });
       else setEstado(r);
@@ -67,8 +75,11 @@ function Inicio() {
     {esCash && <div style={{ textAlign: "center", padding: "calc(14px + env(safe-area-inset-top, 0px)) 16px 0", fontFamily: "Sora, sans-serif", fontWeight: 800, fontSize: 20 }}>
       <span style={{ color: "#fff" }}>Random</span><span style={{ color: "#22C55E" }}>Cash</span>
       <div style={{ fontFamily: "Inter, sans-serif", fontWeight: 500, fontSize: 13, color: "var(--text-2)", marginTop: 6 }}>Entra con tu cuenta del Studio para abrir tus cuentas</div></div>}
+    {esFit && <div style={{ textAlign: "center", padding: "calc(14px + env(safe-area-inset-top, 0px)) 16px 0", fontFamily: "Sora, sans-serif", fontWeight: 800, fontSize: 20 }}>
+      <span style={{ color: "#fff" }}>Random</span><span style={{ color: "#FF7A1A" }}>Fit</span>
+      <div style={{ fontFamily: "Inter, sans-serif", fontWeight: 500, fontSize: 13, color: "var(--text-2)", marginTop: 6 }}>Entra con tu cuenta del Studio para abrir tu gimnasio</div></div>}
     <PantallaPerfiles onElegir={setPerfil} codigo={codigoEntrar} inicial={estado}/></>;
-  return esCash ? <CashApp/> : <App/>;
+  return esCash ? <CashApp/> : esFit ? <FitApp/> : <App/>;
 }
 
 // v3.37.5: cada botón «se hunde» un momento al pulsarlo, aunque el toque sea muy corto (en el móvil :active casi no se ve)
@@ -80,4 +91,4 @@ document.addEventListener("pointerdown", (e) => {
 }, { passive: true });
 document.addEventListener("touchstart", () => {}, { passive: true });   // iOS: sin esto no aplica :active
 
-ReactDOM.createRoot(document.getElementById("root")).render(esEditor ? <EditorApp/> : esChat ? <ChatApp/> : (esCash && q.get("perfil")) ? <CashApp/> : <Inicio/>);
+ReactDOM.createRoot(document.getElementById("root")).render(esEditor ? <EditorApp/> : esChat ? <ChatApp/> : (esCash && q.get("perfil")) ? <CashApp/> : (esFit && q.get("perfil")) ? <FitApp/> : <Inicio/>);

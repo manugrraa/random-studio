@@ -11,7 +11,7 @@ import { cloudFecha, cloudLoad, cloudSave, getSyncCode } from "./datos";
 const { useState, useEffect, useCallback, useRef } = React;
 
 export const APARTADOS = {
-  historias: "RandomHistorias", cash: "RandomCash", studio: "RandomStudio", editor: "RandomEditor",
+  historias: "RandomHistorias", cash: "RandomCash", fit: "RandomFit", studio: "RandomStudio", editor: "RandomEditor",
   clon: "RandomClon", verso: "RandomVerso", carental: "Carental",
 };
 const codigo = () => String(getSyncCode() || "").slice(0, 36) + "-checklists";
