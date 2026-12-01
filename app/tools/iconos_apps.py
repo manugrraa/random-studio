@@ -112,10 +112,12 @@ def escribir(k):
             icono(app, v, t, fondo_lleno=False).save(os.path.join(raiz, pref[app] + "-" + str(t) + ".png"))
         nombre = "icon" if app == "studio" else app
         icono(app, v, 256, fondo_lleno=False).save(os.path.join(build, nombre + ".png"))
-        if app != "studio":       # el .ico de los accesos directos del PC (el del Studio lo hace electron-builder)
+        # el .ico de los accesos directos y de lo anclado a la barra de tareas (FUERA del .exe: las actualizaciones con la
+        # app abierta solo cambian el código, y el icono de dentro del .exe se quedaría en el de la versión instalada)
+        if True:
             tams = [16, 24, 32, 48, 64, 128, 256]
             grande = icono(app, v, 256, fondo_lleno=False)
-            grande.save(os.path.join(build, app + ".ico"), sizes=[(t, t) for t in tams],
+            grande.save(os.path.join(build, nombre + ".ico"), sizes=[(t, t) for t in tams],
                         append_images=[icono(app, v, t, fondo_lleno=False) for t in tams[:-1]])
     # el icono del iPhone del Studio va incrustado en app/index.html (la build de un solo archivo)
     html = os.path.join(app_dir, "index.html")

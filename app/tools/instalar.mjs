@@ -23,6 +23,23 @@ const electronVersion = JSON.parse(fs.readFileSync(path.join(raiz, "node_modules
 
 if (!fs.existsSync(path.join(origen, "RandomStudio.exe"))) { console.error("No está release/win-unpacked: ejecuta antes electron-builder"); process.exit(1); }
 const ps = cmd => execSync(`powershell -NoProfile -Command "${cmd.replace(/"/g, '\\"')}"`, { encoding: "utf8" }).trim();
+// (4.32.5) el icono va en un .ico aparte (versiones\RandomStudio.ico, que la copia espejo no borra): el del .exe solo
+// cambia al reinstalar con la app cerrada, y Windows lo cogía al anclarla a la barra de tareas (salía el logo viejo)
+const ico = path.join(destino, "versiones", "RandomStudio.ico");
+const ponerIco = () => { try { fs.mkdirSync(path.dirname(ico), { recursive: true }); fs.copyFileSync(path.join(raiz, "build", "icon.ico"), ico); } catch (e) { console.warn("Sin icono aparte:", e.message); } };
+const atajo = (lnk) => ps(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${lnk}'); $s.TargetPath='${exe}'; ` +
+  `$s.WorkingDirectory='${destino}'; $s.IconLocation='${fs.existsSync(ico) ? ico : exe},0'; $s.Description='RandomStudio ${version}'; $s.Save()`);
+// accesos directos: junto a la carpeta, en el menú Inicio y, si está anclada, el de la barra de tareas (solo su icono)
+function atajos() {
+  atajo(path.join(CARPETA, "RandomStudio.lnk"));
+  const inicio = path.join(process.env.APPDATA || "", "Microsoft", "Windows", "Start Menu", "Programs", "RandomStudio.lnk");
+  try { atajo(inicio); } catch (e) { console.warn("Sin acceso directo en el menú Inicio:", e.message); }
+  const barra = path.join(process.env.APPDATA || "", "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar", "RandomStudio.lnk");
+  if (fs.existsSync(barra) && fs.existsSync(ico)) try {
+    ps(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${barra}'); if ($s.TargetPath -eq '${exe}') { $s.IconLocation='${ico},0'; $s.Save() }`);
+    try { execSync("ie4uinit.exe -show"); } catch (e) {}      // que Windows olvide el icono que tenía guardado
+  } catch (e) { console.warn("No pude poner el icono a lo anclado:", e.message); }
+}
 // abierta desde la carpeta fija: Windows no deja reemplazar sus archivos
 const abiertas = ps(`@(Get-Process RandomStudio -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '${destino}\\*' }).Count`);
 if (Number(abiertas) > 0) {
@@ -40,6 +57,7 @@ if (Number(abiertas) > 0) {
     fs.writeFileSync(path.join(dirV, archivo), datos);
     const sha256 = (await import("crypto")).createHash("sha256").update(datos).digest("hex");
     fs.writeFileSync(path.join(dirV, "pendiente.json"), JSON.stringify({ version, archivo, sha256 }));
+    ponerIco(); atajos();
     console.log(`OK: RandomStudio ${version} preparada; la app avisará para actualizar (sin cerrarla ahora).`);
     process.exit(0);
   }
@@ -54,12 +72,7 @@ fs.writeFileSync(path.join(destino, "electron-version.txt"), electronVersion);
 for (const f of ["app.asar.nueva", "app.asar.nueva.json"]) { try { fs.unlinkSync(path.join(destino, "resources", f)); } catch (e) {} }   // restos del sistema antiguo
 try { fs.unlinkSync(path.join(destino, "versiones", "pendiente.json")); } catch (e) {}
 
-// accesos directos: junto a la carpeta y en el menú Inicio
-const atajo = (lnk) => ps(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${lnk}'); $s.TargetPath='${exe}'; ` +
-  `$s.WorkingDirectory='${destino}'; $s.IconLocation='${exe},0'; $s.Description='RandomStudio ${version}'; $s.Save()`);
-atajo(path.join(CARPETA, "RandomStudio.lnk"));
-const inicio = path.join(process.env.APPDATA || "", "Microsoft", "Windows", "Start Menu", "Programs", "RandomStudio.lnk");
-try { atajo(inicio); } catch (e) { console.warn("Sin acceso directo en el menú Inicio:", e.message); }
+ponerIco(); atajos();
 
 // los ejecutables portables de antes (una sola versión)
 for (const f of fs.readdirSync(CARPETA)) {

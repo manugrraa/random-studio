@@ -1,7 +1,7 @@
 {
   "name": "rderandom-studio",
   "productName": "RandomStudio",
-  "version": "4.32.4",
+  "version": "4.32.5",
   "description": "RandomStudio: gestor de contenido de RDeRandom (escritorio + web)",
   "private": true,
   "main": "electron/arranque.cjs",
@@ -40,6 +40,7 @@
       "electron/**/*",
       "dist/**/*",
       "build/icon.png",
+      "build/icon.ico",
     "build/cash.ico",
     "build/cash.png",
     "build/fit.ico",
