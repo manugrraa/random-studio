@@ -741,6 +741,11 @@ function createWindow() {
       backgroundThrottling: false
     }
   });
+  // (4.32.5) al anclarla a la barra de tareas, Windows cogía el icono de DENTRO del .exe, que solo cambia al reinstalar
+  // con la app cerrada (las actualizaciones con «Actualizar ahora» cambian solo el código): salía el logo viejo.
+  // Con esto el anclado usa el .ico de esta versión, como RandomCash y RandomFit.
+  if (process.platform === "win32" && app.isPackaged) try { mainWindow.setAppDetails({ appId: "com.rderandom.studio", appIconPath: iconoApp("icon"), appIconIndex: 0,
+    relaunchCommand: '"' + process.execPath + '"', relaunchDisplayName: "RandomStudio" }); } catch (e) {}
   if (process.env.STUDIO_CAPTURA) { aPortatil(mainWindow); mainWindow.showInactive(); }
   else if (v.max) mainWindow.maximize();
   mainWindow.on("close", e => { guardarVentana(); if (chatWin && !chatWin.isDestroyed()) chatWin.close(); if (editorWin && !editorWin.isDestroyed()) { editorWin.close(); if (editorWin && !editorWin.isDestroyed()) e.preventDefault(); } });
