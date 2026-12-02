@@ -469,7 +469,7 @@ export function Entrenador({ est, cambiar }) {
       <Tarjeta titulo="La fase de ahora" style={{ gridColumn: "1 / -1" }}>
         <div style={{ fontSize: 19, fontWeight: 800, color: NARANJA }}>{f.nombre}</div>
         <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>{f.texto}</div>
-        {(est.ajustes.modoFases || "manu") === "manu" && <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.55 }}>Semana 1 reacondicionamiento (2 series, ~55-60 %) → semanas 2 y 3 vuelta a tus pesos (75-80 % y 90-100 %) → progresión con doble progresión y una semana de descarga cada 7.</div>
+        {(est.ajustes.modoFases || "manu") === "manu" && <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.55 }}>Semana 1 reacondicionamiento (2 series, ~55-60 %) → semanas 2 y 3 vuelta a tus pesos (75-80 % y 90-100 %) → progresión con doble progresión y una semana de descarga cada 7.</div>}
       </Tarjeta>
       <Tarjeta titulo="Tu semana">
         {M.DIAS.map((d, i) => <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
