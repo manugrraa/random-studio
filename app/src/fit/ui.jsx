@@ -33,6 +33,8 @@ const P = {
   llave: "M7 15.5a3.5 3.5 0 1 1 3.4-4.5H21v3h-2v2.5h-3V14h-5.6A3.5 3.5 0 0 1 7 15.5z",
   nota: "M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h6",
   pausa: "M8 5v14M16 5v14",
+  corazon: "M12 20s-7-4.4-9.3-8.6C1 8 3 4.5 6.6 4.5c2.1 0 3.5 1.2 4.4 2.6 1-1.4 2.4-2.6 4.4-2.6C19 4.5 21 8 19.3 11.4 17 15.6 12 20 12 20z",
+  comentario: "M4 5h16v11H9l-5 4z",
 };
 export function Ic({ n, tam = 18, color = "currentColor", grueso = 2, relleno }) {
   return <svg width={tam} height={tam} viewBox="0 0 24 24" fill={relleno ? color : "none"} stroke={color} strokeWidth={grueso} strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", display: "block" }}><path d={P[n] || ""} /></svg>;

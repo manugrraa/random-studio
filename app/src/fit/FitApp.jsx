@@ -39,12 +39,15 @@ const ESTILOS = `
 .rf-descanso{position:fixed;left:0;right:0;bottom:0;z-index:220;display:flex;align-items:center;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg-2);border-top:1px solid var(--border);box-shadow:0 -10px 30px rgba(0,0,0,.4)}
 .rf-marcha{position:fixed;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:${NARANJA};color:#1a0b00;font-weight:800;box-shadow:0 10px 30px rgba(255,122,26,.35);max-width:560px;margin:0 auto}
 html,body{overscroll-behavior:none}
+/* (2-12, él: «queda un hueco grande entre la parte de abajo del móvil y la barra») fallo de iOS en las apps de la pantalla de
+   inicio: la página medía la altura de la barra de estado de menos y lo fijado abajo quedaba más arriba. Remedio conocido: */
+html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top,0px))}
 @media (max-width: 820px){
   .rf-app{height:100dvh;overflow:hidden}
   .rf-cuerpo{height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
   .rf-lado,.rf-solo-pc{display:none}
   .rf-rejilla{grid-template-columns:minmax(0,1fr)}
-  .rf-abajo{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--bg-2);border-top:1px solid var(--border);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+  .rf-abajo{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--bg-2);border-top:1px solid var(--border);padding:6px 4px max(6px, calc(env(safe-area-inset-bottom,0px) - 12px))}
   .rf-abajo button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--text-3);padding:4px 0}
   .rf-abajo button.on{color:${NARANJA}}
   .rf-marcha{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
@@ -120,6 +123,27 @@ export function FitApp({ cuenta = "dueno" }) {
   useEffect(() => { if (fase === "abierto") mirarYo(); }, [fase, mirarYo]);
   // mientras espera a que Manu le acepte: se comprueba sola cada 30 s
   useEffect(() => { if (cuenta !== "social" || !yo || yo.estado !== "pendiente" || !yo.usuario) return; const t = setInterval(mirarYo, 30000); return () => clearInterval(t); }, [cuenta, yo, mirarYo]);
+  // (2-12) él: «que la rutina de hoy que he hecho se suba automáticamente a la comunidad… todos los días que están hechos».
+  // Todo entreno terminado y sin publicar se sube (del más viejo al más nuevo, con su hora real); queda apuntado en
+  // est.publicados para no repetirlo. Solo la tarjeta: nunca peso corporal, notas ni taquilla. Se apaga en Ajustes.
+  const publicando = useRef(false);
+  const [feedV, setFeedV] = useState(0);                       // al publicar algo, el feed se vuelve a cargar
+  const publicarPendientes = useCallback(async () => {
+    const e0 = estRef.current;
+    if (publicando.current || !e0 || !yo || yo.estado !== "aprobado" || !yo.usuario || (e0.ajustes || {}).publicar === false) return;
+    const hechos = e0.publicados || {};
+    const lista = M.terminados(e0).filter(en => !hechos[en.id]).slice(0, 40).reverse();
+    if (!lista.length) return;
+    publicando.current = true;
+    const ok = {};
+    for (const en of lista) {
+      try { await api("publicar", { id: en.id, tarjeta: tarjetaDe(M, estRef.current, en, M.recordsNuevos(estRef.current, en)) }); ok[en.id] = Date.now(); }
+      catch (err) { toast("No se pudo publicar en la comunidad: " + err.message); break; }
+    }
+    publicando.current = false;
+    if (Object.keys(ok).length) { cambiar(e => ({ ...e, publicados: { ...(e.publicados || {}), ...ok } })); setFeedV(v => v + 1); }
+  }, [yo, cambiar, toast]);
+  useEffect(() => { if (fase === "abierto") publicarPendientes(); }, [fase, publicarPendientes]);
   const terminarCuestionario = async (c) => {
     setCuestGuardando(true); setCuestError("");
     try {
@@ -164,11 +188,9 @@ export function FitApp({ cuenta = "dueno" }) {
     const final = { ...enCurso, fin: Date.now(), ejercicios: enCurso.ejercicios
       .map(({ consejo, tono, ...x }) => ({ ...x, series: x.series.filter(s => s.hecha).map(({ objetivo, ...s }) => s) })).filter(x => x.series.length) };
     setResumen({ en: final, est: estRef.current });            // los récords se miran contra lo de antes
-    // (2-12) a la comunidad, solo: la tarjeta (sin peso corporal, notas ni taquilla), si está aprobado y no lo ha apagado
-    if (yo && yo.estado === "aprobado" && yo.usuario && (estRef.current.ajustes || {}).publicar !== false)
-      api("publicar", { id: final.id, tarjeta: tarjetaDe(M, estRef.current, final, M.recordsNuevos(estRef.current, final)) }).catch(() => toast("No se pudo publicar en la comunidad (sin conexión)"));
     cambiar(e => M.poner(e, "entrenos", final));
     ponEnCurso(null); setAbierto(false);
+    setTimeout(publicarPendientes, 300);                          // a la comunidad, solo
   };
 
   if (fase !== "abierto") return <><style>{ESTILOS}</style><div className="rf-app" style={{ alignItems: "center", justifyContent: "center", padding: 20 }}>
@@ -178,7 +200,7 @@ export function FitApp({ cuenta = "dueno" }) {
 
   // (2-12) alguien nuevo: primero el cuestionario; luego, hasta que Manu le acepte, la espera
   if (cuest || (cuenta === "social" && yo && !yo.usuario))
-    return <><style>{ESTILOS}</style><Cuestionario soloPerfil={cuest === "perfil"} inicial={cuest === "perfil" && yo ? { usuario: yo.usuario || "", nombre: yo.nombre || "", ...((yo.maniqui || {}).color ? { color: yo.maniqui.color } : {}), sexo: (yo.maniqui || {}).sexo || (est.perfil || {}).sexo || "hombre", altura: (est.perfil || {}).altura || "" } : {}}
+    return <><style>{ESTILOS}</style><Cuestionario soloPerfil={cuest === "perfil"} inicial={cuest === "perfil" && yo ? { usuario: yo.usuario || "", nombre: yo.nombre || "", ...(yo.maniqui ? { avatar: yo.maniqui } : {}), sexo: (yo.maniqui || {}).sexo || (est.perfil || {}).sexo || "hombre", altura: (est.perfil || {}).altura || "" } : {}}
       onTerminar={terminarCuestionario} guardando={cuestGuardando} error={cuestError} /></>;
   if (cuenta === "social" && (!yo || yo.estado !== "aprobado")) return <><style>{ESTILOS}</style>
     <div className="rf-app" style={{ alignItems: "center", justifyContent: "center", padding: 24, flexDirection: "column", gap: 16, textAlign: "center" }}>
@@ -214,7 +236,7 @@ export function FitApp({ cuenta = "dueno" }) {
         </header>
         <main className="rf-contenido">
           <h1 style={{ fontSize: 22, margin: "2px 0 14px", fontWeight: 800, fontFamily: "Sora, Inter, sans-serif" }}>{nombreVista}</h1>
-          {vista === "comunidad" && (yo && yo.usuario ? <Comunidad yo={yo} admin={admin} toast={toast} />
+          {vista === "comunidad" && (yo && yo.usuario ? <Comunidad key={feedV} yo={yo} admin={admin} toast={toast} />
             : <Tarjeta titulo="Comunidad"><div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{yoError ? "No se pudo conectar con la comunidad: " + yoError : "Crea tu perfil (usuario y maniquí) para salir en el feed y ver el de los demás."}</div>
               {!yoError && <Boton tipo="naranja" onClick={() => setCuest("perfil")} style={{ alignSelf: "flex-start" }}>Crear mi perfil</Boton>}{yoError && <Boton onClick={mirarYo} style={{ alignSelf: "flex-start" }}>Reintentar</Boton>}</Tarjeta>)}
           {vista === "hoy" && <Hoy est={est} empezar={empezar} enCurso={!!enCurso} ir={ir} abrirEntreno={setDetalle} apuntarPeso={() => setPeso(true)} />}

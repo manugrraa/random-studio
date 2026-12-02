@@ -7,29 +7,11 @@
  *  - Manu (admin): las solicitudes pendientes con Aprobar / Rechazar y la lista de gente. */
 import React from "react";
 import { api } from "./social";
-import { Boton, fechaCorta, Ic, miles, mmss, NARANJA, NARANJA_SUAVE, ROJO, Tarjeta, Vacio, Ventana, VERDE } from "./ui";
+import { Boton, Entrada, fechaCorta, Ic, miles, mmss, NARANJA, NARANJA_SUAVE, ROJO, Tarjeta, Vacio, Ventana, VERDE } from "./ui";
 const { useState, useEffect, useCallback } = React;
 
-export const COLORES = ["#FF7A1A", "#22C55E", "#3B82F6", "#A855F7", "#EF4444", "#EAB308", "#14B8A6", "#EC4899", "#E5E5E5", "#64748B"];
-
-/** La foto de perfil: el busto del maniquí en su color (con pelo si es mujer). */
-export function Avatar({ maniqui, tam = 40 }) {
-  const m = maniqui || {}, col = m.color || "#64748B", mujer = m.sexo === "mujer";
-  return (
-    <svg width={tam} height={tam} viewBox="0 0 100 100" style={{ flex: "none", display: "block", borderRadius: "50%", background: "#1c1c21" }}>
-      <defs><clipPath id={"av" + tam}><circle cx="50" cy="50" r="50" /></clipPath></defs>
-      <g clipPath={"url(#av" + tam + ")"}>
-        {mujer && <path d="M30 40 Q28 12 50 12 Q72 12 70 40 Q74 60 66 72 L34 72 Q26 60 30 40 Z" fill="#0f0f12" />}
-        <path d={mujer ? "M18 104 Q20 78 38 72 Q50 68 62 72 Q80 78 82 104 Z" : "M10 104 Q12 76 34 70 Q50 66 66 70 Q88 76 90 104 Z"} fill={col} />
-        <rect x="43" y="56" width="14" height="16" rx="5" fill={col} />
-        <ellipse cx="50" cy="40" rx={mujer ? 15 : 16} ry="19" fill={col} />
-        <path d={mujer ? "M18 104 Q20 78 38 72 Q50 68 62 72 Q80 78 82 104" : "M10 104 Q12 76 34 70 Q50 66 66 70 Q88 76 90 104"} fill="none" stroke="rgba(0,0,0,.25)" strokeWidth="2" />
-        <path d="M50 74 L50 100" stroke="rgba(0,0,0,.22)" strokeWidth="1.6" />
-        {!mujer && <path d="M36 82 Q50 88 64 82" fill="none" stroke="rgba(0,0,0,.22)" strokeWidth="1.6" />}
-        {mujer && <path d="M36 84 Q42 90 48 86 M52 86 Q58 90 64 84" fill="none" stroke="rgba(0,0,0,.25)" strokeWidth="1.6" />}
-      </g>
-    </svg>);
-}
+import { Avatar, COLORES } from "./avatar";
+export { Avatar, COLORES };
 
 const hace = (iso) => {
   const s = (Date.now() - Date.parse(iso)) / 1000;
@@ -39,9 +21,16 @@ const hace = (iso) => {
 };
 
 /** Una tarjeta del feed: quién, la rutina, duración, volumen, los ejercicios y los récords. */
-export function TarjetaFeed({ fila, usuario, onPerfil }) {
+export function TarjetaFeed({ fila, usuario, onPerfil, yo, admin, toast }) {
   const t = fila.tarjeta || {}, u = usuario || {};
   const [todo, setTodo] = useState(false);
+  // (2-12) él: «que se pueda dar like y comentar»
+  const [likes, setLikes] = useState(fila.likes || 0), [megusta, setMegusta] = useState(!!fila.megusta), [ncom, setNcom] = useState(fila.comentarios || 0), [verCom, setVerCom] = useState(false);
+  const darLike = async () => {
+    const si = !megusta; setMegusta(si); setLikes(n => Math.max(0, n + (si ? 1 : -1)));
+    try { const j = await api("like", { id: fila.id, si }); setLikes(j.likes); setMegusta(j.megusta); }
+    catch (e) { setMegusta(!si); setLikes(n => Math.max(0, n + (si ? -1 : 1))); toast && toast(e.message); }
+  };
   const ejs = t.ejercicios || [];
   return (
     <Tarjeta pad={14}>
@@ -68,11 +57,49 @@ export function TarjetaFeed({ fila, usuario, onPerfil }) {
           </div>))}
         {ejs.length > 4 && <button onClick={() => setTodo(!todo)} style={{ alignSelf: "flex-start", fontSize: 12.5, color: NARANJA, fontWeight: 700, background: "none", border: "none", padding: 0 }}>{todo ? "Ver menos" : "Ver los " + ejs.length + " ejercicios"}</button>}
       </div>
+      <div style={{ display: "flex", gap: 18, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+        <button onClick={darLike} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, color: megusta ? "#EF4444" : "var(--text-2)", fontWeight: 700, fontSize: 14 }}>
+          <Ic n="corazon" tam={21} relleno={megusta} color={megusta ? "#EF4444" : "currentColor"} />{likes || ""}</button>
+        <button onClick={() => setVerCom(true)} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, color: "var(--text-2)", fontWeight: 700, fontSize: 14 }}>
+          <Ic n="comentario" tam={21} />{ncom || ""}</button>
+      </div>
+      {verCom && <Comentarios fila={fila} titulo={t.nombre} yo={yo} admin={admin} toast={toast} onCerrar={() => setVerCom(false)} onCuenta={setNcom} />}
     </Tarjeta>);
 }
 
+/** Los comentarios de una tarjeta: leer, escribir y borrar los tuyos (Manu, cualquiera). */
+function Comentarios({ fila, titulo, yo, admin, toast, onCerrar, onCuenta }) {
+  const [cs, setCs] = useState(null), [us, setUs] = useState({}), [txt, setTxt] = useState(""), [enviando, setEnviando] = useState(false), [error, setError] = useState("");
+  const cargar = useCallback(() => api("comentarios", { id: fila.id }).then(j => { setCs(j.comentarios); setUs(j.usuarios); onCuenta(j.comentarios.length); }).catch(e => setError(e.message)), [fila.id]);
+  useEffect(() => { cargar(); }, [cargar]);
+  const enviar = async () => {
+    const t = txt.trim(); if (!t || enviando) return;
+    setEnviando(true);
+    try { await api("comentar", { id: fila.id, texto: t }); setTxt(""); await cargar(); } catch (e) { toast && toast(e.message); }
+    setEnviando(false);
+  };
+  const borrar = async (c) => { if (!confirm("¿Borrar este comentario?")) return; try { await api("borrar_comentario", { cid: c.id }); cargar(); } catch (e) { toast && toast(e.message); } };
+  return (
+    <Ventana titulo={"Comentarios" + (titulo ? " · " + titulo : "")} onCerrar={onCerrar} ancho={520}
+      pie={<><Entrada value={txt} onChange={e => setTxt(e.target.value)} onKeyDown={e => { if (e.key === "Enter") enviar(); }} placeholder="Escribe un comentario…" maxLength={500} />
+        <Boton tipo="naranja" onClick={enviar} disabled={!txt.trim() || enviando}>{enviando ? "…" : "Enviar"}</Boton></>}>
+      {error && <div style={{ color: ROJO, fontSize: 13.5 }}>{error}</div>}
+      {!cs && !error && <div style={{ color: "var(--text-3)", fontSize: 13.5 }}>Cargando…</div>}
+      {cs && !cs.length && <div style={{ color: "var(--text-3)", fontSize: 14 }}>Nadie ha comentado todavía. Sé el primero.</div>}
+      {cs && cs.map(c => { const u = us[c.usuario_id] || {}; const mio = yo && c.usuario_id === yo.id; return (
+        <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+          <Avatar maniqui={u.maniqui} tam={34} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13 }}><b>{u.nombre || u.usuario || "Alguien"}</b> <span style={{ color: "var(--text-3)" }}>· {hace(c.creado)}</span></div>
+            <div style={{ fontSize: 14.5, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{c.texto}</div>
+          </div>
+          {(mio || admin) && <button onClick={() => borrar(c)} title="Borrar" style={{ color: "var(--text-3)", background: "none", border: "none", padding: 2 }}><Ic n="x" tam={14} /></button>}
+        </div>); })}
+    </Ventana>);
+}
+
 /** El perfil de alguien: su maniquí y sus entrenos publicados. */
-function PerfilDe({ id, onCerrar }) {
+function PerfilDe({ id, onCerrar, yo, admin, toast }) {
   const [d, setD] = useState(null), [error, setError] = useState("");
   useEffect(() => { api("perfil_de", { id }).then(setD).catch(e => setError(e.message)); }, [id]);
   const u = d && d.usuario;
@@ -86,7 +113,7 @@ function PerfilDe({ id, onCerrar }) {
           <div><div style={{ fontWeight: 800, fontSize: 19 }}>{u.nombre}</div><div style={{ color: "var(--text-3)", fontSize: 13 }}>@{u.usuario}</div>
             <div style={{ color: "var(--text-2)", fontSize: 13, marginTop: 4 }}>{d.feed.length} {d.feed.length === 1 ? "entreno publicado" : "entrenos publicados"}</div></div>
         </div>
-        {d.feed.map(f => <TarjetaFeed key={f.id} fila={f} usuario={u} />)}
+        {d.feed.map(f => <TarjetaFeed key={f.id} fila={f} usuario={u} yo={yo} admin={admin} toast={toast} />)}
         {!d.feed.length && <Vacio icono="historial" texto="Todavía no ha publicado ningún entreno." />}
       </>}
     </Ventana>);
@@ -142,11 +169,11 @@ export function Comunidad({ yo, admin, toast }) {
           <Boton peque onClick={() => cargar(false)} disabled={cargando}>{cargando ? "…" : "Actualizar"}</Boton>
         </div>
         {error && <div style={{ color: ROJO, fontSize: 13.5 }}>{error}</div>}
-        {feed && feed.map(f => <TarjetaFeed key={f.id} fila={f} usuario={us[f.usuario_id]} onPerfil={setPerfil} />)}
+        {feed && feed.map(f => <TarjetaFeed key={f.id} fila={f} usuario={us[f.usuario_id]} onPerfil={setPerfil} yo={yo} admin={admin} toast={toast} />)}
         {feed && !feed.length && <Vacio icono="entrenador" texto="Aún no hay entrenos publicados. Termina uno y saldrá el primero." />}
         {feed && feed.length > 0 && !fin && <Boton onClick={() => cargar(true)} disabled={cargando}>Ver más</Boton>}
       </div>
       {admin && <Gente toast={toast} />}
-      {perfil && <PerfilDe id={perfil} onCerrar={() => setPerfil(null)} />}
+      {perfil && <PerfilDe id={perfil} onCerrar={() => setPerfil(null)} yo={yo} admin={admin} toast={toast} />}
     </div>);
 }

@@ -239,8 +239,39 @@ Las dictó en el gimnasio:
   - Desplegar el Worker (el login de wrangler caduca): `npx wrangler@4.169.1 deploy --config "E:\A RdeRandom\RandomStudio\rderandom-backend\cloudflare\wrangler.toml"`.
   - Si la app de Google OAuth sigue en «Testing», añadir el correo de cada amigo como usuario de prueba (Google Cloud › Pantalla de consentimiento de OAuth › Usuarios de prueba); si no, Google no les deja entrar.
 
+## Avatar, likes, comentarios y subir lo ya hecho (2-12, 4.35.0)
+Él: «el maniquí de ejemplo, básico… en vez de tu maniquí, al elegir la foto de perfil, que sea tu avatar (en un futuro se podrán subir fotos)»; «la rutina de hoy que he hecho, que se suba automáticamente… todos los días que están hechos»; «que se pueda dar like y comentar»; «abajo, en el móvil, queda un hueco entre el borde y la barra».
+
+- **Avatar (`fit/avatar.jsx`)**
+  - Un personaje de gimnasio: piel (5), peinado (8), color de pelo (7), camiseta (`COLORES`) y extra (gorra, cinta, gafas, barba o auriculares).
+  - Se elige en `EditorAvatar`, con «Otro al azar».
+  - Se guarda en `fit_usuarios.maniqui` (`{ sexo, piel, pelo, colorPelo, ropa, extra }`). `avatarDe` completa los perfiles viejos (`color` → `ropa`).
+  - El maniquí de los ejercicios (`musculos.jsx`) es otra cosa: básico, solo cambia el cuerpo con el sexo.
+  - En el cuestionario, el paso «Tu avatar» lleva el editor y, aparte, «Sexo (para el maniquí de los ejercicios)».
+- **Likes y comentarios**
+  - Tablas `fit_likes` (feed_id + usuario_id) y `fit_comentarios` (máx. 500 caracteres); migración `randomfit_likes_comentarios`.
+  - `/api/fit`: `like { id, si }`, `comentarios { id }`, `comentar { id, texto }` y `borrar_comentario { cid }` (los tuyos; Manu, cualquiera).
+  - `feed` y `perfil_de` devuelven `likes`, `megusta` y `comentarios` por tarjeta (`conSocial`).
+  - En `TarjetaFeed`: el corazón (al momento, y se deshace si falla) y el globo, que abre `Comentarios` (lista con avatar, escribir con Intro o «Enviar», borrar).
+- **Subir lo ya entrenado (`FitApp › publicarPendientes`)**
+  - Al abrir (y al terminar cada entreno) se publica todo entreno terminado que no esté en `est.publicados` (hasta 40, del más viejo al más nuevo, con su hora real).
+  - `juntar` une `publicados`. El servidor no duplica (id `<usuario>_<entreno>`).
+  - Después recarga el feed (`key={feedV}`).
+  - Sin perfil (`usuario`) no publica: al crearlo, sube lo pendiente.
+- **Hueco abajo en el iPhone**
+  - `html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top))}` es el remedio conocido de iOS en las apps de la pantalla de inicio.
+  - La barra lleva `padding-bottom: max(6px, safe-area − 12px)`, como las apps nativas.
+  - SIN comprobar en su iPhone.
+- **Pruebas (navegador, 375 px, `/api/fit` falso):**
+  - entreno antes de tener perfil → crear el perfil con su avatar → se publica solo y sale en el feed;
+  - like (1, rojo) y comentario con avatar;
+  - al recargar no se vuelve a publicar;
+  - sin errores y nada sale de los 375 px.
+  - El servidor hay que desplegarlo (lo hace ÉL).
+
 ## Pendiente
-- Fotos de perfil con maniquíes de colores en **poses** de gimnasio (ahora es el busto en su color).
+- Subir fotos de perfil (hace falta un almacén de archivos).
+- Poses del avatar.
 - Lo que él vaya pidiendo al usarla.
 - Revisar la rutina cuando haya 2-3 semanas de datos: con `datosParaClaude` o leyendo la copia `-fit`.
 - Su peso real: se apunta en la app.
