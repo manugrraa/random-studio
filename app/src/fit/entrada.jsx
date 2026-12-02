@@ -1,6 +1,8 @@
-/* RandomFit (2-12): la puerta de fit.html. Dos maneras de entrar:
- *  - Manu (sus equipos, con la cuenta del Studio): como hasta ahora (EntradaApp), sus datos en su copia de siempre.
- *  - Cualquier otra persona: «Entrar con Google» (solo nombre y correo). Queda pendiente hasta que Manu la acepta.
+/* RandomFit (2-12): la puerta de fit.html. Para todo el mundo, solo «Entrar con Google» (nombre y correo).
+ *  - Cualquier persona queda pendiente hasta que la aceptan.
+ *  - Manu entra con SU Google (rderandom22@gmail.com): el servidor lo reconoce como el dueño, con sus datos de siempre.
+ *    Él: «¿cómo vas a poner "soy el administrador"? Eso no debe verse»: fuera ese enlace.
+ *  - La ventana del Studio (#fit, conPerfil) y los equipos que ya entraban con la cuenta del Studio siguen igual.
  * Lo que eligió se recuerda en este dispositivo (social.js › rf_modo). */
 import React from "react";
 import { EntradaApp } from "../entrada_app";
@@ -39,6 +41,5 @@ export function FitEntrada({ codigo, conPerfil }) {
         {ocupado ? "Un momento…" : "Entrar con Google"}</button>
       <div style={{ fontSize: 12, color: "var(--text-3, #737373)", maxWidth: 300 }}>Solo se usa tu nombre y tu correo. Nada de tu Google se publica.</div>
       {error && <div style={{ fontSize: 13, color: "#F87171", maxWidth: 320, lineHeight: 1.5 }}>{error}</div>}
-      <button onClick={() => { ponerModo("dueno"); setFase("dueno"); }} style={{ marginTop: 18, fontSize: 12.5, color: "var(--text-3, #737373)", background: "none", border: "none", textDecoration: "underline" }}>Soy el administrador (cuenta del Studio)</button>
     </div>);
 }
