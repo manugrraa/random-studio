@@ -65,7 +65,7 @@ export function PanelAdmin({ toast, yo }) {
               {u.estado === "rechazado" && <Boton peque onClick={() => poner(u, "aprobado")}>Aprobar</Boton>}
               {u.estado === "aprobado" && (u.verificado
                 ? <Boton peque onClick={() => verificar(u, false)}>Quitar el verificado</Boton>
-                : <Boton peque onClick={() => verificar(u, true)} style={{ color: "#3897F0", borderColor: "rgba(56,151,240,.4)" }}><Verificado tam={15} /> Verificar</Boton>)}
+                : <Boton peque onClick={() => verificar(u, true)} style={{ color: "#3897F0", border: "1px solid rgba(56,151,240,.4)" }}><Verificado tam={15} /> Verificar</Boton>)}
               {u.estado === "aprobado" && !yoMismo && <Boton peque tipo="nada" onClick={() => poner(u, "rechazado")}>Quitar de RandomFit</Boton>}
             </div>
           </div>); })}

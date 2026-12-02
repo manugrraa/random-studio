@@ -75,7 +75,7 @@ Su rutina, su historia y el plan de la app están en `E:\A RdeRandom\RandomStudi
   - En `vite` dev, `window.__rfNubeFalsa` sustituye a la nube.
 - `FitApp.jsx`
   - El armazón: lateral en el PC, barra abajo en el móvil.
-  - Vistas: Hoy, Rutinas, Historial, Progreso, Entrenador, Ejercicios y Ajustes.
+  - Vistas: Hoy, Rutinas, Progreso (con el Historial dentro), Entrenador, Ejercicios y Ajustes. El Perfil está en `perfil.jsx`.
   - La barra naranja «entreno en marcha» cuando se minimiza.
   - `terminar()`: guarda solo las series marcadas.
 - `entreno.jsx`: `EntrenoEnMarcha` y `ResumenEntreno`.
@@ -90,7 +90,7 @@ Su rutina, su historia y el plan de la app están en `E:\A RdeRandom\RandomStudi
 - `vistas.jsx`
   - **Hoy:** qué toca, la semana L-D, la racha y «Tu entrenador» (falta peso, proteína 1,6-2 g/kg, músculos cortos desde el viernes, cardio según el mes).
   - **Rutinas:** carpetas; editor con rango, descanso y series (con aproximación); añadir y reordenar.
-  - **Historial:** calendario del mes y lista.
+  - **Historial:** calendario del mes y lista (desde la 4.37.0, pestaña de Progreso; `Calendario` y `ListaEntrenos` se reutilizan en el Perfil).
   - **Progreso:** Hoy/Semana/Mes/Año/Todo, días por semana, series por músculo (franja 10-20), peso corporal, récords y por ejercicio.
   - **Entrenador:** fase, plan de la semana editable, cardio progresivo, core/calistenia y Claude.
   - **Ajustes:** perfil, días y fecha de vuelta, exportar JSON y «Devolver las rutinas iniciales».
@@ -320,6 +320,18 @@ Las dictó en el gimnasio:
   - barra de abajo con 6 botones (admin): letra 10 px para que «Comunidad» quepa; etiquetas con «…» por si acaso;
   - ARREGLADO de paso: la barra de abajo enseñaba «Administración» a TODOS (no filtraba `soloAdmin`).
 - **Cómo se revisó:** una página de prueba en `vite` con API falsa y un detector que busca cualquier elemento que se salga de su caja o de la pantalla (sin contar las tiras que se desplazan de lado a propósito, como los músculos de Ejercicios). 20 pantallas (las 9 vistas, editor de rutina, elegir ejercicio, taquilla, entreno, cronómetro, notas, terminar, comentarios y los 3 pasos del cuestionario) a 320, 360, 412, 768 y 1280 px: cero fallos. La página se borró al acabar.
+
+## Perfil, historial dentro de Progreso, compartir y pantalla de inicio (2-12, 4.37.0)
+Él: «el historial lo va a meter dentro de progreso… a la derecha del todo… el perfil: hoy, comunidad, rutinas, progreso y perfil… con su estadística… el historial de entrenamiento… un botón que ponga calendario… una opción de compartir el enlace… un mini tutorial para poner RandomFit en la pantalla de inicio».
+- **Barra de abajo (móvil):** Hoy · Comunidad (icono `gente`) · Rutinas · Progreso · Perfil, para todo el mundo (`VISTAS[].abajo`). Entrenador, Ejercicios y Ajustes siguen arriba a la derecha; el panel de administrador, en el Perfil y en la barra lateral del PC. Con el panel abierto se ilumina Perfil.
+- **Progreso:** pestañas Estadísticas / Historial (`rf_progreso` en localStorage). Quien tenía guardada la vista vieja `historial` cae en Progreso › Historial.
+- **Perfil (`perfil.jsx`):**
+  - cabecera: avatar, nombre con el verificado, @usuario, entrenos totales y días de este mes; «Editar perfil» (o «Crear mi perfil») y «Compartir»;
+  - Estadísticas: entrenos, racha, tiempo y volumen totales («Ver más» lleva a Progreso); botón «Calendario» (ventana con el mes; tocar un día abre su entreno) y, para el admin, «Panel de administrador»;
+  - Historial de entrenamiento: `ListaEntrenos`, de 20 en 20 con «Ver más».
+- **Compartir:** el enlace `ENLACE_FIT` (`https://manugrraa.github.io/random-studio/fit.html`), con el menú de compartir del móvil (`navigator.share`) o «Copiar enlace»; explica que se entra con Google y que Manu aprueba a cada persona.
+- **Tutorial «En tu pantalla de inicio» (`PantallaInicio`):** pasos de iPhone (Safari: Compartir, que en los iPhone nuevos está dentro de los tres puntos → «Añadir a pantalla de inicio» → «Añadir») y Android (Chrome: ⋮ → «Añadir a pantalla de inicio» / «Instalar aplicación»); elige solo el sistema por el navegador. En Android, si Chrome lanza `beforeinstallprompt`, sale «Instalar ahora». Avisa de que en iPhone la app del icono guarda la sesión aparte de Safari (hay que volver a entrar con Google). La tarjeta del tutorial no sale dentro del Studio ni si ya se abrió desde el icono (`yaEsApp`).
+- Revisado a 320, 375 y 1280 px con el detector de desbordes: nada se sale. SIN probar en un móvil real el menú de compartir ni «Instalar ahora».
 
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).

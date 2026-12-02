@@ -5,7 +5,8 @@ import React from "react";
 import * as M from "./modelo";
 import { cargar, guardar, guardarEnCurso, hayNuevoEnNube, leerEnCurso, traerNube } from "./nube";
 import { Boton, Ic, Logo, mmss, NARANJA, Pregunta, ROJO, Tarjeta } from "./ui";
-import { Ajustes, ApuntarPeso, DetalleEntreno, Ejercicios, Entrenador, Historial, Hoy, Progreso, registrarCrearPropio, Rutinas } from "./vistas";
+import { Ajustes, ApuntarPeso, DetalleEntreno, Ejercicios, Entrenador, Hoy, Progreso, registrarCrearPropio, Rutinas } from "./vistas";
+import { Perfil } from "./perfil";
 import { EntrenoEnMarcha, ResumenEntreno } from "./entreno";
 import { Avatar, Comunidad } from "./comunidad";
 import { Nombre } from "./avatar";
@@ -58,8 +59,6 @@ html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top,0px))}
   .rf-abajo{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--bg-2);border-top:1px solid var(--border);padding:6px 4px max(6px, calc(env(safe-area-inset-bottom,0px) - 12px))}
   .rf-abajo button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--text-3);padding:4px 0}
   .rf-abajo button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  /* con seis botones (el administrador) en los móviles más estrechos, la letra un pelo más pequeña para que «Comunidad» quepa */
-  .rf-abajo.seis button{font-size:10px;letter-spacing:-.25px}
   .rf-abajo button.on{color:${NARANJA}}
   .rf-marcha{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
 }
@@ -68,11 +67,14 @@ html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top,0px))}
 .rf-fondo-ventana button{background:none;border:none;color:inherit;font:inherit;cursor:pointer}
 .rf-ventana input{min-width:0}
 `;
+// (2-12) él: «en la barra de abajo está hoy, comunidad, rutinas, progreso y perfil». El historial vive dentro de Progreso
+// (pestaña) y en el Perfil; Entrenador, Ejercicios y Ajustes siguen arriba a la derecha en el móvil; el panel de
+// administrador, en el Perfil y en la barra lateral del PC.
 const VISTAS = [
-  { id: "hoy", nombre: "Hoy", ic: "hoy" }, { id: "comunidad", nombre: "Comunidad", ic: "entrenador" }, { id: "rutinas", nombre: "Rutinas", ic: "rutinas" }, { id: "historial", nombre: "Historial", ic: "historial" },
-  { id: "progreso", nombre: "Progreso", ic: "progreso" }, { id: "entrenador", nombre: "Entrenador", ic: "chispa" },
-  { id: "ejercicios", nombre: "Ejercicios", ic: "ejercicios" }, { id: "ajustes", nombre: "Ajustes", ic: "ajustes" },
-  { id: "admin", nombre: "Administración", corto: "Admin", ic: "escudo", soloAdmin: true },
+  { id: "hoy", nombre: "Hoy", ic: "hoy", abajo: true }, { id: "comunidad", nombre: "Comunidad", ic: "gente", abajo: true }, { id: "rutinas", nombre: "Rutinas", ic: "rutinas", abajo: true },
+  { id: "progreso", nombre: "Progreso", ic: "progreso", abajo: true }, { id: "perfil", nombre: "Perfil", ic: "entrenador", abajo: true },
+  { id: "entrenador", nombre: "Entrenador", ic: "chispa" }, { id: "ejercicios", nombre: "Ejercicios", ic: "ejercicios" }, { id: "ajustes", nombre: "Ajustes", ic: "ajustes" },
+  { id: "admin", nombre: "Administración", ic: "escudo", soloAdmin: true },
 ];
 
 /** cuenta: «dueno» (Manu, sus equipos) o «social» (alguien que entra con su Google; sus datos van en el servidor). */
@@ -88,7 +90,10 @@ export function FitApp({ cuenta = "dueno" }) {
   const [aviso, setAviso] = useState("");
   const [sync, setSync] = useState("ok");            // ok | guardando | sin
   const [toastTxt, setToastTxt] = useState("");
-  const [vista, setVista] = useState(() => { try { return localStorage.getItem("rf_vista") || "hoy"; } catch (e) { return "hoy"; } });
+  const [vista, setVista] = useState(() => {
+    try { const v = localStorage.getItem("rf_vista") || "hoy";
+      if (v === "historial") { localStorage.setItem("rf_progreso", "historial"); return "progreso"; }   // (2-12) el historial pasó a Progreso
+      return VISTAS.some(x => x.id === v) ? v : "hoy"; } catch (e) { return "hoy"; } });
   const [enCurso, setEnCurso] = useState(() => leerEnCurso());
   const [abierto, setAbierto] = useState(() => !!leerEnCurso());   // el entreno en marcha a pantalla completa
   const [resumen, setResumen] = useState(null);
@@ -256,8 +261,8 @@ export function FitApp({ cuenta = "dueno" }) {
           {vista === "admin" && (admin ? <PanelAdmin toast={toast} yo={yo} /> : <Tarjeta><div style={{ fontSize: 14, color: "var(--text-2)" }}>Solo para el administrador.</div></Tarjeta>)}
           {vista === "hoy" && <Hoy est={est} empezar={empezar} enCurso={!!enCurso} ir={ir} abrirEntreno={setDetalle} apuntarPeso={() => setPeso(true)} />}
           {vista === "rutinas" && <Rutinas est={est} cambiar={cambiar} empezar={empezar} enCurso={!!enCurso} toast={toast} />}
-          {vista === "historial" && <Historial est={est} abrirEntreno={setDetalle} />}
-          {vista === "progreso" && <Progreso est={est} cambiar={cambiar} apuntarPeso={() => setPeso(true)} />}
+          {vista === "progreso" && <Progreso est={est} cambiar={cambiar} apuntarPeso={() => setPeso(true)} abrirEntreno={setDetalle} />}
+          {vista === "perfil" && <Perfil est={est} yo={yo} admin={admin} abrirEntreno={setDetalle} editar={() => setCuest("perfil")} ir={ir} toast={toast} />}
           {vista === "entrenador" && <Entrenador est={est} cambiar={cambiar} />}
           {vista === "ejercicios" && <Ejercicios est={est} cambiar={cambiar} />}
           {vista === "ajustes" && <>
@@ -276,8 +281,8 @@ export function FitApp({ cuenta = "dueno" }) {
             <Ajustes est={est} cambiar={cambiar} sync={sync} toast={toast} /></>}
         </main>
       </div>
-      <nav className={"rf-abajo" + (admin ? " seis" : "")}>
-        {VISTAS.filter(v => v.id !== "ajustes" && v.id !== "ejercicios" && v.id !== "entrenador" && (!v.soloAdmin || admin)).map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><Ic n={v.ic} tam={21} /><span>{v.corto || v.nombre}</span></button>)}
+      <nav className="rf-abajo">
+        {VISTAS.filter(v => v.abajo).map(v => <button key={v.id} className={vista === v.id || (v.id === "perfil" && vista === "admin") ? "on" : ""} onClick={() => ir(v.id)}><Ic n={v.ic} tam={21} /><span>{v.nombre}</span></button>)}
       </nav>
       {enCurso && !abierto && <button className="rf-marcha" onClick={() => setAbierto(true)}>
         <Ic n="play" tam={18} relleno color="#1a0b00" /><span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{enCurso.nombre}</span>
