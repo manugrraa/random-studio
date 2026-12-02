@@ -42,7 +42,7 @@ export function Hoy({ est, empezar, enCurso, ir, abrirEntreno, apuntarPeso }) {
       <Tarjeta titulo="Esta semana" accion={<span style={{ fontSize: 12.5, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 4 }}><Ic n="fuego" tam={14} color={ra.semanas ? NARANJA : "var(--text-3)"} />{ra.semanas} {ra.semanas === 1 ? "semana" : "semanas"} de racha</span>}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
           {M.DIAS_C.map((d, i) => {
-            const dia = M.sumarDias(lunes, i), hecho = hechos.some(e => e.fecha === dia), letra = (est.ajustes.plan || {})[i], esHoy = dia === hoy;
+            const dia = M.sumarDias(lunes, i), hecho = hechos.some(e => e.fecha === dia), letra = M.letraPlan(est, (est.ajustes.plan || {})[i]), esHoy = dia === hoy;
             return <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
               <span style={{ fontSize: 11.5, color: esHoy ? NARANJA : "var(--text-3)", fontWeight: 700 }}>{d}</span>
               <span style={{ width: "100%", maxWidth: 34, aspectRatio: "1 / 1", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 13, boxSizing: "border-box",
@@ -454,6 +454,10 @@ export function Entrenador({ est, cambiar }) {
   const [q, setQ] = useState(""), [resp, setResp] = useState(""), [pensando, setPensando] = useState(false), [error, setError] = useState("");
   const enPC = !!(typeof window !== "undefined" && window.studioFS && window.studioFS.claude);
   const letras = [...new Set(M.vivas(est.rutinas).filter(r => r.carpeta === M.CARPETA_5).map(r => r.nombre.trim().charAt(0).toUpperCase()))].sort();
+  // (2-12) la gente nueva: su plan apunta a sus rutinas (por id); el selector de «Tu semana» les ofrece todas sus rutinas
+  const conIds = !letras.length || Object.values(est.ajustes.plan || {}).some(v => M.vivas(est.rutinas).some(r => r.id === v));
+  const opcionesPlan = conIds ? M.vivas(est.rutinas).map(r => ({ v: r.id, n: r.nombre }))
+    : letras.map(l => ({ v: l, n: (M.vivas(est.rutinas).find(r => r.carpeta === M.CARPETA_5 && r.nombre.trim().charAt(0).toUpperCase() === l) || {}).nombre || l }));
   const preguntar = async (p) => {
     p = (p || q).trim(); if (!p || pensando) return; setQ(p); setPensando(true); setError(""); setResp("");
     try { const r = await window.studioFS.claude("PREGUNTA DE MANU: " + p + "\n\nSUS DATOS DE RANDOMFIT (hoy " + hoy + "):\n" + M.datosParaClaude(est), { sistema: M.SISTEMA_ENTRENADOR }); if (!r || !r.ok) throw new Error((r && r.error) || "Claude no respondió"); setResp(r.texto); }
@@ -465,15 +469,15 @@ export function Entrenador({ est, cambiar }) {
       <Tarjeta titulo="La fase de ahora" style={{ gridColumn: "1 / -1" }}>
         <div style={{ fontSize: 19, fontWeight: 800, color: NARANJA }}>{f.nombre}</div>
         <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>{f.texto}</div>
-        <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.55 }}>Semana 1 reacondicionamiento (2 series, ~55-60 %) → semanas 2 y 3 vuelta a tus pesos (75-80 % y 90-100 %) → progresión con doble progresión y una semana de descarga cada 7.</div>
+        {(est.ajustes.modoFases || "manu") === "manu" && <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.55 }}>Semana 1 reacondicionamiento (2 series, ~55-60 %) → semanas 2 y 3 vuelta a tus pesos (75-80 % y 90-100 %) → progresión con doble progresión y una semana de descarga cada 7.</div>
       </Tarjeta>
       <Tarjeta titulo="Tu semana">
         {M.DIAS.map((d, i) => <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span style={{ width: 90, fontSize: 14, color: "var(--text-2)" }}>{d}</span>
           <Selector value={(est.ajustes.plan || {})[i] || ""} style={{ padding: "7px 10px", fontSize: 14 }} onChange={e => { const plan = { ...(est.ajustes.plan || {}) }; if (e.target.value) plan[i] = e.target.value; else delete plan[i]; cambiar(x => M.ponerObjeto(x, "ajustes", { plan }), "Plan guardado"); }}>
-            <option value="">Descanso</option>{letras.map(l => <option key={l} value={l}>{(M.vivas(est.rutinas).find(r => r.carpeta === M.CARPETA_5 && r.nombre.trim().charAt(0).toUpperCase() === l) || {}).nombre || l}</option>)}
+            <option value="">Descanso</option>{opcionesPlan.map(o => <option key={o.v} value={o.v}>{o.n}</option>)}
           </Selector></div>)}
-        <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Objetivo 5 días; si una semana no da, se cae el sábado y te quedas en 4 sin perder nada importante.</div>
+        {!conIds && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Objetivo 5 días; si una semana no da, se cae el sábado y te quedas en 4 sin perder nada importante.</div>}
       </Tarjeta>
       <Tarjeta titulo="Cardio (progresivo)">
         {[["Diciembre", "Opcional: 10 min caminando en cinta inclinada (5-8 %, 5 km/h) al acabar 2-3 entrenos."], ["Enero, sem. 1-2", "3 × semana · 15 min de cinta inclinada en zona 2, tras las pesas."], ["Enero, sem. 3-4", "3 × 20 min."], ["Febrero", "3 × 25-30 min + 1 de intervalos en bici (6 × 30 s fuerte / 90 s suave)."], ["Marzo en adelante", "3 × 30-35 min + 1-2 de intervalos; el jueves puede ser solo cardio."]].map(([a, b]) =>

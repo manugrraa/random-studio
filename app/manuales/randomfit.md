@@ -362,6 +362,12 @@ Las dictó en el gimnasio:
   - El correo queda libre: si vuelve a entrar con ese Google, empieza de cero (cuestionario y pendiente de aprobar).
 - **ARREGLADO:** «Cerrar sesión» (y «Salir» en la espera) llamaba a `salirSocial()` ANTES de `olvidarAqui()`. Con el modo ya quitado, borraba la copia local del dueño en ese dispositivo (`rf_doc`) en vez de la de la cuenta de Google (`rf_doc_s`). Ahora se olvida primero.
 
+## Letras de la semana y recargar tras entrar con Google (2-12, 4.38.3)
+Él (captura del iPhone): en «Esta semana» salían los ids de las rutinas («rmx6i9vfq…») montados unos sobre otros; y al recargar después de entrar con Google se abría RandomStudio.
+- **El plan de la gente nueva guarda ids de rutina** (generador), el de Manu letras. `M.letraPlan(est, v)` da lo que se pinta en la casilla: lo de antes de « · » si es corto («A»), o la inicial. `M.nombrePlan` da el nombre (texto para Claude).
+- **Entrenador › Tu semana:** con plan de ids, el selector ofrece todas sus rutinas (antes salía vacío). El texto de las fases de Manu y el del «objetivo 5 días» solo salen en su modo.
+- **`main.jsx`:** Google vuelve siempre a la raíz (`/random-studio/?code=…&state=rs_entrar`). Al limpiar la dirección se deja en `fit.html` (o `cash.html`) si se estaba entrando en esa app. Antes se quedaba en la raíz y al recargar se perdía `sessionStorage.rf_app` → RandomStudio.
+
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
 - Poses del avatar.
