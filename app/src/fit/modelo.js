@@ -155,6 +155,7 @@ export function juntar(a, b) {
   const notas = { ...(a.notasEj || {}) };
   for (const [k, v] of Object.entries(b.notasEj || {})) if (!notas[k] || (v && (v.cambio || 0) > (notas[k].cambio || 0))) notas[k] = v;
   out.notasEj = notas;
+  out.publicados = { ...(a.publicados || {}), ...(b.publicados || {}) };   // (2-12) lo ya subido a la comunidad
   out.entrenos.sort((x, y) => (y.inicio || 0) - (x.inicio || 0));
   return out;
 }

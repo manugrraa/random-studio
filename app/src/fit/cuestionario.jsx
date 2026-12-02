@@ -5,7 +5,7 @@
 import React from "react";
 import { generarRutinas, OBJETIVOS } from "./generador";
 import { EJ } from "./ejercicios";
-import { Avatar, COLORES } from "./comunidad";
+import { avatarAlAzar, EditorAvatar } from "./avatar";
 import { Boton, Entrada, Ic, Logo, NARANJA, NARANJA_SUAVE, ROJO } from "./ui";
 const { useState, useMemo } = React;
 
@@ -32,15 +32,15 @@ function Opciones({ lista, valor, onCambio, multiple }) {
 const Etiq = ({ children }) => <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-2)", margin: "4px 0 6px" }}>{children}</div>;
 
 export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, error }) {
-  const [c, setC] = useState({ sexo: "hombre", dias: 3, minutos: 60, lesiones: [], color: COLORES[0], ...inicial });
+  const [c, setC] = useState(() => ({ sexo: "hombre", dias: 3, minutos: 60, lesiones: [], ...inicial, avatar: inicial.avatar || avatarAlAzar(inicial.sexo || "hombre") }));
   const pon = (k, v) => setC(x => ({ ...x, [k]: v }));
-  const pasos = soloPerfil ? ["usuario", "maniqui", "cuerpo"] : ["hola", "usuario", "maniqui", "cuerpo", "objetivo", "nivel", "dias", "lugar", "lesiones", "resumen"];
+  const pasos = soloPerfil ? ["usuario", "avatar", "cuerpo"] : ["hola", "usuario", "avatar", "cuerpo", "objetivo", "nivel", "dias", "lugar", "lesiones", "resumen"];
   const [i, setI] = useState(0);
   const paso = pasos[i];
   const usuarioOk = /^[a-z0-9_.]{3,20}$/.test(String(c.usuario || "").trim().toLowerCase());
   const puede = { usuario: usuarioOk && String(c.nombre || "").trim().length >= 2, objetivo: !!c.objetivo, nivel: !!c.nivel, lugar: !!c.lugar }[paso] !== false;
   const gen = useMemo(() => paso === "resumen" ? generarRutinas(c) : null, [paso]);
-  const fin = () => onTerminar({ ...c, usuario: String(c.usuario || "").trim().toLowerCase(), nombre: String(c.nombre || "").trim(), maniqui: { color: c.color, sexo: c.sexo, pose: "" } });
+  const fin = () => { const { avatar, ...resto } = c; onTerminar({ ...resto, usuario: String(c.usuario || "").trim().toLowerCase(), nombre: String(c.nombre || "").trim(), maniqui: { ...avatar, sexo: c.sexo } }); };
   const ultimo = i === pasos.length - 1;
   return (
     <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", background: "var(--bg)", color: "var(--text)", fontFamily: "Inter, system-ui, sans-serif" }}>
@@ -61,16 +61,13 @@ export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, 
           <Etiq>Tu usuario</Etiq><Entrada value={c.usuario || ""} onChange={e => pon("usuario", e.target.value.toLowerCase().replace(/\s/g, ""))} placeholder="manu.fit" autoCapitalize="none" />
           <div style={{ fontSize: 12.5, color: c.usuario && !usuarioOk ? ROJO : "var(--text-3)" }}>De 3 a 20 letras, números, punto o guion bajo.</div>
         </>}
-        {paso === "maniqui" && <>
-          <h1 style={{ fontSize: 23, margin: 0 }}>Tu maniquí</h1>
-          <div style={{ fontSize: 14, color: "var(--text-2)" }}>Es tu foto en RandomFit y el cuerpo con el que verás los músculos de cada ejercicio.</div>
-          <div style={{ display: "flex", justifyContent: "center", margin: "6px 0" }}><Avatar maniqui={{ color: c.color, sexo: c.sexo }} tam={120} /></div>
+        {paso === "avatar" && <>
+          <h1 style={{ fontSize: 23, margin: 0 }}>Tu avatar</h1>
+          <div style={{ fontSize: 14, color: "var(--text-2)" }}>Es tu foto en RandomFit. Más adelante también se podrán subir fotos.</div>
+          <EditorAvatar valor={{ ...c.avatar, sexo: c.sexo }} onCambio={v => pon("avatar", v)} />
           <Etiq>Sexo</Etiq>
+          <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: -4 }}>Para el maniquí de los ejercicios (el cuerpo en el que se marcan los músculos).</div>
           <Opciones lista={[{ id: "hombre", nombre: "Hombre" }, { id: "mujer", nombre: "Mujer" }]} valor={c.sexo} onCambio={v => pon("sexo", v)} />
-          <Etiq>Color</Etiq>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-            {COLORES.map(col => <button key={col} type="button" onClick={() => pon("color", col)} style={{ width: 40, height: 40, borderRadius: 99, background: col, border: c.color === col ? "3px solid #fff" : "3px solid transparent", boxShadow: "0 0 0 1px var(--border)" }} />)}
-          </div>
         </>}
         {paso === "cuerpo" && <>
           <h1 style={{ fontSize: 23, margin: 0 }}>Un poco sobre ti</h1>
