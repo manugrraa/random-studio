@@ -1,5 +1,6 @@
 /* RandomFit (1-12): piezas comunes de la interfaz. Sin emojis (DISEÑO.md): iconos en SVG. Color de RandomFit: naranja. */
 import React from "react";
+import { createPortal } from "react-dom";
 const { useState, useEffect, useRef, useCallback, useLayoutEffect } = React;
 
 export const NARANJA = "#FF7A1A", NARANJA_SUAVE = "rgba(255,122,26,0.13)", VERDE = "#22C55E", VERDE_SUAVE = "rgba(34,197,94,0.13)", ROJO = "#F87171", AZUL = "#60A5FA", AMARILLO = "#FBBF24";
@@ -63,20 +64,39 @@ export function Boton({ children, onClick, tipo = "normal", disabled, style, tit
     {icono && <Ic n={icono} tam={peque ? 14 : 16} />}{children}</button>;
 }
 
+/** Una ventana que sube desde abajo (en el móvil) o centrada (en pantallas anchas).
+ *  (2-12, él: «los comentarios responsive para todo tipo de móviles… no todos serán de iPhone»)
+ *  - Se dibuja en el body (portal): en el iPhone, el contenido que se desplaza crea su propia capa y la ventana quedaba
+ *    DEBAJO de la barra de abajo, con la caja de escribir tapada.
+ *  - Con el teclado abierto se coloca encima de él (visualViewport): iPhone, Android y tablets.
+ *  - Nunca más alta que lo que se ve; el contenido se desplaza dentro y el pie (la caja de escribir) siempre a la vista. */
 export function Ventana({ titulo, onCerrar, children, ancho = 480, pie }) {
   useEffect(() => { const h = (e) => { if (e.key === "Escape") onCerrar(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onCerrar]);
-  return (
-    <div onClick={onCerrar} className="rf-fondo-ventana" style={{ position: "fixed", inset: 0, zIndex: 300, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-      <div onClick={e => e.stopPropagation()} className="rf-ventana"
-        style={{ width: "min(" + ancho + "px, 100%)", maxHeight: "92dvh", display: "flex", flexDirection: "column", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: "18px 18px 0 0" }}>
-        <div style={{ display: "flex", alignItems: "center", padding: "16px 18px 8px" }}>
-          <b style={{ fontSize: 17, flex: 1 }}>{titulo}</b>
-          <button onClick={onCerrar} style={{ color: "var(--text-3)", padding: 4 }} title="Cerrar"><Ic n="x" /></button>
+  const [vista, setVista] = useState(() => ({ teclado: 0, alto: typeof window !== "undefined" ? window.innerHeight : 800 }));
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const medir = () => { const alto = vv ? vv.height : window.innerHeight; setVista({ alto, teclado: vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0 }); };
+    medir();
+    if (vv) { vv.addEventListener("resize", medir); vv.addEventListener("scroll", medir); }
+    window.addEventListener("resize", medir);
+    return () => { if (vv) { vv.removeEventListener("resize", medir); vv.removeEventListener("scroll", medir); } window.removeEventListener("resize", medir); };
+  }, []);
+  // que no se mueva la página de detrás mientras está abierta
+  useEffect(() => { const b = document.body, antes = b.style.overflow; b.style.overflow = "hidden"; return () => { b.style.overflow = antes; }; }, []);
+  const conTeclado = vista.teclado > 40;
+  const cuerpo = (
+    <div onClick={onCerrar} className="rf-fondo-ventana" style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: vista.teclado, boxSizing: "border-box", fontFamily: "Inter, system-ui, sans-serif", color: "var(--text)" }}>
+      <div onClick={e => e.stopPropagation()} className="rf-ventana" role="dialog" aria-label={typeof titulo === "string" ? titulo : undefined}
+        style={{ width: "min(" + ancho + "px, 100%)", maxHeight: Math.round((conTeclado ? vista.alto - 12 : vista.alto * 0.92)) + "px", display: "flex", flexDirection: "column", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: conTeclado ? "18px 18px 0 0" : "18px 18px 0 0", boxSizing: "border-box", minHeight: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "16px 16px 8px", flex: "none" }}>
+          <b style={{ fontSize: 17, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{titulo}</b>
+          <button onClick={onCerrar} style={{ color: "var(--text-3)", padding: 6 }} title="Cerrar"><Ic n="x" /></button>
         </div>
-        <div style={{ overflow: "auto", padding: "6px 18px 18px", display: "flex", flexDirection: "column", gap: 14 }}>{children}</div>
-        {pie && <div style={{ padding: "12px 18px calc(14px + env(safe-area-inset-bottom, 0px))", borderTop: "1px solid var(--border)", display: "flex", gap: 8 }}>{pie}</div>}
+        <div style={{ overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", padding: "6px 16px 18px", display: "flex", flexDirection: "column", gap: 14, minHeight: 0, flex: "1 1 auto" }}>{children}</div>
+        {pie && <div style={{ padding: conTeclado ? "10px 12px" : "12px 16px max(14px, env(safe-area-inset-bottom, 0px))", borderTop: "1px solid var(--border)", display: "flex", gap: 8, flex: "none", alignItems: "center" }}>{pie}</div>}
       </div>
     </div>);
+  return typeof document !== "undefined" ? createPortal(cuerpo, document.body) : cuerpo;
 }
 
 /** (2-12) pedir un texto o un número en una ventana propia: window.prompt no existe en la app de escritorio (Electron). */

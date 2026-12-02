@@ -283,6 +283,23 @@ Las dictó en el gimnasio:
   - Las respuestas salen sangradas debajo de su comentario. Las @menciones van en naranja.
 - **Pruebas** (375 px, `/api/fit` falso): responder con mención, responder a una respuesta (cuelga del de arriba), like al comentario; sin errores.
 
+## Ventanas responsive en cualquier móvil (2-12, 4.35.2)
+Él (captura del iPhone): la hoja de comentarios quedaba DEBAJO de la barra de abajo y la caja de escribir tapada. Y: «responsive para todo tipo de dispositivos… no todos los usuarios serán de iPhone».
+- **La causa:** en el iPhone, `.rf-cuerpo` (con `-webkit-overflow-scrolling`) crea su propia capa, y una `Ventana` dibujada dentro no podía pasar por encima de `.rf-abajo`.
+- **`ui.Ventana`**
+  - Se dibuja en el `body` con `createPortal`, con `z-index` 1000, y bloquea el desplazamiento de detrás.
+  - Se mide con `visualViewport`: con el teclado abierto, en iPhone, Android o tablet, se pone encima de él (`paddingBottom` = lo que tapa el teclado) y no pasa del alto visible.
+  - El contenido se desplaza dentro y el pie (la caja de escribir) siempre se ve.
+  - El título se corta con «…».
+  - En pantallas anchas va centrada.
+  - Como ya no está dentro de `.rf-app`, sus botones tienen su propio reseteo (`.rf-fondo-ventana button`).
+- **Pruebas** a 320×568, 412×915 (Android), 768×1024 (tablet) y 1280×800:
+  - la caja de escribir siempre encima de todo (`elementFromPoint`);
+  - nada sale de lado y el texto largo se parte en líneas;
+  - centrada en tablet y PC;
+  - sin errores.
+  - El teclado real no se puede simular aquí: SIN comprobar en un móvil.
+
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
 - Poses del avatar.
