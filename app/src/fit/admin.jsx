@@ -10,11 +10,11 @@ import { Avatar, Nombre, Verificado } from "./avatar";
 import { Boton, Cifra, Entrada, fechaCorta, ROJO, Seg, Tarjeta, Vacio } from "./ui";
 const { useState, useEffect, useCallback } = React;
 
-export function PanelAdmin({ toast, yo }) {
+export function PanelAdmin({ toast, yo, onCambio }) {
   const [lista, setLista] = useState(null), [res, setRes] = useState(null), [error, setError] = useState("");
   const [filtro, setFiltro] = useState("pendiente"), [q, setQ] = useState("");
   const cargar = useCallback(async () => {
-    try { const [a, b] = await Promise.all([api("admin_lista"), api("admin_resumen")]); setLista(a.usuarios); setRes(b.resumen); setError(""); }
+    try { const [a, b] = await Promise.all([api("admin_lista"), api("admin_resumen")]); setLista(a.usuarios); setRes(b.resumen); setError(""); onCambio && onCambio(b.resumen.pendientes || 0); }
     catch (e) { setError(e.message); }
   }, []);
   useEffect(() => { cargar(); }, [cargar]);

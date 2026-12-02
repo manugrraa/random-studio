@@ -60,6 +60,8 @@ html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top,0px))}
   .rf-abajo button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--text-3);padding:4px 0}
   .rf-abajo button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .rf-abajo button.on{color:${NARANJA}}
+  /* el administrador lleva un sexto botón («Admin»): la letra un pelo más pequeña para que «Comunidad» quepa en 320 px */
+  .rf-abajo.seis button{font-size:10px;letter-spacing:-.25px}
   .rf-marcha{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
 }
 @media (max-width: 380px){ .rf-fila{grid-template-columns:32px minmax(46px,1fr) minmax(48px,1fr) minmax(42px,.9fr) 34px 40px;gap:4px} }
@@ -68,13 +70,14 @@ html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top,0px))}
 .rf-ventana input{min-width:0}
 `;
 // (2-12) él: «en la barra de abajo está hoy, comunidad, rutinas, progreso y perfil». El historial vive dentro de Progreso
-// (pestaña) y en el Perfil; Entrenador, Ejercicios y Ajustes siguen arriba a la derecha en el móvil; el panel de
-// administrador, en el Perfil y en la barra lateral del PC.
+// (pestaña) y en el Perfil; Entrenador, Ejercicios y Ajustes siguen arriba a la derecha en el móvil.
+// (2-12) y: «yo quiero ver todo como todos lo ven… pero con mi ventanita de administrador abajo a la derecha del todo, para
+// verificar a la gente que entre nueva». El admin ve la misma barra y, al final, «Admin» (con cuántos esperan).
 const VISTAS = [
   { id: "hoy", nombre: "Hoy", ic: "hoy", abajo: true }, { id: "comunidad", nombre: "Comunidad", ic: "gente", abajo: true }, { id: "rutinas", nombre: "Rutinas", ic: "rutinas", abajo: true },
   { id: "progreso", nombre: "Progreso", ic: "progreso", abajo: true }, { id: "perfil", nombre: "Perfil", ic: "entrenador", abajo: true },
   { id: "entrenador", nombre: "Entrenador", ic: "chispa" }, { id: "ejercicios", nombre: "Ejercicios", ic: "ejercicios" }, { id: "ajustes", nombre: "Ajustes", ic: "ajustes" },
-  { id: "admin", nombre: "Administración", ic: "escudo", soloAdmin: true },
+  { id: "admin", nombre: "Administración", corto: "Admin", ic: "escudo", soloAdmin: true, abajo: true },
 ];
 
 /** cuenta: «dueno» (Manu, sus equipos) o «social» (alguien que entra con su Google; sus datos van en el servidor). */
@@ -140,6 +143,11 @@ export function FitApp({ cuenta = "dueno" }) {
     } catch (e) { setYoError(e.message); if (e.sesion && cuenta === "social") { salirSocial(); location.reload(); } return null; }
   }, [cuenta]);
   useEffect(() => { if (fase === "abierto") mirarYo(); }, [fase, mirarYo]);
+  // (2-12) el número rojo de «Admin»: cuántos esperan. Una consulta al abrir y al volver a la app o al panel (sin sondeos)
+  const [pendientes, setPendientes] = useState(0);
+  const mirarPendientes = useCallback(() => { api("admin_resumen").then(j => setPendientes(j.resumen.pendientes || 0)).catch(() => {}); }, []);
+  useEffect(() => { if (!admin) return; mirarPendientes(); const vis = () => { if (!document.hidden) mirarPendientes(); };
+    document.addEventListener("visibilitychange", vis); return () => document.removeEventListener("visibilitychange", vis); }, [admin, mirarPendientes]);
   // mientras espera a que Manu le acepte: se comprueba sola cada 30 s
   useEffect(() => { if (cuenta !== "social" || !yo || yo.estado !== "pendiente" || !yo.usuario) return; const t = setInterval(mirarYo, 30000); return () => clearInterval(t); }, [cuenta, yo, mirarYo]);
   // (2-12) él: «que la rutina de hoy que he hecho se suba automáticamente a la comunidad… todos los días que están hechos».
@@ -258,7 +266,7 @@ export function FitApp({ cuenta = "dueno" }) {
           {vista === "comunidad" && (yo && yo.usuario ? <Comunidad key={feedV} yo={yo} admin={admin} toast={toast} irAdmin={() => ir("admin")} />
             : <Tarjeta titulo="Comunidad"><div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{yoError ? "No se pudo conectar con la comunidad: " + yoError : "Crea tu perfil (usuario y maniquí) para salir en el feed y ver el de los demás."}</div>
               {!yoError && <Boton tipo="naranja" onClick={() => setCuest("perfil")} style={{ alignSelf: "flex-start" }}>Crear mi perfil</Boton>}{yoError && <Boton onClick={mirarYo} style={{ alignSelf: "flex-start" }}>Reintentar</Boton>}</Tarjeta>)}
-          {vista === "admin" && (admin ? <PanelAdmin toast={toast} yo={yo} /> : <Tarjeta><div style={{ fontSize: 14, color: "var(--text-2)" }}>Solo para el administrador.</div></Tarjeta>)}
+          {vista === "admin" && (admin ? <PanelAdmin toast={toast} yo={yo} onCambio={setPendientes} /> : <Tarjeta><div style={{ fontSize: 14, color: "var(--text-2)" }}>Solo para el administrador.</div></Tarjeta>)}
           {vista === "hoy" && <Hoy est={est} empezar={empezar} enCurso={!!enCurso} ir={ir} abrirEntreno={setDetalle} apuntarPeso={() => setPeso(true)} />}
           {vista === "rutinas" && <Rutinas est={est} cambiar={cambiar} empezar={empezar} enCurso={!!enCurso} toast={toast} />}
           {vista === "progreso" && <Progreso est={est} cambiar={cambiar} apuntarPeso={() => setPeso(true)} abrirEntreno={setDetalle} />}
@@ -281,8 +289,9 @@ export function FitApp({ cuenta = "dueno" }) {
             <Ajustes est={est} cambiar={cambiar} sync={sync} toast={toast} /></>}
         </main>
       </div>
-      <nav className="rf-abajo">
-        {VISTAS.filter(v => v.abajo).map(v => <button key={v.id} className={vista === v.id || (v.id === "perfil" && vista === "admin") ? "on" : ""} onClick={() => ir(v.id)}><Ic n={v.ic} tam={21} /><span>{v.nombre}</span></button>)}
+      <nav className={"rf-abajo" + (admin ? " seis" : "")}>
+        {VISTAS.filter(v => v.abajo && (!v.soloAdmin || admin)).map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)} style={{ position: "relative" }}><Ic n={v.ic} tam={21} /><span>{v.corto || v.nombre}</span>
+          {v.id === "admin" && pendientes > 0 && <b style={{ position: "absolute", top: 0, left: "calc(50% + 6px)", minWidth: 17, height: 17, padding: "0 4px", boxSizing: "border-box", borderRadius: 99, background: ROJO, color: "#fff", fontSize: 10.5, lineHeight: "17px", textAlign: "center" }}>{pendientes}</b>}</button>)}
       </nav>
       {enCurso && !abierto && <button className="rf-marcha" onClick={() => setAbierto(true)}>
         <Ic n="play" tam={18} relleno color="#1a0b00" /><span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{enCurso.nombre}</span>
