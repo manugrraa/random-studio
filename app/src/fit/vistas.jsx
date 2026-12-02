@@ -1,4 +1,5 @@
-/* RandomFit (1-12): las pantallas. Hoy · Rutinas · Historial · Progreso · Ejercicios · Entrenador · Ajustes. */
+/* RandomFit (1-12): las pantallas. Hoy · Rutinas · Progreso (estadísticas + historial) · Ejercicios · Entrenador · Ajustes.
+ * El Perfil está en perfil.jsx. */
 import React from "react";
 import * as M from "./modelo";
 import { EQUIPOS, GRUPOS, MUSCULOS } from "./ejercicios";
@@ -296,30 +297,51 @@ export function Ejercicios({ est, cambiar }) {
 }
 
 // ================================================================== HISTORIAL
-export function Historial({ est, abrirEntreno }) {
+/** (2-12) El calendario de un mes, con los días entrenados en naranja (toca uno y se abre ese entreno). Lo usan el Historial
+ *  de Progreso y el botón «Calendario» del Perfil. sinTarjeta: para meterlo dentro de una ventana. */
+export function Calendario({ est, abrirEntreno, sinTarjeta }) {
   const [mes, setMes] = useState(() => M.hoyISO().slice(0, 7));
   const ens = M.terminados(est);
   const [y, mm] = mes.split("-").map(Number);
   const primero = mes + "-01", dias = new Date(y, mm, 0).getDate(), hueco = M.diaSemana(primero);
   const porDia = {}; for (const e of ens) (porDia[e.fecha] = porDia[e.fecha] || []).push(e);
-  const delMes = ens.filter(e => e.fecha.startsWith(mes));
+  const delMes = ens.filter(e => e.fecha.startsWith(mes)), nDias = new Set(delMes.map(e => e.fecha)).size;
   const cambiarMes = (d) => { const f = new Date(y, mm - 1 + d, 1); setMes(f.getFullYear() + "-" + String(f.getMonth() + 1).padStart(2, "0")); };
   const nombreMes = new Date(y, mm - 1, 1).toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+  const titulo = nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1);
+  const flechas = <div style={{ display: "flex", gap: 4 }}>
+    <button onClick={() => cambiarMes(-1)} title="Mes anterior" style={{ padding: 4, color: "var(--text-2)" }}><Ic n="izq" /></button>
+    <button onClick={() => cambiarMes(1)} title="Mes siguiente" style={{ padding: 4, color: "var(--text-2)" }}><Ic n="der" /></button></div>;
+  const cuerpo = <>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 4, textAlign: "center" }}>
+      {M.DIAS_C.map(d => <span key={d} style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700 }}>{d}</span>)}
+      {Array.from({ length: hueco }, (_, i) => <span key={"h" + i} />)}
+      {Array.from({ length: dias }, (_, i) => { const dia = mes + "-" + String(i + 1).padStart(2, "0"), es = porDia[dia], hoy = dia === M.hoyISO();
+        return <button key={dia} onClick={() => es && abrirEntreno(es[0])} style={{ aspectRatio: "1", borderRadius: 9, fontSize: 13, fontWeight: es ? 800 : 500, background: es ? NARANJA : "transparent", color: es ? "#1a0b00" : hoy ? NARANJA : "var(--text-2)", border: hoy && !es ? "1px solid " + NARANJA : "1px solid transparent" }}>{i + 1}</button>; })}
+    </div>
+    <div style={{ fontSize: 13, color: "var(--text-2)" }}><b style={{ color: "var(--text)" }}>{nDias}</b> {nDias === 1 ? "día entrenado" : "días entrenados"} · {miles(delMes.reduce((a, e) => a + M.volumenEntreno(est, e), 0))} kg · {delMes.reduce((a, e) => a + M.duracionMin(e), 0)} min</div>
+  </>;
+  if (sinTarjeta) return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}><b style={{ flex: 1, fontSize: 16 }}>{titulo}</b>{flechas}</div>{cuerpo}</div>;
+  return <Tarjeta titulo={titulo} accion={flechas}>{cuerpo}</Tarjeta>;
+}
+
+/** La lista de entrenos, de 20 en 20. */
+export function ListaEntrenos({ est, abrirEntreno }) {
+  const [n, setN] = useState(20);
+  const ens = M.terminados(est);
+  if (!ens.length) return <Vacio icono="historial" texto="Aquí saldrá cada entreno que termines, con sus series y récords." />;
+  return <>
+    {ens.slice(0, n).map(e => <FilaEntreno key={e.id} est={est} e={e} onClick={() => abrirEntreno(e)} />)}
+    {ens.length > n && <Boton peque onClick={() => setN(n + 20)} style={{ alignSelf: "center" }}>Ver más ({ens.length - n})</Boton>}
+  </>;
+}
+
+export function Historial({ est, abrirEntreno }) {
   return (
     <div className="rf-rejilla">
-      <Tarjeta titulo={nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1)} accion={<div style={{ display: "flex", gap: 4 }}>
-        <button onClick={() => cambiarMes(-1)} style={{ padding: 4, color: "var(--text-2)" }}><Ic n="izq" /></button><button onClick={() => cambiarMes(1)} style={{ padding: 4, color: "var(--text-2)" }}><Ic n="der" /></button></div>}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 4, textAlign: "center" }}>
-          {M.DIAS_C.map(d => <span key={d} style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700 }}>{d}</span>)}
-          {Array.from({ length: hueco }, (_, i) => <span key={"h" + i} />)}
-          {Array.from({ length: dias }, (_, i) => { const dia = mes + "-" + String(i + 1).padStart(2, "0"), es = porDia[dia], hoy = dia === M.hoyISO();
-            return <button key={dia} onClick={() => es && abrirEntreno(es[0])} style={{ aspectRatio: "1", borderRadius: 9, fontSize: 13, fontWeight: es ? 800 : 500, background: es ? NARANJA : "transparent", color: es ? "#1a0b00" : hoy ? NARANJA : "var(--text-2)", border: hoy && !es ? "1px solid " + NARANJA : "1px solid transparent" }}>{i + 1}</button>; })}
-        </div>
-        <div style={{ fontSize: 13, color: "var(--text-2)" }}><b style={{ color: "var(--text)" }}>{new Set(delMes.map(e => e.fecha)).size}</b> {new Set(delMes.map(e => e.fecha)).size === 1 ? "día entrenado" : "días entrenados"} · {miles(delMes.reduce((a, e) => a + M.volumenEntreno(est, e), 0))} kg · {delMes.reduce((a, e) => a + M.duracionMin(e), 0)} min</div>
-      </Tarjeta>
-      <Tarjeta titulo="Entrenos">
-        {ens.length ? ens.slice(0, 60).map(e => <FilaEntreno key={e.id} est={est} e={e} onClick={() => abrirEntreno(e)} />) : <Vacio icono="historial" texto="Aquí saldrá cada entreno que termines, con sus series y récords." />}
-      </Tarjeta>
+      <Calendario est={est} abrirEntreno={abrirEntreno} />
+      <Tarjeta titulo="Entrenos"><ListaEntrenos est={est} abrirEntreno={abrirEntreno} /></Tarjeta>
     </div>);
 }
 
@@ -346,8 +368,18 @@ export function DetalleEntreno({ est, en, onCerrar, cambiar, onBorrado }) {
     </Ventana>);
 }
 
-// ================================================================== PROGRESO (su perfil)
-export function Progreso({ est, cambiar, apuntarPeso }) {
+// ================================================================== PROGRESO
+/** (2-12) Él: «el historial lo va a meter dentro de progreso». Dos pestañas: Estadísticas e Historial (calendario + entrenos). */
+export function Progreso({ est, cambiar, apuntarPeso, abrirEntreno }) {
+  const [pes, setPes] = useState(() => { try { return localStorage.getItem("rf_progreso") || "stats"; } catch (e) { return "stats"; } });
+  const poner = (v) => { setPes(v); try { localStorage.setItem("rf_progreso", v); } catch (e) {} };
+  return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={{ maxWidth: 420, width: "100%" }}><Seg valor={pes} onCambio={poner} opciones={[{ id: "stats", nombre: "Estadísticas" }, { id: "historial", nombre: "Historial" }]} /></div>
+    {pes === "historial" ? <Historial est={est} abrirEntreno={abrirEntreno} /> : <Estadisticas est={est} cambiar={cambiar} apuntarPeso={apuntarPeso} />}
+  </div>;
+}
+
+function Estadisticas({ est, cambiar, apuntarPeso }) {
   const [per, setPer] = useState("semana"), [ej, setEj] = useState(null);
   const hoy = M.hoyISO();
   const desde = per === "dia" ? hoy : per === "semana" ? M.lunesDe(hoy) : per === "mes" ? hoy.slice(0, 7) + "-01" : per === "año" ? hoy.slice(0, 4) + "-01-01" : "2000-01-01";
