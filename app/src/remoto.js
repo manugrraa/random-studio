@@ -10,7 +10,7 @@ import { APP_VERSION } from "./base";
 import { YT_BACKEND } from "./datos";
 import { driveConectadoTrabajo, driveHistorias, driveTokenTrabajo, tokenTrabajo } from "./sesion_historias";
 import { alTimbre, fijarTimbre, timbreConectado } from "./timbre";
-import { cabecerasEquipo } from "./seguridad";
+import { cabecerasEquipo, idEquipo } from "./seguridad";
 import { PERFILES, perfilActual } from "./perfiles";
 import { avisar } from "./avisos";
 
@@ -681,7 +681,9 @@ export function sincronizarTerminadas(ya) {
     // mucho 3 por vuelta); al subirla, entra en la lista con su Drive y el paso 5 la baja sola.
     if (loc.origen) {
       const pedidas = _term.pidoSubir || (_term.pidoSubir = {});
-      const sinDrive = Object.values(_term.filas).filter(f => !f.borrada && !f.drive && f.equipo && f.historia_id && /^\d{2}_[\w-]+$/.test(f.historia_id)
+      // (2-12) nunca a sí mismo: las suyas que no están ni aquí ni en Drive (borradas a mano hace tiempo) no tienen arreglo
+      const yo = await idEquipo().catch(() => null);
+      const sinDrive = Object.values(_term.filas).filter(f => !f.borrada && !f.drive && f.equipo && f.equipo !== yo && f.historia_id && /^\d{2}_[\w-]+$/.test(f.historia_id)
         && !loc.filas.some(l => l.nombre === f.nombre) && Date.now() - (pedidas[f.nombre] || 0) > 6 * 3600000).slice(0, 3);
       for (const f of sinDrive) {
         pedidas[f.nombre] = Date.now();

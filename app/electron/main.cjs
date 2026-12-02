@@ -633,7 +633,9 @@ function iconoApp(t) {
   const dir = path.join(app.getPath("userData"), "iconos");
   try {
     const orig = fs.readFileSync(path.join(__dirname, "..", "build", t + ".ico"));
-    const dest = path.join(dir, t + "-" + require("crypto").createHash("sha1").update(orig).digest("hex").slice(0, 8) + ".ico");
+    // (2-12, «-r»: un nombre que Windows no haya visto: con el Studio abierto dentro de la burbuja de Claude, Windows buscó el
+    // icono en la carpeta de verdad, no lo encontró y se quedó con la hoja en blanco para ese nombre)
+    const dest = path.join(dir, t + "-" + require("crypto").createHash("sha1").update(orig).digest("hex").slice(0, 8) + "-r.ico");
     if (!fs.existsSync(dest)) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(dest, orig); }
     return dest;
   } catch (e) { return path.join(dir, t + ".ico"); }
@@ -778,7 +780,9 @@ function createWindow() {
   // (4.32.5) al anclarla a la barra de tareas, Windows cogía el icono de DENTRO del .exe, que solo cambia al reinstalar
   // con la app cerrada (las actualizaciones con «Actualizar ahora» cambian solo el código): salía el logo viejo.
   // Con esto el anclado usa el .ico de esta versión, como RandomCash y RandomFit.
-  if (process.platform === "win32" && app.isPackaged) try { mainWindow.setAppDetails({ appId: "com.rderandom.studio", appIconPath: iconoApp("icon"), appIconIndex: 0,
+  // (2-12) identificador nuevo para el grupo de la barra de tareas: con el de antes, Windows se quedó con la hoja en blanco que
+  // vio cuando el Studio se abrió dentro de la burbuja de la app de Claude (y ya no la soltaba aunque el icono existiera)
+  if (process.platform === "win32" && app.isPackaged) try { mainWindow.setAppDetails({ appId: "com.rderandom.studio.ventana", appIconPath: iconoApp("icon"), appIconIndex: 0,
     relaunchCommand: '"' + process.execPath + '"', relaunchDisplayName: "RandomStudio" }); } catch (e) {}
   if (process.env.STUDIO_CAPTURA) { aPortatil(mainWindow); mainWindow.showInactive(); }
   else if (v.max) mainWindow.maximize();
@@ -875,10 +879,18 @@ app.on("second-instance", (ev, argv) => {
 // v3.14, él: "al pulsar Alt se baja un menú de la ventana del Studio... no quiero que exista"
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  // (2-12) ¿abierto desde una terminal de Claude (dentro de su burbuja)? Entonces avisa y no toca accesos ni iconos. Si no,
+  // trae a la carpeta de verdad los permisos de Claude y las claves que se guardaron dentro de la burbuja (electron/burbuja.cjs)
+  const burbuja = require("./burbuja.cjs");
+  const dentro = burbuja.enBurbuja();
+  if (!dentro) burbuja.rescatar().then(h => { if (h.length) { try { require("./claude.cjs").olvidar(); } catch (e) {} } }).catch(() => {});
   // (1-12) abierto desde el acceso directo de RandomCash / RandomFit: solo esa ventana, sin el Studio
   const t = appDeArgs(process.argv);
   if (t) abrirAppPC(t); else createWindow();
-  setTimeout(() => { crearAccesosApps(); iconosAlDia(); }, 8000);
+  if (dentro) setTimeout(() => { try { require("electron").dialog.showMessageBox({ type: "warning", title: "RandomStudio",
+    message: "RandomStudio se ha abierto desde la app de Claude",
+    detail: "Así no ve tus permisos de Claude, tu sesión ni tus claves (los guarda aparte). Ciérralo y ábrelo con su icono." }); } catch (e) {} }, 3000);
+  else setTimeout(() => { crearAccesosApps(); iconosAlDia(); }, 8000);
 });
 // 3-11: el registro de todo lo que hace la app (electron/registro.cjs); lo primero, el arranque con su versión
 app.whenReady().then(() => {

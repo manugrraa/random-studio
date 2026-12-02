@@ -103,3 +103,23 @@ Probado el 1-12 a 375 px y a 1280 px:
 - Nada síncrono y pesado en el proceso principal: ni `*Sync` en bucles grandes ni `nativeImage` sin caché.
 - Mira el vigía antes de suponer.
 - Las funciones que se pasan a las vistas deben ser estables.
+
+## La «burbuja» de la app de Claude (2-12, 4.32.13-4.32.15)
+La app de escritorio de Claude es una app empaquetada (MSIX). Un programa que se arranca desde una de sus terminales se queda dentro de su AppData virtual: `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\RDeRandom Studio`. Ahí el Studio tenía otra llave de cifrado (otro «Local State»), otra sesión y otros iconos.
+
+**Síntomas:**
+- Permisos de Claude que «caducaban» de un día para otro.
+- «Este equipo no tiene ninguna cuenta guardada».
+- Pedir iniciar sesión otra vez.
+- Icono en blanco en la barra de tareas.
+
+Además, si un archivo ya existía en la carpeta de verdad, la burbuja lo sobrescribía en su sitio, pero cifrado con su llave.
+
+**Arreglos:**
+- `electron/burbuja.cjs`:
+  - `enBurbuja()` detecta que el Studio corre dentro de la burbuja. Entonces avisa y no toca accesos directos.
+  - `rescatar()` se ejecuta al abrir, fuera de la burbuja. Descifra con la llave de la burbuja (DPAPI + AES-GCM) los permisos de Claude y las claves de voz, sean de la burbuja o de la carpeta real, y los vuelve a guardar con la llave de verdad. Nadie los ve. Las copias de la burbuja quedan como `.rescatado`.
+- Iconos con el sufijo `-r` y la ventana principal con `appId` `com.rderandom.studio.ventana`, porque Windows guardaba la hoja en blanco.
+- **Regla:** NUNCA arrancar el Studio desde una terminal de Claude. Para reiniciarlo, usar el Programador de tareas:
+  - `Register-ScheduledTask` + `Start-ScheduledTask` con `E:\A RdeRandom\RandomStudio\App\RandomStudio.exe`.
+  - Un diagnóstico fuera de la burbuja se lanza igual (`_trabajo/diag_burbuja/diag.ps1`).
