@@ -144,6 +144,20 @@ Las dictó en el gimnasio:
   - Las formas son de la mitad izquierda y se reflejan; detrás de ellas va la silueta.
   - Sale en la ficha de cada ejercicio, junto con «Cómo se hace».
   - Los muñecos animados que hacen el ejercicio quedan para más adelante, junto con sus avatares.
+- **Maniquí por cabezas (4.33.1).** Él: «maniquíes realistas con los músculos bien divididos, no orientativos… divídelo por sus cabezas».
+  - `musculos.jsx` › `CABEZAS` tiene 39 zonas, cada una con su nombre y su grupo grande:
+    - las 3 del trapecio, romboides, dorsal, redondo, infraespinoso y erectores;
+    - las 3 cabezas del deltoides y las 3 del tríceps;
+    - las 2 del bíceps, braquial, braquiorradial, flexores y extensores del antebrazo;
+    - pectoral superior y medio, serrato, recto abdominal y oblicuos;
+    - glúteo mayor y medio, y tensor de la fascia lata;
+    - recto femoral, vasto lateral y vasto medial, y aductores;
+    - bíceps femoral y semitendinoso;
+    - los 2 gemelos, sóleo y tibial.
+  - Cada ejercicio dice sus cabezas en `ejercicios.js` › `Z` (`e.z = { p, s }`). Ejemplos: el curl bayesiano es la cabeza larga, el predicador la corta y el braquial, la extensión por encima de la cabeza la cabeza larga del tríceps, el press inclinado el pectoral superior.
+  - `cabezasDe(e)`: si un ejercicio no dice sus cabezas (los propios), salen de sus músculos con `CABEZAS_DE`.
+  - `<Maniqui ej={e} />`: debajo pone «Trabaja: …» y «Ayudan: …» con los nombres de las cabezas.
+  - El dibujo es la mitad izquierda reflejada sobre una silueta (`SILUETA`). Para revisarlo: una página de prueba que monte `Maniqui` con varios ejercicios, pasada a imagen grande (el panel del navegador es pequeño).
 - **Sin `window.prompt`** (no existe en la app del PC): `ui.Pregunta`, que también usan carpetas nuevas y renombrar.
 - **Pruebas:**
   - 34 de lógica: notas que se juntan y gana la nueva, estado viejo sin `notasEj`, taquilla con espacios.

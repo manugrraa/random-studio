@@ -248,7 +248,7 @@ export function InfoEjercicio({ est, id, onCerrar, cambiarEst }) {
   return (
     <Ventana titulo={e.nombre} onCerrar={onCerrar} ancho={600}>
       <div style={{ fontSize: 13, color: "var(--text-3)" }}>{MUSCULOS[e.m]}{(e.s || []).length ? " · también " + e.s.map(x => MUSCULOS[x]).join(", ").toLowerCase() : ""} · {EQUIPOS[e.eq] || ""}</div>
-      <Maniqui principal={e.m} secundarios={e.s || []} />
+      <Maniqui ej={e} />
       {e.como && <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}><b style={{ color: "var(--text)" }}>Cómo se hace. </b>{e.como}</div>}
       {(() => { const nt = M.notasDe(est, id); return (nt.asiento || nt.nota || cambiarEst) ? (
         <div style={{ display: "flex", gap: 8, alignItems: "flex-start", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px", fontSize: 13.5, color: "var(--text-2)" }}>
