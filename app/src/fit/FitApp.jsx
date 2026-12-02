@@ -7,6 +7,11 @@ import { cargar, guardar, guardarEnCurso, hayNuevoEnNube, leerEnCurso, traerNube
 import { Boton, Ic, Logo, mmss, NARANJA, Pregunta, ROJO, Tarjeta } from "./ui";
 import { Ajustes, ApuntarPeso, DetalleEntreno, Ejercicios, Entrenador, Historial, Hoy, Progreso, registrarCrearPropio, Rutinas } from "./vistas";
 import { EntrenoEnMarcha, ResumenEntreno } from "./entreno";
+import { Avatar, Comunidad } from "./comunidad";
+import { Cuestionario } from "./cuestionario";
+import { aplicarCuestionario } from "./generador";
+import { api, salirSocial, tarjetaDe } from "./social";
+import { olvidarAqui } from "./nube";
 const { useState, useEffect, useRef, useCallback } = React;
 
 const ESTILOS = `
@@ -48,13 +53,20 @@ html,body{overscroll-behavior:none}
 @media (min-width: 821px){ .rf-solo-movil{display:none!important} .rf-fondo-ventana{align-items:center!important} .rf-ventana{border-radius:18px!important} }
 `;
 const VISTAS = [
-  { id: "hoy", nombre: "Hoy", ic: "hoy" }, { id: "rutinas", nombre: "Rutinas", ic: "rutinas" }, { id: "historial", nombre: "Historial", ic: "historial" },
-  { id: "progreso", nombre: "Progreso", ic: "progreso" }, { id: "entrenador", nombre: "Entrenador", ic: "entrenador" },
+  { id: "hoy", nombre: "Hoy", ic: "hoy" }, { id: "comunidad", nombre: "Comunidad", ic: "entrenador" }, { id: "rutinas", nombre: "Rutinas", ic: "rutinas" }, { id: "historial", nombre: "Historial", ic: "historial" },
+  { id: "progreso", nombre: "Progreso", ic: "progreso" }, { id: "entrenador", nombre: "Entrenador", ic: "chispa" },
   { id: "ejercicios", nombre: "Ejercicios", ic: "ejercicios" }, { id: "ajustes", nombre: "Ajustes", ic: "ajustes" },
 ];
 
-export function FitApp() {
+/** cuenta: «dueno» (Manu, sus equipos) o «social» (alguien que entra con su Google; sus datos van en el servidor). */
+export function FitApp({ cuenta = "dueno" }) {
   const [est, setEst] = useState(null); const estRef = useRef(null);
+  // (2-12) RandomFit compartido: quién es en la comunidad (de /api/fit «yo»; la última respuesta se guarda por si no hay red)
+  const [yo, setYo] = useState(() => { try { return JSON.parse(localStorage.getItem(cuenta === "social" ? "rf_yo_s" : "rf_yo") || "null"); } catch (e) { return null; } });
+  const [admin, setAdmin] = useState(false);
+  const [yoError, setYoError] = useState("");
+  const [cuest, setCuest] = useState(null);           // null | "completo" | "perfil"
+  const [cuestGuardando, setCuestGuardando] = useState(false), [cuestError, setCuestError] = useState("");
   const [fase, setFase] = useState("cargando");      // cargando | abierto | error
   const [aviso, setAviso] = useState("");
   const [sync, setSync] = useState("ok");            // ok | guardando | sin
@@ -91,12 +103,37 @@ export function FitApp() {
     let e = r.est;
     // (1-12) sin nube también se entrena (el gimnasio sin cobertura, o el servidor sin desplegar): se empieza con su rutina
     // aquí y, al volver la conexión, se junta con la nube por id (las rutinas iniciales tienen ids fijos: no se duplican)
-    if (!e) e = M.estadoVacio();
+    if (!e) e = cuenta === "social" ? M.estadoVacio({ sinRutinas: true }) : M.estadoVacio();
     estRef.current = e; setEst(e); setFase("abierto");
     if (r.sinConexion) { setSync("sin"); setAviso(r.error || ""); toast("Sin conexión: se guarda en este dispositivo y se sube al volver"); }
     else if (r.subir || r.nuevo) guardarYa();
   }, [guardarYa, toast]);
   useEffect(() => { abrirApp(); }, [abrirApp]);
+  const mirarYo = useCallback(async () => {
+    try {
+      const j = await api("yo");
+      setYo(j.usuario); setAdmin(!!j.admin); setYoError("");
+      try { localStorage.setItem(cuenta === "social" ? "rf_yo_s" : "rf_yo", JSON.stringify(j.usuario)); } catch (e) {}
+      return j.usuario;
+    } catch (e) { setYoError(e.message); if (e.sesion && cuenta === "social") { salirSocial(); location.reload(); } return null; }
+  }, [cuenta]);
+  useEffect(() => { if (fase === "abierto") mirarYo(); }, [fase, mirarYo]);
+  // mientras espera a que Manu le acepte: se comprueba sola cada 30 s
+  useEffect(() => { if (cuenta !== "social" || !yo || yo.estado !== "pendiente" || !yo.usuario) return; const t = setInterval(mirarYo, 30000); return () => clearInterval(t); }, [cuenta, yo, mirarYo]);
+  const terminarCuestionario = async (c) => {
+    setCuestGuardando(true); setCuestError("");
+    try {
+      const { usuario, nombre, maniqui, color, ...resto } = c;
+      const j = await api("perfil_guardar", { usuario, nombre, maniqui, cuestionario: cuest === "perfil" ? undefined : resto });
+      setYo(j.usuario); try { localStorage.setItem(cuenta === "social" ? "rf_yo_s" : "rf_yo", JSON.stringify(j.usuario)); } catch (e) {}
+      if (cuest === "completo" || !cuest) cambiar(e => aplicarCuestionario(e, resto), "Tu rutina está lista");
+      else cambiar(e => M.ponerObjeto(e, "perfil", { sexo: maniqui.sexo, ...(resto.altura ? { altura: Number(resto.altura) } : {}) }), "Perfil guardado");
+      // al momento, sin esperar: justo después del cuestionario es cuando alguien cierra la app
+      clearTimeout(tGuardar.current); await guardarYa();
+      setCuest(null);
+    } catch (e) { setCuestError(e.message); }
+    setCuestGuardando(false);
+  };
 
   // traer lo de otros equipos y reintentar lo pendiente
   useEffect(() => {
@@ -127,6 +164,9 @@ export function FitApp() {
     const final = { ...enCurso, fin: Date.now(), ejercicios: enCurso.ejercicios
       .map(({ consejo, tono, ...x }) => ({ ...x, series: x.series.filter(s => s.hecha).map(({ objetivo, ...s }) => s) })).filter(x => x.series.length) };
     setResumen({ en: final, est: estRef.current });            // los récords se miran contra lo de antes
+    // (2-12) a la comunidad, solo: la tarjeta (sin peso corporal, notas ni taquilla), si está aprobado y no lo ha apagado
+    if (yo && yo.estado === "aprobado" && yo.usuario && (estRef.current.ajustes || {}).publicar !== false)
+      api("publicar", { id: final.id, tarjeta: tarjetaDe(M, estRef.current, final, M.recordsNuevos(estRef.current, final)) }).catch(() => toast("No se pudo publicar en la comunidad (sin conexión)"));
     cambiar(e => M.poner(e, "entrenos", final));
     ponEnCurso(null); setAbierto(false);
   };
@@ -135,6 +175,22 @@ export function FitApp() {
     {fase === "cargando" && <span style={{ color: "var(--text-3)" }}>Abriendo RandomFit…</span>}
     {fase === "error" && <Tarjeta style={{ maxWidth: 420 }}><Logo /><div style={{ color: ROJO, fontSize: 14 }}>{aviso}</div><Boton tipo="naranja" onClick={abrirApp}>Reintentar</Boton></Tarjeta>}
   </div></>;
+
+  // (2-12) alguien nuevo: primero el cuestionario; luego, hasta que Manu le acepte, la espera
+  if (cuest || (cuenta === "social" && yo && !yo.usuario))
+    return <><style>{ESTILOS}</style><Cuestionario soloPerfil={cuest === "perfil"} inicial={cuest === "perfil" && yo ? { usuario: yo.usuario || "", nombre: yo.nombre || "", ...((yo.maniqui || {}).color ? { color: yo.maniqui.color } : {}), sexo: (yo.maniqui || {}).sexo || (est.perfil || {}).sexo || "hombre", altura: (est.perfil || {}).altura || "" } : {}}
+      onTerminar={terminarCuestionario} guardando={cuestGuardando} error={cuestError} /></>;
+  if (cuenta === "social" && (!yo || yo.estado !== "aprobado")) return <><style>{ESTILOS}</style>
+    <div className="rf-app" style={{ alignItems: "center", justifyContent: "center", padding: 24, flexDirection: "column", gap: 16, textAlign: "center" }}>
+      <Logo tam={30} />
+      {yo && <Avatar maniqui={yo.maniqui} tam={90} />}
+      <div style={{ fontSize: 15, color: "var(--text-2)", maxWidth: 340, lineHeight: 1.55 }}>
+        {!yo ? (yoError ? "No se pudo conectar con RandomFit: " + yoError : "Conectando…") : yo.estado === "rechazado" ? "Esta cuenta no tiene acceso a RandomFit." : <>Hola, <b style={{ color: "var(--text)" }}>{yo.nombre}</b>. Tu rutina ya está preparada. RandomFit es privado: en cuanto Manu acepte tu cuenta, entras.</>}</div>
+      <div style={{ display: "flex", gap: 8 }}>
+        <Boton tipo="naranja" onClick={mirarYo}>Comprobar ahora</Boton>
+        <Boton tipo="nada" onClick={() => { salirSocial(); olvidarAqui(); try { localStorage.removeItem("rf_yo_s"); } catch (e) {} location.reload(); }}>Salir</Boton>
+      </div>
+    </div></>;
 
   const nombreVista = (VISTAS.find(v => v.id === vista) || VISTAS[0]).nombre;
   return (
@@ -151,23 +207,39 @@ export function FitApp() {
           <span style={{ fontSize: 12, color: sync === "sin" ? ROJO : "var(--text-3)", display: "flex", alignItems: "center", gap: 5 }} title={sync === "sin" ? "Se guarda en este dispositivo y se subirá al volver la conexión" + (aviso ? " (" + aviso + ")" : "") : "Guardado en tu nube privada"}>
             <Ic n="nube" tam={15} />{sync === "guardando" ? "Guardando…" : sync === "sin" ? "Sin conexión" : "Al día"}</span>
           <span className="rf-solo-movil" style={{ display: "flex", gap: 2 }}>
+            <button onClick={() => ir("entrenador")} title="Entrenador" style={{ padding: 6, color: vista === "entrenador" ? NARANJA : "var(--text-2)" }}><Ic n="chispa" /></button>
             <button onClick={() => ir("ejercicios")} title="Ejercicios" style={{ padding: 6, color: vista === "ejercicios" ? NARANJA : "var(--text-2)" }}><Ic n="ejercicios" /></button>
             <button onClick={() => ir("ajustes")} title="Ajustes" style={{ padding: 6, color: vista === "ajustes" ? NARANJA : "var(--text-2)" }}><Ic n="ajustes" /></button>
           </span>
         </header>
         <main className="rf-contenido">
           <h1 style={{ fontSize: 22, margin: "2px 0 14px", fontWeight: 800, fontFamily: "Sora, Inter, sans-serif" }}>{nombreVista}</h1>
+          {vista === "comunidad" && (yo && yo.usuario ? <Comunidad yo={yo} admin={admin} toast={toast} />
+            : <Tarjeta titulo="Comunidad"><div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{yoError ? "No se pudo conectar con la comunidad: " + yoError : "Crea tu perfil (usuario y maniquí) para salir en el feed y ver el de los demás."}</div>
+              {!yoError && <Boton tipo="naranja" onClick={() => setCuest("perfil")} style={{ alignSelf: "flex-start" }}>Crear mi perfil</Boton>}{yoError && <Boton onClick={mirarYo} style={{ alignSelf: "flex-start" }}>Reintentar</Boton>}</Tarjeta>)}
           {vista === "hoy" && <Hoy est={est} empezar={empezar} enCurso={!!enCurso} ir={ir} abrirEntreno={setDetalle} apuntarPeso={() => setPeso(true)} />}
           {vista === "rutinas" && <Rutinas est={est} cambiar={cambiar} empezar={empezar} enCurso={!!enCurso} toast={toast} />}
           {vista === "historial" && <Historial est={est} abrirEntreno={setDetalle} />}
           {vista === "progreso" && <Progreso est={est} cambiar={cambiar} apuntarPeso={() => setPeso(true)} />}
           {vista === "entrenador" && <Entrenador est={est} cambiar={cambiar} />}
           {vista === "ejercicios" && <Ejercicios est={est} cambiar={cambiar} />}
-          {vista === "ajustes" && <Ajustes est={est} cambiar={cambiar} sync={sync} toast={toast} />}
+          {vista === "ajustes" && <>
+            {yo && yo.usuario && <Tarjeta titulo="Tu perfil en la comunidad" style={{ marginBottom: 12 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <Avatar maniqui={yo.maniqui} tam={56} />
+                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, fontSize: 16 }}>{yo.nombre}</div><div style={{ fontSize: 13, color: "var(--text-3)" }}>@{yo.usuario}</div></div>
+                <Boton peque onClick={() => setCuest("perfil")}>Cambiar</Boton>
+              </div>
+              <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, color: "var(--text-2)" }}>
+                <input type="checkbox" checked={(est.ajustes || {}).publicar !== false} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { publicar: e.target.checked }))} style={{ width: 18, height: 18 }} />
+                Publicar mis entrenos en el feed al terminarlos</label>
+              {cuenta === "social" && <Boton tipo="nada" onClick={() => { if (!confirm("¿Cerrar la sesión en este dispositivo? Tus datos siguen guardados en tu cuenta.")) return; salirSocial(); olvidarAqui(); try { localStorage.removeItem("rf_yo_s"); } catch (e) {} location.reload(); }} style={{ alignSelf: "flex-start" }}>Cerrar sesión</Boton>}
+            </Tarjeta>}
+            <Ajustes est={est} cambiar={cambiar} sync={sync} toast={toast} /></>}
         </main>
       </div>
       <nav className="rf-abajo">
-        {VISTAS.filter(v => v.id !== "ajustes" && v.id !== "ejercicios").map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><Ic n={v.ic} tam={21} />{v.nombre}</button>)}
+        {VISTAS.filter(v => v.id !== "ajustes" && v.id !== "ejercicios" && v.id !== "entrenador").map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><Ic n={v.ic} tam={21} />{v.nombre}</button>)}
       </nav>
       {enCurso && !abierto && <button className="rf-marcha" onClick={() => setAbierto(true)}>
         <Ic n="play" tam={18} relleno color="#1a0b00" /><span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{enCurso.nombre}</span>
@@ -178,7 +250,7 @@ export function FitApp() {
       {enCurso && abierto && <EntrenoEnMarcha est={est} en={enCurso} cambiar={ponEnCurso} cambiarEst={cambiar} toast={toast} onMinimizar={() => setAbierto(false)}
         onTerminar={terminar} onDescartar={() => { ponEnCurso(null); setAbierto(false); toast("Entreno cancelado: no se ha guardado nada"); }} />}
       {resumen && <ResumenEntreno est={resumen.est} en={resumen.en} onCerrar={() => setResumen(null)} />}
-      {detalle && <DetalleEntreno est={est} en={detalle} cambiar={cambiar} onCerrar={() => setDetalle(null)} />}
+      {detalle && <DetalleEntreno est={est} en={detalle} cambiar={cambiar} onCerrar={() => setDetalle(null)} onBorrado={(en) => { if (yo && yo.usuario) api("despublicar", { id: en.id }).catch(() => {}); }} />}
       {peso && <ApuntarPeso est={est} cambiar={cambiar} onCerrar={() => setPeso(false)} />}
       {toastTxt && <div style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(150px + env(safe-area-inset-bottom,0px))", zIndex: 400, background: "var(--card-2)", border: "1px solid var(--border-2)", borderRadius: 12, padding: "10px 16px", fontSize: 14, fontWeight: 600, boxShadow: "var(--sombra-2)", maxWidth: "90vw", textAlign: "center" }}>{toastTxt}</div>}
     </div></>);

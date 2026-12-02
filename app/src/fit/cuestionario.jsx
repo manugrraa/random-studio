@@ -1,0 +1,122 @@
+/* RandomFit (2-12): el cuestionario de la primera vez. Él: «un mini tutorial en el que a cada uno le pongamos una rutina
+ * predeterminada y un tiempo de descanso según para lo que quiera entrenar… se preguntará el sexo, aparte de la altura y el
+ * peso… tenemos que estar preparados para cualquier tipo de persona». Una pregunta por pantalla, pensado para el móvil.
+ * soloPerfil (Manu, que ya tiene su rutina): usuario, maniquí y datos del cuerpo; no se toca su rutina. */
+import React from "react";
+import { generarRutinas, OBJETIVOS } from "./generador";
+import { EJ } from "./ejercicios";
+import { Avatar, COLORES } from "./comunidad";
+import { Boton, Entrada, Ic, Logo, NARANJA, NARANJA_SUAVE, ROJO } from "./ui";
+const { useState, useMemo } = React;
+
+const OPC = {
+  objetivo: Object.entries(OBJETIVOS).map(([id, o]) => ({ id, nombre: o.nombre, desc: {
+    musculo: "Más masa muscular: 8-12 repeticiones y descansos de 1,5-2,5 min.", fuerza: "Mover más peso: pocas repeticiones (4-6) y descansos largos.",
+    grasa: "Pesas para no perder músculo + cardio suave al final, descansos cortos.", tonificar: "Ponerte en forma y marcar: 10-15 repeticiones, descansos de 1 min.",
+    resistencia: "Aguantar más: muchas repeticiones, descansos cortos y cardio.", salud: "Moverte, sentirte bien y cuidar las articulaciones." }[id] })),
+  nivel: [{ id: "cero", nombre: "Empiezo de cero", desc: "Nunca he entrenado o casi nada." }, { id: "algo", nombre: "Algo de experiencia", desc: "He ido al gimnasio alguna temporada." }, { id: "anos", nombre: "Llevo años", desc: "Sé hacer los ejercicios y llevar una rutina." }],
+  lugar: [{ id: "gym", nombre: "Gimnasio completo", desc: "Máquinas, poleas y mancuernas." }, { id: "pequeno", nombre: "Gimnasio pequeño", desc: "Mancuernas y alguna máquina o polea." }, { id: "casa", nombre: "En casa con mancuernas", desc: "Mancuernas y, si hay, un banco." }, { id: "nada", nombre: "Sin material", desc: "Solo con tu cuerpo." }],
+  lesiones: [{ id: "rodilla", nombre: "Rodilla" }, { id: "hombro", nombre: "Hombro" }, { id: "espalda", nombre: "Espalda baja" }, { id: "muneca", nombre: "Muñeca" }],
+};
+
+function Opciones({ lista, valor, onCambio, multiple }) {
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    {lista.map(o => { const on = multiple ? (valor || []).includes(o.id) : valor === o.id; return (
+      <button key={o.id} type="button" onClick={() => onCambio(multiple ? (on ? valor.filter(x => x !== o.id) : [...(valor || []), o.id]) : o.id)}
+        style={{ textAlign: "left", padding: "13px 14px", borderRadius: 12, border: "1.5px solid " + (on ? NARANJA : "var(--border)"), background: on ? NARANJA_SUAVE : "var(--card)", display: "flex", gap: 10, alignItems: "center" }}>
+        <div style={{ flex: 1 }}><div style={{ fontWeight: 800, fontSize: 15, color: on ? NARANJA : "var(--text)" }}>{o.nombre}</div>{o.desc && <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 2, lineHeight: 1.4 }}>{o.desc}</div>}</div>
+        {on && <Ic n="check" tam={18} color={NARANJA} grueso={3} />}
+      </button>); })}
+  </div>;
+}
+const Etiq = ({ children }) => <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-2)", margin: "4px 0 6px" }}>{children}</div>;
+
+export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, error }) {
+  const [c, setC] = useState({ sexo: "hombre", dias: 3, minutos: 60, lesiones: [], color: COLORES[0], ...inicial });
+  const pon = (k, v) => setC(x => ({ ...x, [k]: v }));
+  const pasos = soloPerfil ? ["usuario", "maniqui", "cuerpo"] : ["hola", "usuario", "maniqui", "cuerpo", "objetivo", "nivel", "dias", "lugar", "lesiones", "resumen"];
+  const [i, setI] = useState(0);
+  const paso = pasos[i];
+  const usuarioOk = /^[a-z0-9_.]{3,20}$/.test(String(c.usuario || "").trim().toLowerCase());
+  const puede = { usuario: usuarioOk && String(c.nombre || "").trim().length >= 2, objetivo: !!c.objetivo, nivel: !!c.nivel, lugar: !!c.lugar }[paso] !== false;
+  const gen = useMemo(() => paso === "resumen" ? generarRutinas(c) : null, [paso]);
+  const fin = () => onTerminar({ ...c, usuario: String(c.usuario || "").trim().toLowerCase(), nombre: String(c.nombre || "").trim(), maniqui: { color: c.color, sexo: c.sexo, pose: "" } });
+  const ultimo = i === pasos.length - 1;
+  return (
+    <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", background: "var(--bg)", color: "var(--text)", fontFamily: "Inter, system-ui, sans-serif" }}>
+      <div style={{ padding: "calc(14px + env(safe-area-inset-top,0px)) 18px 8px", display: "flex", alignItems: "center", gap: 10 }}>
+        {i > 0 ? <button onClick={() => setI(i - 1)} style={{ color: "var(--text-2)", padding: 4, background: "none", border: "none" }}><Ic n="izq" tam={22} /></button> : <span style={{ width: 30 }} />}
+        <div style={{ flex: 1, height: 5, background: "var(--card-2)", borderRadius: 99, overflow: "hidden" }}><div style={{ width: ((i + 1) / pasos.length * 100) + "%", height: "100%", background: NARANJA, transition: "width .3s" }} /></div>
+        <span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 700 }}>{i + 1}/{pasos.length}</span>
+      </div>
+      <div style={{ flex: 1, padding: "12px 20px 20px", maxWidth: 520, width: "100%", margin: "0 auto", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 14, overflowY: "auto" }}>
+        {paso === "hola" && <>
+          <div style={{ marginTop: 30 }}><Logo tam={30} /></div>
+          <h1 style={{ fontSize: 26, margin: 0, fontFamily: "Sora, Inter, sans-serif" }}>Vamos a preparar tu rutina</h1>
+          <div style={{ fontSize: 15, color: "var(--text-2)", lineHeight: 1.55 }}>Unas preguntas rápidas sobre ti, tu objetivo y dónde entrenas. Con eso te monto la rutina, los descansos y cuánto peso subir cada semana. Luego la puedes cambiar como quieras.</div>
+        </>}
+        {paso === "usuario" && <>
+          <h1 style={{ fontSize: 23, margin: 0 }}>¿Cómo te llamamos?</h1>
+          <Etiq>Tu nombre (lo ven los demás)</Etiq><Entrada autoFocus value={c.nombre || ""} onChange={e => pon("nombre", e.target.value)} placeholder="Manu" />
+          <Etiq>Tu usuario</Etiq><Entrada value={c.usuario || ""} onChange={e => pon("usuario", e.target.value.toLowerCase().replace(/\s/g, ""))} placeholder="manu.fit" autoCapitalize="none" />
+          <div style={{ fontSize: 12.5, color: c.usuario && !usuarioOk ? ROJO : "var(--text-3)" }}>De 3 a 20 letras, números, punto o guion bajo.</div>
+        </>}
+        {paso === "maniqui" && <>
+          <h1 style={{ fontSize: 23, margin: 0 }}>Tu maniquí</h1>
+          <div style={{ fontSize: 14, color: "var(--text-2)" }}>Es tu foto en RandomFit y el cuerpo con el que verás los músculos de cada ejercicio.</div>
+          <div style={{ display: "flex", justifyContent: "center", margin: "6px 0" }}><Avatar maniqui={{ color: c.color, sexo: c.sexo }} tam={120} /></div>
+          <Etiq>Sexo</Etiq>
+          <Opciones lista={[{ id: "hombre", nombre: "Hombre" }, { id: "mujer", nombre: "Mujer" }]} valor={c.sexo} onCambio={v => pon("sexo", v)} />
+          <Etiq>Color</Etiq>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+            {COLORES.map(col => <button key={col} type="button" onClick={() => pon("color", col)} style={{ width: 40, height: 40, borderRadius: 99, background: col, border: c.color === col ? "3px solid #fff" : "3px solid transparent", boxShadow: "0 0 0 1px var(--border)" }} />)}
+          </div>
+        </>}
+        {paso === "cuerpo" && <>
+          <h1 style={{ fontSize: 23, margin: 0 }}>Un poco sobre ti</h1>
+          <div style={{ fontSize: 14, color: "var(--text-2)" }}>Sirve para calcular tu proteína y seguir tu evolución. Solo lo ves tú.</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+            <div><Etiq>Edad</Etiq><Entrada inputMode="numeric" value={c.edad || ""} onChange={e => pon("edad", e.target.value.replace(/\D/g, ""))} placeholder="25" /></div>
+            <div><Etiq>Altura (cm)</Etiq><Entrada inputMode="numeric" value={c.altura || ""} onChange={e => pon("altura", e.target.value.replace(/\D/g, ""))} placeholder="175" /></div>
+            <div><Etiq>Peso (kg)</Etiq><Entrada inputMode="decimal" value={c.peso || ""} onChange={e => pon("peso", e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} placeholder="70" /></div>
+          </div>
+        </>}
+        {paso === "objetivo" && <><h1 style={{ fontSize: 23, margin: 0 }}>¿Para qué entrenas?</h1><Opciones lista={OPC.objetivo} valor={c.objetivo} onCambio={v => pon("objetivo", v)} /></>}
+        {paso === "nivel" && <>
+          <h1 style={{ fontSize: 23, margin: 0 }}>¿Cuánta experiencia tienes?</h1><Opciones lista={OPC.nivel} valor={c.nivel} onCambio={v => pon("nivel", v)} />
+          <Opciones lista={[{ id: "si", nombre: "Vuelvo después de un tiempo parado", desc: "La primera semana será de adaptación, con pesos suaves." }]} valor={c.vuelve ? ["si"] : []} multiple onCambio={v => pon("vuelve", v.includes("si"))} />
+        </>}
+        {paso === "dias" && <>
+          <h1 style={{ fontSize: 23, margin: 0 }}>¿Cuántos días a la semana?</h1>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 8 }}>
+            {[2, 3, 4, 5, 6].map(d => <button key={d} type="button" onClick={() => pon("dias", d)} style={{ padding: "16px 0", borderRadius: 12, fontSize: 20, fontWeight: 800, border: "1.5px solid " + (c.dias === d ? NARANJA : "var(--border)"), background: c.dias === d ? NARANJA_SUAVE : "var(--card)", color: c.dias === d ? NARANJA : "var(--text)" }}>{d}</button>)}
+          </div>
+          <Etiq>¿Cuánto tiempo por sesión?</Etiq>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+            {[30, 45, 60, 90].map(m => <button key={m} type="button" onClick={() => pon("minutos", m)} style={{ padding: "12px 0", borderRadius: 12, fontSize: 15, fontWeight: 800, border: "1.5px solid " + (c.minutos === m ? NARANJA : "var(--border)"), background: c.minutos === m ? NARANJA_SUAVE : "var(--card)", color: c.minutos === m ? NARANJA : "var(--text)" }}>{m} min</button>)}
+          </div>
+        </>}
+        {paso === "lugar" && <><h1 style={{ fontSize: 23, margin: 0 }}>¿Dónde entrenas?</h1><Opciones lista={OPC.lugar} valor={c.lugar} onCambio={v => pon("lugar", v)} /></>}
+        {paso === "lesiones" && <>
+          <h1 style={{ fontSize: 23, margin: 0 }}>¿Alguna zona que cuidar?</h1>
+          <div style={{ fontSize: 14, color: "var(--text-2)" }}>No te pondremos de entrada los ejercicios que más la cargan. Si tienes dolor, mejor que te vea un fisio.</div>
+          <Opciones lista={OPC.lesiones} valor={c.lesiones} multiple onCambio={v => pon("lesiones", v)} />
+          <Opciones lista={[{ id: "si", nombre: "Prefiero no usar barra libre", desc: "Máquinas, poleas y mancuernas." }]} valor={c.sinBarra ? ["si"] : []} multiple onCambio={v => pon("sinBarra", v.includes("si"))} />
+        </>}
+        {paso === "resumen" && gen && <>
+          <h1 style={{ fontSize: 23, margin: 0 }}>Tu rutina</h1>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{gen.resumen.map((r, k) => <div key={k}>· {r}</div>)}</div>
+          {gen.rutinas.map(r => <div key={r.id} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 12 }}>
+            <div style={{ fontWeight: 800, color: NARANJA }}>{r.nombre}</div>
+            <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 4, lineHeight: 1.5 }}>{r.ejercicios.map(x => (EJ[x.ej] || {}).nombre).join(" · ")}</div>
+          </div>)}
+          <div style={{ fontSize: 13, color: "var(--text-3)" }}>Las rutinas se pueden cambiar, borrar o crear nuevas cuando quieras.</div>
+        </>}
+        {error && <div style={{ color: ROJO, fontSize: 13.5 }}>{error}</div>}
+      </div>
+      <div style={{ padding: "12px 20px calc(16px + env(safe-area-inset-bottom,0px))", maxWidth: 520, width: "100%", margin: "0 auto", boxSizing: "border-box" }}>
+        <Boton tipo="naranja" style={{ width: "100%", padding: "15px", fontSize: 16 }} disabled={!puede || guardando} onClick={() => ultimo ? fin() : setI(i + 1)}>
+          {guardando ? "Guardando…" : ultimo ? (soloPerfil ? "Guardar" : "Empezar") : paso === "hola" ? "Vamos" : "Siguiente"}</Boton>
+      </div>
+    </div>);
+}

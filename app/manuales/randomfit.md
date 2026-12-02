@@ -178,11 +178,69 @@ Las dictó en el gimnasio:
     - cronómetro, temporizador de 1:30 y descanso de 3:00;
     - sin errores y nada sale de los 375 px.
 
+## RandomFit compartido: cuentas, cuestionario y feed (2-12, 4.34.0)
+Él: «con Google y mi aprobación»; «un mini tutorial en el que a cada uno le pongamos una rutina predeterminada y un descanso según para lo que quiera entrenar… preparados para cualquier tipo de persona»; «se preguntará el sexo, la altura y el peso»; «un feed… sin algoritmo, por orden».
+
+- **Quién es quién (`fit/social.js`)**
+  - **Manu = «dueno».** Sus equipos admin firman cada petición con la llave del Studio (`cabecerasEquipo`). Sus rutinas y entrenos siguen en `<MAIN>-fit`.
+  - **Los demás = «social».** Entran con «Entrar con Google» SOLO con `openid email profile`: `googleElegirCuenta(SCOPE_SOCIAL)` → `ytCanjear` → `rf_cuenta`. El token se renueva con `/api/auth/refresh`. Sus datos van en el servidor (`fit_datos`).
+  - `rf_modo` recuerda el modo del dispositivo. En `nube.js` las claves locales llevan `_s` en modo social, para que dos cuentas en el mismo móvil no se mezclen; `rf_yo` / `rf_yo_s` guardan el último «yo».
+- **Entrada (`fit/entrada.jsx` › `FitEntrada`, desde `main.jsx` para `esFit`)**
+  - La ventana del PC (`?perfil`), `rs_app_fit` o `rf_modo=dueno` → `EntradaApp` como siempre (Manu).
+  - `rf_modo=social` con cuenta → `FitApp cuenta="social"`.
+  - Si vuelve de Google con `sessionStorage.rf_social` → `canjear`.
+  - Si no, la pantalla «Entrar con Google», con «Soy el administrador» abajo.
+- **Servidor (`rderandom-backend/api/fit.js`, ruta `/api/fit` en `cloudflare/worker.mjs`)**
+  - Quién: firma de un equipo admin = `dueno`; si no, el Bearer de Google pasa por `openidconnect…/userinfo` (en caché 10 min) → `g<sub>`.
+  - Acciones:
+    - `yo` (crea la cuenta «pendiente»; la de Manu, aprobada);
+    - `perfil_guardar` (usuario único `[a-z0-9_.]{3,20}`, nombre, maniquí y cuestionario);
+    - `datos_leer`, `datos_fecha` y `datos_guardar` (máx. 4 MB);
+    - `feed` (40 por hora, `antes` para ver más; solo aprobados);
+    - `publicar` (id `<usuario>_<entreno>`: no se duplica; la tarjeta se limpia con `tarjetaLimpia`, sin peso corporal, notas ni taquilla) y `despublicar`;
+    - `perfil_de`;
+    - `admin_lista` y `admin_estado` (solo Manu; rechazar borra sus publicaciones).
+  - Tablas (migración `randomfit_social`): `fit_usuarios`, `fit_datos` y `fit_feed`, con RLS sin políticas.
+- **Cuestionario (`fit/cuestionario.jsx`)**, una pregunta por pantalla:
+  - nombre y usuario; maniquí (sexo y color);
+  - edad, altura y peso;
+  - objetivo; nivel (y si vuelve de un parón);
+  - días (2-6) y minutos (30-90);
+  - dónde entrena;
+  - lesiones y «sin barra libre»;
+  - al final, el resumen de su rutina.
+  - Con `soloPerfil` (Manu, desde Comunidad «Crear mi perfil» o Ajustes «Cambiar») solo pide usuario, maniquí y cuerpo, y no toca su rutina.
+  - Al terminar, `aplicarCuestionario` y guardado AL MOMENTO.
+- **Generador (`fit/generador.js`)**
+  - `POOL` de huecos por movimiento × lugar (gym, pequeño, casa, nada) y `EVITAR` por lesión.
+  - Reparto: 2-3 días cuerpo completo · 4 torso/pierna · 5 empuje/tirón/pierna + torso/pierna · 6 empuje/tirón/pierna ×2. Sin material, siempre cuerpo completo; en casa con 5-6 días, torso/pierna + cuerpo completo.
+  - `OBJETIVOS`: series, reps y descanso de los básicos y del resto, y cardio al final (cinta, o «Caminar rápido» en casa).
+  - Si empieza de cero: una serie menos y máximo 5 ejercicios. Los minutos limitan los ejercicios.
+  - `plan` = día → id de la rutina (`rutinaDeHoy` lo acepta).
+  - `modoFases`: «adaptacion» (semana 1, si empieza de cero o vuelve) o «ninguna» (progresión, con una descarga cada 8 semanas). Manu sigue con «manu».
+  - Ejercicios nuevos de casa y sin material: flexiones, press con mancuernas, press inclinado con mancuernas, press de hombro con mancuernas, extensión de tríceps con mancuerna, sentadilla goblet, sentadilla, zancadas, peso muerto rumano con mancuernas, puente de glúteo, elevación de talones, superman y caminar.
+- **Comunidad (`fit/comunidad.jsx`, pestaña «Comunidad»)**
+  - Feed por hora, con «Actualizar» y «Ver más»; nada de sondeos.
+  - `TarjetaFeed`: maniquí, nombre, rutina, minutos, kg, series, récords y ejercicios.
+  - Perfil de cada uno al tocar su nombre.
+  - Solo Manu ve «Gente»: Aprobar / Rechazar / Quitar.
+  - `Avatar`: el busto del maniquí en su color.
+  - Al terminar un entreno se publica solo (Ajustes › «Publicar mis entrenos»); borrar un entreno lo despublica.
+  - Una cuenta pendiente ve «Hola… en cuanto Manu acepte tu cuenta, entras» y se comprueba sola cada 30 s.
+- **Pruebas (2-12)**
+  - 15 del generador, recorriendo las 1.080 combinaciones (objetivo × lugar × días × nivel × minutos): rutinas = días, ningún día con menos de 3 ejercicios, sin repetidos, plan completo, rodilla sin extensión, fuerza 4-6 con 3 min, cardio al final, de cero con 2 series, fases y la rutina de cada día de una persona nueva; y Manu sigue igual. Las 34 de antes siguen bien.
+  - En el navegador a 375 px, con un `/api/fit` falso (`window.__rfApiFalsa`):
+    - Ana rellena el cuestionario → espera → Manu crea su perfil y la aprueba en Gente;
+    - Manu entrena y sale en el feed;
+    - Ana entra con su rutina (adaptación, maniquí de mujer), entrena y salen las dos tarjetas por hora;
+    - la pantalla de entrada; sin errores y nada sale de los 375 px.
+  - Dos fallos encontrados y arreglados: el cuestionario automático no aplicaba la rutina, y las dos cuentas compartían la copia local.
+- **Lo que hace ÉL**
+  - Desplegar el Worker (el login de wrangler caduca): `npx wrangler@4.169.1 deploy --config "E:\A RdeRandom\RandomStudio\rderandom-backend\cloudflare\wrangler.toml"`.
+  - Si la app de Google OAuth sigue en «Testing», añadir el correo de cada amigo como usuario de prueba (Google Cloud › Pantalla de consentimiento de OAuth › Usuarios de prueba); si no, Google no les deja entrar.
+
 ## Pendiente
-- **Red social de RandomFit** (2-12, lo pidió él; esperando que elija las credenciales):
-  - un feed de los entrenos terminados de un grupo privado, por orden de llegada y sin algoritmo;
-  - al terminar, se sube solo;
-  - fotos de perfil con maniquíes de colores en poses de gimnasio.
+- Fotos de perfil con maniquíes de colores en **poses** de gimnasio (ahora es el busto en su color).
 - Lo que él vaya pidiendo al usarla.
 - Revisar la rutina cuando haya 2-3 semanas de datos: con `datosParaClaude` o leyendo la copia `-fit`.
 - Su peso real: se apunta en la app.
