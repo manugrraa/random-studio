@@ -269,6 +269,20 @@ Las dictó en el gimnasio:
   - sin errores y nada sale de los 375 px.
   - El servidor hay que desplegarlo (lo hace ÉL).
 
+## Responder y dar like a los comentarios (2-12, 4.35.1)
+Él: «y responder a los comentarios y dar like a los comentarios».
+- **Servidor**
+  - `fit_comentarios.respuesta_a` (una respuesta cuelga SIEMPRE del comentario de arriba: un solo nivel, como Instagram).
+  - Tabla `fit_likes_com`; migración `randomfit_respuestas_likes_comentarios`.
+  - `comentar { id, texto, respuesta_a }` y `like_com { cid, si }`.
+  - `comentarios` devuelve `respuesta_a`, `likes` y `megusta` de cada uno.
+  - Borrar un comentario borra sus respuestas (en cascada).
+- **App (`comunidad.jsx › Comentarios`)**
+  - Debajo de cada comentario: «Responder» y «Borrar»; a la derecha, el corazón con su número (cambia al momento y se deshace si falla).
+  - «Responder» pone «@usuario » delante (si no es tuyo) y «Respondiendo a X ×» encima de la caja.
+  - Las respuestas salen sangradas debajo de su comentario. Las @menciones van en naranja.
+- **Pruebas** (375 px, `/api/fit` falso): responder con mención, responder a una respuesta (cuelga del de arriba), like al comentario; sin errores.
+
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
 - Poses del avatar.
