@@ -52,7 +52,10 @@ const q = new URLSearchParams(location.search);
 if (esChat || ((esCash || esFit) && q.get("perfil"))) usarPerfilPuesto(q.get("perfil"));     // (el perfil de la ventana principal: su sesión de YouTube)
 // vuelta de Google al pedir entrar con una cuenta (pantalla de perfiles)
 const codigoEntrar = q.get("state") === "rs_entrar" ? q.get("code") : null;
-if (codigoEntrar) history.replaceState(null, "", location.pathname);
+// (2-12) RandomFit / RandomCash: Google vuelve a la raíz; se deja la dirección en su página (fit.html / cash.html). Si no,
+// al recargar se abría RandomStudio (él: «le he dado a actualizar y me ha llevado a Random Studio, sin fit.html»)
+const paginaApp = esFit ? "fit.html" : esCash ? "cash.html" : null;
+if (codigoEntrar) history.replaceState(null, "", paginaApp && !location.hash && !/\.html$/i.test(location.pathname) ? location.pathname.replace(/[^/]*$/, paginaApp) : location.pathname);
 // vuelta de Google dentro de un perfil (o la renovación silenciosa en un iframe): directo a la app, que recoge el token
 const vueltaGoogle = !codigoEntrar && (/access_token=|[?&#]code=|error=/.test(location.hash + location.search) || window.self !== window.top);
 

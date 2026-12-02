@@ -108,6 +108,18 @@ export function fase(est, iso = hoyISO()) {
 }
 
 /** La rutina que toca hoy según el plan de la semana y la fase. */
+/** (2-12) Lo que sale en la casilla de un día: el plan de Manu guarda letras («A»); el de la gente nueva, el id de la rutina
+ *  (se veía el id entero, «rmx6i9vfq…», saliéndose de la semana). De una rutina: lo de antes de « · » si es corto, o su inicial. */
+export function letraPlan(est, v) {
+  if (!v) return "";
+  const r = vivas(est.rutinas).find(x => x.id === v);
+  if (!r) return String(v).slice(0, 2);
+  const pre = String(r.nombre || "").split("·")[0].trim();
+  return (pre && pre.length <= 2 ? pre : String(r.nombre || "?").trim().charAt(0)).toUpperCase();
+}
+/** El nombre de lo que toca ese día (para el texto del entrenador). */
+export function nombrePlan(est, v) { const r = vivas(est.rutinas).find(x => x.id === v); return r ? r.nombre : v; }
+
 export function rutinaDeHoy(est, iso = hoyISO()) {
   const f = fase(est, iso), letra = (est.ajustes.plan || {})[diaSemana(iso)];
   if (!letra) return null;
@@ -334,7 +346,7 @@ export function datosParaClaude(est, iso = hoyISO()) {
   const p = est.perfil || {}, peso = vivas(est.medidas).filter(m => m.peso).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
   lineas.push("PERFIL: altura " + (p.altura || "?") + " cm; peso " + (peso ? peso.peso + " kg (" + peso.fecha + ")" : "sin apuntar") + "; nacimiento " + (p.nacimiento || "?") + "; objetivo: " + (p.objetivo || "") + ".");
   lineas.push("FASE: " + f.nombre + " — " + f.texto);
-  lineas.push("PLAN SEMANAL: " + Object.entries(est.ajustes.plan || {}).map(([d, l]) => DIAS[d] + " " + l).join(", ") + ". Objetivo " + est.ajustes.diasObjetivo + " días (mínimo " + est.ajustes.diasMinimo + ").");
+  lineas.push("PLAN SEMANAL: " + Object.entries(est.ajustes.plan || {}).map(([d, l]) => DIAS[d] + " " + nombrePlan(est, l)).join(", ") + ". Objetivo " + est.ajustes.diasObjetivo + " días (mínimo " + est.ajustes.diasMinimo + ").");
   lineas.push("RUTINAS:");
   for (const r of vivas(est.rutinas)) lineas.push("- [" + ((vivas(est.carpetas).find(c => c.id === r.carpeta) || {}).nombre || "") + "] " + r.nombre + ": " + (r.ejercicios || []).map(x => ejercicio(est, x.ej).nombre + " " + (x.series || []).filter(s => s.t !== "a").length + "x" + (x.rango ? x.rango.join("-") : "")).join("; "));
   lineas.push("ENTRENOS DE LAS ÚLTIMAS 8 SEMANAS (" + ult.length + "):");
