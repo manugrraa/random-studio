@@ -33,68 +33,93 @@ export const CABEZAS_DE = {
 };
 
 // ------------------------------------------------------------------ el dibujo (mitad izquierda; el centro es x = 100)
-const SILUETA = "M100 48 L93 48 Q92 56 90 58 Q78 60 68 63 Q56 66 53 78 Q50 92 51 104 Q48 120 48 134 Q46 148 46 158 Q44 174 44 188 Q43 198 47 204 Q53 206 55 198 Q56 184 59 168 Q61 152 63 140 Q65 124 67 108 L70 120 Q72 140 74 156 Q72 170 72 182 Q68 200 70 226 Q71 252 76 278 Q74 292 76 304 Q76 326 79 346 Q80 356 79 362 Q74 368 78 372 L93 372 Q94 362 92 352 Q94 330 94 306 Q95 294 95 284 Q98 256 98 228 Q99 214 100 206 Z";
-
+// (2-12, él: «hazlos visualmente agradables, fluidos, conectados entre sí… no habrá huecos en el cuerpo sin músculos»)
+// Cada músculo es una ZONA más grande de lo que se ve, recortada por la silueta (la del brazo o la del cuerpo): así los
+// músculos encajan unos con otros sin huecos y las líneas de separación salen limpias. Lo que no es músculo: la cabeza,
+// las manos y los pies. Al estar recortadas, las mismas zonas valen para el maniquí de hombre y el de mujer (él: «las
+// mujeres también se tienen que sentir representadas»): solo cambia la silueta.
+const SIL = {
+  hombre: {
+    cuerpo: "M100 44 L93 44 Q92 54 89 57 Q79 59 69 62 Q57 65 53 76 Q50 90 54 104 L67 110 Q71 130 74 152 Q73 168 72 180 Q67 198 69 224 Q70 250 75 278 Q73 292 75 304 Q75 326 78 346 Q80 356 79 362 Q73 368 77 373 L93 373 Q94 362 92 352 Q94 330 94 306 Q95 294 95 284 Q98 256 98 228 Q99 214 100 206 Z",
+    brazo: "M54 96 Q49 108 49 122 Q46 138 46 152 Q43 172 43 188 Q42 198 46 204 Q52 207 55 199 Q57 183 60 167 Q62 151 64 139 Q66 123 67 110 Z",
+  },
+  mujer: {
+    cuerpo: "M100 46 L94 46 Q93 55 90 58 Q81 60 73 63 Q62 66 59 77 Q57 90 60 104 L69 110 Q72 124 75 140 Q76 152 73 162 Q66 182 66 204 Q66 232 72 262 Q73 278 75 290 Q73 302 75 314 Q76 332 79 348 Q80 357 79 362 Q74 368 78 373 L93 373 Q94 362 92 352 Q94 332 94 312 Q95 298 95 288 Q98 262 98 232 Q99 216 100 208 Z",
+    brazo: "M59 96 Q54 108 54 122 Q52 138 51 152 Q49 172 49 188 Q48 198 52 204 Q57 206 60 199 Q61 183 63 167 Q65 151 66 139 Q68 123 69 110 Z",
+    pecho: "M98 84 Q86 82 76 88 Q70 96 72 106 Q78 114 90 112 Q97 110 99 104",
+  },
+};
+// [cabeza, zona, "b" = recortada por el brazo]; el orden importa: lo de después tapa lo de antes
 const DELANTE = [
-  ["esterno", "M91 44 Q93 54 98 64 L100 63 Q97 52 94 43 Z"],
-  ["trap_sup", "M90 52 Q80 58 70 63 Q80 64 90 61 Q94 58 95 56 Z"],
-  ["delt_lat", "M68 63 Q57 65 54 76 Q52 90 55 104 Q59 96 60 84 Q61 72 70 64 Z"],
-  ["delt_ant", "M71 64 Q62 70 61 84 Q60 96 56 104 Q66 98 71 88 Q75 78 76 68 Z"],
-  ["pec_sup", "M99 64 Q88 64 80 66 Q74 70 72 80 L99 82 Z"],
-  ["pec_med", "M99 82 L72 82 Q70 94 74 104 Q84 112 99 110 Z"],
-  ["serrato", "M73 106 Q70 112 72 118 L76 116 Q73 122 75 127 L79 124 Q77 130 80 134 L82 112 Z"],
-  ["oblicuo", "M84 112 Q78 128 80 148 Q80 166 86 182 L89 180 Q88 160 89 140 Q89 124 88 112 Z"],
-  ["abs", "M99 113 L90 113 Q89 118 90 124 L99 124 Z"],
-  ["abs", "M99 126 L90 126 Q89 132 90 138 L99 138 Z"],
-  ["abs", "M99 140 L90 140 Q89 146 90 152 L99 152 Z"],
-  ["abs", "M99 154 L90 154 Q89 170 92 186 Q96 192 99 194 Z"],
-  ["bic_larga", "M57 100 Q51 116 52 132 Q54 142 60 145 Q60 124 61.5 102 Z"],
-  ["bic_corta", "M62.5 102 Q61.5 124 61 145 Q67 142 68 130 Q69 112 66.5 102 Z"],
-  ["braquial", "M54 134 Q52 142 55 150 L59 146 Q57 140 57 136 Z"],
-  ["braquiorradial", "M53 150 Q48 164 47 180 L51 182 Q55 166 58 152 Z"],
-  ["flexores", "M58 152 Q55 168 52 184 L57 186 Q62 170 64 150 Q61 148 58 152 Z"],
-  ["tensor", "M76 182 Q72 192 72 204 L77 206 Q79 194 82 184 Z"],
-  ["vasto_lat", "M78 206 Q71 230 73 256 Q75 272 80 282 Q81 262 83 240 Q85 220 85 204 Z"],
-  ["recto_fem", "M86 200 Q83 222 83 246 Q84 264 88 278 Q92 262 92 240 Q93 218 92 200 Z"],
-  ["vasto_med", "M93 248 Q97 260 96 278 Q91 284 88 280 Q92 266 93 248 Z"],
-  ["aductores", "M99 206 L94 204 Q93 226 93 246 Q97 236 99 226 Z"],
-  ["tibial", "M79 298 Q75 322 79 348 L85 348 Q87 322 85 298 Z"],
-  ["gem_med", "M87 296 Q96 314 92 342 L86 340 Q87 316 87 296 Z"],
+  ["esterno", "M86 36 L100 36 L100 70 L92 70 Q89 56 86 36 Z"],
+  ["trap_sup", "M92 42 Q76 52 56 58 L54 72 Q72 70 94 66 Z"],
+  ["oblicuo", "M56 96 L95 98 L95 208 Q78 198 58 178 Z"],
+  ["serrato", "M64 100 L86 104 L86 138 L81 136 L78 129 L74 131 L71 123 L66 125 Z"],
+  ["pec_sup", "M100 60 L60 62 Q58 76 64 86 Q82 84 100 88 Z"],
+  ["pec_med", "M100 86 Q82 82 62 86 Q58 100 66 110 Q82 118 100 116 Z"],
+  ["abs", "M100 114 L88 114 Q87 121 88 129 L100 129 Z"],
+  ["abs", "M100 129 L88 129 Q87 136 88 144 L100 144 Z"],
+  ["abs", "M100 144 L88 144 Q87 151 88 159 L100 159 Z"],
+  ["abs", "M100 159 L88 159 Q87 182 92 198 L100 206 Z"],
+  ["tensor", "M54 166 Q72 178 87 202 L84 228 Q68 220 54 216 Z"],
+  ["aductores", "M100 190 Q92 194 88 206 Q86 240 90 272 L100 270 Z"],
+  ["vasto_lat", "M52 196 Q70 206 80 228 Q82 268 84 306 L56 306 Z"],
+  ["recto_fem", "M78 198 Q90 198 95 216 Q98 254 92 300 Q86 304 82 300 Q78 258 76 224 Q75 208 78 198 Z"],
+  ["vasto_med", "M100 232 Q95 238 93 254 Q92 278 86 302 Q92 308 100 306 Z"],
+  ["tibial", "M54 298 Q72 290 90 296 L90 360 L54 360 Z"],
+  ["gem_med", "M86 294 Q96 292 100 297 L100 358 Q92 356 89 340 Q86 316 86 294 Z"],
+  ["braquiorradial", "M32 140 Q46 146 58 148 Q56 172 52 194 Q42 196 32 194 Z", "b"],
+  ["flexores", "M56 146 Q66 144 78 140 L78 194 L50 194 Z", "b"],
+  ["braquial", "M34 124 Q46 132 52 154 L34 154 Z", "b"],
+  ["bic_larga", "M36 88 L61.5 88 L61 152 Q50 150 36 140 Z", "b"],
+  ["bic_corta", "M60.5 88 L78 88 L78 140 Q70 152 60 152 Z", "b"],
+  ["delt_lat", "M68 58 Q46 60 42 84 Q42 102 52 116 Q61 98 63 82 Z"],
+  ["delt_ant", "M74 60 Q62 64 60 82 Q58 100 52 116 Q68 108 73 92 Q78 76 78 64 Z"],
 ];
 const DETRAS = [
-  ["trap_sup", "M100 46 L93 48 Q90 58 82 60 Q76 62 70 63 L86 66 L100 66 Z"],
-  ["trap_med", "M100 66 L86 66 L74 68 Q80 76 88 80 L100 84 Z"],
-  ["trap_inf", "M100 84 L93 82 Q94 100 100 118 Z"],
-  ["romboides", "M93 82 L88 79 Q85 90 86 100 L96 108 Q94 96 93 82 Z"],
-  ["delt_post", "M70 63 Q58 65 55 78 Q53 92 57 104 Q63 94 68 84 Q72 74 74 67 Z"],
-  ["infra", "M75 69 Q69 78 70 92 L84 96 Q86 86 86 78 Q81 74 75 69 Z"],
-  ["dorsal", "M84 97 L70 94 L68 105 Q66 120 70 136 Q76 150 88 160 L94 152 Q90 128 90 110 L86 98 Z"],
-  ["redondo", "M70 92 Q64 96 66 104 Q73 104 80 97 L84 96 Z"],
-  ["erectores", "M100 118 L95 112 Q91 136 91 160 Q93 172 100 176 Z"],
-  ["tri_lat", "M56 102 Q50 118 52 134 L58 139 Q58 120 60.5 102 Z"],
-  ["tri_larga", "M61.5 102 Q60 120 59 139 L66.5 138 Q69 120 66.5 102 Z"],
-  ["tri_med", "M57 139 Q57 146 60 149 L66 145 L66 139 Z"],
-  ["extensores", "M53 150 Q48 166 48 182 L53 184 Q58 168 59 150 Z"],
-  ["flexores", "M60 150 Q60 168 56 184 L60 186 Q65 170 65 150 Z"],
-  ["glut_med", "M76 172 Q72 182 74 192 L88 186 L90 172 Q82 168 76 172 Z"],
-  ["glut_may", "M100 180 L90 184 L74 194 Q72 212 86 220 Q96 222 100 214 Z"],
-  ["bic_fem", "M78 224 Q72 250 76 280 L84 282 Q84 254 87 226 Z"],
-  ["semitend", "M89 224 Q88 254 87 282 L93 280 Q98 254 97 226 Z"],
-  ["aductores", "M100 220 L97 224 L97 246 Z"],
-  ["gem_lat", "M78 296 Q72 314 76 338 L85 336 Q85 316 85 298 Z"],
-  ["gem_med", "M87 296 Q97 314 93 340 L85 336 Q87 316 87 296 Z"],
-  ["soleo", "M78 340 Q79 352 83 358 L90 358 Q93 348 92 342 L85 338 Z"],
+  ["dorsal", "M54 90 L97 94 L97 178 Q80 180 66 170 Q58 152 56 130 Z"],
+  ["erectores", "M100 100 L90 104 Q88 140 90 184 L100 188 Z"],
+  ["infra", "M58 68 Q76 64 91 74 L90 102 Q74 104 60 100 Z"],
+  ["redondo", "M56 94 Q60 106 70 108 Q78 104 84 100 Q78 94 72 94 Z"],
+  ["romboides", "M100 68 L86 72 Q83 90 84 106 L100 114 Z"],
+  ["trap_inf", "M100 82 L92 82 Q93 104 100 126 Z"],
+  ["trap_med", "M100 60 L56 62 Q60 70 64 74 Q82 82 100 88 Z"],
+  ["trap_sup", "M100 36 L91 40 Q89 54 79 58 L54 62 Q78 64 100 66 Z"],
+  ["glut_med", "M52 162 Q76 152 98 166 L96 200 Q74 200 52 206 Z"],
+  ["bic_fem", "M52 210 Q70 222 88 220 Q86 262 88 306 L54 306 Z"],
+  ["semitend", "M100 214 Q90 216 86 224 Q84 262 88 306 L100 306 Z"],
+  ["glut_may", "M100 176 Q92 178 88 182 Q72 184 60 192 Q58 216 80 228 Q96 230 100 222 Z"],
+  ["soleo", "M54 330 L100 330 L100 360 L54 360 Z"],
+  ["gem_lat", "M54 298 Q70 288 86 292 L86 344 Q72 340 60 326 Z"],
+  ["gem_med", "M86 292 Q96 290 100 296 L100 344 Q94 352 86 344 Z"],
+  ["extensores", "M32 144 Q46 148 58 150 Q56 172 52 194 Q42 196 32 194 Z", "b"],
+  ["flexores", "M56 148 Q66 146 78 142 L78 194 L50 194 Z", "b"],
+  ["tri_med", "M58 132 Q68 138 78 132 L76 156 Q64 158 56 152 Z", "b"],
+  ["tri_lat", "M36 88 L58.5 88 L58 144 Q46 142 36 134 Z", "b"],
+  ["tri_larga", "M57.5 88 L78 88 L78 138 Q68 146 58 144 Z", "b"],
+  ["delt_post", "M68 58 Q46 60 42 84 Q42 102 52 116 Q66 104 72 86 Q78 70 78 62 Z"],
 ];
 
-function Cuerpo({ formas, color, etiqueta }) {
+let _n = 0;
+function Cuerpo({ formas, color, etiqueta, sexo, delante }) {
+  const id = React.useMemo(() => "rfm" + (++_n), []);
+  const sil = SIL[sexo] || SIL.hombre;
   const mitad = (espejo) => <g transform={espejo ? "translate(200,0) scale(-1,1)" : undefined}>
-    <path d={SILUETA} fill={BASE} stroke={BORDE} strokeWidth="1" />
-    {formas.map(([m, d], i) => <path key={i} d={d} fill={color(m)} stroke={BORDE} strokeWidth="1.1" strokeLinejoin="round" />)}
+    {/* el fondo es del color del músculo (si dos zonas no encajan al milímetro, no se ve hueco); manos y pies, aparte */}
+    <path d={sil.cuerpo} fill={INACTIVO} stroke={BORDE} strokeWidth="1.2" />
+    <path d={sil.brazo} fill={INACTIVO} stroke={BORDE} strokeWidth="1.2" />
+    {formas.map(([m, d, b], i) => <path key={i} d={d} fill={color(m)} stroke={BORDE} strokeWidth="1.1" strokeLinejoin="round" clipPath={"url(#" + id + (b ? "b" : "c") + ")"} />)}
+    <path d="M28 194 L82 194 L82 214 L28 214 Z" fill={BASE} stroke={BORDE} strokeWidth="1.1" clipPath={"url(#" + id + "b)"} />
+    <path d="M50 358 L102 358 L102 380 L50 380 Z" fill={BASE} stroke={BORDE} strokeWidth="1.1" clipPath={"url(#" + id + "c)"} />
+    {sexo === "mujer" && delante && <path d={sil.pecho} fill="none" stroke={BORDE} strokeWidth="1.3" strokeLinecap="round" />}
+    <path d={sil.cuerpo} fill="none" stroke={BORDE} strokeWidth="1.4" /><path d={sil.brazo} fill="none" stroke={BORDE} strokeWidth="1.4" />
   </g>;
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, flex: 1, minWidth: 0 }}>
-      <svg viewBox="38 6 124 372" style={{ width: "100%", maxWidth: 160, height: "auto", display: "block" }}>
-        <ellipse cx="100" cy="27" rx="15" ry="19" fill={BASE} stroke={BORDE} strokeWidth="1" />
+      <svg viewBox="36 4 128 374" style={{ width: "100%", maxWidth: 160, height: "auto", display: "block" }}>
+        <defs><clipPath id={id + "c"}><path d={sil.cuerpo} /></clipPath><clipPath id={id + "b"}><path d={sil.brazo} /></clipPath></defs>
+        <ellipse cx="100" cy="25" rx={sexo === "mujer" ? 14 : 15} ry="19" fill={BASE} stroke={BORDE} strokeWidth="1.2" />
+        {sexo === "mujer" && <path d="M86 22 Q86 2 100 4 Q114 2 114 22 Q118 40 112 50 L110 34 Q100 26 90 34 L88 50 Q82 40 86 22 Z" fill="#1e1e23" stroke={BORDE} strokeWidth="1" />}
         {mitad(false)}{mitad(true)}
       </svg>
       <span style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em" }}>{etiqueta}</span>
@@ -111,7 +136,7 @@ export function cabezasDe(e) {
 }
 
 /** El maniquí de un ejercicio. */
-export function Maniqui({ ej, leyenda = true }) {
+export function Maniqui({ ej, leyenda = true, sexo = "hombre" }) {
   const { p, s } = cabezasDe(ej);
   const color = (m) => p.includes(m) ? ROJO_F : s.includes(m) ? ROJO_S : INACTIVO;
   const nada = !p.length;
@@ -119,8 +144,8 @@ export function Maniqui({ ej, leyenda = true }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", gap: 8, justifyContent: "center", filter: nada ? "grayscale(1)" : "none" }}>
-        <Cuerpo formas={DELANTE} color={color} etiqueta="Delante" />
-        <Cuerpo formas={DETRAS} color={color} etiqueta="Detrás" />
+        <Cuerpo formas={DELANTE} color={color} etiqueta="Delante" sexo={sexo} delante />
+        <Cuerpo formas={DETRAS} color={color} etiqueta="Detrás" sexo={sexo} />
       </div>
       {leyenda && (nada ? <div style={{ fontSize: 12.5, color: "var(--text-3)", textAlign: "center" }}>Cardio: trabaja el corazón, no un músculo en concreto.</div>
         : <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5, color: "var(--text-2)", lineHeight: 1.4 }}>

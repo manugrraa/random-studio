@@ -248,7 +248,7 @@ export function InfoEjercicio({ est, id, onCerrar, cambiarEst }) {
   return (
     <Ventana titulo={e.nombre} onCerrar={onCerrar} ancho={600}>
       <div style={{ fontSize: 13, color: "var(--text-3)" }}>{MUSCULOS[e.m]}{(e.s || []).length ? " · también " + e.s.map(x => MUSCULOS[x]).join(", ").toLowerCase() : ""} · {EQUIPOS[e.eq] || ""}</div>
-      <Maniqui ej={e} />
+      <Maniqui ej={e} sexo={(est.perfil || {}).sexo === "mujer" ? "mujer" : "hombre"} />
       {e.como && <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}><b style={{ color: "var(--text)" }}>Cómo se hace. </b>{e.como}</div>}
       {(() => { const nt = M.notasDe(est, id); return (nt.asiento || nt.nota || cambiarEst) ? (
         <div style={{ display: "flex", gap: 8, alignItems: "flex-start", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px", fontSize: 13.5, color: "var(--text-2)" }}>
@@ -479,6 +479,9 @@ export function Ajustes({ est, cambiar, sync, toast }) {
           <Campo etiqueta="Altura (cm)"><Entrada inputMode="numeric" value={p.altura || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { altura: n(e.target.value) }))} /></Campo>
           <Campo etiqueta="Nacimiento"><Entrada type="date" value={p.nacimiento || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { nacimiento: e.target.value }))} /></Campo>
         </div>
+        {/* (2-12) él: «se preguntará el sexo… las mujeres también se tienen que sentir representadas en el maniquí» */}
+        <Campo etiqueta="Sexo" ayuda="El maniquí de cada ejercicio sale con tu cuerpo."><Seg valor={p.sexo === "mujer" ? "mujer" : "hombre"} onCambio={v => cambiar(x => M.ponerObjeto(x, "perfil", { sexo: v }))}
+          opciones={[{ id: "hombre", nombre: "Hombre" }, { id: "mujer", nombre: "Mujer" }]} /></Campo>
         <Campo etiqueta="Objetivo"><Entrada value={p.objetivo || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { objetivo: e.target.value }))} /></Campo>
       </Tarjeta>
       <Tarjeta titulo="Entrenos">
