@@ -77,7 +77,7 @@ export function rutinasIniciales() {
 export function estadoVacio() {
   const r = rutinasIniciales(), t = ahora();
   return {
-    v: 1, rutinas: r.rutinas, carpetas: r.carpetas, entrenos: [], medidas: [], propios: [], borrados: {},
+    v: 1, rutinas: r.rutinas, carpetas: r.carpetas, entrenos: [], medidas: [], propios: [], borrados: {}, notasEj: {},
     perfil: { altura: 178, nacimiento: "", objetivo: "Recuperar la masa y la dureza de antes, y superarlas", cambio: t },
     // plan: qué rutina toca cada día (0 = lunes); inicio: el día que volvió (marca las fases)
     ajustes: { inicio: "2026-12-01", diasObjetivo: 5, diasMinimo: 4, plan: { 0: "A", 1: "B", 2: "C", 4: "D", 5: "E" }, descansoDefecto: 90, cambio: t },
@@ -116,6 +116,10 @@ export function borrar(est, campo, id) {
   return { ...est, [campo]: (est[campo] || []).filter(y => y.id !== id), borrados: { ...(est.borrados || {}), [id]: ahora() } };
 }
 export function ponerObjeto(est, campo, cambios) { return { ...est, [campo]: { ...(est[campo] || {}), ...cambios, cambio: ahora() } }; }
+/** (2-12, él: «en cada ejercicio puedas poner notas, y una que venga ya para la altura del asiento») las notas que se quedan
+ *  con el ejercicio (no con un entreno): salen cada vez que lo haces. { asiento, nota } */
+export const notasDe = (est, ejId) => ((est && est.notasEj) || {})[ejId] || {};
+export function ponerNotas(est, ejId, cambios) { return { ...est, notasEj: { ...(est.notasEj || {}), [ejId]: { ...notasDe(est, ejId), ...cambios, cambio: ahora() } } }; }
 
 const LISTAS = ["rutinas", "carpetas", "entrenos", "medidas", "propios"];
 export function juntar(a, b) {
@@ -133,6 +137,10 @@ export function juntar(a, b) {
     out[campo] = [...m.values()].filter(x => !(borrados[x.id] && borrados[x.id] >= (x.cambio || 0)));
   }
   for (const campo of ["perfil", "ajustes"]) out[campo] = ((b[campo] || {}).cambio || 0) > ((a[campo] || {}).cambio || 0) ? b[campo] : a[campo];
+  // (2-12) las notas de cada ejercicio (altura del asiento…): por ejercicio, gana la más nueva
+  const notas = { ...(a.notasEj || {}) };
+  for (const [k, v] of Object.entries(b.notasEj || {})) if (!notas[k] || (v && (v.cambio || 0) > (notas[k].cambio || 0))) notas[k] = v;
+  out.notasEj = notas;
   out.entrenos.sort((x, y) => (y.inicio || 0) - (x.inicio || 0));
   return out;
 }
@@ -274,7 +282,7 @@ export function propuesta(est, rEj, opc = {}) {
 }
 
 /** Empezar un entreno desde una rutina (con los pesos que propone el entrenador) o vacío. */
-export function nuevoEntreno(est, rutina, iso = hoyISO()) {
+export function nuevoEntreno(est, rutina, iso = hoyISO(), taquilla = "") {
   const f = fase(est, iso), t = ahora();
   const ejercicios = rutina ? (rutina.ejercicios || []).map(rEj => {
     const p = propuesta(est, rEj, { fase: f, carpeta: rutina.carpeta });
@@ -282,7 +290,7 @@ export function nuevoEntreno(est, rutina, iso = hoyISO()) {
     return { id: uid("ee"), ej: rEj.ej, rango: rEj.rango, descanso: rEj.descanso, nota: rEj.nota || "", consejo: p.texto, tono: p.tono,
       series: (rEj.series || []).map((s, i) => { const r = s.t === "a" ? null : p.reps[n++]; return { t: s.t || "n", kg: p.kgs[i] != null ? p.kgs[i] : s.kg, reps: null, objetivo: s.t === "a" ? 10 : (r ? Math.min(rEj.rango ? rEj.rango[1] : r + 1, r + 1) : (rEj.rango ? rEj.rango[0] : null)), hecha: false }; }) };
   }) : [];
-  return { id: uid("en"), nombre: rutina ? rutina.nombre : "Entreno libre", rutinaId: rutina ? rutina.id : null, inicio: t, fin: null, fecha: iso, ejercicios, nota: "", fase: f.id };
+  return { id: uid("en"), nombre: rutina ? rutina.nombre : "Entreno libre", rutinaId: rutina ? rutina.id : null, inicio: t, fin: null, fecha: iso, ejercicios, nota: "", fase: f.id, taquilla: String(taquilla || "").trim() };
 }
 export function ejercicioParaEntreno(est, ejId) {
   const e = ejercicio(est, ejId), ult = ultimaSesion(est, ejId);

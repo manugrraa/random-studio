@@ -30,6 +30,9 @@ const P = {
   carpeta: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   buscar: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
   chispa: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
+  llave: "M7 15.5a3.5 3.5 0 1 1 3.4-4.5H21v3h-2v2.5h-3V14h-5.6A3.5 3.5 0 0 1 7 15.5z",
+  nota: "M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h6",
+  pausa: "M8 5v14M16 5v14",
 };
 export function Ic({ n, tam = 18, color = "currentColor", grueso = 2, relleno }) {
   return <svg width={tam} height={tam} viewBox="0 0 24 24" fill={relleno ? color : "none"} stroke={color} strokeWidth={grueso} strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", display: "block" }}><path d={P[n] || ""} /></svg>;
@@ -72,6 +75,18 @@ export function Ventana({ titulo, onCerrar, children, ancho = 480, pie }) {
         {pie && <div style={{ padding: "12px 18px calc(14px + env(safe-area-inset-bottom, 0px))", borderTop: "1px solid var(--border)", display: "flex", gap: 8 }}>{pie}</div>}
       </div>
     </div>);
+}
+
+/** (2-12) pedir un texto o un número en una ventana propia: window.prompt no existe en la app de escritorio (Electron). */
+export function Pregunta({ titulo, texto, inicial = "", placeholder, numerico, aceptar = "Guardar", onAceptar, onCerrar, extra }) {
+  const [v, setV] = useState(inicial == null ? "" : String(inicial));
+  return (
+    <Ventana titulo={titulo} onCerrar={onCerrar} ancho={420} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton>
+      <Boton tipo="naranja" style={{ flex: 1 }} onClick={() => onAceptar(v.trim())}>{aceptar}</Boton></>}>
+      {texto && <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>{texto}</div>}
+      <Entrada autoFocus value={v} inputMode={numerico ? "numeric" : undefined} placeholder={placeholder} onChange={e => setV(e.target.value)} onKeyDown={e => { if (e.key === "Enter") onAceptar(v.trim()); }} />
+      {extra}
+    </Ventana>);
 }
 
 export function Campo({ etiqueta, children, ayuda }) {

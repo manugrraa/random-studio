@@ -2,7 +2,8 @@
 import React from "react";
 import * as M from "./modelo";
 import { EQUIPOS, GRUPOS, MUSCULOS } from "./ejercicios";
-import { AMARILLO, AZUL, Barras, BarraObjetivo, Boton, Campo, Cifra, Entrada, fechaCorta, fechaLarga, Ic, Linea, miles, NARANJA, NARANJA_SUAVE, ROJO, Selector, Seg, Tarjeta, Vacio, Ventana, VERDE } from "./ui";
+import { AMARILLO, AZUL, Barras, BarraObjetivo, Boton, Campo, Cifra, Entrada, fechaCorta, fechaLarga, Ic, Linea, miles, NARANJA, NARANJA_SUAVE, Pregunta, ROJO, Selector, Seg, Tarjeta, Vacio, Ventana, VERDE } from "./ui";
+import { Maniqui } from "./musculos";
 const { useState, useMemo } = React;
 
 const resumenRutina = (est, r) => { const ms = new Set((r.ejercicios || []).map(x => MUSCULOS[M.ejercicio(est, x.ej).m]).filter(Boolean)); return [...ms].slice(0, 5).join(" · "); };
@@ -83,10 +84,11 @@ export function FilaEntreno({ est, e, onClick }) {
 // ================================================================== RUTINAS
 export function Rutinas({ est, cambiar, empezar, enCurso, toast }) {
   const [editar, setEditar] = useState(null);
+  const [pregunta, setPregunta] = useState(null);      // (2-12) nueva carpeta / renombrar (window.prompt no existe en la app del PC)
   const carpetas = M.vivas(est.carpetas).sort((a, b) => (a.orden || 0) - (b.orden || 0));
   const sinCarpeta = M.vivas(est.rutinas).filter(r => !carpetas.some(c => c.id === r.carpeta));
   const grupos = [...carpetas.map(c => ({ c, rs: M.vivas(est.rutinas).filter(r => r.carpeta === c.id) })), ...(sinCarpeta.length ? [{ c: { id: "", nombre: "Sin carpeta" }, rs: sinCarpeta }] : [])];
-  const nuevaCarpeta = () => { const n = prompt("Nombre de la carpeta"); if (n && n.trim()) cambiar(e => M.poner(e, "carpetas", { id: M.uid("c"), nombre: n.trim(), orden: carpetas.length }), "Carpeta creada"); };
+  const nuevaCarpeta = () => setPregunta({ titulo: "Nueva carpeta", aceptar: "Crear", onAceptar: (n) => { if (n) cambiar(e => M.poner(e, "carpetas", { id: M.uid("c"), nombre: n, orden: carpetas.length }), "Carpeta creada"); setPregunta(null); } });
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -98,10 +100,9 @@ export function Rutinas({ est, cambiar, empezar, enCurso, toast }) {
         <div key={c.id || "sin"} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <Ic n="carpeta" tam={16} color="var(--text-3)" /><b style={{ fontSize: 14, color: "var(--text-2)", flex: 1 }}>{c.nombre}</b>
-            {c.id && <button title="Renombrar o borrar la carpeta" style={{ color: "var(--text-3)" }} onClick={() => {
-              const n = prompt("Nombre de la carpeta (vacío para borrarla; sus rutinas quedan sin carpeta)", c.nombre); if (n == null) return;
-              if (!n.trim()) cambiar(e => M.borrar(e, "carpetas", c.id), "Carpeta borrada"); else cambiar(e => M.poner(e, "carpetas", { ...c, nombre: n.trim() }));
-            }}><Ic n="lapiz" tam={15} /></button>}
+            {c.id && <button title="Renombrar o borrar la carpeta" style={{ color: "var(--text-3)" }} onClick={() => setPregunta({ titulo: "Carpeta", inicial: c.nombre,
+              texto: "Déjalo vacío para borrar la carpeta (sus rutinas se quedan, sin carpeta).",
+              onAceptar: (n) => { if (!n) cambiar(e => M.borrar(e, "carpetas", c.id), "Carpeta borrada"); else cambiar(e => M.poner(e, "carpetas", { ...c, nombre: n })); setPregunta(null); } })}><Ic n="lapiz" tam={15} /></button>}
           </div>
           <div className="rf-rejilla">
             {rs.sort((a, b) => (a.orden || 0) - (b.orden || 0)).map(r => (
@@ -119,6 +120,7 @@ export function Rutinas({ est, cambiar, empezar, enCurso, toast }) {
             {!rs.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>Carpeta vacía.</div>}
           </div>
         </div>))}
+      {pregunta && <Pregunta {...pregunta} onCerrar={() => setPregunta(null)} />}
       {editar && <EditarRutina est={est} rutina={editar} onCerrar={() => setEditar(null)}
         onGuardar={(r) => { const { nueva, ...x } = r; cambiar(e => M.poner(e, "rutinas", x), "Rutina guardada"); setEditar(null); }}
         onBorrar={(r) => { if (!confirm("¿Borrar la rutina «" + r.nombre + "»? Los entrenos que hiciste con ella se quedan.")) return; cambiar(e => M.borrar(e, "rutinas", r.id), "Rutina borrada"); setEditar(null); }}
@@ -222,15 +224,38 @@ function CrearEjercicio({ inicial, onCerrar, onCrear }) {
     </Ventana>);
 }
 
-export function InfoEjercicio({ est, id, onCerrar }) {
+/** (2-12) él: «en cada ejercicio puedas poner notas, y una de las notas que venga ya para escribir la altura del asiento».
+ *  Se quedan con el ejercicio (no con un entreno) y salen cada vez que lo haces. */
+export function NotasEjercicio({ est, id, cambiarEst, onCerrar }) {
+  const e = M.ejercicio(est, id), nt = M.notasDe(est, id);
+  const [asiento, setAsiento] = useState(nt.asiento || ""), [nota, setNota] = useState(nt.nota || "");
+  const guardar = () => { cambiarEst(x => M.ponerNotas(x, id, { asiento: asiento.trim(), nota: nota.trim() }), "Notas guardadas"); onCerrar(); };
+  return (
+    <Ventana titulo={"Notas · " + e.nombre} onCerrar={onCerrar} ancho={460} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="naranja" onClick={guardar} style={{ flex: 1 }}>Guardar</Boton></>}>
+      <Campo etiqueta="Altura del asiento" ayuda="El número o la posición de la máquina (por ejemplo 4, o «agujero 6»)."><Entrada autoFocus value={asiento} onChange={ev => setAsiento(ev.target.value)} placeholder="4" /></Campo>
+      <Campo etiqueta="Notas" ayuda="Respaldo, agarre, en qué máquina, lo que notes…">
+        <textarea value={nota} onChange={ev => setNota(ev.target.value)} rows={4} placeholder="Respaldo en la 2, agarre neutro…"
+          style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 16, fontFamily: "inherit", resize: "vertical" }} /></Campo>
+    </Ventana>);
+}
+
+export function InfoEjercicio({ est, id, onCerrar, cambiarEst }) {
   const e = M.ejercicio(est, id), ss = M.sesionesDe(est, id), rec = M.records(est, id);
   const [ver, setVer] = useState("e1rm");
+  const [notas, setNotas] = useState(false);
   const pts = ss.slice().reverse().map(s => ({ x: fechaCorta(s.fecha), y: ver === "e1rm" ? Math.round(s.mejorE1 * 10) / 10 : ver === "peso" ? s.pesoMax : ver === "vol" ? s.vol : s.repsMax, info: s.normales.map(y => (y.kg ? M.kgTxt(y.kg) + "×" : "") + (y.reps || 0)).join(" · ") }));
   const conPeso = e.tipo === "peso";
   return (
     <Ventana titulo={e.nombre} onCerrar={onCerrar} ancho={600}>
       <div style={{ fontSize: 13, color: "var(--text-3)" }}>{MUSCULOS[e.m]}{(e.s || []).length ? " · también " + e.s.map(x => MUSCULOS[x]).join(", ").toLowerCase() : ""} · {EQUIPOS[e.eq] || ""}</div>
-      {e.como && <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>{e.como}</div>}
+      <Maniqui principal={e.m} secundarios={e.s || []} />
+      {e.como && <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}><b style={{ color: "var(--text)" }}>Cómo se hace. </b>{e.como}</div>}
+      {(() => { const nt = M.notasDe(est, id); return (nt.asiento || nt.nota || cambiarEst) ? (
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: "10px 12px", fontSize: 13.5, color: "var(--text-2)" }}>
+          <Ic n="nota" tam={16} /><div style={{ flex: 1, minWidth: 0, lineHeight: 1.5 }}>{nt.asiento ? <b style={{ color: "var(--text)" }}>Asiento {nt.asiento}. </b> : null}{nt.nota || (!nt.asiento ? "Sin notas (altura del asiento, agarre…)." : "")}</div>
+          {cambiarEst && <Boton peque onClick={() => setNotas(true)}>{nt.asiento || nt.nota ? "Cambiar" : "Añadir"}</Boton>}
+        </div>) : null; })()}
+      {notas && <NotasEjercicio est={est} id={id} cambiarEst={cambiarEst} onCerrar={() => setNotas(false)} />}
       {ss.length > 0 ? <>
         {conPeso && <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
           <Cifra peque etiqueta="1RM estimado" valor={M.kgTxt(Math.round(rec.e1rm * 10) / 10) + " kg"} />
@@ -249,7 +274,7 @@ export function InfoEjercicio({ est, id, onCerrar }) {
     </Ventana>);
 }
 
-export function Ejercicios({ est }) {
+export function Ejercicios({ est, cambiar }) {
   const [q, setQ] = useState(""), [m, setM] = useState(""), [info, setInfo] = useState(null);
   const norm = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const hechos = useMemo(() => { const c = {}; for (const e of M.terminados(est)) for (const x of e.ejercicios || []) if ((x.series || []).some(M.cuenta)) c[x.ej] = (c[x.ej] || 0) + 1; return c; }, [est]);
@@ -266,7 +291,7 @@ export function Ejercicios({ est }) {
           {hechos[e.id] ? <span style={{ fontSize: 12, color: "var(--text-3)" }}>{hechos[e.id]} {hechos[e.id] === 1 ? "vez" : "veces"}</span> : null}
           <Ic n="der" tam={16} color="var(--text-3)" /></button>)}
       </Tarjeta>
-      {info && <InfoEjercicio est={est} id={info} onCerrar={() => setInfo(null)} />}
+      {info && <InfoEjercicio est={est} id={info} onCerrar={() => setInfo(null)} cambiarEst={cambiar} />}
     </div>);
 }
 
@@ -366,7 +391,7 @@ export function Progreso({ est, cambiar, apuntarPeso }) {
         {usados.length ? <Selector value={ej || ""} onChange={e => setEj(e.target.value || null)}><option value="">Elige un ejercicio…</option>{usados.map(id => <option key={id} value={id}>{M.ejercicio(est, id).nombre}</option>)}</Selector>
           : <div style={{ fontSize: 13, color: "var(--text-3)" }}>Aún no hay ejercicios hechos.</div>}
       </Tarjeta>
-      {ej && <InfoEjercicio est={est} id={ej} onCerrar={() => setEj(null)} />}
+      {ej && <InfoEjercicio est={est} id={ej} onCerrar={() => setEj(null)} cambiarEst={cambiar} />}
     </div>);
 }
 
