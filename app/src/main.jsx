@@ -10,6 +10,7 @@ import { EntradaApp } from "./entrada_app";
 import { FitEntrada } from "./fit/entrada";   // (2-12) RandomFit compartido: Manu como siempre; los demás, con su Google   // (1-12) RandomCash y RandomFit, aparte: sin pantalla de perfiles
 import { PantallaBloqueo, PantallaPerfiles, comprobarAcceso, entrarEnPerfil, usarPerfilPuesto } from "./perfiles";
 import { AvisoActualizacion, publicarSiToca } from "./actualizar";
+import { iniciarActualizarWeb } from "./actualizar_web";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
 import { iniciarCola } from "./cola_reachit";
 import { iniciarIdeasFondo } from "./ideas_nube";   // (1-12) las ideas con la nube también de fondo (para el móvil)
@@ -58,6 +59,8 @@ const paginaApp = esFit ? "fit.html" : esCash ? "cash.html" : null;
 if (codigoEntrar) history.replaceState(null, "", paginaApp && !location.hash && !/\.html$/i.test(location.pathname) ? location.pathname.replace(/[^/]*$/, paginaApp) : location.pathname);
 // vuelta de Google dentro de un perfil (o la renovación silenciosa en un iframe): directo a la app, que recoge el token
 const vueltaGoogle = !codigoEntrar && (/access_token=|[?&#]code=|error=/.test(location.hash + location.search) || window.self !== window.top);
+// (2-12, 4.38.4) la web publicada se pone al día sola (Safari enseñaba la versión vieja guardada)
+iniciarActualizarWeb({ saltarArranque: !!codigoEntrar || vueltaGoogle });
 
 // v3.26: todos los perfiles abren la MISMA app; cambia la cuenta (datos, Google y carpetas)
 function Inicio() {

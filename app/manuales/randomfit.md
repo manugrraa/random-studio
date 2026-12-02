@@ -368,6 +368,16 @@ Las dictó en el gimnasio:
 - **Entrenador › Tu semana:** con plan de ids, el selector ofrece todas sus rutinas (antes salía vacío). El texto de las fases de Manu y el del «objetivo 5 días» solo salen en su modo.
 - **`main.jsx`:** Google vuelve siempre a la raíz (`/random-studio/?code=…&state=rs_entrar`). Al limpiar la dirección se deja en `fit.html` (o `cash.html`) si se estaba entrando en esa app. Antes se quedaba en la raíz y al recargar se perdía `sessionStorage.rf_app` → RandomStudio.
 
+## La web se pone al día sola (2-12, 4.38.4)
+Él, en Safari, seguía viendo los ids después de publicar el arreglo. GitHub Pages deja guardar la página 10 min (`Cache-Control: max-age=600`) y la web no tenía forma de saber que había otra versión.
+- `npm run publicar` escribe también **`version.json`** (`{ version }`) en la raíz del repo, y se para si la build no lleva la versión de `package.json` (evita publicar una build vieja, como pasó con la 4.38.3).
+- **`src/actualizar_web.js`** (lo arranca `main.jsx`; solo en la web publicada, ni en el escritorio ni en vite) mira ese archivo sin caché al abrir y al volver a la página (como mucho cada 2 min):
+  - **al abrir**, si hay una más nueva: baja la página con `cache: "reload"` (para que Safari guarde la nueva) y recarga sola;
+  - **al volver** a la app (puede haber un entreno a medias): aviso arriba «Hay una versión nueva · Actualizar»;
+  - si tras recargar sigue la vieja (la red aún la sirve), solo el aviso; nunca en bucle (`sessionStorage.rs_web_recarga`);
+  - viniendo de Google (`?code=`) no recarga al abrir, para no cortar la entrada.
+- Vale para las tres páginas: `index.html`, `cash.html` y `fit.html`. No toca Supabase.
+
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
 - Poses del avatar.
