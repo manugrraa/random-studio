@@ -34,6 +34,7 @@ const P = {
   llave: "M7 15.5a3.5 3.5 0 1 1 3.4-4.5H21v3h-2v2.5h-3V14h-5.6A3.5 3.5 0 0 1 7 15.5z",
   nota: "M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h6",
   pausa: "M8 5v14M16 5v14",
+  escudo: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4",
   corazon: "M12 20s-7-4.4-9.3-8.6C1 8 3 4.5 6.6 4.5c2.1 0 3.5 1.2 4.4 2.6 1-1.4 2.4-2.6 4.4-2.6C19 4.5 21 8 19.3 11.4 17 15.6 12 20 12 20z",
   comentario: "M4 5h16v11H9l-5 4z",
 };
@@ -93,7 +94,7 @@ export function Ventana({ titulo, onCerrar, children, ancho = 480, pie }) {
           <button onClick={onCerrar} style={{ color: "var(--text-3)", padding: 6 }} title="Cerrar"><Ic n="x" /></button>
         </div>
         <div style={{ overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", padding: "6px 16px 18px", display: "flex", flexDirection: "column", gap: 14, minHeight: 0, flex: "1 1 auto" }}>{children}</div>
-        {pie && <div style={{ padding: conTeclado ? "10px 12px" : "12px 16px max(14px, env(safe-area-inset-bottom, 0px))", borderTop: "1px solid var(--border)", display: "flex", gap: 8, flex: "none", alignItems: "center" }}>{pie}</div>}
+        {pie && <div style={{ padding: conTeclado ? "10px 12px" : "12px 16px max(14px, env(safe-area-inset-bottom, 0px))", borderTop: "1px solid var(--border)", display: "flex", flexWrap: "wrap", gap: 8, flex: "none", alignItems: "center" }}>{pie}</div>}
       </div>
     </div>);
   return typeof document !== "undefined" ? createPortal(cuerpo, document.body) : cuerpo;
@@ -119,10 +120,11 @@ export const estiloInput = { background: "var(--card)", border: "1px solid var(-
 export const Entrada = React.forwardRef((p, ref) => <input ref={ref} {...p} style={{ ...estiloInput, ...(p.style || {}) }} onKeyDown={e => { e.stopPropagation(); p.onKeyDown && p.onKeyDown(e); }} />);
 export const Selector = ({ children, ...p }) => <select {...p} style={{ ...estiloInput, ...(p.style || {}) }}>{children}</select>;
 
-export function Seg({ opciones, valor, onCambio }) {
-  return <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: 3, overflowX: "auto" }}>
+/** envolver: en vez de desplazarse de lado, las opciones bajan de línea (para 4 o más opciones largas en el móvil). */
+export function Seg({ opciones, valor, onCambio, envolver }) {
+  return <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: 3, ...(envolver ? { flexWrap: "wrap" } : { overflowX: "auto" }) }}>
     {opciones.map(o => { const on = o.id === valor; return <button key={o.id} type="button" onClick={() => onCambio(o.id)}
-      style={{ flex: 1, borderRadius: 8, padding: "7px 10px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", background: on ? NARANJA_SUAVE : "transparent", color: on ? NARANJA : "var(--text-2)" }}>{o.nombre}</button>; })}
+      style={{ flex: envolver ? "1 1 auto" : 1, borderRadius: 8, padding: opciones.length > 4 ? "7px 4px" : "7px 10px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", background: on ? NARANJA_SUAVE : "transparent", color: on ? NARANJA : "var(--text-2)" }}>{o.nombre}</button>; })}
   </div>;
 }
 

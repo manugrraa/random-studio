@@ -10,7 +10,7 @@ import { api } from "./social";
 import { Boton, Entrada, fechaCorta, Ic, miles, mmss, NARANJA, NARANJA_SUAVE, ROJO, Tarjeta, Vacio, Ventana, VERDE } from "./ui";
 const { useState, useEffect, useCallback } = React;
 
-import { Avatar, COLORES } from "./avatar";
+import { Avatar, COLORES, Nombre } from "./avatar";
 export { Avatar, COLORES };
 
 const hace = (iso) => {
@@ -21,7 +21,7 @@ const hace = (iso) => {
 };
 
 /** Una tarjeta del feed: quién, la rutina, duración, volumen, los ejercicios y los récords. */
-export function TarjetaFeed({ fila, usuario, onPerfil, yo, admin, toast }) {
+export function TarjetaFeed({ fila, usuario, onPerfil, yo, admin, toast, onBorrada }) {
   const t = fila.tarjeta || {}, u = usuario || {};
   const [todo, setTodo] = useState(false);
   // (2-12) él: «que se pueda dar like y comentar»
@@ -32,17 +32,25 @@ export function TarjetaFeed({ fila, usuario, onPerfil, yo, admin, toast }) {
     catch (e) { setMegusta(!si); setLikes(n => Math.max(0, n + (si ? -1 : 1))); toast && toast(e.message); }
   };
   const ejs = t.ejercicios || [];
+  const [menu, setMenu] = useState(false);
+  // (2-12) el administrador modera el feed: puede borrar cualquier publicación
+  const borrarPub = async () => { setMenu(false); if (!confirm("¿Borrar esta publicación del feed? (El entreno sigue en el historial de esa persona.)")) return;
+    try { await api("admin_borrar_publicacion", { id: fila.id }); toast && toast("Publicación borrada"); onBorrada && onBorrada(fila.id); } catch (e) { toast && toast(e.message); } };
   return (
     <Tarjeta pad={14}>
-      <button onClick={() => onPerfil && onPerfil(fila.usuario_id)} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", background: "none", border: "none", color: "inherit", padding: 0 }}>
-        <Avatar maniqui={u.maniqui} tam={42} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 800, fontSize: 15 }}>{u.nombre || u.usuario || "Alguien"}</div>
-          <div style={{ fontSize: 12, color: "var(--text-3)" }}>{u.usuario ? "@" + u.usuario + " · " : ""}{hace(fila.creado)}</div>
-        </div>
-      </button>
-      <div style={{ fontWeight: 800, fontSize: 17 }}>{t.nombre || "Entreno"}</div>
-      <div style={{ display: "flex", gap: 18, fontSize: 13, color: "var(--text-2)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+        <button onClick={() => onPerfil && onPerfil(fila.usuario_id)} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", background: "none", border: "none", color: "inherit", padding: 0, flex: 1, minWidth: 0 }}>
+          <Avatar maniqui={u.maniqui} tam={42} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <Nombre u={u} estilo={{ fontWeight: 800, fontSize: 15 }} />
+            <div style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.usuario ? "@" + u.usuario + " · " : ""}{hace(fila.creado)}</div>
+          </div>
+        </button>
+        {admin && <button onClick={() => setMenu(!menu)} title="Opciones" style={{ background: "none", border: "none", color: "var(--text-3)", fontSize: 20, lineHeight: 1, padding: "2px 6px" }}>⋯</button>}
+      </div>
+      {menu && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Boton peque tipo="rojo" icono="basura" onClick={borrarPub}>Borrar publicación</Boton><Boton peque tipo="nada" onClick={() => setMenu(false)}>Cancelar</Boton></div>}
+      <div style={{ fontWeight: 800, fontSize: 17, overflowWrap: "anywhere" }}>{t.nombre || "Entreno"}</div>
+      <div style={{ display: "flex", gap: "6px 18px", fontSize: 13, color: "var(--text-2)", flexWrap: "wrap" }}>
         <span><b style={{ color: "var(--text)", fontSize: 15 }}>{t.min || 0}</b> min</span>
         <span><b style={{ color: "var(--text)", fontSize: 15 }}>{miles(t.vol || 0)}</b> kg</span>
         <span><b style={{ color: "var(--text)", fontSize: 15 }}>{t.series || 0}</b> {t.series === 1 ? "serie" : "series"}</span>
@@ -51,8 +59,8 @@ export function TarjetaFeed({ fila, usuario, onPerfil, yo, admin, toast }) {
         {t.records.map((r, i) => <span key={i} style={{ display: "flex", gap: 6 }}><Ic n="trofeo" tam={14} /> <span><b>{r.nombre}</b>: {(r.que || []).join(", ")}</span></span>)}</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
         {(todo ? ejs : ejs.slice(0, 4)).map((e, i) => (
-          <div key={i} style={{ fontSize: 13.5, display: "flex", gap: 8 }}>
-            <span style={{ flex: 1, minWidth: 0, color: "var(--text)" }}>{e.nombre}</span>
+          <div key={i} style={{ fontSize: 13.5, display: "flex", gap: 8, minWidth: 0 }}>
+            <span style={{ flex: 1, minWidth: 0, color: "var(--text)", overflowWrap: "anywhere" }}>{e.nombre}</span>
             <span style={{ color: "var(--text-3)", whiteSpace: "nowrap" }}>{(e.series || []).filter(s => s.t !== "a").length} × {(() => { const ss = (e.series || []).filter(s => s.t !== "a"); const m = ss.reduce((a, s) => (s.kg || 0) > (a.kg || 0) ? s : a, ss[0] || {}); return e.tipo === "cardio" ? (m.min || 0) + " min" : e.tipo === "tiempo" ? (m.seg || 0) + " s" : (m.kg ? String(m.kg).replace(".", ",") + " kg × " : "") + (m.reps || 0); })()}</span>
           </div>))}
         {ejs.length > 4 && <button onClick={() => setTodo(!todo)} style={{ alignSelf: "flex-start", fontSize: 12.5, color: NARANJA, fontWeight: 700, background: "none", border: "none", padding: 0 }}>{todo ? "Ver menos" : "Ver los " + ejs.length + " ejercicios"}</button>}
@@ -101,7 +109,7 @@ function Comentarios({ fila, titulo, yo, admin, toast, onCerrar, onCuenta }) {
     <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", marginLeft: hijo ? 44 : 0 }}>
       <Avatar maniqui={u.maniqui} tam={hijo ? 28 : 34} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13 }}><b>{u.nombre || u.usuario || "Alguien"}</b> <span style={{ color: "var(--text-3)" }}>· {hace(c.creado)}</span></div>
+        <div style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}><Nombre u={u} estilo={{ fontWeight: 700, fontSize: 13 }} /> <span style={{ color: "var(--text-3)", whiteSpace: "nowrap" }}>· {hace(c.creado)}</span></div>
         <div style={{ fontSize: 14.5, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{String(c.texto).split(/(@[a-z0-9_.]+)/).map((p, i) => p.startsWith("@") ? <b key={i} style={{ color: NARANJA }}>{p}</b> : p)}</div>
         <div style={{ display: "flex", gap: 16, marginTop: 4, fontSize: 12.5, fontWeight: 700, color: "var(--text-3)" }}>
           <button onClick={() => responder(c)} style={{ background: "none", border: "none", padding: 0, color: "inherit", fontWeight: 700 }}>Responder</button>
@@ -142,45 +150,18 @@ function PerfilDe({ id, onCerrar, yo, admin, toast }) {
       {u && <>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <Avatar maniqui={u.maniqui} tam={72} />
-          <div><div style={{ fontWeight: 800, fontSize: 19 }}>{u.nombre}</div><div style={{ color: "var(--text-3)", fontSize: 13 }}>@{u.usuario}</div>
+          <div style={{ minWidth: 0 }}><Nombre u={u} estilo={{ fontWeight: 800, fontSize: 19 }} /><div style={{ color: "var(--text-3)", fontSize: 13 }}>@{u.usuario}</div>
             <div style={{ color: "var(--text-2)", fontSize: 13, marginTop: 4 }}>{d.feed.length} {d.feed.length === 1 ? "entreno publicado" : "entrenos publicados"}</div></div>
         </div>
-        {d.feed.map(f => <TarjetaFeed key={f.id} fila={f} usuario={u} yo={yo} admin={admin} toast={toast} />)}
+        {d.feed.map(f => <TarjetaFeed key={f.id} fila={f} usuario={u} yo={yo} admin={admin} toast={toast} onBorrada={(id) => setD(x => ({ ...x, feed: x.feed.filter(y => y.id !== id) }))} />)}
         {!d.feed.length && <Vacio icono="historial" texto="Todavía no ha publicado ningún entreno." />}
       </>}
     </Ventana>);
 }
 
-/** Manu: quién pide entrar y quién está dentro. */
-function Gente({ toast }) {
-  const [lista, setLista] = useState(null), [error, setError] = useState("");
-  const cargar = useCallback(() => api("admin_lista").then(j => setLista(j.usuarios)).catch(e => setError(e.message)), []);
-  useEffect(() => { cargar(); }, [cargar]);
-  const poner = async (u, estado) => { try { await api("admin_estado", { id: u.id, estado }); toast(estado === "aprobado" ? (u.nombre || u.email) + " ya puede entrar" : "Rechazada"); cargar(); } catch (e) { toast(e.message); } };
-  if (error) return <Tarjeta titulo="Gente"><div style={{ color: ROJO, fontSize: 13.5 }}>{error}</div></Tarjeta>;
-  if (!lista) return null;
-  const pend = lista.filter(u => u.estado === "pendiente"), dentro = lista.filter(u => u.estado === "aprobado" && u.id !== "dueno"), fuera = lista.filter(u => u.estado === "rechazado");
-  const fila = (u, botones) => (
-    <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid var(--border)" }}>
-      <Avatar maniqui={u.maniqui} tam={38} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}>{u.nombre || u.nombre_google || "Sin nombre"}{u.usuario ? <span style={{ color: "var(--text-3)", fontWeight: 500 }}> · @{u.usuario}</span> : null}</div>
-        <div style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.email || ""}</div>
-      </div>
-      {botones}
-    </div>);
-  return (
-    <Tarjeta titulo={"Gente" + (pend.length ? " · " + pend.length + " " + (pend.length === 1 ? "solicitud" : "solicitudes") : "")} accion={<button onClick={cargar} style={{ color: "var(--text-3)", background: "none", border: "none" }}><Ic n="reloj" tam={15} /></button>}>
-      {pend.map(u => fila(u, <div style={{ display: "flex", gap: 6 }}><Boton peque tipo="verde" onClick={() => poner(u, "aprobado")}>Aprobar</Boton><Boton peque tipo="rojo" onClick={() => poner(u, "rechazado")}>Rechazar</Boton></div>))}
-      {!pend.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>Nadie esperando. Cuando alguien entre con su Google en fit.html, saldrá aquí para que lo apruebes.</div>}
-      {dentro.length > 0 && <><div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", textTransform: "uppercase", marginTop: 4 }}>Dentro ({dentro.length})</div>
-        {dentro.map(u => fila(u, <Boton peque tipo="nada" onClick={() => { if (confirm("¿Quitar a " + (u.nombre || u.email) + "? Se borran sus publicaciones del feed.")) poner(u, "rechazado"); }}>Quitar</Boton>))}</>}
-      {fuera.length > 0 && <><div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", textTransform: "uppercase", marginTop: 4 }}>Rechazados ({fuera.length})</div>
-        {fuera.map(u => fila(u, <Boton peque onClick={() => poner(u, "aprobado")}>Aprobar</Boton>))}</>}
-    </Tarjeta>);
-}
-
-export function Comunidad({ yo, admin, toast }) {
+export function Comunidad({ yo, admin, toast, irAdmin }) {
+  const [pendientes, setPendientes] = useState(0);
+  useEffect(() => { if (admin) api("admin_resumen").then(j => setPendientes(j.resumen.pendientes)).catch(() => {}); }, [admin]);
   const [feed, setFeed] = useState(null), [us, setUs] = useState({}), [error, setError] = useState(""), [cargando, setCargando] = useState(false), [fin, setFin] = useState(false), [perfil, setPerfil] = useState(null);
   const cargar = useCallback(async (mas) => {
     setCargando(true); setError("");
@@ -194,18 +175,19 @@ export function Comunidad({ yo, admin, toast }) {
   useEffect(() => { cargar(false); }, []);   // eslint-disable-line
   return (
     <div className="rf-rejilla">
-      <div style={{ display: "flex", flexDirection: "column", gap: 12, gridColumn: admin ? "auto" : "1 / -1", minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12, gridColumn: "1 / -1", minWidth: 0, maxWidth: 680, width: "100%", margin: "0 auto" }}>
+        {admin && pendientes > 0 && <button onClick={irAdmin} style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderRadius: 12, border: "1px solid rgba(251,191,36,.4)", background: "rgba(251,191,36,.1)", color: "#FBBF24", fontWeight: 800, fontSize: 14, textAlign: "left" }}>
+          <span style={{ flex: 1 }}>{pendientes} {pendientes === 1 ? "persona quiere entrar" : "personas quieren entrar"}</span><span>Abrir el panel</span></button>}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
           <Avatar maniqui={yo && yo.maniqui} tam={36} />
-          <div style={{ flex: 1, fontSize: 13.5, color: "var(--text-2)" }}>Al terminar un entreno se publica aquí solo. Por orden de llegada, sin algoritmo.</div>
+          <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, color: "var(--text-2)" }}>Al terminar un entreno se publica aquí solo. Por orden de llegada, sin algoritmo.</div>
           <Boton peque onClick={() => cargar(false)} disabled={cargando}>{cargando ? "…" : "Actualizar"}</Boton>
         </div>
         {error && <div style={{ color: ROJO, fontSize: 13.5 }}>{error}</div>}
-        {feed && feed.map(f => <TarjetaFeed key={f.id} fila={f} usuario={us[f.usuario_id]} onPerfil={setPerfil} yo={yo} admin={admin} toast={toast} />)}
+        {feed && feed.map(f => <TarjetaFeed key={f.id} fila={f} usuario={us[f.usuario_id]} onPerfil={setPerfil} yo={yo} admin={admin} toast={toast} onBorrada={(id) => setFeed(l => l.filter(x => x.id !== id))} />)}
         {feed && !feed.length && <Vacio icono="entrenador" texto="Aún no hay entrenos publicados. Termina uno y saldrá el primero." />}
         {feed && feed.length > 0 && !fin && <Boton onClick={() => cargar(true)} disabled={cargando}>Ver más</Boton>}
       </div>
-      {admin && <Gente toast={toast} />}
       {perfil && <PerfilDe id={perfil} onCerrar={() => setPerfil(null)} yo={yo} admin={admin} toast={toast} />}
     </div>);
 }

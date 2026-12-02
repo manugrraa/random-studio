@@ -72,7 +72,7 @@ export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, 
         {paso === "cuerpo" && <>
           <h1 style={{ fontSize: 23, margin: 0 }}>Un poco sobre ti</h1>
           <div style={{ fontSize: 14, color: "var(--text-2)" }}>Sirve para calcular tu proteína y seguir tu evolución. Solo lo ves tú.</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
             <div><Etiq>Edad</Etiq><Entrada inputMode="numeric" value={c.edad || ""} onChange={e => pon("edad", e.target.value.replace(/\D/g, ""))} placeholder="25" /></div>
             <div><Etiq>Altura (cm)</Etiq><Entrada inputMode="numeric" value={c.altura || ""} onChange={e => pon("altura", e.target.value.replace(/\D/g, ""))} placeholder="175" /></div>
             <div><Etiq>Peso (kg)</Etiq><Entrada inputMode="decimal" value={c.peso || ""} onChange={e => pon("peso", e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} placeholder="70" /></div>
@@ -85,11 +85,11 @@ export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, 
         </>}
         {paso === "dias" && <>
           <h1 style={{ fontSize: 23, margin: 0 }}>¿Cuántos días a la semana?</h1>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 8 }}>
             {[2, 3, 4, 5, 6].map(d => <button key={d} type="button" onClick={() => pon("dias", d)} style={{ padding: "16px 0", borderRadius: 12, fontSize: 20, fontWeight: 800, border: "1.5px solid " + (c.dias === d ? NARANJA : "var(--border)"), background: c.dias === d ? NARANJA_SUAVE : "var(--card)", color: c.dias === d ? NARANJA : "var(--text)" }}>{d}</button>)}
           </div>
           <Etiq>¿Cuánto tiempo por sesión?</Etiq>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
             {[30, 45, 60, 90].map(m => <button key={m} type="button" onClick={() => pon("minutos", m)} style={{ padding: "12px 0", borderRadius: 12, fontSize: 15, fontWeight: 800, border: "1.5px solid " + (c.minutos === m ? NARANJA : "var(--border)"), background: c.minutos === m ? NARANJA_SUAVE : "var(--card)", color: c.minutos === m ? NARANJA : "var(--text)" }}>{m} min</button>)}
           </div>
         </>}

@@ -300,6 +300,27 @@ Las dictó en el gimnasio:
   - sin errores.
   - El teclado real no se puede simular aquí: SIN comprobar en un móvil.
 
+## Panel de administrador, verificado y revisión responsive (2-12, 4.36.0)
+Él (captura de Ajustes con las fechas saliéndose): «hay botones y opciones que no están bien encuadrados y se salen de su sitio… haz un análisis masivo para que todo sea responsive». Y: «mete un panel de administrador… que yo pueda verificar a las personas… la insignia de verificado al lado del nombre, como el de Instagram».
+- **Panel (`admin.jsx`, `PanelAdmin`)**, solo para el administrador (Manu, `admin` de `yo`):
+  - vista `admin` en la barra lateral («Administración») y en la de abajo del móvil («Admin», solo si eres admin), y un botón en Ajustes;
+  - Resumen: personas, pendientes, verificados, publicaciones (y de esta semana), likes y comentarios (`admin_resumen`);
+  - Gente: filtro Pendientes / Dentro / Rechazados / Todas (`Seg envolver`: baja de línea en vez de desplazarse), buscador por nombre, usuario o correo;
+  - por persona: Aprobar, Rechazar, Verificar / Quitar el verificado, Quitar de RandomFit (no a sí mismo);
+  - la lista de gente salió de Comunidad: allí solo queda un aviso amarillo «N personas quieren entrar · Abrir el panel».
+- **Verificado:** columna `fit_usuarios.verificado` (el `dueno` nace verificado). `avatar.jsx` → `Verificado` (insignia azul #3897F0 con ✓, en SVG) y `Nombre` (nombre con «…» + insignia). Sale en el feed, los comentarios, el perfil, Ajustes y el panel.
+- **Moderar el feed:** en cada tarjeta, el admin tiene «⋯ → Borrar publicación» (`admin_borrar_publicacion`; el entreno sigue en el historial de esa persona).
+- **Servidor (`api/fit.js`):** `admin_verificar {id, si}`, `admin_borrar_publicacion {id}`, `admin_resumen`; `PUBLICO` y `limpioUsuario` llevan `verificado`. HAY QUE DESPLEGARLO (lo despliega él).
+- **Arreglos responsive:**
+  - fechas del iPhone: `input[type=date]` sin aspecto nativo (`-webkit-appearance:none`), ancho 100 %, alto 46 px;
+  - todas las rejillas de columnas iguales con `minmax(0, 1fr)` (un campo ancho ya no empuja la columna fuera);
+  - los días de la semana de Hoy encogen (`width:100%`, `maxWidth:34`, `aspect-ratio`);
+  - el pie de las ventanas baja de línea (`flexWrap`): el «Guardar» del editor de rutina se salía a 320 px;
+  - `Seg` con 5 opciones (Progreso: Hoy/Semana/Mes/Año/Todo) con menos relleno: se cortaba a 320 px;
+  - barra de abajo con 6 botones (admin): letra 10 px para que «Comunidad» quepa; etiquetas con «…» por si acaso;
+  - ARREGLADO de paso: la barra de abajo enseñaba «Administración» a TODOS (no filtraba `soloAdmin`).
+- **Cómo se revisó:** una página de prueba en `vite` con API falsa y un detector que busca cualquier elemento que se salga de su caja o de la pantalla (sin contar las tiras que se desplazan de lado a propósito, como los músculos de Ejercicios). 20 pantallas (las 9 vistas, editor de rutina, elegir ejercicio, taquilla, entreno, cronómetro, notas, terminar, comentarios y los 3 pasos del cuestionario) a 320, 360, 412, 768 y 1280 px: cero fallos. La página se borró al acabar.
+
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
 - Poses del avatar.
