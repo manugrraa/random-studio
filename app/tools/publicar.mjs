@@ -41,3 +41,9 @@ for (const [re, por] of [
 }
 fs.writeFileSync(path.join(raiz, "..", "fit.html"), fit);
 console.log("OK: fit.html (RandomFit) creada");
+
+// (2-12, 4.38.4) la versión publicada, en un archivo diminuto: la web la mira y se pone al día sola (actualizar_web.js)
+const version = JSON.parse(fs.readFileSync(path.join(raiz, "package.json"), "utf8")).version;
+if (!fit.includes(version)) { console.error("La build no lleva la versión " + version + " (¿falta npx vite build?)"); process.exit(1); }
+fs.writeFileSync(path.join(raiz, "..", "version.json"), JSON.stringify({ version }) + "\n");
+console.log("OK: version.json (" + version + ")");
