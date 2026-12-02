@@ -85,7 +85,7 @@ export function FitApp({ cuenta = "dueno" }) {
   const [est, setEst] = useState(null); const estRef = useRef(null);
   // (2-12) RandomFit compartido: quién es en la comunidad (de /api/fit «yo»; la última respuesta se guarda por si no hay red)
   const [yo, setYo] = useState(() => { try { return JSON.parse(localStorage.getItem(cuenta === "social" ? "rf_yo_s" : "rf_yo") || "null"); } catch (e) { return null; } });
-  const [admin, setAdmin] = useState(false);
+  const [admin, setAdmin] = useState(false), [dueno, setDueno] = useState(false);
   const [yoError, setYoError] = useState("");
   const [cuest, setCuest] = useState(null);           // null | "completo" | "perfil"
   const [cuestGuardando, setCuestGuardando] = useState(false), [cuestError, setCuestError] = useState("");
@@ -137,7 +137,7 @@ export function FitApp({ cuenta = "dueno" }) {
   const mirarYo = useCallback(async () => {
     try {
       const j = await api("yo");
-      setYo(j.usuario); setAdmin(!!j.admin); setYoError("");
+      setYo(j.usuario); setAdmin(!!j.admin); setDueno(!!j.dueno || (cuenta === "dueno" && !!j.admin && j.dueno === undefined)); setYoError("");
       try { localStorage.setItem(cuenta === "social" ? "rf_yo_s" : "rf_yo", JSON.stringify(j.usuario)); } catch (e) {}
       return j.usuario;
     } catch (e) { setYoError(e.message); if (e.sesion && cuenta === "social") { salirSocial(); location.reload(); } return null; }
@@ -266,7 +266,7 @@ export function FitApp({ cuenta = "dueno" }) {
           {vista === "comunidad" && (yo && yo.usuario ? <Comunidad key={feedV} yo={yo} admin={admin} toast={toast} irAdmin={() => ir("admin")} />
             : <Tarjeta titulo="Comunidad"><div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{yoError ? "No se pudo conectar con la comunidad: " + yoError : "Crea tu perfil (usuario y maniquí) para salir en el feed y ver el de los demás."}</div>
               {!yoError && <Boton tipo="naranja" onClick={() => setCuest("perfil")} style={{ alignSelf: "flex-start" }}>Crear mi perfil</Boton>}{yoError && <Boton onClick={mirarYo} style={{ alignSelf: "flex-start" }}>Reintentar</Boton>}</Tarjeta>)}
-          {vista === "admin" && (admin ? <PanelAdmin toast={toast} yo={yo} onCambio={setPendientes} /> : <Tarjeta><div style={{ fontSize: 14, color: "var(--text-2)" }}>Solo para el administrador.</div></Tarjeta>)}
+          {vista === "admin" && (admin ? <PanelAdmin toast={toast} yo={yo} onCambio={setPendientes} dueno={dueno} /> : <Tarjeta><div style={{ fontSize: 14, color: "var(--text-2)" }}>Solo para el administrador.</div></Tarjeta>)}
           {vista === "hoy" && <Hoy est={est} empezar={empezar} enCurso={!!enCurso} ir={ir} abrirEntreno={setDetalle} apuntarPeso={() => setPeso(true)} />}
           {vista === "rutinas" && <Rutinas est={est} cambiar={cambiar} empezar={empezar} enCurso={!!enCurso} toast={toast} />}
           {vista === "progreso" && <Progreso est={est} cambiar={cambiar} apuntarPeso={() => setPeso(true)} abrirEntreno={setDetalle} />}

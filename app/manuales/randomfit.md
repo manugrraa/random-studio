@@ -334,6 +334,17 @@ Las dictó en el gimnasio:
 - **Tutorial «En tu pantalla de inicio» (`PantallaInicio`):** pasos de iPhone (Safari: Compartir, que en los iPhone nuevos está dentro de los tres puntos → «Añadir a pantalla de inicio» → «Añadir») y Android (Chrome: ⋮ → «Añadir a pantalla de inicio» / «Instalar aplicación»); elige solo el sistema por el navegador. En Android, si Chrome lanza `beforeinstallprompt`, sale «Instalar ahora». Avisa de que en iPhone la app del icono guarda la sesión aparte de Safari (hay que volver a entrar con Google). La tarjeta del tutorial no sale dentro del Studio ni si ya se abrió desde el icono (`yaEsApp`).
 - Revisado a 320, 375 y 1280 px con el detector de desbordes: nada se sale. SIN probar en un móvil real el menú de compartir ni «Instalar ahora».
 
+## Administradores elegidos por Manu (2-12, 4.38.0)
+Él: «le puedo dar los permisos de admin a quien yo quiera… para darle la ventanita de admin a quien yo elija… alguien que me ayude a moderar y a aceptar a gente».
+- **Base de datos:** `fit_usuarios.admin` (boolean, por defecto false).
+- **Servidor (`api/fit.js`):** `dueno` = Manu (firma de sus equipos); `esAdmin` = Manu o alguien aprobado con `admin`. `yo` devuelve `{ admin, dueno }`.
+  - `admin_hacer { id, si }`, solo Manu: da o quita el panel (la persona tiene que estar aprobada). Queda en el registro de seguridad.
+  - Los admins ayudantes pueden: `admin_lista`, `admin_resumen`, `admin_estado` (aprobar, rechazar, quitar), `admin_borrar_publicacion` y borrar cualquier comentario.
+  - NO pueden: verificar, dar el panel, tocar a otro admin o a Manu, ni borrar publicaciones de Manu.
+  - Si alguien deja de estar aprobado, pierde el admin.
+- **App:** el ayudante ve la misma barra con «Admin» a la derecha (con los pendientes). En el panel, Manu tiene «Hacer admin / Quitar admin» en cada persona aprobada; las etiquetas «Dueño» y «Admin» salen al lado del nombre. El resumen cuenta los administradores.
+- Si la app nueva habla con el servidor viejo (sin `dueno`), en el Studio se toma `admin` como dueño.
+
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
 - Poses del avatar.
