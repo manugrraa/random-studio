@@ -6,7 +6,7 @@ Lee esto antes de tocar:
 - `electron/main.cjs` (`fit-abrir`) y `electron/preload.cjs` (`abrirFit`);
 - la entrada propia `src/entrada_app.jsx` (desde la 4.31.0 ya no está en la barra lateral de ningún perfil: él quiere
   RandomFit aparte del Studio, «que se pueda entrar sin tener que elegir el perfil». Se entra solo por
-  `https://manugrraa.github.io/random-studio/fit.html`, con la cuenta guardada en ese dispositivo o «Entrar con Google»
+  `https://manugrraa.github.io/random-studio/fit.html`, con «Entrar con Google» (Manu, con rderandom22@gmail.com; o la cuenta del Studio ya guardada en ese dispositivo)
   una vez; lo mismo que RandomCash, ver `randomcash.md`). En el PC (4.32.0), su acceso directo «RandomFit» en el
   escritorio y el menú Inicio (`RandomStudio.exe --app=fit`): solo su ventana, su icono naranja y su grupo en la barra de
   tareas, con el entrenador de Claude;
@@ -344,6 +344,14 @@ Las dictó en el gimnasio:
   - Si alguien deja de estar aprobado, pierde el admin.
 - **App:** el ayudante ve la misma barra con «Admin» a la derecha (con los pendientes). En el panel, Manu tiene «Hacer admin / Quitar admin» en cada persona aprobada; las etiquetas «Dueño» y «Admin» salen al lado del nombre. El resumen cuenta los administradores.
 - Si la app nueva habla con el servidor viejo (sin `dueno`), en el Studio se toma `admin` como dueño.
+
+## Manu entra con su Google; fuera «Soy el administrador» (2-12, 4.38.1)
+Él: «la única cuenta de administrador es rderandom22@gmail.com… ¿cómo vas a poner "soy el administrador"? Eso no debe verse».
+- **Entrada (`entrada.jsx`):** solo «Entrar con Google» para todo el mundo. Fuera el enlace «Soy el administrador (cuenta del Studio)».
+- **Servidor (`api/fit.js`):** `DUENO_EMAIL = rderandom22@gmail.com`. Un token de Google con ese correo (y `email_verified`) es `dueno`: dueño, admin, verificado.
+  - Sus `datos_leer / datos_fecha / datos_guardar` van a la MISMA copia del Studio (`rivals_data`, `COPIA_DUENO` = `<MAIN>-fit`), así que ve sus rutinas y entrenos de siempre.
+  - Por la firma de sus equipos sigue siendo `dueno` igual (ventana del Studio y los móviles que ya entraban así).
+- Cualquier otro Google: cuenta nueva pendiente, sin admin (salvo que Manu le dé «Hacer admin»).
 
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
