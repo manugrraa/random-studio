@@ -323,7 +323,8 @@ Las dictó en el gimnasio:
 
 ## Perfil, historial dentro de Progreso, compartir y pantalla de inicio (2-12, 4.37.0)
 Él: «el historial lo va a meter dentro de progreso… a la derecha del todo… el perfil: hoy, comunidad, rutinas, progreso y perfil… con su estadística… el historial de entrenamiento… un botón que ponga calendario… una opción de compartir el enlace… un mini tutorial para poner RandomFit en la pantalla de inicio».
-- **Barra de abajo (móvil):** Hoy · Comunidad (icono `gente`) · Rutinas · Progreso · Perfil, para todo el mundo (`VISTAS[].abajo`). Entrenador, Ejercicios y Ajustes siguen arriba a la derecha; el panel de administrador, en el Perfil y en la barra lateral del PC. Con el panel abierto se ilumina Perfil.
+- **Barra de abajo (móvil):** Hoy · Comunidad (icono `gente`) · Rutinas · Progreso · Perfil, para todo el mundo (`VISTAS[].abajo`). Entrenador, Ejercicios y Ajustes siguen arriba a la derecha.
+- **El administrador (4.37.1)**, él: «quiero ver todo como todos lo ven… pero con mi ventanita de administrador abajo a la derecha del todo, para verificar a la gente nueva»: la misma barra más «Admin» al final (`.rf-abajo.seis`, letra 10 px), con un número rojo de cuántos esperan. Ese número sale de `admin_resumen`: una consulta al abrir, al volver a la app y cada vez que el panel recarga (sin sondeos, por la cuota de Supabase).
 - **Progreso:** pestañas Estadísticas / Historial (`rf_progreso` en localStorage). Quien tenía guardada la vista vieja `historial` cae en Progreso › Historial.
 - **Perfil (`perfil.jsx`):**
   - cabecera: avatar, nombre con el verificado, @usuario, entrenos totales y días de este mes; «Editar perfil» (o «Crear mi perfil») y «Compartir»;
