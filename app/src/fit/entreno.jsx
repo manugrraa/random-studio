@@ -6,8 +6,8 @@
  *  - Pantalla encendida mientras dura (Wake Lock, si el navegador lo deja). */
 import React from "react";
 import * as M from "./modelo";
-import { AMARILLO, Boton, Ic, mmss, NARANJA, NARANJA_SUAVE, ROJO, VERDE, VERDE_SUAVE, Ventana, miles } from "./ui";
-import { EligeEjercicio, InfoEjercicio } from "./vistas";
+import { AMARILLO, Boton, Entrada, Ic, mmss, NARANJA, NARANJA_SUAVE, Pregunta, ROJO, VERDE, VERDE_SUAVE, Ventana, miles } from "./ui";
+import { EligeEjercicio, InfoEjercicio, NotasEjercicio } from "./vistas";
 const { useState, useEffect, useRef } = React;
 
 let _ctx = null;
@@ -27,9 +27,14 @@ const SIG = { n: "a", a: "f", f: "d", d: "n" };
 const COLOR_T = { a: AMARILLO, f: ROJO, d: "#A78BFA" };
 const TONO = { sube: VERDE, ojo: AMARILLO, baja: AMARILLO, nuevo: "var(--text-3)", neutro: "var(--text-2)" };
 
-export function EntrenoEnMarcha({ est, en, cambiar, onTerminar, onDescartar, onMinimizar, toast }) {
+export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDescartar, onMinimizar, toast }) {
   const [, tic] = useState(0);
-  const [descanso, setDescanso] = useState(null);      // { fin, total, ej }
+  const [descanso, setDescanso] = useState(null);      // { fin, total, ej, etiqueta } (el descanso o el temporizador)
+  const [notas, setNotas] = useState(null);            // ejercicio cuyas notas se editan (altura del asiento…)
+  const [taquilla, setTaquilla] = useState(false);     // cambiar el número de taquilla
+  const [crono, setCrono] = useState(false);           // la ventana del cronómetro / temporizador
+  const [cronoEst, setCronoEst] = useState({ corre: false, desde: 0, acum: 0 });   // el cronómetro (cuenta hacia arriba)
+  const [descansoDe, setDescansoDe] = useState(null);  // ejercicio cuyo descanso se cambia
   const [elegir, setElegir] = useState(null);          // null | "nuevo" | id del ejercicio a sustituir
   const [info, setInfo] = useState(null);
   const [menu, setMenu] = useState(null);
@@ -44,7 +49,8 @@ export function EntrenoEnMarcha({ est, en, cambiar, onTerminar, onDescartar, onM
     return () => { vivo = false; document.removeEventListener("visibilitychange", vis); try { lock && lock.release(); } catch (e) {} };
   }, []);
   // fin del descanso
-  useEffect(() => { if (descanso && Date.now() >= descanso.fin) { setDescanso(null); pitar(); toast("Descanso terminado: a por la siguiente serie"); } });
+  useEffect(() => { if (descanso && Date.now() >= descanso.fin) { setDescanso(null); pitar(); toast(descanso.etiqueta === "Temporizador" ? "Tiempo" : "Descanso terminado: a por la siguiente serie"); } });
+  const cronoSeg = Math.floor((cronoEst.acum + (cronoEst.corre ? Date.now() - cronoEst.desde : 0)) / 1000);
 
   // cada cambio se aplica sobre el último estado (dos toques seguidos no se pisan)
   const ponEj = (i, fn) => cambiar(p => ({ ...p, ejercicios: p.ejercicios.map((x, j) => j === i ? fn(x) : x) }));
@@ -91,10 +97,16 @@ export function EntrenoEnMarcha({ est, en, cambiar, onTerminar, onDescartar, onM
           <div style={{ fontWeight: 800, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{en.nombre}</div>
           <div style={{ fontSize: 12, color: "var(--text-3)", fontVariantNumeric: "tabular-nums" }}>{mmss(seg)} · {hechas}/{total} series · {miles(vol)} kg</div>
         </div>
+        <button onClick={() => setCrono(true)} title="Cronómetro y temporizador" style={{ color: cronoEst.corre ? NARANJA : "var(--text-2)", padding: 4, display: "flex", alignItems: "center", gap: 4, fontSize: 12.5, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+          <Ic n="reloj" tam={21} />{cronoEst.corre || cronoEst.acum ? mmss(cronoSeg) : ""}</button>
         <Boton tipo="naranja" peque onClick={() => setTerminar(true)}>Terminar</Boton>
       </header>
 
       <div style={{ padding: "12px 12px calc(120px + env(safe-area-inset-bottom,0px))", display: "flex", flexDirection: "column", gap: 12, maxWidth: 760, margin: "0 auto", width: "100%", boxSizing: "border-box" }}>
+        {/* (2-12) él: «que te aparezca el número de taquilla para que no se te olvide» */}
+        <button onClick={() => setTaquilla(true)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 12, textAlign: "left",
+          background: en.taquilla ? NARANJA_SUAVE : "var(--card)", border: "1px solid " + (en.taquilla ? "rgba(255,122,26,.35)" : "var(--border)"), color: en.taquilla ? NARANJA : "var(--text-3)" }}>
+          <Ic n="llave" tam={19} /><span style={{ flex: 1, fontWeight: 800, fontSize: 14.5 }}>{en.taquilla ? "Taquilla " + en.taquilla : "Apuntar el número de taquilla"}</span><Ic n="lapiz" tam={15} /></button>
         {en.ejercicios.map((x, i) => {
           const e = M.ejercicio(est, x.ej), ult = anteriorDe(x.ej);
           const cols = e.tipo === "cardio" ? ["min", "km"] : e.tipo === "tiempo" ? ["seg"] : e.tipo === "corporal" ? ["kg", "reps"] : ["kg", "reps"];
@@ -113,11 +125,15 @@ export function EntrenoEnMarcha({ est, en, cambiar, onTerminar, onDescartar, onM
                 <Boton peque icono="arriba" onClick={() => { mover(i, -1); setMenu(null); }}>Subir</Boton>
                 <Boton peque icono="abajo" onClick={() => { mover(i, 1); setMenu(null); }}>Bajar</Boton>
                 <Boton peque icono="copiar" onClick={() => { setElegir(x.id); setMenu(null); }}>Sustituir</Boton>
-                <Boton peque icono="reloj" onClick={() => { const v = prompt("Descanso en segundos", String(x.descanso || 90)); if (v != null && !isNaN(+v)) ponEj(i, y => ({ ...y, descanso: Math.max(0, Math.round(+v)) })); setMenu(null); }}>Descanso</Boton>
+                <Boton peque icono="reloj" onClick={() => { setDescansoDe(i); setMenu(null); }}>Descanso</Boton>
+                <Boton peque icono="nota" onClick={() => { setNotas(x.ej); setMenu(null); }}>Notas</Boton>
                 <Boton peque tipo="rojo" icono="basura" onClick={() => { quitarEj(i); setMenu(null); }}>Quitar</Boton>
               </div>}
               {x.consejo && <div style={{ margin: "8px 4px 0", fontSize: 12.5, lineHeight: 1.45, color: TONO[x.tono] || "var(--text-2)", display: "flex", gap: 6 }}><span style={{ marginTop: 1 }}><Ic n="entrenador" tam={13} /></span><span>{x.consejo}</span></div>}
               {x.nota && <div style={{ margin: "6px 4px 0", fontSize: 12.5, color: "var(--text-3)" }}>{x.nota}</div>}
+              {(() => { const nt = M.notasDe(est, x.ej); return (
+                <button onClick={() => setNotas(x.ej)} style={{ margin: "8px 4px 0", display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, textAlign: "left", color: nt.asiento || nt.nota ? "var(--text-2)" : "var(--text-3)" }}>
+                  <Ic n="nota" tam={14} /><span style={{ flex: 1, minWidth: 0 }}>{nt.asiento ? <><b style={{ color: "var(--text)" }}>Asiento {nt.asiento}</b>{nt.nota ? " · " : ""}</> : null}{nt.nota || (!nt.asiento ? "Notas (altura del asiento…)" : "")}</span></button>); })()}
               <div className="rf-tabla" style={{ marginTop: 10 }}>
                 <div className="rf-fila rf-cab"><span>Serie</span><span>Anterior</span>{cols.map(c => <span key={c}>{rot[c]}</span>)}{cols.length === 1 && <span />}<span>RIR</span><span /></div>
                 {x.series.map((s, k) => {
@@ -155,7 +171,7 @@ export function EntrenoEnMarcha({ est, en, cambiar, onTerminar, onDescartar, onM
       {descanso && (() => { const q = Math.max(0, (descanso.fin - Date.now()) / 1000); return (
         <div className="rf-descanso">
           <div style={{ position: "absolute", left: 0, top: 0, height: 3, width: (100 - q / descanso.total * 100) + "%", background: NARANJA, transition: "width 1s linear" }} />
-          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase" }}>Descanso</div><div style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{mmss(q)}</div></div>
+          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase" }}>{descanso.etiqueta || "Descanso"}</div><div style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{mmss(q)}</div></div>
           <Boton peque onClick={() => setDescanso(d => ({ ...d, fin: Math.max(Date.now(), d.fin - 15000) }))}>−15</Boton>
           <Boton peque onClick={() => setDescanso(d => ({ ...d, fin: d.fin + 15000, total: d.total + 15 }))}>+15</Boton>
           <Boton peque tipo="naranja" onClick={() => setDescanso(null)}>Saltar</Boton>
@@ -167,14 +183,29 @@ export function EntrenoEnMarcha({ est, en, cambiar, onTerminar, onDescartar, onM
         else cambiar(p => ({ ...p, ejercicios: p.ejercicios.map(x => x.id === elegir ? { ...nuevo, rango: x.rango || nuevo.rango, descanso: x.descanso, series: nuevo.series.length >= x.series.length ? nuevo.series : x.series.map(s => ({ ...s, kg: null, hecha: false })) } : x) }));
         setElegir(null);
       }} />}
-      {info && <InfoEjercicio est={est} id={info} onCerrar={() => setInfo(null)} />}
+      {info && <InfoEjercicio est={est} id={info} onCerrar={() => setInfo(null)} cambiarEst={cambiarEst} />}
+      {notas && <NotasEjercicio est={est} id={notas} cambiarEst={cambiarEst} onCerrar={() => setNotas(null)} />}
+      {taquilla && <Pregunta titulo="Número de taquilla" texto="Te lo recuerdo al terminar." inicial={en.taquilla || ""} numerico placeholder="23"
+        onCerrar={() => setTaquilla(false)} onAceptar={(v) => { cambiar(p => ({ ...p, taquilla: v })); setTaquilla(false); }} />}
+      {descansoDe != null && en.ejercicios[descansoDe] && <ElegirTiempo titulo={"Descanso · " + M.ejercicio(est, en.ejercicios[descansoDe].ej).nombre} inicial={en.ejercicios[descansoDe].descanso || 90}
+        aceptar="Guardar" onCerrar={() => setDescansoDe(null)} onElegir={(sg) => { ponEj(descansoDe, y => ({ ...y, descanso: sg })); setDescansoDe(null); }} />}
+      {crono && <Ventana titulo="Cronómetro" onCerrar={() => setCrono(false)} ancho={440}>
+        <div style={{ textAlign: "center", fontSize: 48, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: cronoEst.corre ? NARANJA : "var(--text)" }}>{mmss(cronoSeg)}</div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Boton tipo="naranja" icono={cronoEst.corre ? "pausa" : "play"} style={{ flex: 1 }} onClick={() => { despertarAudio(); setCronoEst(c => c.corre ? { corre: false, desde: 0, acum: c.acum + Date.now() - c.desde } : { ...c, corre: true, desde: Date.now() }); }}>{cronoEst.corre ? "Pausar" : cronoSeg ? "Seguir" : "Empezar"}</Boton>
+          <Boton style={{ flex: 1 }} onClick={() => setCronoEst({ corre: false, desde: 0, acum: 0 })} disabled={!cronoSeg && !cronoEst.corre}>Poner a cero</Boton>
+        </div>
+        <div style={{ borderTop: "1px solid var(--border)", paddingTop: 12, fontSize: 13, fontWeight: 700, color: "var(--text-2)" }}>Temporizador (cuenta atrás, con pitido al acabar)</div>
+        <SelectorTiempo inicial={60} boton="Empezar" onElegir={(sg) => { despertarAudio(); setDescanso({ fin: Date.now() + sg * 1000, total: sg, ej: "", etiqueta: "Temporizador" }); setCrono(false); }} />
+      </Ventana>}
       {/* (1-12) él: «que se pueda cancelar un entrenamiento sin necesidad de guardarlo… debería poner cancelar entreno».
           La ventana de Terminar lleva también «Cancelar entreno», con un segundo paso para no borrarlo sin querer. */}
       {terminar === true && <Ventana titulo="¿Terminar el entreno?" onCerrar={() => setTerminar(false)} pie={<>
         <Boton onClick={() => setTerminar(false)} style={{ flex: 1 }}>Seguir</Boton>
         <Boton tipo="naranja" onClick={() => { setTerminar(false); onTerminar(); }} style={{ flex: 1 }} disabled={!hechas}>Terminar y guardar</Boton></>}>
+        {en.taquilla && <Recordatorio taquilla={en.taquilla} />}
         <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>
-          {hechas ? <>Llevas <b style={{ color: "var(--text)" }}>{hechas}</b> series hechas en {mmss(seg)}.{hechas < total ? " Las " + (total - hechas) + " que no marcaste no se guardan." : ""}</> : "No has marcado ninguna serie: márcalas con el check para que cuenten."}
+          {hechas ? <>Llevas <b style={{ color: "var(--text)" }}>{hechas}</b> {hechas === 1 ? "serie hecha" : "series hechas"} en {mmss(seg)}.{hechas < total ? " Las " + (total - hechas) + " que no marcaste no se guardan." : ""}</> : "No has marcado ninguna serie: márcalas con el check para que cuenten."}
         </div>
         <Boton tipo="rojo" icono="basura" onClick={() => setTerminar("cancelar")} style={{ width: "100%", marginTop: 14 }}>Cancelar entreno sin guardar</Boton>
       </Ventana>}
@@ -188,11 +219,42 @@ export function EntrenoEnMarcha({ est, en, cambiar, onTerminar, onDescartar, onM
     </div>);
 }
 
+/** (2-12) el aviso de la taquilla al terminar: grande, para que no se olvide. */
+export function Recordatorio({ taquilla }) {
+  return <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 12, background: NARANJA_SUAVE, border: "1px solid rgba(255,122,26,.4)", color: NARANJA }}>
+    <Ic n="llave" tam={26} /><div><div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em" }}>No te olvides</div><div style={{ fontSize: 22, fontWeight: 800 }}>Taquilla {taquilla}</div></div></div>;
+}
+
+const TIEMPOS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+const soloDigitos = (t) => String(t).split("").filter(c => c >= "0" && c <= "9").join("");
+/** Elegir un tiempo: botones rápidos o minutos y segundos a mano. */
+function SelectorTiempo({ inicial = 90, boton = "Empezar", onElegir }) {
+  const [m, setM] = useState(String(Math.floor(inicial / 60))), [sg, setSg] = useState(String(inicial % 60));
+  const total = (Number(m) || 0) * 60 + (Number(sg) || 0);
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+      {TIEMPOS.map(t => <Boton key={t} peque onClick={() => onElegir(t)} style={{ padding: "10px 0", fontSize: 14 }}>{mmss(t)}</Boton>)}
+    </div>
+    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <Entrada inputMode="numeric" value={m} onChange={e => setM(soloDigitos(e.target.value))} style={{ textAlign: "center" }} /><span style={{ color: "var(--text-3)" }}>min</span>
+      <Entrada inputMode="numeric" value={sg} onChange={e => setSg(soloDigitos(e.target.value))} style={{ textAlign: "center" }} /><span style={{ color: "var(--text-3)" }}>s</span>
+      <Boton tipo="naranja" disabled={total <= 0} onClick={() => onElegir(total)}>{boton}</Boton>
+    </div>
+  </div>;
+}
+function ElegirTiempo({ titulo, inicial, onElegir, onCerrar, aceptar }) {
+  return <Ventana titulo={titulo} onCerrar={onCerrar} ancho={440}>
+    <div style={{ fontSize: 13, color: "var(--text-2)" }}>Ahora: <b style={{ color: "var(--text)" }}>{mmss(inicial)}</b>. Se queda para el resto de este entreno.</div>
+    <SelectorTiempo inicial={inicial} boton={aceptar} onElegir={onElegir} />
+  </Ventana>;
+}
+
 /** La tarjeta del final: duración, volumen, récords y lo que vio el entrenador. */
 export function ResumenEntreno({ est, en, onCerrar }) {
   const recs = M.recordsNuevos(est, en), notas = M.analisisEntreno(est, en);
   return (
     <Ventana titulo="Entreno guardado" onCerrar={onCerrar} pie={<Boton tipo="naranja" onClick={onCerrar} style={{ flex: 1 }}>Listo</Boton>}>
+      {en.taquilla && <Recordatorio taquilla={en.taquilla} />}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
         {[["Duración", M.duracionMin(en) + " min"], ["Volumen", miles(M.volumenEntreno(est, en)) + " kg"], ["Series", M.seriesEntreno(en)]].map(([a, b]) =>
           <div key={a} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 10 }}><div style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase" }}>{a}</div><div style={{ fontSize: 19, fontWeight: 800 }}>{b}</div></div>)}

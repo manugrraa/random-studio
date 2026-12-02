@@ -121,7 +121,44 @@ Su rutina, su historia y el plan de la app están en `E:\A RdeRandom\RandomStudi
   - nada se sale de los 375 px y no hay errores en consola.
   - El lateral se ve a 1280 px.
 
+## Ideas del gimnasio (2-12, 4.33.0)
+Las dictó en el gimnasio:
+- **Taquilla:** «que te aparezca el número de taquilla al empezar para que no se te olvide, y cuando lo termines que te lo recuerde».
+  - `FitApp.empezar` pregunta primero «¿Número de taquilla?», o «Empezar sin taquilla»; `arrancar` crea el entreno con `M.nuevoEntreno(…, taquilla)`.
+  - En el entreno sale arriba, en naranja, y se puede cambiar.
+  - Al terminar, `Recordatorio` («No te olvides · Taquilla 23») sale en «¿Terminar?» y en el resumen.
+  - Se guarda en `entreno.taquilla`.
+- **Notas por ejercicio:** «en cada ejercicio puedas poner notas, y una que venga ya para la altura del asiento».
+  - Van en `est.notasEj[ejId] = { asiento, nota, cambio }`: se quedan con el EJERCICIO, no con un entreno.
+  - Se escriben y se leen con `M.notasDe` / `M.ponerNotas`.
+  - `juntar` las une por ejercicio y gana la más nueva.
+  - Se ven en cada tarjeta del entreno («Asiento 4 · …», al tocarla se editan) y en la ficha del ejercicio. Se editan en `vistas.NotasEjercicio`, desde el menú ⋯ › Notas.
+  - El entreno recibe `cambiarEst` para guardarlas en el estado.
+- **Cronómetro personalizable.** Es el reloj de la cabecera del entreno:
+  - cronómetro con empezar, pausar y poner a cero (su tiempo sale al lado del reloj);
+  - temporizador: botones de 0:30 a 5:00 o minutos y segundos a mano; usa la misma barra de abajo que el descanso, con la etiqueta «Temporizador», y pita al acabar.
+  - El descanso de cada ejercicio (⋯ › Descanso) se elige igual (`ElegirTiempo` / `SelectorTiempo`) y ya no usa `prompt`.
+- **Maniquí con los músculos marcados:** «músculos que más saca ese ejercicio en rojo, menos rojo los que menos, y los que no hace en blanco y negro como el maniquí».
+  - `fit/musculos.jsx` › `Maniqui`: dibujo de delante y de detrás.
+  - El músculo principal va en rojo fuerte, los secundarios en rojo suave y el resto en gris. El cardio sale todo en escala de grises.
+  - Las formas son de la mitad izquierda y se reflejan; detrás de ellas va la silueta.
+  - Sale en la ficha de cada ejercicio, junto con «Cómo se hace».
+  - Los muñecos animados que hacen el ejercicio quedan para más adelante, junto con sus avatares.
+- **Sin `window.prompt`** (no existe en la app del PC): `ui.Pregunta`, que también usan carpetas nuevas y renombrar.
+- **Pruebas:**
+  - 34 de lógica: notas que se juntan y gana la nueva, estado viejo sin `notasEj`, taquilla con espacios.
+  - En el navegador a 375 px:
+    - taquilla 23 → chip → recordatorio al terminar y en el resumen → guardada en la nube;
+    - asiento 4 y una nota guardados;
+    - maniquí de la prensa (cuádriceps, glúteo e isquios) y del jalón (dorsal, bíceps y espalda media);
+    - cronómetro, temporizador de 1:30 y descanso de 3:00;
+    - sin errores y nada sale de los 375 px.
+
 ## Pendiente
+- **Red social de RandomFit** (2-12, lo pidió él; esperando que elija las credenciales):
+  - un feed de los entrenos terminados de un grupo privado, por orden de llegada y sin algoritmo;
+  - al terminar, se sube solo;
+  - fotos de perfil con maniquíes de colores en poses de gimnasio.
 - Lo que él vaya pidiendo al usarla.
 - Revisar la rutina cuando haya 2-3 semanas de datos: con `datosParaClaude` o leyendo la copia `-fit`.
 - Su peso real: se apunta en la app.

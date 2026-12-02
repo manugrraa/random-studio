@@ -4,7 +4,7 @@
 import React from "react";
 import * as M from "./modelo";
 import { cargar, guardar, guardarEnCurso, hayNuevoEnNube, leerEnCurso, traerNube } from "./nube";
-import { Boton, Ic, Logo, mmss, NARANJA, ROJO, Tarjeta } from "./ui";
+import { Boton, Ic, Logo, mmss, NARANJA, Pregunta, ROJO, Tarjeta } from "./ui";
 import { Ajustes, ApuntarPeso, DetalleEntreno, Ejercicios, Entrenador, Historial, Hoy, Progreso, registrarCrearPropio, Rutinas } from "./vistas";
 import { EntrenoEnMarcha, ResumenEntreno } from "./entreno";
 const { useState, useEffect, useRef, useCallback } = React;
@@ -63,6 +63,7 @@ export function FitApp() {
   const [enCurso, setEnCurso] = useState(() => leerEnCurso());
   const [abierto, setAbierto] = useState(() => !!leerEnCurso());   // el entreno en marcha a pantalla completa
   const [resumen, setResumen] = useState(null);
+  const [pideTaquilla, setPideTaquilla] = useState(null);   // (2-12) { rutina }: antes de empezar, el número de taquilla
   const [detalle, setDetalle] = useState(null);
   const [peso, setPeso] = useState(false);
   const [, tic] = useState(0);
@@ -111,10 +112,15 @@ export function FitApp() {
   const ir = (v) => { setVista(v); try { localStorage.setItem("rf_vista", v); } catch (e) {} const cu = document.querySelector(".rf-cuerpo"); if (cu) cu.scrollTop = 0; window.scrollTo(0, 0); };
   // acepta el entreno o una función sobre el último (cada toque se guarda en este dispositivo)
   const ponEnCurso = useCallback((x) => { setEnCurso(prev => { const n = typeof x === "function" ? x(prev) : x; guardarEnCurso(n); return n; }); }, []);
+  // (2-12) él: «cuando le das a empezar el entrenamiento, que te aparezca el número de taquilla para que no se te olvide, y
+  // cuando lo termines que te lo recuerde»: primero la taquilla (se puede saltar), luego el entreno
   const empezar = (rutina) => {
     if (enCurso) { setAbierto(true); return; }
-    const en = M.nuevoEntreno(estRef.current, rutina);
-    ponEnCurso(en); setAbierto(true);
+    setPideTaquilla({ rutina });
+  };
+  const arrancar = (rutina, taquilla) => {
+    const en = M.nuevoEntreno(estRef.current, rutina, M.hoyISO(), taquilla);
+    ponEnCurso(en); setAbierto(true); setPideTaquilla(null);
   };
   const terminar = () => {
     // solo se guardan las series marcadas (sin el objetivo ni el consejo del entrenador, que son de la pantalla)
@@ -156,7 +162,7 @@ export function FitApp() {
           {vista === "historial" && <Historial est={est} abrirEntreno={setDetalle} />}
           {vista === "progreso" && <Progreso est={est} cambiar={cambiar} apuntarPeso={() => setPeso(true)} />}
           {vista === "entrenador" && <Entrenador est={est} cambiar={cambiar} />}
-          {vista === "ejercicios" && <Ejercicios est={est} />}
+          {vista === "ejercicios" && <Ejercicios est={est} cambiar={cambiar} />}
           {vista === "ajustes" && <Ajustes est={est} cambiar={cambiar} sync={sync} toast={toast} />}
         </main>
       </div>
@@ -166,7 +172,10 @@ export function FitApp() {
       {enCurso && !abierto && <button className="rf-marcha" onClick={() => setAbierto(true)}>
         <Ic n="play" tam={18} relleno color="#1a0b00" /><span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{enCurso.nombre}</span>
         <span style={{ fontVariantNumeric: "tabular-nums" }}>{mmss((Date.now() - enCurso.inicio) / 1000)}</span></button>}
-      {enCurso && abierto && <EntrenoEnMarcha est={est} en={enCurso} cambiar={ponEnCurso} toast={toast} onMinimizar={() => setAbierto(false)}
+      {pideTaquilla && <Pregunta titulo="¿Número de taquilla?" texto="Te lo enseño durante el entreno y te lo recuerdo al terminar." numerico placeholder="Por ejemplo 23"
+        aceptar="Empezar" onCerrar={() => setPideTaquilla(null)} onAceptar={(v) => arrancar(pideTaquilla.rutina, v)}
+        extra={<Boton tipo="nada" onClick={() => arrancar(pideTaquilla.rutina, "")}>Empezar sin taquilla</Boton>} />}
+      {enCurso && abierto && <EntrenoEnMarcha est={est} en={enCurso} cambiar={ponEnCurso} cambiarEst={cambiar} toast={toast} onMinimizar={() => setAbierto(false)}
         onTerminar={terminar} onDescartar={() => { ponEnCurso(null); setAbierto(false); toast("Entreno cancelado: no se ha guardado nada"); }} />}
       {resumen && <ResumenEntreno est={resumen.est} en={resumen.en} onCerrar={() => setResumen(null)} />}
       {detalle && <DetalleEntreno est={est} en={detalle} cambiar={cambiar} onCerrar={() => setDetalle(null)} />}
