@@ -158,6 +158,16 @@ Las dictó en el gimnasio:
   - `cabezasDe(e)`: si un ejercicio no dice sus cabezas (los propios), salen de sus músculos con `CABEZAS_DE`.
   - `<Maniqui ej={e} />`: debajo pone «Trabaja: …» y «Ayudan: …» con los nombres de las cabezas.
   - El dibujo es la mitad izquierda reflejada sobre una silueta (`SILUETA`). Para revisarlo: una página de prueba que monte `Maniqui` con varios ejercicios, pasada a imagen grande (el panel del navegador es pequeño).
+- **Maniquí sin huecos, de hombre y de mujer (4.33.2).** Él:
+  - «hazlos visualmente agradables, fluidos, conectados entre sí… no habrá huecos en el cuerpo sin músculos»;
+  - «también un maniquí de mujer… las mujeres también se tienen que sentir representadas».
+
+  Cómo se dibuja:
+  - Cada cabeza es una ZONA más grande de lo que se ve, recortada (`clipPath`) por la silueta del cuerpo o la del brazo (marca `"b"`). El orden de `DELANTE` / `DETRAS` decide qué tapa a qué.
+  - El fondo de la silueta es del color del músculo apagado, así que un desajuste no deja hueco. Las manos y los pies se pintan aparte, más oscuros, y la cabeza no es músculo.
+  - `SIL.hombre` y `SIL.mujer` (hombros, cintura, caderas, la línea del pecho y el pelo): las mismas zonas valen para los dos, porque las recorta la silueta.
+  - `<Maniqui ej sexo>`: el sexo sale de `perfil.sexo` (Ajustes › Tu perfil › Sexo).
+  - Para revisarlo, mejor en imagen grande que en el panel: se pasa el SVG a un `canvas` y se guarda.
 - **Sin `window.prompt`** (no existe en la app del PC): `ui.Pregunta`, que también usan carpetas nuevas y renombrar.
 - **Pruebas:**
   - 34 de lógica: notas que se juntan y gana la nueva, estado viejo sin `notasEj`, taquilla con espacios.
