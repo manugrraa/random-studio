@@ -67,34 +67,66 @@ export function TarjetaFeed({ fila, usuario, onPerfil, yo, admin, toast }) {
     </Tarjeta>);
 }
 
-/** Los comentarios de una tarjeta: leer, escribir y borrar los tuyos (Manu, cualquiera). */
+/** Los comentarios de una tarjeta: leer, escribir, responder, dar like y borrar los tuyos (Manu, cualquiera).
+ *  (2-12, él: «y responder a los comentarios y dar like a los comentarios») Las respuestas cuelgan del comentario de arriba
+ *  (un solo nivel, como en Instagram) y empiezan con @usuario de a quien contestas. */
 function Comentarios({ fila, titulo, yo, admin, toast, onCerrar, onCuenta }) {
   const [cs, setCs] = useState(null), [us, setUs] = useState({}), [txt, setTxt] = useState(""), [enviando, setEnviando] = useState(false), [error, setError] = useState("");
+  const [resp, setResp] = useState(null);             // { id, nombre, usuario }: a quién contesta
+  const entrada = React.useRef(null);
   const cargar = useCallback(() => api("comentarios", { id: fila.id }).then(j => { setCs(j.comentarios); setUs(j.usuarios); onCuenta(j.comentarios.length); }).catch(e => setError(e.message)), [fila.id]);
   useEffect(() => { cargar(); }, [cargar]);
   const enviar = async () => {
     const t = txt.trim(); if (!t || enviando) return;
     setEnviando(true);
-    try { await api("comentar", { id: fila.id, texto: t }); setTxt(""); await cargar(); } catch (e) { toast && toast(e.message); }
+    try { await api("comentar", { id: fila.id, texto: t, respuesta_a: resp ? resp.id : null }); setTxt(""); setResp(null); await cargar(); } catch (e) { toast && toast(e.message); }
     setEnviando(false);
   };
-  const borrar = async (c) => { if (!confirm("¿Borrar este comentario?")) return; try { await api("borrar_comentario", { cid: c.id }); cargar(); } catch (e) { toast && toast(e.message); } };
+  const borrar = async (c) => { if (!confirm("¿Borrar este comentario?" + (c.respuesta_a ? "" : " Sus respuestas también se borran."))) return; try { await api("borrar_comentario", { cid: c.id }); cargar(); } catch (e) { toast && toast(e.message); } };
+  const like = async (c) => {
+    const si = !c.megusta;
+    setCs(l => l.map(x => x.id === c.id ? { ...x, megusta: si, likes: Math.max(0, (x.likes || 0) + (si ? 1 : -1)) } : x));
+    try { const j = await api("like_com", { cid: c.id, si }); setCs(l => l.map(x => x.id === c.id ? { ...x, likes: j.likes, megusta: j.megusta } : x)); }
+    catch (e) { setCs(l => l.map(x => x.id === c.id ? { ...x, megusta: !si, likes: Math.max(0, (x.likes || 0) + (si ? -1 : 1)) } : x)); toast && toast(e.message); }
+  };
+  const responder = (c) => {
+    const u = us[c.usuario_id] || {};
+    setResp({ id: c.id, nombre: u.nombre || u.usuario || "alguien", usuario: u.usuario });
+    if (u.usuario && !(yo && yo.id === c.usuario_id)) setTxt(t => t.startsWith("@" + u.usuario) ? t : "@" + u.usuario + " " + t);
+    setTimeout(() => entrada.current && entrada.current.focus(), 50);
+  };
+  const principales = (cs || []).filter(c => !c.respuesta_a || !(cs || []).some(x => x.id === c.respuesta_a));
+  const respuestasDe = (id) => (cs || []).filter(c => c.respuesta_a === id);
+  const uno = (c, hijo) => { const u = us[c.usuario_id] || {}; const mio = yo && c.usuario_id === yo.id; return (
+    <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", marginLeft: hijo ? 44 : 0 }}>
+      <Avatar maniqui={u.maniqui} tam={hijo ? 28 : 34} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 13 }}><b>{u.nombre || u.usuario || "Alguien"}</b> <span style={{ color: "var(--text-3)" }}>· {hace(c.creado)}</span></div>
+        <div style={{ fontSize: 14.5, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{String(c.texto).split(/(@[a-z0-9_.]+)/).map((p, i) => p.startsWith("@") ? <b key={i} style={{ color: NARANJA }}>{p}</b> : p)}</div>
+        <div style={{ display: "flex", gap: 16, marginTop: 4, fontSize: 12.5, fontWeight: 700, color: "var(--text-3)" }}>
+          <button onClick={() => responder(c)} style={{ background: "none", border: "none", padding: 0, color: "inherit", fontWeight: 700 }}>Responder</button>
+          {(mio || admin) && <button onClick={() => borrar(c)} style={{ background: "none", border: "none", padding: 0, color: "inherit", fontWeight: 700 }}>Borrar</button>}
+        </div>
+      </div>
+      <button onClick={() => like(c)} title={c.megusta ? "Quitar el me gusta" : "Me gusta"} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, background: "none", border: "none", padding: "2px 0 0", color: c.megusta ? "#EF4444" : "var(--text-3)", fontSize: 11, fontWeight: 700, minWidth: 24 }}>
+        <Ic n="corazon" tam={16} relleno={!!c.megusta} color={c.megusta ? "#EF4444" : "currentColor"} />{c.likes || ""}</button>
+    </div>); };
   return (
     <Ventana titulo={"Comentarios" + (titulo ? " · " + titulo : "")} onCerrar={onCerrar} ancho={520}
-      pie={<><Entrada value={txt} onChange={e => setTxt(e.target.value)} onKeyDown={e => { if (e.key === "Enter") enviar(); }} placeholder="Escribe un comentario…" maxLength={500} />
-        <Boton tipo="naranja" onClick={enviar} disabled={!txt.trim() || enviando}>{enviando ? "…" : "Enviar"}</Boton></>}>
+      pie={<div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
+        {resp && <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-2)" }}>
+          <span style={{ flex: 1 }}>Respondiendo a <b>{resp.nombre}</b></span>
+          <button onClick={() => { setResp(null); if (resp.usuario) setTxt(t => t.replace(new RegExp("^@" + resp.usuario.replace(/\./g, "\\.") + "\\s?"), "")); }} style={{ background: "none", border: "none", color: "var(--text-3)", padding: 2 }}><Ic n="x" tam={14} /></button>
+        </div>}
+        <div style={{ display: "flex", gap: 8 }}>
+          <Entrada ref={entrada} value={txt} onChange={e => setTxt(e.target.value)} onKeyDown={e => { if (e.key === "Enter") enviar(); }} placeholder={resp ? "Tu respuesta…" : "Escribe un comentario…"} maxLength={500} />
+          <Boton tipo="naranja" onClick={enviar} disabled={!txt.trim() || enviando}>{enviando ? "…" : "Enviar"}</Boton>
+        </div>
+      </div>}>
       {error && <div style={{ color: ROJO, fontSize: 13.5 }}>{error}</div>}
       {!cs && !error && <div style={{ color: "var(--text-3)", fontSize: 13.5 }}>Cargando…</div>}
       {cs && !cs.length && <div style={{ color: "var(--text-3)", fontSize: 14 }}>Nadie ha comentado todavía. Sé el primero.</div>}
-      {cs && cs.map(c => { const u = us[c.usuario_id] || {}; const mio = yo && c.usuario_id === yo.id; return (
-        <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-          <Avatar maniqui={u.maniqui} tam={34} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13 }}><b>{u.nombre || u.usuario || "Alguien"}</b> <span style={{ color: "var(--text-3)" }}>· {hace(c.creado)}</span></div>
-            <div style={{ fontSize: 14.5, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{c.texto}</div>
-          </div>
-          {(mio || admin) && <button onClick={() => borrar(c)} title="Borrar" style={{ color: "var(--text-3)", background: "none", border: "none", padding: 2 }}><Ic n="x" tam={14} /></button>}
-        </div>); })}
+      {principales.map(c => <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 10 }}>{uno(c, false)}{respuestasDe(c.id).map(r => uno(r, true))}</div>)}
     </Ventana>);
 }
 
