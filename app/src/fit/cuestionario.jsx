@@ -57,8 +57,9 @@ export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, 
         </>}
         {paso === "usuario" && <>
           <h1 style={{ fontSize: 23, margin: 0 }}>¿Cómo te llamamos?</h1>
-          <Etiq>Tu nombre (lo ven los demás)</Etiq><Entrada autoFocus value={c.nombre || ""} onChange={e => pon("nombre", e.target.value)} placeholder="Manu" />
-          <Etiq>Tu usuario</Etiq><Entrada value={c.usuario || ""} onChange={e => pon("usuario", e.target.value.toLowerCase().replace(/\s/g, ""))} placeholder="manu.fit" autoCapitalize="none" />
+          {/* (2-12) él: «quita lo de "lo ven los demás"… no pongas nada de prueba (manu, manu.fit): esto es para todo el mundo» */}
+          <Etiq>Nombre</Etiq><Entrada autoFocus value={c.nombre || ""} onChange={e => pon("nombre", e.target.value)} placeholder="Nombre" />
+          <Etiq>Nombre de usuario</Etiq><Entrada value={c.usuario || ""} onChange={e => pon("usuario", e.target.value.toLowerCase().replace(/\s/g, ""))} placeholder="Nombre de usuario" autoCapitalize="none" />
           <div style={{ fontSize: 12.5, color: c.usuario && !usuarioOk ? ROJO : "var(--text-3)" }}>De 3 a 20 letras, números, punto o guion bajo.</div>
         </>}
         {paso === "avatar" && <>
@@ -99,6 +100,9 @@ export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, 
           <div style={{ fontSize: 14, color: "var(--text-2)" }}>No te pondremos de entrada los ejercicios que más la cargan. Si tienes dolor, mejor que te vea un fisio.</div>
           <Opciones lista={OPC.lesiones} valor={c.lesiones} multiple onCambio={v => pon("lesiones", v)} />
           <Opciones lista={[{ id: "si", nombre: "Prefiero no usar barra libre", desc: "Máquinas, poleas y mancuernas." }]} valor={c.sinBarra ? ["si"] : []} multiple onCambio={v => pon("sinBarra", v.includes("si"))} />
+          {/* (2-12) él: «pon abajo "todo está correcto" o algún indicador de que, si no te pasa nada, continúes: no hace falta marcar nada» */}
+          {!(c.lesiones || []).length && !c.sinBarra && <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "11px 13px", borderRadius: 12, background: "rgba(34,197,94,.10)", border: "1px solid rgba(34,197,94,.3)", color: "#4ADE80", fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}>
+            <Ic n="check" tam={18} grueso={2.6} /><span>Si no te pasa nada, no marques nada: dale a «Todo bien, seguir».</span></div>}
         </>}
         {paso === "resumen" && gen && <>
           <h1 style={{ fontSize: 23, margin: 0 }}>Tu rutina</h1>
@@ -113,7 +117,7 @@ export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, 
       </div>
       <div style={{ padding: "12px 20px calc(16px + env(safe-area-inset-bottom,0px))", maxWidth: 520, width: "100%", margin: "0 auto", boxSizing: "border-box" }}>
         <Boton tipo="naranja" style={{ width: "100%", padding: "15px", fontSize: 16 }} disabled={!puede || guardando} onClick={() => ultimo ? fin() : setI(i + 1)}>
-          {guardando ? "Guardando…" : ultimo ? (soloPerfil ? "Guardar" : "Empezar") : paso === "hola" ? "Vamos" : "Siguiente"}</Boton>
+          {guardando ? "Guardando…" : ultimo ? (soloPerfil ? "Guardar" : "Empezar") : paso === "hola" ? "Vamos" : paso === "lesiones" && !(c.lesiones || []).length && !c.sinBarra ? "Todo bien, seguir" : "Siguiente"}</Boton>
       </div>
     </div>);
 }

@@ -103,6 +103,7 @@ export function FitApp({ cuenta = "dueno" }) {
   const [pideTaquilla, setPideTaquilla] = useState(null);   // (2-12) { rutina }: antes de empezar, el número de taquilla
   const [detalle, setDetalle] = useState(null);
   const [peso, setPeso] = useState(false);
+  const [borrarCuenta, setBorrarCuenta] = useState(false);
   const [, tic] = useState(0);
 
   useEffect(() => { document.title = "RandomFit"; }, []);
@@ -237,7 +238,7 @@ export function FitApp({ cuenta = "dueno" }) {
         {!yo ? (yoError ? "No se pudo conectar con RandomFit: " + yoError : "Conectando…") : yo.estado === "rechazado" ? "Esta cuenta no tiene acceso a RandomFit." : <>Hola, <b style={{ color: "var(--text)" }}>{yo.nombre}</b>. Tu rutina ya está preparada. RandomFit es privado: en cuanto Manu acepte tu cuenta, entras.</>}</div>
       <div style={{ display: "flex", gap: 8 }}>
         <Boton tipo="naranja" onClick={mirarYo}>Comprobar ahora</Boton>
-        <Boton tipo="nada" onClick={() => { salirSocial(); olvidarAqui(); try { localStorage.removeItem("rf_yo_s"); } catch (e) {} location.reload(); }}>Salir</Boton>
+        <Boton tipo="nada" onClick={() => { olvidarAqui(); salirSocial();   /* primero olvidar (con el modo aún puesto: claves «_s») */ try { localStorage.removeItem("rf_yo_s"); } catch (e) {} location.reload(); }}>Salir</Boton>
       </div>
     </div></>;
 
@@ -284,7 +285,8 @@ export function FitApp({ cuenta = "dueno" }) {
               <label style={{ display: "flex", alignItems: "flex-start", gap: 10, fontSize: 14, color: "var(--text-2)", lineHeight: 1.4 }}>
                 <input type="checkbox" style={{ width: 18, height: 18, flex: "none", marginTop: 1 }} checked={(est.ajustes || {}).publicar !== false} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { publicar: e.target.checked }))} />
                 Publicar mis entrenos en el feed al terminarlos</label>
-              {cuenta === "social" && <Boton tipo="nada" onClick={() => { if (!confirm("¿Cerrar la sesión en este dispositivo? Tus datos siguen guardados en tu cuenta.")) return; salirSocial(); olvidarAqui(); try { localStorage.removeItem("rf_yo_s"); } catch (e) {} location.reload(); }} style={{ alignSelf: "flex-start" }}>Cerrar sesión</Boton>}
+              {cuenta === "social" && <Boton tipo="nada" onClick={() => { if (!confirm("¿Cerrar la sesión en este dispositivo? Tus datos siguen guardados en tu cuenta.")) return; olvidarAqui(); salirSocial();   /* primero olvidar (con el modo aún puesto: claves «_s») */ try { localStorage.removeItem("rf_yo_s"); } catch (e) {} location.reload(); }} style={{ alignSelf: "flex-start" }}>Cerrar sesión</Boton>}
+              {cuenta === "social" && !dueno && <Boton tipo="rojo" icono="basura" onClick={() => setBorrarCuenta(true)} style={{ alignSelf: "flex-start" }}>Borrar mi cuenta</Boton>}
             </Tarjeta>}
             <Ajustes est={est} cambiar={cambiar} sync={sync} toast={toast} /></>}
         </main>
@@ -303,6 +305,13 @@ export function FitApp({ cuenta = "dueno" }) {
         onTerminar={terminar} onDescartar={() => { ponEnCurso(null); setAbierto(false); toast("Entreno cancelado: no se ha guardado nada"); }} />}
       {resumen && <ResumenEntreno est={resumen.est} en={resumen.en} onCerrar={() => setResumen(null)} />}
       {detalle && <DetalleEntreno est={est} en={detalle} cambiar={cambiar} onCerrar={() => setDetalle(null)} onBorrado={(en) => { if (yo && yo.usuario) api("despublicar", { id: en.id }).catch(() => {}); }} />}
+      {/* (2-12) él: «una opción en cuenta de borrar la cuenta, y que ese correo se quede liberado para poder crear otra» */}
+      {borrarCuenta && <Pregunta titulo="Borrar mi cuenta" aceptar="Borrar para siempre" placeholder="BORRAR" onCerrar={() => setBorrarCuenta(false)}
+        texto="Se borran tu perfil, tus rutinas, tus entrenos, tus publicaciones, tus likes y tus comentarios. No se puede deshacer. Tu correo queda libre: si vuelves a entrar con él, empiezas de cero. Escribe BORRAR para confirmarlo."
+        onAceptar={async (v) => { if (v.trim().toUpperCase() !== "BORRAR") { toast("Escribe BORRAR para confirmarlo"); return; }
+          try { await api("borrar_cuenta", { confirmar: "BORRAR" }); } catch (e) { toast(e.message); return; }
+          olvidarAqui(); salirSocial();   /* primero olvidar (con el modo aún puesto: claves «_s») */ try { ["rf_yo_s", "rf_vista", "rf_progreso"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+          alert("Tu cuenta de RandomFit se ha borrado."); location.reload(); }} />}
       {peso && <ApuntarPeso est={est} cambiar={cambiar} onCerrar={() => setPeso(false)} />}
       {toastTxt && <div style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(150px + env(safe-area-inset-bottom,0px))", zIndex: 400, background: "var(--card-2)", border: "1px solid var(--border-2)", borderRadius: 12, padding: "10px 16px", fontSize: 14, fontWeight: 600, boxShadow: "var(--sombra-2)", maxWidth: "90vw", textAlign: "center" }}>{toastTxt}</div>}
     </div></>);

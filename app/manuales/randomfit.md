@@ -353,6 +353,15 @@ Las dictó en el gimnasio:
   - Por la firma de sus equipos sigue siendo `dueno` igual (ventana del Studio y los móviles que ya entraban así).
 - Cualquier otro Google: cuenta nueva pendiente, sin admin (salvo que Manu le dé «Hacer admin»).
 
+## Cuestionario limpio, borrar la cuenta y «Todo bien, seguir» (2-12, 4.38.2)
+- **Cuestionario, paso del nombre:** «Nombre» y «Nombre de usuario», con esos mismos textos de ejemplo. Él: «quita lo de "lo ven los demás"… no pongas nada de prueba (manu, manu.fit): esto es para todo el mundo».
+- **Zonas que cuidar:** si no hay nada marcado, sale un aviso verde («Si no te pasa nada, no marques nada…») y el botón dice «Todo bien, seguir». Él: «algún indicador de que si no te pasa nada, que continúes».
+- **Borrar mi cuenta** (Ajustes › Tu perfil en la comunidad; solo cuentas de Google, nunca la del dueño):
+  - Hay que escribir BORRAR para confirmarlo.
+  - Servidor: `borrar_cuenta { confirmar: "BORRAR" }` borra la fila de `fit_usuarios`; todo lo suyo cae en cascada (datos, publicaciones, likes, comentarios).
+  - El correo queda libre: si vuelve a entrar con ese Google, empieza de cero (cuestionario y pendiente de aprobar).
+- **ARREGLADO:** «Cerrar sesión» (y «Salir» en la espera) llamaba a `salirSocial()` ANTES de `olvidarAqui()`. Con el modo ya quitado, borraba la copia local del dueño en ese dispositivo (`rf_doc`) en vez de la de la cuenta de Google (`rf_doc_s`). Ahora se olvida primero.
+
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
 - Poses del avatar.
