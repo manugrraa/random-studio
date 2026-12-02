@@ -323,11 +323,11 @@ export function Historial({ est, abrirEntreno }) {
     </div>);
 }
 
-export function DetalleEntreno({ est, en, onCerrar, cambiar }) {
+export function DetalleEntreno({ est, en, onCerrar, cambiar, onBorrado }) {
   const recs = M.recordsNuevos(est, en);
   return (
     <Ventana titulo={en.nombre} onCerrar={onCerrar} ancho={600} pie={<>
-      <Boton tipo="rojo" icono="basura" onClick={() => { if (confirm("¿Borrar este entreno?")) { cambiar(e => M.borrar(e, "entrenos", en.id), "Entreno borrado"); onCerrar(); } }}>Borrar</Boton>
+      <Boton tipo="rojo" icono="basura" onClick={() => { if (confirm("¿Borrar este entreno? Si estaba en la comunidad, también se quita de ahí.")) { cambiar(e => M.borrar(e, "entrenos", en.id), "Entreno borrado"); onBorrado && onBorrado(en); onCerrar(); } }}>Borrar</Boton>
       <span style={{ flex: 1 }} /><Boton onClick={onCerrar}>Cerrar</Boton></>}>
       <div style={{ fontSize: 13, color: "var(--text-3)" }}>{fechaLarga(en.fecha)} · {new Date(en.inicio).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>

@@ -74,7 +74,10 @@ export function rutinasIniciales() {
   };
 }
 
-export function estadoVacio() {
+export function estadoVacio(opc = {}) {
+  // (2-12) una persona nueva de RandomFit compartido empieza sin la rutina de Manu: la suya sale del cuestionario
+  if (opc.sinRutinas) { const t = ahora(); return { v: 1, rutinas: [], carpetas: [], entrenos: [], medidas: [], propios: [], borrados: {}, notasEj: {},
+    perfil: { altura: null, nacimiento: "", objetivo: "", cambio: t }, ajustes: { inicio: hoyISO(), diasObjetivo: 3, diasMinimo: 2, plan: {}, descansoDefecto: 90, modoFases: "ninguna", cambio: t } }; }
   const r = rutinasIniciales(), t = ahora();
   return {
     v: 1, rutinas: r.rutinas, carpetas: r.carpetas, entrenos: [], medidas: [], propios: [], borrados: {}, notasEj: {},
@@ -88,6 +91,14 @@ export function estadoVacio() {
 export function fase(est, iso = hoyISO()) {
   const ini = lunesDe((est.ajustes && est.ajustes.inicio) || iso);
   const sem = Math.floor((aFecha(lunesDe(iso)) - aFecha(ini)) / (7 * 86400000)) + 1;
+  // (2-12) la gente nueva no tiene «pesos de antes»: una semana de adaptación (si empieza de cero o vuelve) y progresión
+  const modo = (est.ajustes && est.ajustes.modoFases) || "manu";
+  if (modo !== "manu") {
+    if (modo === "adaptacion" && sem <= 1) return { sem: 1, id: "adaptacion", nombre: "Semana 1 · Adaptación", factor: null, texto: "Pesos con los que hagas todas las repeticiones dejando 3-4 en reserva. Esta semana se aprende la técnica y el cuerpo se acostumbra: nada al fallo." };
+    const enC = Math.max(0, sem - 2) % 8;
+    if (sem > 2 && enC === 7) return { sem, id: "descarga", nombre: "Semana " + sem + " · Descarga", factor: null, texto: "Mismo peso, la mitad de series. El cuerpo asimila lo de las últimas semanas." };
+    return { sem, id: "progresion", nombre: "Semana " + Math.max(1, sem) + " · Progresión", factor: null, texto: "Doble progresión: cuando todas las series llegan arriba del rango, sube el peso mínimo." };
+  }
   if (sem <= 1) return { sem: 1, id: "reacond", nombre: "Semana 1 · Reacondicionamiento", factor: null, texto: "2 series por ejercicio a ~55-60 % de tus pesos de antes, RIR 3-4. Nada al fallo: hoy se viene a que los tendones vuelvan a tolerar la carga." };
   if (sem === 2) return { sem, id: "vuelta1", nombre: "Semana 2 · Vuelta a tus pesos", factor: 0.775, texto: "3 series a ~75-80 % de tus pesos de antes, RIR 2-3. Ya con la rutina de 5 días." };
   if (sem === 3) return { sem, id: "vuelta2", nombre: "Semana 3 · Casi en tus pesos", factor: 0.95, texto: "~90-100 % de tus pesos de antes, RIR 1-2. A partir de aquí manda la doble progresión." };
@@ -100,6 +111,9 @@ export function fase(est, iso = hoyISO()) {
 export function rutinaDeHoy(est, iso = hoyISO()) {
   const f = fase(est, iso), letra = (est.ajustes.plan || {})[diaSemana(iso)];
   if (!letra) return null;
+  // (2-12) el plan de la gente nueva apunta directamente a la rutina (su id), no a una letra
+  const directa = vivas(est.rutinas).find(r => r.id === letra);
+  if (directa) return directa;
   const carpeta = f.id === "reacond" ? CARPETA_REACOND : CARPETA_5;
   const lista = vivas(est.rutinas).filter(r => r.carpeta === carpeta);
   return lista.find(r => r.nombre.trim().toUpperCase().startsWith(letra + " ")) || lista.find(r => r.nombre.trim().toUpperCase().startsWith(letra)) || null;
