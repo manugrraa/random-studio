@@ -53,7 +53,9 @@ html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top,0px))}
   .rf-marcha{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
 }
 @media (max-width: 380px){ .rf-fila{grid-template-columns:32px minmax(46px,1fr) minmax(48px,1fr) minmax(42px,.9fr) 34px 40px;gap:4px} }
-@media (min-width: 821px){ .rf-solo-movil{display:none!important} .rf-fondo-ventana{align-items:center!important} .rf-ventana{border-radius:18px!important} }
+@media (min-width: 821px){ .rf-solo-movil{display:none!important} .rf-fondo-ventana{align-items:center!important;padding:24px!important} .rf-ventana{border-radius:18px!important} }
+.rf-fondo-ventana button{background:none;border:none;color:inherit;font:inherit;cursor:pointer}
+.rf-ventana input{min-width:0}
 `;
 const VISTAS = [
   { id: "hoy", nombre: "Hoy", ic: "hoy" }, { id: "comunidad", nombre: "Comunidad", ic: "entrenador" }, { id: "rutinas", nombre: "Rutinas", ic: "rutinas" }, { id: "historial", nombre: "Historial", ic: "historial" },
