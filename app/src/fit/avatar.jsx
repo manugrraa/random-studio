@@ -89,3 +89,18 @@ export function EditorAvatar({ valor, onCambio }) {
       {fila("Extra", EXTRAS.map(p => opcion("extra", p)))}
     </div>);
 }
+
+/** (2-12) la insignia de verificado, como la de Instagram: él la pone a quien quiera desde el panel de administrador. */
+export function Verificado({ tam = 15 }) {
+  return <svg width={tam} height={tam} viewBox="0 0 24 24" style={{ flex: "none", display: "inline-block", verticalAlign: "-0.15em" }} aria-label="Verificado">
+    <title>Verificado</title>
+    <path fill="#3897F0" d="M12 1.5l2.4 1.8 3-.2 1 2.8 2.6 1.6-.7 2.9 1.2 2.7-2.2 2 .2 3-2.9.8-1.5 2.6-2.9-.6-2.7 1.4-2-2.2-3-.1-.6-2.9-2.5-1.7.9-2.8-1-2.8 2.4-1.8.2-3 2.9-.6L9.4 2.3z" />
+    <path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
+}
+/** El nombre con su insignia si está verificado. */
+export function Nombre({ u, estilo }) {
+  const n = (u && (u.nombre || u.usuario)) || "Alguien";
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0, maxWidth: "100%", ...estilo }}>
+    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{n}</span>{u && u.verificado && <Verificado tam={(estilo && estilo.fontSize) ? Math.round(estilo.fontSize * 1.05) : 15} />}</span>;
+}

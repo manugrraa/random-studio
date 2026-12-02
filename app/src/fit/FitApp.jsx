@@ -8,6 +8,8 @@ import { Boton, Ic, Logo, mmss, NARANJA, Pregunta, ROJO, Tarjeta } from "./ui";
 import { Ajustes, ApuntarPeso, DetalleEntreno, Ejercicios, Entrenador, Historial, Hoy, Progreso, registrarCrearPropio, Rutinas } from "./vistas";
 import { EntrenoEnMarcha, ResumenEntreno } from "./entreno";
 import { Avatar, Comunidad } from "./comunidad";
+import { Nombre } from "./avatar";
+import { PanelAdmin } from "./admin";
 import { Cuestionario } from "./cuestionario";
 import { aplicarCuestionario } from "./generador";
 import { api, salirSocial, tarjetaDe } from "./social";
@@ -39,6 +41,12 @@ const ESTILOS = `
 .rf-descanso{position:fixed;left:0;right:0;bottom:0;z-index:220;display:flex;align-items:center;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg-2);border-top:1px solid var(--border);box-shadow:0 -10px 30px rgba(0,0,0,.4)}
 .rf-marcha{position:fixed;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:${NARANJA};color:#1a0b00;font-weight:800;box-shadow:0 10px 30px rgba(255,122,26,.35);max-width:560px;margin:0 auto}
 html,body{overscroll-behavior:none}
+/* (2-12, él: «hay botones y opciones que no están bien encuadrados y se salen de su sitio… todo responsive»)
+   Safari del iPhone le da a los campos de fecha su propio ancho y alto (se salían de su columna): fuera su aspecto nativo */
+.rf-app input[type=date],.rf-ventana input[type=date]{-webkit-appearance:none;appearance:none;display:block;width:100%;max-width:100%;min-width:0;min-height:46px;box-sizing:border-box;text-align:left;line-height:1.2}
+.rf-app input[type=date]::-webkit-date-and-time-value,.rf-ventana input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+.rf-app input,.rf-app select,.rf-app textarea,.rf-ventana input,.rf-ventana select,.rf-ventana textarea{max-width:100%;box-sizing:border-box}
+.rf-app label{min-width:0}
 /* (2-12, él: «queda un hueco grande entre la parte de abajo del móvil y la barra») fallo de iOS en las apps de la pantalla de
    inicio: la página medía la altura de la barra de estado de menos y lo fijado abajo quedaba más arriba. Remedio conocido: */
 html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top,0px))}
@@ -48,7 +56,10 @@ html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top,0px))}
   .rf-lado,.rf-solo-pc{display:none}
   .rf-rejilla{grid-template-columns:minmax(0,1fr)}
   .rf-abajo{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--bg-2);border-top:1px solid var(--border);padding:6px 4px max(6px, calc(env(safe-area-inset-bottom,0px) - 12px))}
-  .rf-abajo button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--text-3);padding:4px 0}
+  .rf-abajo button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;color:var(--text-3);padding:4px 0}
+  .rf-abajo button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* con seis botones (el administrador) en los móviles más estrechos, la letra un pelo más pequeña para que «Comunidad» quepa */
+  .rf-abajo.seis button{font-size:10px;letter-spacing:-.25px}
   .rf-abajo button.on{color:${NARANJA}}
   .rf-marcha{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
 }
@@ -61,6 +72,7 @@ const VISTAS = [
   { id: "hoy", nombre: "Hoy", ic: "hoy" }, { id: "comunidad", nombre: "Comunidad", ic: "entrenador" }, { id: "rutinas", nombre: "Rutinas", ic: "rutinas" }, { id: "historial", nombre: "Historial", ic: "historial" },
   { id: "progreso", nombre: "Progreso", ic: "progreso" }, { id: "entrenador", nombre: "Entrenador", ic: "chispa" },
   { id: "ejercicios", nombre: "Ejercicios", ic: "ejercicios" }, { id: "ajustes", nombre: "Ajustes", ic: "ajustes" },
+  { id: "admin", nombre: "Administración", corto: "Admin", ic: "escudo", soloAdmin: true },
 ];
 
 /** cuenta: «dueno» (Manu, sus equipos) o «social» (alguien que entra con su Google; sus datos van en el servidor). */
@@ -222,7 +234,7 @@ export function FitApp({ cuenta = "dueno" }) {
     <div className="rf-app">
       <nav className="rf-lado">
         <div style={{ padding: "4px 12px 18px" }}><Logo tam={21} /></div>
-        {VISTAS.map(v => <button key={v.id} className={"rf-nav" + (vista === v.id ? " on" : "")} onClick={() => ir(v.id)}><Ic n={v.ic} />{v.nombre}</button>)}
+        {VISTAS.filter(v => !v.soloAdmin || admin).map(v => <button key={v.id} className={"rf-nav" + (vista === v.id ? " on" : "")} onClick={() => ir(v.id)}><Ic n={v.ic} />{v.nombre}</button>)}
       </nav>
       <div className="rf-cuerpo">
         <header className="rf-cabecera">
@@ -238,9 +250,10 @@ export function FitApp({ cuenta = "dueno" }) {
         </header>
         <main className="rf-contenido">
           <h1 style={{ fontSize: 22, margin: "2px 0 14px", fontWeight: 800, fontFamily: "Sora, Inter, sans-serif" }}>{nombreVista}</h1>
-          {vista === "comunidad" && (yo && yo.usuario ? <Comunidad key={feedV} yo={yo} admin={admin} toast={toast} />
+          {vista === "comunidad" && (yo && yo.usuario ? <Comunidad key={feedV} yo={yo} admin={admin} toast={toast} irAdmin={() => ir("admin")} />
             : <Tarjeta titulo="Comunidad"><div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{yoError ? "No se pudo conectar con la comunidad: " + yoError : "Crea tu perfil (usuario y maniquí) para salir en el feed y ver el de los demás."}</div>
               {!yoError && <Boton tipo="naranja" onClick={() => setCuest("perfil")} style={{ alignSelf: "flex-start" }}>Crear mi perfil</Boton>}{yoError && <Boton onClick={mirarYo} style={{ alignSelf: "flex-start" }}>Reintentar</Boton>}</Tarjeta>)}
+          {vista === "admin" && (admin ? <PanelAdmin toast={toast} yo={yo} /> : <Tarjeta><div style={{ fontSize: 14, color: "var(--text-2)" }}>Solo para el administrador.</div></Tarjeta>)}
           {vista === "hoy" && <Hoy est={est} empezar={empezar} enCurso={!!enCurso} ir={ir} abrirEntreno={setDetalle} apuntarPeso={() => setPeso(true)} />}
           {vista === "rutinas" && <Rutinas est={est} cambiar={cambiar} empezar={empezar} enCurso={!!enCurso} toast={toast} />}
           {vista === "historial" && <Historial est={est} abrirEntreno={setDetalle} />}
@@ -251,19 +264,20 @@ export function FitApp({ cuenta = "dueno" }) {
             {yo && yo.usuario && <Tarjeta titulo="Tu perfil en la comunidad" style={{ marginBottom: 12 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <Avatar maniqui={yo.maniqui} tam={56} />
-                <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, fontSize: 16 }}>{yo.nombre}</div><div style={{ fontSize: 13, color: "var(--text-3)" }}>@{yo.usuario}</div></div>
+                <div style={{ flex: 1, minWidth: 0 }}><Nombre u={yo} estilo={{ fontWeight: 800, fontSize: 16 }} /><div style={{ fontSize: 13, color: "var(--text-3)" }}>@{yo.usuario}</div></div>
                 <Boton peque onClick={() => setCuest("perfil")}>Cambiar</Boton>
               </div>
-              <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, color: "var(--text-2)" }}>
-                <input type="checkbox" checked={(est.ajustes || {}).publicar !== false} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { publicar: e.target.checked }))} style={{ width: 18, height: 18 }} />
+              {admin && <Boton icono="escudo" onClick={() => ir("admin")} style={{ alignSelf: "flex-start" }}>Panel de administrador</Boton>}
+              <label style={{ display: "flex", alignItems: "flex-start", gap: 10, fontSize: 14, color: "var(--text-2)", lineHeight: 1.4 }}>
+                <input type="checkbox" style={{ width: 18, height: 18, flex: "none", marginTop: 1 }} checked={(est.ajustes || {}).publicar !== false} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { publicar: e.target.checked }))} />
                 Publicar mis entrenos en el feed al terminarlos</label>
               {cuenta === "social" && <Boton tipo="nada" onClick={() => { if (!confirm("¿Cerrar la sesión en este dispositivo? Tus datos siguen guardados en tu cuenta.")) return; salirSocial(); olvidarAqui(); try { localStorage.removeItem("rf_yo_s"); } catch (e) {} location.reload(); }} style={{ alignSelf: "flex-start" }}>Cerrar sesión</Boton>}
             </Tarjeta>}
             <Ajustes est={est} cambiar={cambiar} sync={sync} toast={toast} /></>}
         </main>
       </div>
-      <nav className="rf-abajo">
-        {VISTAS.filter(v => v.id !== "ajustes" && v.id !== "ejercicios" && v.id !== "entrenador").map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><Ic n={v.ic} tam={21} />{v.nombre}</button>)}
+      <nav className={"rf-abajo" + (admin ? " seis" : "")}>
+        {VISTAS.filter(v => v.id !== "ajustes" && v.id !== "ejercicios" && v.id !== "entrenador" && (!v.soloAdmin || admin)).map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><Ic n={v.ic} tam={21} /><span>{v.corto || v.nombre}</span></button>)}
       </nav>
       {enCurso && !abierto && <button className="rf-marcha" onClick={() => setAbierto(true)}>
         <Ic n="play" tam={18} relleno color="#1a0b00" /><span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{enCurso.nombre}</span>

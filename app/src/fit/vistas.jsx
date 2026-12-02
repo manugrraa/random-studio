@@ -39,12 +39,12 @@ export function Hoy({ est, empezar, enCurso, ir, abrirEntreno, apuntarPeso }) {
       </Tarjeta>
 
       <Tarjeta titulo="Esta semana" accion={<span style={{ fontSize: 12.5, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 4 }}><Ic n="fuego" tam={14} color={ra.semanas ? NARANJA : "var(--text-3)"} />{ra.semanas} {ra.semanas === 1 ? "semana" : "semanas"} de racha</span>}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
           {M.DIAS_C.map((d, i) => {
             const dia = M.sumarDias(lunes, i), hecho = hechos.some(e => e.fecha === dia), letra = (est.ajustes.plan || {})[i], esHoy = dia === hoy;
             return <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
               <span style={{ fontSize: 11.5, color: esHoy ? NARANJA : "var(--text-3)", fontWeight: 700 }}>{d}</span>
-              <span style={{ width: 34, height: 34, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 13,
+              <span style={{ width: "100%", maxWidth: 34, aspectRatio: "1 / 1", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 13, boxSizing: "border-box",
                 background: hecho ? NARANJA : letra ? "var(--card-2)" : "transparent", color: hecho ? "#1a0b00" : letra ? "var(--text-2)" : "var(--text-3)", border: esHoy && !hecho ? "1.5px solid " + NARANJA : "1px solid " + (letra ? "var(--border)" : "transparent") }}>
                 {hecho ? <Ic n="check" tam={16} grueso={3} /> : letra || "·"}</span>
             </div>;
@@ -143,7 +143,7 @@ function EditarRutina({ est, rutina, onCerrar, onGuardar, onBorrar, onDuplicar }
       <Boton onClick={onCerrar}>Cancelar</Boton>
       <Boton tipo="naranja" disabled={!r.nombre.trim()} onClick={() => onGuardar({ ...r, nombre: r.nombre.trim() })}>Guardar</Boton></>}>
       <Campo etiqueta="Nombre"><Entrada value={r.nombre} onChange={e => setR({ ...r, nombre: e.target.value })} placeholder="A · Espalda y bíceps" /></Campo>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
         <Campo etiqueta="Carpeta"><Selector value={r.carpeta || ""} onChange={e => setR({ ...r, carpeta: e.target.value })}><option value="">Sin carpeta</option>{carpetas.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}</Selector></Campo>
         <Campo etiqueta="Orden"><Entrada inputMode="numeric" value={r.orden == null ? "" : r.orden} onChange={e => setR({ ...r, orden: n(e.target.value) })} /></Campo>
       </div>
@@ -156,7 +156,7 @@ function EditarRutina({ est, rutina, onCerrar, onGuardar, onBorrar, onDuplicar }
             <button onClick={() => mover(i, 1)} style={{ color: "var(--text-3)", padding: 3 }} title="Bajar"><Ic n="abajo" tam={16} /></button>
             <button onClick={() => setR(y => ({ ...y, ejercicios: y.ejercicios.filter((_, j) => j !== i) }))} style={{ color: ROJO, padding: 3 }} title="Quitar"><Ic n="x" tam={16} /></button>
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
             <Campo etiqueta="Reps mín."><Entrada inputMode="numeric" value={x.rango ? x.rango[0] : ""} onChange={ev => ponEj(i, { rango: [n(ev.target.value) || 0, x.rango ? x.rango[1] : 12] })} /></Campo>
             <Campo etiqueta="Reps máx."><Entrada inputMode="numeric" value={x.rango ? x.rango[1] : ""} onChange={ev => ponEj(i, { rango: [x.rango ? x.rango[0] : 8, n(ev.target.value) || 0] })} /></Campo>
             <Campo etiqueta="Descanso (s)"><Entrada inputMode="numeric" value={x.descanso == null ? "" : x.descanso} onChange={ev => ponEj(i, { descanso: n(ev.target.value) })} /></Campo>
@@ -216,7 +216,7 @@ function CrearEjercicio({ inicial, onCerrar, onCrear }) {
       <Boton tipo="naranja" style={{ flex: 1 }} disabled={!e.nombre.trim()} onClick={() => { const x = { ...e, id: M.uid("p"), nombre: e.nombre.trim(), s: [], como: "" }; _crearPropio && _crearPropio(x); onCrear(x); }}>Crear</Boton></>}>
       <Campo etiqueta="Nombre"><Entrada value={e.nombre} onChange={ev => setE({ ...e, nombre: ev.target.value })} /></Campo>
       <Campo etiqueta="Músculo principal"><Selector value={e.m} onChange={ev => setE({ ...e, m: ev.target.value })}>{Object.entries(MUSCULOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Selector></Campo>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
         <Campo etiqueta="Equipamiento"><Selector value={e.eq} onChange={ev => setE({ ...e, eq: ev.target.value })}>{Object.entries(EQUIPOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Selector></Campo>
         <Campo etiqueta="Se apunta"><Selector value={e.tipo} onChange={ev => setE({ ...e, tipo: ev.target.value })}>
           <option value="peso">kg × reps</option><option value="asistido">ayuda kg × reps</option><option value="corporal">reps (peso corporal)</option><option value="tiempo">segundos</option><option value="cardio">minutos y km</option></Selector></Campo>
@@ -257,7 +257,7 @@ export function InfoEjercicio({ est, id, onCerrar, cambiarEst }) {
         </div>) : null; })()}
       {notas && <NotasEjercicio est={est} id={id} cambiarEst={cambiarEst} onCerrar={() => setNotas(false)} />}
       {ss.length > 0 ? <>
-        {conPeso && <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+        {conPeso && <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
           <Cifra peque etiqueta="1RM estimado" valor={M.kgTxt(Math.round(rec.e1rm * 10) / 10) + " kg"} />
           <Cifra peque etiqueta="Peso máximo" valor={M.kgTxt(rec.peso) + " kg"} />
           <Cifra peque etiqueta="Mejor volumen" valor={miles(rec.vol) + " kg"} />
@@ -309,7 +309,7 @@ export function Historial({ est, abrirEntreno }) {
     <div className="rf-rejilla">
       <Tarjeta titulo={nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1)} accion={<div style={{ display: "flex", gap: 4 }}>
         <button onClick={() => cambiarMes(-1)} style={{ padding: 4, color: "var(--text-2)" }}><Ic n="izq" /></button><button onClick={() => cambiarMes(1)} style={{ padding: 4, color: "var(--text-2)" }}><Ic n="der" /></button></div>}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, textAlign: "center" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 4, textAlign: "center" }}>
           {M.DIAS_C.map(d => <span key={d} style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700 }}>{d}</span>)}
           {Array.from({ length: hueco }, (_, i) => <span key={"h" + i} />)}
           {Array.from({ length: dias }, (_, i) => { const dia = mes + "-" + String(i + 1).padStart(2, "0"), es = porDia[dia], hoy = dia === M.hoyISO();
@@ -330,7 +330,7 @@ export function DetalleEntreno({ est, en, onCerrar, cambiar, onBorrado }) {
       <Boton tipo="rojo" icono="basura" onClick={() => { if (confirm("¿Borrar este entreno? Si estaba en la comunidad, también se quita de ahí.")) { cambiar(e => M.borrar(e, "entrenos", en.id), "Entreno borrado"); onBorrado && onBorrado(en); onCerrar(); } }}>Borrar</Boton>
       <span style={{ flex: 1 }} /><Boton onClick={onCerrar}>Cerrar</Boton></>}>
       <div style={{ fontSize: 13, color: "var(--text-3)" }}>{fechaLarga(en.fecha)} · {new Date(en.inicio).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
         <Cifra peque etiqueta="Duración" valor={M.duracionMin(en) + " min"} /><Cifra peque etiqueta="Volumen" valor={miles(M.volumenEntreno(est, en)) + " kg"} /><Cifra peque etiqueta="Series" valor={M.seriesEntreno(en)} />
       </div>
       {recs.length > 0 && <div style={{ fontSize: 13, color: VERDE, display: "flex", flexDirection: "column", gap: 3 }}>{recs.map(r => <span key={r.ej} style={{ display: "flex", gap: 6 }}><Ic n="trofeo" tam={14} /> {r.nombre}: {r.que.join(", ")}</span>)}</div>}
@@ -401,7 +401,7 @@ export function ApuntarPeso({ est, onCerrar, cambiar }) {
   return (
     <Ventana titulo="Apuntar peso" onCerrar={onCerrar} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton>
       <Boton tipo="naranja" style={{ flex: 1 }} disabled={!n(m.peso)} onClick={() => { cambiar(e => M.poner(e, "medidas", { id: M.uid("m"), fecha: m.fecha, peso: n(m.peso), cintura: n(m.cintura) }), "Peso apuntado"); onCerrar(); }}>Guardar</Boton></>}>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
         <Campo etiqueta="Peso (kg)"><Entrada autoFocus inputMode="decimal" value={m.peso} onChange={e => setM({ ...m, peso: e.target.value })} placeholder="75,0" /></Campo>
         <Campo etiqueta="Cintura (cm, opcional)"><Entrada inputMode="decimal" value={m.cintura} onChange={e => setM({ ...m, cintura: e.target.value })} /></Campo>
       </div>
@@ -475,7 +475,7 @@ export function Ajustes({ est, cambiar, sync, toast }) {
   return (
     <div className="rf-rejilla">
       <Tarjeta titulo="Tu perfil">
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
           <Campo etiqueta="Altura (cm)"><Entrada inputMode="numeric" value={p.altura || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { altura: n(e.target.value) }))} /></Campo>
           <Campo etiqueta="Nacimiento"><Entrada type="date" value={p.nacimiento || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { nacimiento: e.target.value }))} /></Campo>
         </div>
@@ -485,11 +485,11 @@ export function Ajustes({ est, cambiar, sync, toast }) {
         <Campo etiqueta="Objetivo"><Entrada value={p.objetivo || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { objetivo: e.target.value }))} /></Campo>
       </Tarjeta>
       <Tarjeta titulo="Entrenos">
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
           <Campo etiqueta="Días objetivo"><Entrada inputMode="numeric" value={a.diasObjetivo || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { diasObjetivo: n(e.target.value) }))} /></Campo>
           <Campo etiqueta="Mínimo (racha)"><Entrada inputMode="numeric" value={a.diasMinimo || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { diasMinimo: n(e.target.value) }))} /></Campo>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
           <Campo etiqueta="Volviste el" ayuda="Marca las fases"><Entrada type="date" value={a.inicio || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { inicio: e.target.value }))} /></Campo>
           <Campo etiqueta="Descanso por defecto (s)"><Entrada inputMode="numeric" value={a.descansoDefecto || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { descansoDefecto: n(e.target.value) }))} /></Campo>
         </div>

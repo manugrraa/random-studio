@@ -232,7 +232,7 @@ function SelectorTiempo({ inicial = 90, boton = "Empezar", onElegir }) {
   const [m, setM] = useState(String(Math.floor(inicial / 60))), [sg, setSg] = useState(String(inicial % 60));
   const total = (Number(m) || 0) * 60 + (Number(sg) || 0);
   return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
       {TIEMPOS.map(t => <Boton key={t} peque onClick={() => onElegir(t)} style={{ padding: "10px 0", fontSize: 14 }}>{mmss(t)}</Boton>)}
     </div>
     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -255,7 +255,7 @@ export function ResumenEntreno({ est, en, onCerrar }) {
   return (
     <Ventana titulo="Entreno guardado" onCerrar={onCerrar} pie={<Boton tipo="naranja" onClick={onCerrar} style={{ flex: 1 }}>Listo</Boton>}>
       {en.taquilla && <Recordatorio taquilla={en.taquilla} />}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
         {[["Duración", M.duracionMin(en) + " min"], ["Volumen", miles(M.volumenEntreno(est, en)) + " kg"], ["Series", M.seriesEntreno(en)]].map(([a, b]) =>
           <div key={a} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 10 }}><div style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase" }}>{a}</div><div style={{ fontSize: 19, fontWeight: 800 }}>{b}</div></div>)}
       </div>
