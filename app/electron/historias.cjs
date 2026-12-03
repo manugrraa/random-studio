@@ -474,6 +474,47 @@ ipcMain.handle("historias-entrega-video", async (e, nombre) => {
   const dir = carpetaEntregaDe(nombre), a = archivosEntrega(dir);
   return { ok: true, video: a.mp4 ? urlArchivo(a.mp4) : null, ruta: a.mp4 || null, miniatura: a.png ? miniDataUrl(a.png, 360) : null };
 });
+/* (3-12-2026) SUBIR LOS SHORTS A YOUTUBE desde RandomHistorias (src/programar_historias.js).
+ * rh-yt-archivos: dónde está en ESTE equipo el Short (también si ya está en una recopilación) y su versión sin interfaz.
+ * rh-yt-fotogramas: 6 fotogramas pequeños de la versión sin interfaz para elegir la miniatura (de fondo: nunca bloquea). */
+function entregaPorNombre(nombre) {
+  nombre = path.basename(String(nombre || ""));
+  if (!nombre || nombre.startsWith(".")) return null;
+  const s = shortsDeAqui().find(x => x.nombre === nombre);
+  if (!s) return null;
+  let ls = []; try { ls = fs.readdirSync(s.dir); } catch (e) {}
+  const sin = ls.find(n => /_sin_interfaz\.mp4$/i.test(n));
+  return { dir: s.dir, mp4: s.a.mp4, png: s.a.png, sinInterfaz: sin ? path.join(s.dir, sin) : null };
+}
+const duracionDe = (v) => new Promise((ok) => {
+  const p = spawn("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", v], { windowsHide: true });
+  let o = ""; p.stdout.on("data", d => o += d); p.on("close", () => ok(parseFloat(o) || 0)); p.on("error", () => ok(0));
+});
+ipcMain.handle("rh-yt-archivos", async (e, nombre) => {
+  const x = entregaPorNombre(nombre);
+  if (!x) return { ok: true, aqui: false };
+  return { ok: true, aqui: true, ...x, video: urlArchivo(x.mp4), duracion: await duracionDe(x.mp4) };
+});
+ipcMain.handle("rh-yt-fotogramas", async (e, nombre) => {
+  const x = entregaPorNombre(nombre);
+  if (!x) return { ok: false, error: "Este Short no está en este equipo" };
+  const v = x.sinInterfaz || x.mp4, dur = await duracionDe(v);
+  if (!dur) return { ok: false, error: "No pude leer el vídeo" };
+  const tmp = path.join(require("os").tmpdir(), "rh_yt_" + Date.now().toString(36));
+  fs.mkdirSync(tmp, { recursive: true });
+  const out = [];
+  for (const fr of [0.08, 0.22, 0.36, 0.5, 0.64, 0.8]) {
+    const seg = +(dur * fr).toFixed(2), f = path.join(tmp, out.length + ".jpg");
+    const ok = await new Promise((r) => {
+      const p = spawn("ffmpeg", ["-v", "error", "-y", "-ss", String(seg), "-i", v, "-frames:v", "1", "-vf", "scale=270:-2", "-q:v", "4", f], { windowsHide: true });
+      p.on("close", c => r(c === 0)); p.on("error", () => r(false));
+    });
+    if (ok) { try { out.push({ seg, vista: "data:image/jpeg;base64," + fs.readFileSync(f).toString("base64") }); } catch (er) {} }
+  }
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (er) {}
+  return { ok: true, sinInterfaz: !!x.sinInterfaz, fuente: v, fotogramas: out };
+});
+
 /* (10-11, Manu: «seleccionar las miniaturas de las historias hechas del ordenador en mi portátil») los Shorts entregados
  * que están en este equipo pero cuya historia no (los hizo otro equipo y se bajaron de Drive) */
 ipcMain.handle("historias-entregas-otras", async () => {

@@ -13,6 +13,7 @@ import { AccionesDeVista } from "./base";
 import { VideoDrive } from "./drive_video";
 import { Recopilaciones } from "./recopilaciones";
 import { ProgramarShort } from "./redes";
+import { AjustesYoutube, ProgramarHistorias } from "./programar_historias";
 
 /* ============================ HISTORIAS (v3.21; v3.30 estudio completo) ============================
  * Todo el proceso de RandomHistorias dentro del Studio, con una «carpeta» por historia:
@@ -1067,6 +1068,7 @@ function AjustesEstudio({ toast }) {
   const r = a.ajustes.revisar;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 760 }}>
+      <AjustesYoutube toast={toast} />
       <div style={{ ...tarjeta, display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--gold)", textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 4 }}>Revisión manual</div>
         <Interruptor on={r.guion} titulo="Revisar los guiones" ayuda="Se para tras el guion hasta que lo apruebes o pidas cambios." onClick={() => poner({ revisar: { guion: !r.guion } }, r.guion ? "Los guiones ya no se paran" : "Revisarás los guiones")} />
@@ -1239,7 +1241,7 @@ export function HistoriasView({ toast }) {
       {/* v3.43: el título ya está en la cabecera de la app; aquí solo las pestañas, y los botones del equipo arriba a la derecha */}
       <AccionesDeVista><BotonPararTodo toast={toast} /><BotonDisponible /></AccionesDeVista>
       <div className="rs-seg" style={{ alignSelf: "flex-start" }}>
-        {[...(admin ? [["todo", "Todos los equipos", Icons.cloud]] : []), ["proyectos", "Historias", Icons.camera], ["terminadas", "Terminadas", Icons.check], ["recop", "Recopilaciones", Icons.largo], ["cola", "Cola", Icons.tasks], ["ideas", "Ideas", Icons.sparkle], ["ajustes", "Ajustes", Icons.gear]].map(([k, t, ic]) => (
+        {[...(admin ? [["todo", "Todos los equipos", Icons.cloud]] : []), ["proyectos", "Historias", Icons.camera], ["terminadas", "Terminadas", Icons.check], ["youtube", "YouTube", Icons.youtube], ["recop", "Recopilaciones", Icons.largo], ["cola", "Cola", Icons.tasks], ["ideas", "Ideas", Icons.sparkle], ["ajustes", "Ajustes", Icons.gear]].map(([k, t, ic]) => (
           <button key={k} onClick={() => setPestana(k)} className={pestana === k ? "on" : ""}>{ic}{t}</button>))}
       </div>
 
@@ -1263,6 +1265,7 @@ export function HistoriasView({ toast }) {
       {pestana === "recop" && <Recopilaciones toast={toast} />}
       {pestana === "terminadas" && <TerminadasVista toast={toast} abrirHistoria={(id) => { setPestana("proyectos"); setSelId(id); }} alCambiar={cargar} />}
       {pestana === "ajustes" && <AjustesEstudio toast={toast} />}
+      {pestana === "youtube" && <ProgramarHistorias toast={toast} />}
 
       {pestana === "proyectos" && (
         <div style={{ display: "grid", gridTemplateColumns: "minmax(250px,320px) 1fr", gap: 16, alignItems: "start" }} className="historias-grid">
@@ -1571,7 +1574,7 @@ export function HistoriasRemoto({ toast, incrustado }) {
       {/* (1-12) las mismas pestañas que en el PC (Terminadas y Cola también en el móvil); en el móvil se deslizan */}
       <div>
         <div className="rs-seg rh-desliza" style={{ maxWidth: "100%" }}>
-          {[["historias", "Historias", Icons.camera], ...(incrustado ? [] : [["terminadas", "Terminadas", Icons.check], ["cola", "Cola", Icons.tasks]]), ["ideas", "Ideas", Icons.sparkle], ["equipos", "Equipos", Icons.cloud]].map(([k, t, ic]) =>
+          {[["historias", "Historias", Icons.camera], ...(incrustado ? [] : [["terminadas", "Terminadas", Icons.check], ["youtube", "YouTube", Icons.youtube], ["cola", "Cola", Icons.tasks]]), ["ideas", "Ideas", Icons.sparkle], ["equipos", "Equipos", Icons.cloud]].map(([k, t, ic]) =>
             <button key={k} onClick={() => setPestana(k)} className={pestana === k ? "on" : ""}>{ic}{t}</button>)}
         </div>
       </div>
@@ -1676,6 +1679,7 @@ export function HistoriasRemoto({ toast, incrustado }) {
       {/* (1-12) la misma pantalla de Ideas que en el PC (filtros, orden, desplegables, 2 por tipo y Virales) */}
       {pestana === "ideas" && <IdeasRemotas toast={toast} equipos={equipos} pensando={pensando} pedido={pedido} />}
       {pestana === "terminadas" && <TerminadasVista toast={toast} abrirHistoria={() => setPestana("historias")} />}
+      {pestana === "youtube" && <ProgramarHistorias toast={toast} equipos={equipos} />}
       {pestana === "cola" && <ColaTrabajo toast={toast} />}
 
       {pestana === "equipos" && (

@@ -123,3 +123,64 @@ Además, si un archivo ya existía en la carpeta de verdad, la burbuja lo sobres
 - **Regla:** NUNCA arrancar el Studio desde una terminal de Claude. Para reiniciarlo, usar el Programador de tareas:
   - `Register-ScheduledTask` + `Start-ScheduledTask` con `E:\A RdeRandom\RandomStudio\App\RandomStudio.exe`.
   - Un diagnóstico fuera de la burbuja se lanza igual (`_trabajo/diag_burbuja/diag.ps1`).
+
+## Subir a YouTube (3-12, 4.39.0)
+Él: «se me olvida subirlos y tengo muchos acumulados». Pestaña **YouTube** en RandomHistorias (PC y móvil) y vista **Historias** en el Calendario del perfil RandomHistorias. Código: `src/programar_historias.jsx` (pantalla, subida y fondo) y `src/yt_horario.js` (horario y plantilla).
+
+**Nada se sube sin su OK:** cada Short tiene su botón «Programar».
+
+**El estado vive en la lista de Terminadas:** columna `yt` (jsonb) de `terminadas`.
+- Se escribe con `ponerYtTerminada(nombre, cambios)` (`remoto.js`), que manda `terminadas_poner` con `{ nombre, yt }`.
+- En el servidor gana el `yt.cambio` más nuevo. Una fila que no existe no se crea solo con `yt`.
+- Estados:
+  - `propuesto` (sin estado: no se guarda, se calcula);
+  - `pedido` (lo sube el portátil);
+  - `subiendo`;
+  - `programado` (con `videoId`);
+  - `publicado`;
+  - `ya` (subido a mano);
+  - `error` (con `error`);
+  - `fuera` (no se sube).
+- Otros campos: `cuando`, `titulo`, `descripcion`, `mini` («entrega» o `{ seg }`) y `aviso`.
+
+**Propuestos:** `planYt()` pone los Shorts sin hora, del más antiguo al más nuevo, en el siguiente hueco libre del horario.
+- El hueco necesita al menos 45 min por delante.
+- Horario de partida: 17:10, 20:10 y 23:10.
+- Todos los equipos calculan lo mismo. El móvil usa el horario que publica el portátil en su estado (`datos.ytHistorias`).
+- Mover un Short (arrastrar a un hueco libre o cambiar fecha y hora en la tarjeta) fija su `cuando`. Si ya está programado, se cambia también en YouTube (`ytUpdateSchedule`).
+
+**Programar:**
+- En un PC que tiene el vídeo, `subirYt()` hace esto:
+  - `ytUpload` (videos.insert en privado con `publishAt` y `selfDeclaredMadeForKids` en false);
+  - estado `programado`;
+  - aviso al móvil;
+  - de fondo, espera a que `processingDetails` sea `succeeded` y pone la miniatura (`thumbnails.set`, JPG de menos de 2 MB con `redes-portada`).
+- En el móvil, o en un PC sin el vídeo, queda `pedido`. El portátil lo sube solo: el timbre «terminadas» le avisa, y además hay una vuelta cada 90 s que solo mira la memoria.
+- Miniatura:
+  - la de la entrega;
+  - uno de 6 fotogramas de `<TÍTULO>_sin_interfaz.mp4` (`rh-yt-fotogramas`, de fondo);
+  - o una imagen propia (solo en el PC que sube).
+
+**De fondo, solo en el portátil (`iniciarYtFondo`, perfil RandomHistorias):**
+1. Los pedidos, de uno en uno.
+2. Las subidas cortadas (más de 40 min en `subiendo`) pasan a error.
+3. Cada hora, una llamada a videos.list para los programados que ya pasaron su hora:
+   - si salió → `publicado`;
+   - si sigue en privado más de 3 h → error que habla de la auditoría.
+4. Una vez al día, lee el canal: lo que ya subió a mano (mismo título) se marca solo y no se propone.
+5. El recordatorio al móvil, como mucho cada 12 h: «N Shorts esperando; en las próximas 24 h hay M huecos libres».
+
+**Lo que le toca a él (también en Ajustes → YouTube):**
+- conectar YouTube del canal RandomHistorias en ese perfil;
+- activar YouTube Data API v3;
+- pasar la app de Google a «En producción» (en «Prueba», los permisos caducan a los 7 días, también Drive);
+- pedir la **auditoría de YouTube API Services**: sin ella, lo que sube la app se queda bloqueado en privado.
+
+Plan B mientras tanto: «Subir a mano» abre la carpeta y YouTube Studio, y copia el título y la descripción. Después se marca con «Ya lo subí».
+
+Probado el 3-12 en vite con datos falsos, a 1280 px y a 375 px:
+- propuestos en los huecos;
+- la tarjeta;
+- «Programar» desde el móvil → `pedido` con la hora en UTC correcta (17:10 → 16:10Z).
+
+La subida de verdad no se ha probado: necesita el permiso del canal y su OK.

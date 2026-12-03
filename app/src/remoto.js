@@ -13,6 +13,7 @@ import { alTimbre, fijarTimbre, timbreConectado } from "./timbre";
 import { cabecerasEquipo, idEquipo } from "./seguridad";
 import { PERFILES, perfilActual } from "./perfiles";
 import { avisar } from "./avisos";
+import { ytPublicable } from "./yt_horario";
 
 const SF = () => window.studioFS;
 
@@ -220,6 +221,7 @@ export function iniciarRemotoEscritorio(t) {
       fondo: t && t.fondo ? { id: t.fondo.id, titulo: ((l.historias || []).find(h => h.id === t.fondo.id) || {}).titulo || "", etapa: t.fondo.etapa, inicio: t.fondo.inicio, render: t.fondo.render } : null,
       tarea: t && t.activa ? { id: t.id, titulo: ((l.historias || []).find(h => h.id === t.id) || {}).titulo || "", tipo: t.tipo, etapa: t.etapa, inicio: t.inicio, paso: t.paso, render: t.render, accion: t.accion, acciones: (t.acciones || []).slice(-8), ultimas: (t.lineas || []).slice(-8).map(x => String(x).slice(0, 220)) } : null,
       ajustes: aj.ajustes,
+      ytHistorias: ytPublicable(),   // (3-12) horario y plantilla de YouTube (el móvil propone los mismos huecos)
       ideas: (id.ideas || []).filter(i => i.estado !== "descartada").slice(0, 30).map(i => ({ id: i.id, tipo: i.tipo, anime: i.anime, titulo: i.titulo, regla: i.regla, resumen: i.resumen, estado: i.estado, temporada: i.temporada, historia: i.historia, de: i.de, comentario: i.comentario })),
       generandoIdeas: !!id.generando,
       // v3.40.6: el uso de Claude de este equipo (lo ve el móvil en su marcador); se lee como mucho cada 10 min
@@ -549,6 +551,17 @@ const corto = (n) => String(n || "").replace(/\s*\(.*\)\s*$/, "");
 export function terminadasEstado() {
   return { filas: Object.values(_term.filas).filter(f => !f.borrada), locales: _termLocales, equipos: _term.equipos || {}, error: _termError,
     sinServidor: Date.now() < _termSinServidor, bajando: _termBajando, web: !(SF() && SF().terminadasLocales) };
+}
+/** (3-12) La subida a YouTube de un Short (yt: estado, cuando, titulo, descripcion, mini, videoId, error…). Se junta con la
+ * que hay, se apunta aquí al momento y se manda a la lista compartida (gana la más nueva en todos los equipos). */
+export async function ponerYtTerminada(nombre, cambios) {
+  const f = _term.filas[nombre];
+  if (!f) throw new Error("Ese Short no está en la lista");
+  const yt = { ...(f.yt || {}), ...cambios, cambio: new Date().toISOString() };
+  Object.keys(yt).forEach(k => yt[k] === undefined && delete yt[k]);
+  f.yt = yt; guardarTerm(); avisarTerm();
+  await pedidosApi("POST", { accion: "terminadas_poner", filas: [{ nombre, yt }] });
+  return yt;
 }
 export function sincronizarTerminadas(ya) {
   const s = SF();
