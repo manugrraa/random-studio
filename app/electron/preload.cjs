@@ -228,6 +228,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   historiasCancelar: (soloId) => ipcRenderer.invoke("historias-cancelar", soloId),
   historiasMiniatura: (id, plano, t) => ipcRenderer.invoke("historias-miniatura", id, plano, t),
   historiasEntregaVideo: (nombre) => ipcRenderer.invoke("historias-entrega-video", nombre),
+  rhYtArchivos: (nombre) => ipcRenderer.invoke("rh-yt-archivos", nombre),
+  rhYtFotogramas: (nombre) => ipcRenderer.invoke("rh-yt-fotogramas", nombre),
   historiasEntregasOtras: () => ipcRenderer.invoke("historias-entregas-otras"),
   // (20-11) la lista compartida de terminadas (todos los equipos)
   terminadasLocales: () => ipcRenderer.invoke("terminadas-locales"),

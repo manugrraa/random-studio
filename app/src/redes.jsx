@@ -1,5 +1,5 @@
 import React from "react";
-import { YT_BACKEND, cloudToken, ytAddToPlaylist, ytEnsureToken, ytGetTokens, ytGetVideoDetails, ytIsConnected, ytListMyVideos, ytListPlaylists, ytSetThumbnail } from "./datos";
+import { YT_BACKEND, cloudToken, getSyncCode, ytAddToPlaylist, ytEnsureToken, ytGetTokens, ytGetVideoDetails, ytIsConnected, ytListMyVideos, ytListPlaylists, ytSetThumbnail } from "./datos";
 import { cabecerasEquipo } from "./seguridad";
 const { useState, useEffect, useMemo, useCallback } = React;
 
@@ -356,7 +356,7 @@ export function CarrilesView({ videos, weekOffset, setWeekOffset, setCalView, on
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <Cuentas est={est} leer={leer} toast={toast} />
           <div style={{ display: "flex", gap: 3, background: "var(--card)", borderRadius: 9, padding: 3 }}>
-            {[["month", "Mes"], ["week", "Semana"], ["day", "Día"], ["redes", "Redes"]].map(([k, l]) => (
+            {[["month", "Mes"], ["week", "Semana"], ["day", "Día"], ["redes", "Redes"], ...(/-randomhistorias$/.test(getSyncCode() || "") ? [["historias", "Historias"]] : [])].map(([k, l]) => (
               <button key={k} onClick={() => { setCalView(k); setWeekOffset(0); }} style={{ fontSize: 12, fontWeight: 600, padding: "6px 12px", borderRadius: 6,
                 background: k === "redes" ? "var(--gold)" : "transparent", color: k === "redes" ? "#000" : "var(--text-3)" }}>{l}</button>))}
           </div>

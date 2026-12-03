@@ -13,7 +13,8 @@ import { AvisoActualizacion, publicarSiToca } from "./actualizar";
 import { iniciarActualizarWeb } from "./actualizar_web";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
 import { iniciarCola } from "./cola_reachit";
-import { iniciarIdeasFondo } from "./ideas_nube";   // (1-12) las ideas con la nube también de fondo (para el móvil)
+import { iniciarIdeasFondo } from "./ideas_nube";
+import { iniciarYtFondo } from "./programar_historias";   // (3-12) subir a YouTube lo pedido desde el móvil, avisos   // (1-12) las ideas con la nube también de fondo (para el móvil)
 import { iniciarChecklists } from "./checklists";   // (30-11) el buzón de checklist.py
 import { iniciarSalida } from "./salida_drive";   // (30-11) los terminados de un negocio, a su carpeta de Drive   // (29-11) ReachIt: el montador de la cola (solo trabaja en el PC marcado)
 
@@ -71,7 +72,7 @@ function Inicio() {
     comprobarAcceso().then(r => {
       // v3.40.1: las historias siguen en marcha en cualquier perfil (y en esta pantalla): el escritorio publica su estado,
       // recoge órdenes y coge pedidos desde que se abre, con la sesión de RandomHistorias
-      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash && !esFit) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); iniciarChecklists(); iniciarIdeasFondo(); }
+      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash && !esFit) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); iniciarChecklists(); iniciarIdeasFondo(); iniciarYtFondo(); }
       const auto = r.auto || (vueltaGoogle && (r.lista || []).find(p => p.activo && p.id === localStorage.getItem("rs_perfil")) || {}).id;
       if (!r.bloqueado && auto && !codigoEntrar) entrarEnPerfil(auto).then(() => { setPerfil(auto); setEstado(r); });
       else setEstado(r);

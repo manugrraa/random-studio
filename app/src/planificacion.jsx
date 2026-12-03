@@ -4,6 +4,7 @@ import { DAYS, Icon, Icons, PALETTE, STATUSES, dnd, iso, sortedFormats } from ".
 import { VideoCard, inputStyle, labelStyle } from "./videos";
 import { AccionesDeVista } from "./base";
 import { CarrilesView } from "./redes";
+import { ProgramarHistorias, esPerfilHistorias } from "./programar_historias";
 
 export function FormatsModal({formats, setFormats, videos, onClose, toast, askConfirm}) {
   const [name, setName] = useState("");
@@ -274,6 +275,13 @@ export function CalendarView({videos, onOpen, onDrop, onDragStart, onDragEnd, we
   },[weekOffset]);
 
   // (5/11) los carriles por red: YouTube, Instagram y TikTok (src/redes.jsx)
+  // (3-12) en el perfil RandomHistorias: subir y programar sus Shorts en YouTube (src/programar_historias.jsx)
+  if(calView==="historias" && esPerfilHistorias()) return <ProgramarHistorias toast={toast} cabecera={
+    <div style={{display:"flex",gap:3,background:"var(--card)",borderRadius:9,padding:3,alignSelf:"flex-start"}}>
+      {[["month","Mes"],["week","Semana"],["day","Día"],["redes","Redes"],["historias","Historias"]].map(([k,label])=>(
+        <button key={k} onClick={()=>{ setCalView(k); setWeekOffset(0); }} style={{fontSize:12,fontWeight:600,padding:"6px 12px",borderRadius:6,
+          background:calView===k?"var(--gold)":"transparent",color:calView===k?"#000":"var(--text-3)"}}>{label}</button>))}
+    </div>}/>;
   if(calView==="redes") return <CarrilesView videos={videos} weekOffset={weekOffset} setWeekOffset={setWeekOffset} setCalView={setCalView} onOpen={onOpen} toast={toast}/>;
   return (
     <div className="fade-in" style={{padding:"4px 2px"}}>
@@ -287,7 +295,7 @@ export function CalendarView({videos, onOpen, onDrop, onDragStart, onDragEnd, we
         </div>
         <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
           <div style={{display:"flex",gap:3,background:"var(--card)",borderRadius:9,padding:3}}>
-            {[["month","Mes"],["week","Semana"],["day","Día"],["redes","Redes"]].map(([k,label])=>(
+            {[["month","Mes"],["week","Semana"],["day","Día"],["redes","Redes"],...(esPerfilHistorias()?[["historias","Historias"]]:[])].map(([k,label])=>(
               <button key={k} onClick={()=>{ setCalView(k); setWeekOffset(0); }} style={{
                 fontSize:12,fontWeight:600,padding:"6px 12px",borderRadius:6,
                 background:calView===k?"var(--gold)":"transparent",color:calView===k?"#000":"var(--text-3)"
