@@ -490,6 +490,21 @@ const duracionDe = (v) => new Promise((ok) => {
   const p = spawn("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", v], { windowsHide: true });
   let o = ""; p.stdout.on("data", d => o += d); p.on("close", () => ok(parseFloat(o) || 0)); p.on("error", () => ok(0));
 });
+/* (4-12) sin permiso de YouTube, el RSS público del canal (los 15 últimos) para reconocer los Shorts ya subidos */
+ipcMain.handle("rh-yt-rss", async (e, canal) => {
+  try {
+    if (!/^UC[\w-]{22}$/.test(String(canal || ""))) throw new Error("canal no válido");
+    const r = await fetch("https://www.youtube.com/feeds/videos.xml?channel_id=" + canal, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error("RSS " + r.status);
+    const xml = await r.text(), des = (t) => String(t || "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    const videos = [];
+    for (const m of xml.split("<entry>").slice(1)) {
+      const id = (m.match(/<yt:videoId>([^<]+)</) || [])[1], title = (m.match(/<title>([^<]*)</) || [])[1], pub = (m.match(/<published>([^<]+)</) || [])[1];
+      if (id) videos.push({ id, title: des(title), publishedAt: pub || null });
+    }
+    return { ok: true, videos };
+  } catch (x) { return { ok: false, error: x.message }; }
+});
 ipcMain.handle("rh-yt-archivos", async (e, nombre) => {
   const x = entregaPorNombre(nombre);
   if (!x) return { ok: true, aqui: false };

@@ -276,7 +276,9 @@ export function CalendarView({videos, onOpen, onDrop, onDragStart, onDragEnd, we
 
   // (5/11) los carriles por red: YouTube, Instagram y TikTok (src/redes.jsx)
   // (3-12) en el perfil RandomHistorias: subir y programar sus Shorts en YouTube (src/programar_historias.jsx)
-  if(calView==="historias" && esPerfilHistorias()) return <ProgramarHistorias toast={toast} cabecera={
+  // (4-12) y su Mes y su Semana son los de sus Shorts en YouTube: publicados (fecha real), programados y huecos propuestos
+  if((calView==="historias"||calView==="month"||calView==="week") && esPerfilHistorias()) return <ProgramarHistorias toast={toast}
+    vistaInicial={calView==="month"?"mes":calView==="week"?"semana":"proximos"} cabecera={
     <div style={{display:"flex",gap:3,background:"var(--card)",borderRadius:9,padding:3,alignSelf:"flex-start"}}>
       {[["month","Mes"],["week","Semana"],["day","Día"],["redes","Redes"],["historias","Historias"]].map(([k,label])=>(
         <button key={k} onClick={()=>{ setCalView(k); setWeekOffset(0); }} style={{fontSize:12,fontWeight:600,padding:"6px 12px",borderRadius:6,

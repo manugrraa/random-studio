@@ -182,6 +182,101 @@ export async function cambiarProgramado(i, cambios) {
   await ponerYtTerminada(i.nombre, { cuando: new Date(cambios.cuando || i.cuando).toISOString(), titulo: cambios.titulo, descripcion: cambios.descripcion });
 }
 
+/* ------------------------------------------------------------------ reconocer los Shorts que ya están en YouTube
+ * (4-12, Manu: «que se vea cuáles están ya subidos y que no me los vuelva a proponer»). Se cotejan TODOS los vídeos del
+ * canal (con el permiso de YouTube: la lista de subidas entera, 1 unidad por cada 50) o, sin permiso, el RSS público
+ * (los 15 últimos, para el día a día). El título se compara normalizado (sin emojis, signos, mayúsculas ni acentos) y,
+ * si no es igual, por su «núcleo» sin «AQUÍ» / «EN ESTE PUEBLO» (él retitula: «EN ESTE PUEBLO TODOS…» → «AQUÍ TODOS…»)
+ * o por palabras en común; si hay varios candidatos, gana el subido más cerca después de hacerse el Short. */
+const textoNormal = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
+const nucleo = (t) => textoNormal(t).replace(/^(en este pueblo|en esta ciudad|en este lugar|en este mundo|aqui|aca)\s+/, "");
+const parecido = (a, b) => { const A = new Set(nucleo(a).split(" ")), B = new Set(nucleo(b).split(" ")); let c = 0; A.forEach(x => B.has(x) && c++); return c / Math.max(1, new Set([...A, ...B]).size); };
+export const urlVideo = (id) => "https://www.youtube.com/shorts/" + id;
+export const miniVideo = (id) => "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg";
+export const subidoYt = (yt) => !!(yt && yt.videoId && (yt.estado === "publicado" || yt.estado === "ya" || yt.estado === "programado"));
+/** Empareja Shorts sin subir con vídeos del canal. Devuelve [{ item, video }]. */
+export function casarConCanal(items, videos) {
+  const usados = new Set(items.map(i => i.yt.videoId).filter(Boolean));
+  const libres = (videos || []).filter(v => v.id && !usados.has(v.id));
+  const pend = items.filter(i => !i.yt.videoId && (i.estado === "propuesto" || i.estado === "error" || i.estado === "fuera"));
+  const out = [];
+  for (const nivel of ["igual", "nucleo", "palabras"]) {
+    for (const i of pend) {
+      if (out.some(x => x.item === i)) continue;
+      const ts = [tituloDe(i), i.nombre];
+      const cands = libres.filter(v => !out.some(x => x.video === v) && ts.some(t =>
+        nivel === "igual" ? textoNormal(t) === textoNormal(v.title) : nivel === "nucleo" ? nucleo(t) === nucleo(v.title) : parecido(t, v.title) >= 0.8));
+      if (!cands.length) continue;
+      const f = ms(i.fila.fecha);
+      const despues = cands.filter(v => !f || ms(v.publishAt || v.publishedAt) >= f - 86400000);
+      const pool = despues.length ? despues : cands;
+      pool.sort((a, b) => Math.abs(ms(a.publishAt || a.publishedAt) - f) - Math.abs(ms(b.publishAt || b.publishedAt) - f));
+      out.push({ item: i, video: pool[0] });
+    }
+  }
+  return out;
+}
+let _detectando = null;
+/** Mira el canal y apunta como subidos los que encuentre. forzar = al abrir RandomHistorias (como mucho cada hora);
+ * si no, una vez al día. Solo en un PC (el móvil lo ve en la lista compartida). */
+export function detectarSubidos(forzar) {
+  if (_detectando) return _detectando;
+  const sf = SF();
+  if (!sf.terminadasLocales || !esPerfilHistorias() || !navigator.onLine) return Promise.resolve(0);
+  const fondo = leerFondo(), espera = forzar ? 3600000 : 20 * 3600000;
+  if (Date.now() - (fondo.canal || 0) < espera) return Promise.resolve(0);
+  _detectando = (async () => {
+    fondo.canal = Date.now(); guardarFondo(fondo);
+    await sincronizarTerminadas().catch(() => {});
+    let videos = [], completo = false;
+    if (ytIsConnected() && await ytEnsureToken().catch(() => false)) {
+      try { videos = await ytListUploadsFull(Infinity); completo = true; } catch (e) { anotar("youtube", "no pude leer el canal entero: " + (e.message || e)); }
+    }
+    if (!completo && sf.rhYtRss) {
+      const r = await sf.rhYtRss(CANAL_HISTORIAS).catch(() => null);
+      if (r && r.ok) videos = r.videos.map(v => ({ ...v, privacyStatus: "public" }));
+    }
+    if (!videos.length) return 0;
+    const items = planYt(terminadasEstado().filas, horasYt());
+    let n = 0;
+    for (const { item, video } of casarConCanal(items, videos)) {
+      const pub = video.privacyStatus === "public" || video.privacyStatus === "unlisted";
+      try {
+        await ponerYtTerminada(item.nombre, { estado: pub ? "publicado" : (video.publishAt ? "programado" : "ya"), videoId: video.id, cuando: video.publishAt || video.publishedAt || null,
+          tituloYt: String(video.title || "").slice(0, 120), detectado: true, error: null });
+        n++;
+      } catch (e) {}
+    }
+    if (n) anotar("youtube", n + " Shorts reconocidos en el canal (" + (completo ? "canal entero" : "RSS, los últimos") + ")");
+    return n;
+  })().finally(() => { _detectando = null; });
+  return _detectando;
+}
+export const CANAL_HISTORIAS = "UCt7hr6bzAxETC8y961WmH4g";
+/** Ya público en YouTube (lo que puede entrar en una recopilación): publicado, marcado a mano o programado cuya hora pasó. */
+export const publicadoYt = (yt, ahora = Date.now()) => !!(yt && yt.videoId && (yt.estado === "publicado" || yt.estado === "ya" || (yt.estado === "programado" && ms(yt.cuando) && ms(yt.cuando) <= ahora)));
+/** Las historias libres de recopilación (recop-lista → disponibles, en orden de creación) con su estado en YouTube. */
+export function conEstadoYt(disponibles, filas) {
+  const por = new Map();
+  Object.values(filas || {}).forEach(f => { if (f && !f.borrada) por.set(textoNormal(f.nombre), f); });
+  return (disponibles || []).map(h => { const f = por.get(textoNormal(h.titulo)) || null, yt = (f && f.yt) || null; return { ...h, yt, subido: publicadoYt(yt) }; });
+}
+/** (4-12) aviso cuando ya hay bastantes Shorts subidos y libres para la siguiente recopilación (uno por número). */
+async function avisoRecopilacion(fondo) {
+  const sf = SF();
+  if (!sf.recopLista || Date.now() - (fondo.recopMirada || 0) < 6 * 3600000) return;
+  fondo.recopMirada = Date.now(); guardarFondo(fondo);
+  const r = await sf.recopLista();
+  if (!r || !r.ok) return;
+  const listos = conEstadoYt(r.disponibles, terminadasEstado().filas).filter(h => h.subido).length, por = r.porGrupo || 14;
+  if (listos < por) return;
+  const hechas = (r.recopilaciones || []).map(x => parseInt(x.numero, 10)).filter(n => n > 0);
+  const nn = String((hechas.length ? Math.max(...hechas) : 0) + 1).padStart(2, "0");
+  if (fondo.recopAvisada === nn) return;
+  fondo.recopAvisada = nn; guardarFondo(fondo);
+  avisar("Recopilación " + nn + " lista", "Ya hay " + listos + " Shorts subidos sin recopilación: crea la " + nn + " y móntala", "recop-lista-" + nn);
+}
+
 /* ------------------------------------------------------------------ de fondo (solo el portátil, perfil RandomHistorias) */
 const K_FONDO = "rh_yt_fondo";
 const leerFondo = () => { try { return JSON.parse(localStorage.getItem(K_FONDO) || "{}"); } catch (e) { return {}; } };
@@ -214,9 +309,8 @@ async function vueltaFondo() {
     // 2) una subida que se cortó (la app se cerró a medias): vuelve a error para reintentarla
     for (const i of items) if (i.estado === "subiendo" && !_enCurso.has(i.nombre) && ahora - ms(i.yt.cambio) > 40 * 60000)
       await ponerYtTerminada(i.nombre, { estado: "error", error: "La subida se cortó: vuelve a programarlo" }).catch(() => {});
-    if (!ytIsConnected()) return;
     // 3) cada hora: ¿ya se publicaron los programados que tocaban? (una llamada para hasta 50)
-    if (ahora - (fondo.comprobado || 0) > 3600000) {
+    if (ytIsConnected() && ahora - (fondo.comprobado || 0) > 3600000) {
       fondo.comprobado = ahora; guardarFondo(fondo);
       const toca = items.filter(i => i.estado === "programado" && i.yt.videoId && i.cuando && i.cuando < ahora - 10 * 60000).slice(0, 50);
       if (toca.length && await ytEnsureToken()) {
@@ -236,20 +330,11 @@ async function vueltaFondo() {
         } catch (e) {}
       }
     }
-    // 4) una vez al día: los que ya subiste a mano (mismo título en el canal) no se proponen
-    if (ahora - (fondo.canal || 0) > 20 * 3600000) {
-      fondo.canal = ahora; guardarFondo(fondo);
-      try {
-        const subidos = await ytListUploadsFull(200);
-        const por = new Map(subidos.map(v => [normal(v.title), v]));
-        for (const i of items.filter(x => x.estado === "propuesto" || x.estado === "error")) {
-          const v = por.get(normal(tituloDe(i))) || por.get(normal(i.nombre));
-          if (!v) continue;
-          const pub = v.privacyStatus === "public";
-          await ponerYtTerminada(i.nombre, { estado: pub ? "publicado" : (v.publishAt ? "programado" : "ya"), videoId: v.id, cuando: v.publishAt || v.publishedAt || null, detectado: true, error: null });
-        }
-      } catch (e) { anotar("youtube", "no pude leer el canal: " + (e.message || e)); }
-    }
+    // 4) una vez al día: los que ya están en el canal (subidos a mano o desde aquí) se marcan y no se proponen
+    await detectarSubidos(false).catch(() => {});
+    Object.assign(fondo, leerFondo());                    // (detectarSubidos guarda su propia marca: no pisarla)
+    // 4b) aviso cuando hay 14 Shorts subidos sin recopilación (una vez por cada número)
+    await avisoRecopilacion(fondo).catch(() => {});
     // 5) el recordatorio al móvil (como mucho cada 12 h)
     if (ahora - (fondo.recordado || 0) > 12 * 3600000) {
       const items2 = planYt(terminadasEstado().filas, horas, ahora);
@@ -290,10 +375,12 @@ function useHorario(equipos) {
   }, [equipos, v]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function ProgramarHistorias({ toast, equipos, cabecera }) {
+export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
   const [est, setEst] = useState(() => terminadasEstado());
   const [, setTic] = useState(0);
-  const [vista, setVista] = useState("proximos");
+  const [vista, setVista] = useState(vistaInicial || "proximos");
+  useEffect(() => { if (vistaInicial) setVista(vistaInicial); }, [vistaInicial]);
+  const esCal = vista === "semana" || vista === "mes";
   const [dias, setDias] = useState(7);
   const [abierta, setAbierta] = useState(null);
   const [arrastro, setArrastro] = useState(null);
@@ -305,6 +392,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera }) {
     const f = () => setEst(terminadasEstado()), g = () => setTic(x => x + 1);
     window.addEventListener("rs-terminadas", f); window.addEventListener("rs-yt-progreso", g);
     sincronizarTerminadas().then(f).catch(() => {});
+    detectarSubidos(true).then(n => { if (n) { f(); toast && toast(n === 1 ? "1 Short reconocido en el canal" : n + " Shorts reconocidos en el canal"); } }).catch(() => {});
     const reloj = setInterval(g, 60000);
     return () => { window.removeEventListener("rs-terminadas", f); window.removeEventListener("rs-yt-progreso", g); clearInterval(reloj); };
   }, []);
@@ -375,7 +463,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera }) {
       </div>
       {ajustes && pc && <AjustesYoutube toast={toast} />}
       <div className="rs-seg rh-desliza" style={{ maxWidth: "100%", alignSelf: "flex-start" }}>
-        {[["proximos", "Próximos"], ["errores", "Con error" + (errores.length ? " (" + errores.length + ")" : "")], ["publicados", "Publicados"], ["fuera", "Fuera del plan"]].map(([k, t]) =>
+        {[["semana", "Semana"], ["mes", "Mes"], ["proximos", "Próximos"], ["errores", "Con error" + (errores.length ? " (" + errores.length + ")" : "")], ["publicados", "Publicados"], ["fuera", "Fuera del plan"]].map(([k, t]) =>
           <button key={k} onClick={() => setVista(k)} className={vista === k ? "on" : ""}>{t}</button>)}
       </div>
       {est.error && <div style={{ fontSize: 12.5, color: "var(--red)" }}>No se pudo leer la lista: {est.error}</div>}
@@ -394,9 +482,130 @@ export function ProgramarHistorias({ toast, equipos, cabecera }) {
         {sinHueco > 0 && <span style={{ fontSize: 12, color: "var(--text-3)" }}>{sinHueco} sin hueco todavía</span>}
         {items.some(i => i.estado === "propuesto" && i.cuando >= ahora + dias * 86400000) && <span style={{ fontSize: 12, color: "var(--text-3)" }}>{items.filter(i => i.estado === "propuesto" && i.cuando >= ahora + dias * 86400000).length} propuestos más adelante</span>}
       </div>}
-      {!grupos && lista.map(i => fila(i, i.cuando))}
-      {!grupos && !lista.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{vista === "errores" ? "Ningún error." : vista === "publicados" ? "Aún no hay ninguno publicado desde aquí." : "Ninguno fuera del plan."}</div>}
+      {esCal && <CalendarioYt modo={vista} setModo={setVista} items={items} horas={horas} pc={pc} arrastro={arrastro} setArrastro={setArrastro} encima={encima} setEncima={setEncima} soltar={soltar} movible={movible} abrir={setAbierta} />}
+      {!grupos && !esCal && lista.map(i => fila(i, i.cuando))}
+      {!grupos && !esCal && !lista.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{vista === "errores" ? "Ningún error." : vista === "publicados" ? "Aún no hay ninguno publicado desde aquí." : "Ninguno fuera del plan."}</div>}
       {abiertaItem && <TarjetaYt i={abiertaItem} items={items} horas={horas} plantilla={plantilla} pc={pc} toast={toast} onCerrar={() => setAbierta(null)} />}
+    </div>);
+}
+
+/* ------------------------------------------------------------------ el calendario (4-12, Manu: «que se vean TODOS: los
+ * publicados con su fecha real, los programados y los huecos propuestos; vista semana y mes; que funcione en el móvil») */
+const DIAS_SEM = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+const lunesDe = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
+const miniDe = (i) => (i.yt.videoId && (i.estado === "publicado" || i.estado === "ya" || i.estado === "programado") ? miniVideo(i.yt.videoId) : i.fila.mini) || null;
+function useEstrechoYt(px = 760) {
+  const q = "(max-width: " + px + "px)";
+  const [e, setE] = useState(() => !!(window.matchMedia && window.matchMedia(q).matches));
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const m = window.matchMedia(q), h = () => setE(m.matches);
+    h(); m.addEventListener("change", h);
+    return () => m.removeEventListener("change", h);
+  }, [q]);
+  return e;
+}
+function CalendarioYt({ modo, setModo, items, horas, pc, arrastro, setArrastro, encima, setEncima, soltar, movible, abrir }) {
+  const [ancla, setAncla] = useState(() => Date.now());
+  const estrecho = useEstrechoYt();
+  const ahora = Date.now();
+  const hoy = isoDia(new Date());
+  // el rango que se ve: la semana (lunes a domingo) o el mes entero en semanas completas
+  const { dias, etiqueta } = useMemo(() => {
+    if (modo === "semana") {
+      const l = lunesDe(ancla), out = [];
+      for (let k = 0; k < 7; k++) { const d = new Date(l); d.setDate(l.getDate() + k); out.push(d); }
+      const f = (d) => d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+      return { dias: out, etiqueta: "Semana del " + f(out[0]) + " al " + f(out[6]) };
+    }
+    const a = new Date(ancla), primero = new Date(a.getFullYear(), a.getMonth(), 1), l = lunesDe(primero.getTime()), out = [];
+    const ultimo = new Date(a.getFullYear(), a.getMonth() + 1, 0);
+    for (let d = new Date(l); d <= ultimo || out.length % 7; d.setDate(d.getDate() + 1)) out.push(new Date(d));
+    const e = primero.toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+    return { dias: out, etiqueta: e.charAt(0).toUpperCase() + e.slice(1), mes: a.getMonth() };
+  }, [modo, ancla]);
+  const mesVisto = new Date(ancla).getMonth();
+  // lo de cada día: los Shorts con hora (menos los «fuera del plan») y, desde ahora, los huecos del horario que siguen libres
+  const porDia = useMemo(() => {
+    const m = new Map();
+    const meter = (k, x) => { if (!m.has(k)) m.set(k, []); m.get(k).push(x); };
+    for (const i of items) if (i.cuando && i.estado !== "fuera") meter(isoDia(new Date(i.cuando)), { t: i.cuando, i });
+    const fin = dias[dias.length - 1].getTime() + 86400000;
+    if (fin > ahora) {
+      const ocup = new Set(items.filter(i => i.cuando && i.estado !== "fuera").map(i => enMinuto(i.cuando)));
+      for (const t of huecos(horas, ahora, Math.ceil((fin - ahora) / 86400000) + 1)) if (t >= dias[0].getTime() && t < fin && !ocup.has(enMinuto(t))) meter(isoDia(new Date(t)), { t, libre: true });
+    }
+    m.forEach(l => l.sort((a, b) => a.t - b.t));
+    return m;
+  }, [items, horas, dias, Math.floor(ahora / 60000)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const mover = (d) => setAncla(a => { const x = new Date(a); if (modo === "semana") x.setDate(x.getDate() + 7 * d); else { x.setDate(1); x.setMonth(x.getMonth() + d); } return x.getTime(); });
+  const enRango = dias.reduce((n, d) => n + ((porDia.get(isoDia(d)) || []).filter(x => !x.libre).length), 0);
+  const color = (i) => (ESTADOS[i.estado] || ESTADOS.propuesto).color;
+  const hueco = (x, compacto) => (
+    <div key={"h" + x.t} onDragOver={e => { if (arrastro) { e.preventDefault(); setEncima(x.t); } }} onDragLeave={() => setEncima(y => y === x.t ? null : y)} onDrop={e => { e.preventDefault(); soltar(x.t); }}
+      style={{ fontSize: compacto ? 10.5 : 11.5, color: "var(--text-3)", border: "1px dashed " + (encima === x.t ? "var(--gold)" : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", borderRadius: 7, padding: compacto ? "2px 5px" : "5px 7px" }}>
+      <b>{horaDe(x.t)}</b> libre</div>);
+  const ficha = (x, compacto) => {
+    const i = x.i, mini = miniDe(i);
+    return (
+      <div key={i.nombre} draggable={movible(i)} onDragStart={() => setArrastro(i)} onDragEnd={() => { setArrastro(null); setEncima(null); }} onClick={() => abrir(i.nombre)}
+        title={tituloDe(i) + " · " + (ESTADOS[i.estado] || ESTADOS.propuesto).txt}
+        style={{ display: "flex", gap: 6, alignItems: compacto ? "center" : "flex-start", padding: compacto ? "2px 4px" : 5, borderRadius: 7, cursor: "pointer", minWidth: 0,
+          background: "var(--card)", border: "1px solid var(--border)", borderLeft: "3px solid " + color(i), opacity: i.propuesto ? 0.85 : 1 }}>
+        {!compacto && (mini ? <img src={mini} alt="" loading="lazy" style={{ width: 30, height: 40, objectFit: "cover", borderRadius: 4, flex: "none" }} /> : <span style={{ width: 30, height: 40, borderRadius: 4, background: "#111", flex: "none" }} />)}
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontSize: compacto ? 10.5 : 11, fontWeight: 800, color: color(i), whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {horaDe(x.t)}{compacto ? <span style={{ color: "var(--text)", fontWeight: 600 }}> {tituloDe(i)}</span> : " · " + (ESTADOS[i.estado] || ESTADOS.propuesto).txt}</div>
+          {!compacto && <div style={{ fontSize: 11.5, fontWeight: 600, lineHeight: 1.25, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{tituloDe(i)}</div>}
+        </div>
+      </div>);
+  };
+  const cabeceraDia = (d) => { const k = isoDia(d); return <span style={{ color: k === hoy ? "var(--gold)" : "var(--text-3)", fontWeight: 800 }}>{DIAS_SEM[(d.getDay() + 6) % 7]} {d.getDate()}</span>; };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <b style={{ fontSize: 15, flex: 1, minWidth: 160 }}>{etiqueta}<span style={{ fontSize: 12, fontWeight: 500, color: "var(--text-3)" }}> · {enRango === 1 ? "1 Short" : enRango + " Shorts"}</span></b>
+        <button onClick={() => mover(-1)} style={{ ...boton, padding: "6px 10px" }} title="Anterior">←</button>
+        <button onClick={() => setAncla(Date.now())} style={{ ...boton, padding: "6px 10px" }}>Hoy</button>
+        <button onClick={() => mover(1)} style={{ ...boton, padding: "6px 10px" }} title="Siguiente">→</button>
+      </div>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11, color: "var(--text-3)" }}>
+        {["publicado", "programado", "pedido", "propuesto", "error"].map(k => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 9, height: 9, borderRadius: 3, background: ESTADOS[k].color }} />{ESTADOS[k].txt}</span>)}
+      </div>
+      {modo === "semana" && (estrecho
+        ? dias.map(d => { const l = porDia.get(isoDia(d)) || []; return (
+            <div key={isoDia(d)} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: ".05em" }}>{cabeceraDia(d)}</div>
+              {l.length ? l.map(x => x.libre ? hueco(x) : ficha(x)) : <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Nada</div>}
+            </div>); })
+        : <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
+            {dias.map(d => { const l = porDia.get(isoDia(d)) || []; return (
+              <div key={isoDia(d)} style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0, minHeight: 160, padding: 5, borderRadius: 10, background: isoDia(d) === hoy ? "rgba(212,175,55,0.06)" : "var(--card-2)", border: "1px solid " + (isoDia(d) === hoy ? "var(--border-gold, var(--gold))" : "var(--border)") }}>
+                <div style={{ fontSize: 11.5, textTransform: "uppercase", letterSpacing: ".04em", padding: "0 2px" }}>{cabeceraDia(d)}</div>
+                {l.map(x => x.libre ? hueco(x, false) : ficha(x, false))}
+              </div>); })}
+          </div>)}
+      {modo === "mes" && <>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: estrecho ? 3 : 6 }}>
+          {DIAS_SEM.map(n => <div key={n} style={{ fontSize: 10.5, fontWeight: 800, color: "var(--text-3)", textAlign: "center", textTransform: "uppercase" }}>{estrecho ? n.charAt(0) : n}</div>)}
+          {dias.map(d => {
+            const k = isoDia(d), l = porDia.get(k) || [], shorts = l.filter(x => !x.libre), libresDia = l.length - shorts.length, fuera = d.getMonth() !== mesVisto;
+            return (
+              <div key={k} onClick={() => { setAncla(d.getTime()); setModo("semana"); }} title="Ver esa semana"
+                style={{ minWidth: 0, minHeight: estrecho ? 54 : 112, padding: estrecho ? 3 : 5, borderRadius: 8, cursor: "pointer", display: "flex", flexDirection: "column", gap: 3, opacity: fuera ? 0.45 : 1,
+                  background: k === hoy ? "rgba(212,175,55,0.06)" : "var(--card-2)", border: "1px solid " + (k === hoy ? "var(--gold)" : "var(--border)") }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: k === hoy ? "var(--gold)" : "var(--text-2)" }}>{d.getDate()}</div>
+                {estrecho
+                  ? <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>{shorts.slice(0, 6).map(x => <span key={x.i.nombre} style={{ width: 7, height: 7, borderRadius: 2, background: color(x.i) }} />)}
+                      {shorts.length > 6 && <span style={{ fontSize: 9, color: "var(--text-3)" }}>+{shorts.length - 6}</span>}</div>
+                  : <>{shorts.slice(0, 3).map(x => <div key={x.i.nombre} onClick={e => { e.stopPropagation(); abrir(x.i.nombre); }}>{ficha(x, true)}</div>)}
+                      {shorts.length > 3 && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>+{shorts.length - 3} más</div>}
+                      {libresDia > 0 && !shorts.length && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>{libresDia === 1 ? "1 hueco libre" : libresDia + " huecos libres"}</div>}</>}
+              </div>);
+          })}
+        </div>
+        {estrecho && <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Toca un día para ver su semana.</div>}
+      </>}
     </div>);
 }
 
@@ -493,11 +702,16 @@ function TarjetaYt({ i, items, horas, plantilla, pc, toast, onCerrar }) {
           <Chip estado={i.estado} />
         </div>
         {i.estado === "error" && i.yt.error && <div style={{ fontSize: 12.5, color: "var(--red)" }}>{i.yt.error}</div>}
-        {urlYt && <a href={urlYt} target="_blank" rel="noreferrer" style={{ fontSize: 12.5, color: "var(--gold)" }}>Abrir en YouTube Studio</a>}
+        {(urlYt || i.yt.detectado) && <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12.5 }}>
+          {i.yt.videoId && (i.estado === "publicado" || i.estado === "ya" || i.estado === "programado") && <a href={urlVideo(i.yt.videoId)} target="_blank" rel="noreferrer" style={{ color: "#60a5fa", fontWeight: 700 }}>Ver en YouTube</a>}
+          {urlYt && <a href={urlYt} target="_blank" rel="noreferrer" style={{ color: "var(--gold)" }}>Abrir en YouTube Studio</a>}
+          {i.cuando && (i.estado === "publicado" || i.estado === "ya") && <span style={{ color: "var(--text-3)" }}>Salió el {fechaLarga(i.cuando)}</span>}
+          {i.yt.detectado && <span style={{ color: "var(--text-3)" }}>Reconocido en el canal{i.yt.tituloYt && textoNormal(i.yt.tituloYt) !== textoNormal(tituloDe(i)) ? " como «" + i.yt.tituloYt + "»" : ""}</span>}
+        </div>}
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
           <div style={{ flex: "none" }}>
             {aqui && arch.video ? <video src={arch.video} controls preload="metadata" style={{ width: "min(150px, 30vw)", aspectRatio: "9 / 16", height: "auto", borderRadius: 10, background: "#000", objectFit: "contain" }} />
-              : i.fila.mini ? <img src={i.fila.mini} alt="" style={{ width: "min(150px, 30vw)", aspectRatio: "9 / 16", height: "auto", borderRadius: 10, objectFit: "cover" }} />
+              : miniDe(i) ? <img src={miniDe(i)} alt="" style={{ width: "min(150px, 30vw)", aspectRatio: "9 / 16", height: "auto", borderRadius: 10, objectFit: "cover" }} />
               : <div style={{ width: "min(150px, 30vw)", aspectRatio: "9 / 16", borderRadius: 10, background: "#111" }} />}
           </div>
           <div style={{ flex: 1, minWidth: 220, display: "flex", flexDirection: "column", gap: 8 }}>

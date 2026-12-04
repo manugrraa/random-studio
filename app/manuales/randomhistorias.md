@@ -167,7 +167,7 @@ Además, si un archivo ya existía en la carpeta de verdad, la burbuja lo sobres
 3. Cada hora, una llamada a videos.list para los programados que ya pasaron su hora:
    - si salió → `publicado`;
    - si sigue en privado más de 3 h → error que habla de la auditoría.
-4. Una vez al día, lee el canal: lo que ya subió a mano (mismo título) se marca solo y no se propone.
+4. Una vez al día, lee el canal (`detectarSubidos`, ver «Ya subidos» abajo). Después, el aviso de recopilación (`avisoRecopilacion`).
 5. El recordatorio al móvil, como mucho cada 12 h: «N Shorts esperando; en las próximas 24 h hay M huecos libres».
 
 **Lo que le toca a él (también en Ajustes → YouTube):**
@@ -184,3 +184,39 @@ Probado el 3-12 en vite con datos falsos, a 1280 px y a 375 px:
 - «Programar» desde el móvil → `pedido` con la hora en UTC correcta (17:10 → 16:10Z).
 
 La subida de verdad no se ha probado: necesita el permiso del canal y su OK.
+
+## Ya subidos, recopilaciones y calendario (4-12, 4.40.0)
+Él: «que se vea cuáles están ya subidos y que no me los vuelva a proponer», «las recopilaciones solo con los subidos» y «un calendario con los vídeos de verdad».
+
+**Ya subidos (`detectarSubidos(forzar)` en `programar_historias.jsx`):**
+- Con permiso de YouTube, lee la lista de subidas ENTERA (`ytListUploadsFull(Infinity)`: 1 unidad por cada 50, más una búsqueda de 100 unidades). Sin permiso, el RSS público (`rh-yt-rss`, solo los 15 últimos).
+- Empareja con `casarConCanal()` en tres niveles:
+  - título igual normalizado (sin emojis, signos, mayúsculas ni acentos);
+  - «núcleo» sin «EN ESTE PUEBLO» / «AQUÍ» al principio (él retitula al subir);
+  - palabras en común ≥ 80 %.
+- Si hay varios candidatos, gana el subido más cerca después de hacerse el Short.
+- Escribe en `terminadas.yt`: `estado` publicado / programado / ya, `videoId`, `cuando` (fecha real en YouTube), `tituloYt` y `detectado: true`.
+- Cuándo: al abrir la pestaña YouTube, Terminadas o Recopilaciones (como mucho cada hora) y de fondo una vez al día. La marca va en `rh_yt_fondo.canal`.
+
+**Terminadas:**
+- marca «SUBIDO · fecha» (azul) o «PROGRAMADO · fecha hora» (verde) en cada Short;
+- filtro «Subidos / Sin subir»;
+- en el detalle, «Ver en YouTube» (`youtube.com/shorts/<id>`). El botón Programar sale solo si no está subido.
+
+**Recopilaciones:**
+- Solo entran los Shorts ya públicos en YouTube (`publicadoYt`: publicado, ya, o programado cuya hora pasó), en orden de creación.
+- `conEstadoYt(disponibles, filas)` cruza las carpetas libres con la lista compartida por el título normalizado.
+- «Nueva recopilación» preselecciona las 14 primeras subidas. Las que no están subidas salen sin poder marcarse.
+- KPIs: subidas sin recopilar y cuántas faltan.
+- Sin lista compartida (no hay filas), no se limita nada.
+- Aviso al móvil «Recopilación NN lista» cuando hay ≥ 14 subidas libres, una vez por número (`rh_yt_fondo.recopAvisada`). Se mira como mucho cada 6 h.
+
+**Calendario (`CalendarioYt`):**
+- Pestaña YouTube → «Semana» y «Mes». En el perfil RandomHistorias, el Mes y la Semana del Calendario son estos (`planificacion.jsx`).
+- Se ven los publicados (fecha real), los programados, los pedidos, los errores, los propuestos y, desde ahora, los huecos libres.
+- Cada uno lleva miniatura (la de YouTube si tiene `videoId`), hora, título y color de estado. Al tocarlo se abre la tarjeta, con «Ver en YouTube» y «Abrir en YouTube Studio».
+- Semana: 7 columnas en el PC y días apilados en el móvil.
+- Mes: 3 por día y «+N más». En el móvil, puntos de color; al tocar un día se abre su semana.
+- Se arrastra igual que en «Próximos».
+
+Probado el 4-12 en vite con datos falsos, a 1440 px y 375 px. El emparejado se probó con los títulos reales del canal: casan los 4 retitulados («AQUÍ ESTÁ PROHIBIDO EL COLOR!», «…PELO DORADO!», «…OJOS VENDADOS!», «…FUEGO POR LAS MANOS!»).
