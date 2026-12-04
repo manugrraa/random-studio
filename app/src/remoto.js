@@ -14,6 +14,7 @@ import { cabecerasEquipo, idEquipo } from "./seguridad";
 import { PERFILES, perfilActual } from "./perfiles";
 import { avisar } from "./avisos";
 import { ytPublicable } from "./yt_horario";
+import { mapaDisponible, ponerDisponiblePerfil } from "./disponible_perfiles";   // (4.44.0) disponible por perfil
 
 const SF = () => window.studioFS;
 
@@ -76,6 +77,8 @@ async function ejecutar(o) {
     // (v3.38.1: ya no hay orden «crear»: toda historia nueva pasa por la cola, que es la que impide repetirlas)
     case "borrar": return Array.isArray(a.ids) ? borrarVarias(a.ids.map(String).filter(x => /^\d{2}_[\w-]+$/.test(x)).slice(0, 200)) : borrarHistoria(a.id);
     case "parar_todo": return pararTodo();
+    // (4.44.0) para qué perfiles está disponible este equipo (desde otro equipo o el móvil)
+    case "disponible_perfil": return ponerDisponiblePerfil(String(a.perfil || ""), !!a.on).then(() => { publicarYa(); return { ok: true }; });
     case "reanudar_todo": return reanudarTodo();
     case "drive_subir": return s.estudioDriveSubir(a.id, await driveTokenTrabajo(), perfilDrive(), a.que || "short");
     case "ajustes": return s.estudioAjustes(a.nuevos || {});
@@ -112,6 +115,7 @@ const _publicado = { firma: "", cuando: 0, latido: null };
 const _frenoDrive = {};
 let _recogido = 0;
 const publicarYa = () => { try { _publicarPronto && _publicarPronto(); } catch (e) {} };
+try { window.addEventListener("rs-disponible-perfiles", () => publicarYa()); } catch (e) {}   // (4.44.0) que el móvil lo vea al momento
 const miKitHuella = () => ((_kitVivo && _kitVivo.huella) || "") + "/" + ((_kitPropio && _kitPropio.huella) || "");
 const anotar = (ambito, texto, datos) => { try { const s = SF(); if (s && s.registro) s.registro(ambito, texto, datos); } catch (e) {} };
 // (v3.42.1) el último fallo se guarda: antes vivía en memoria y se perdía al reiniciar la app
@@ -212,7 +216,7 @@ export function iniciarRemotoEscritorio(t) {
       historias.push(x);
     }
     const datos = {
-      tipo: "escritorio", version: APP_VERSION, ts: Date.now(), historias, disponible: _disponible, enCurso: enCursoAqui(), limiteHasta: limiteAqui(),
+      tipo: "escritorio", version: APP_VERSION, ts: Date.now(), historias, disponible: _disponible, disponiblePerfiles: (() => { try { return mapaDisponible(); } catch (e) { return null; } })(), enCurso: enCursoAqui(), limiteHasta: limiteAqui(),
       capacidad: { proyecto: !!aj.proyecto, claude: !!aj.claude, claudeInstalado: aj.claudeInstalado !== false, claudeError: aj.claudeError || "", blender: !!aj.blender, eleven: !!aj.eleven, fish: aj.fish, fishError: aj.fishError || "",
         // v3.41: la salud del equipo (la pestaña «Equipos» dice qué le falta a cada uno y cómo arreglarlo)
         bash: aj.bash !== false, disco: aj.disco || null, elevenError: aj.elevenError || "", gpu: aj.gpu || null, whisper: aj.whisper || null, drive: driveConectadoTrabajo(), kit: aj.kit || null, rescateKit: aj.rescateKit || null, esperandoLimite: Object.keys(esperas()).length },

@@ -92,7 +92,8 @@ ipcMain.handle("cola-ocupada", async () => {
 ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, items, modelo) => {
   if (enMarcha) return { error: "Ya se está montando otra carpeta de la cola" };
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil)) || !carpeta || !carpeta.id) return { error: "Pedido no válido" };
-  try { const h = require("./historias.cjs"); if (h.studioOcupado ? h.studioOcupado() : h.ocupadaHistorias()) return { error: "Una historia está usando Roblox Studio: se monta en cuanto acabe", esperar: true }; } catch (x) {}
+  // (4-12, 4.44.0, él: «montar los vídeos de Rental mientras se está renderizando en el Roblox Studio. Claro que se puede»):
+  // ya no se espera a que Roblox Studio quede libre; el montaje de un negocio va a la vez que las historias
   enMarcha = { perfil, id: carpeta.id, nombre: carpeta.nombre, inicio: Date.now(), paso: "Empezando", fase: "bajando", frac: 0 };
   const paso = (t, h, tot) => { if (!enMarcha) return; if (h != null) avance("bajando", h, tot); enMarcha.detalle = t; };
   try {

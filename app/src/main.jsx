@@ -8,7 +8,7 @@ import { CashApp } from "./cash/CashApp";
 import { FitApp } from "./fit/FitApp";   // (1-12) RandomFit: su gimnasio
 import { EntradaApp } from "./entrada_app";
 import { FitEntrada } from "./fit/entrada";   // (2-12) RandomFit compartido: Manu como siempre; los demás, con su Google   // (1-12) RandomCash y RandomFit, aparte: sin pantalla de perfiles
-import { PantallaBloqueo, PantallaPerfiles, comprobarAcceso, entrarEnPerfil, usarPerfilPuesto } from "./perfiles";
+import { PERFILES, PantallaBloqueo, PantallaPerfiles, comprobarAcceso, entrarEnPerfil, usarPerfilPuesto, esSegundaVentana, perfilPrincipal, perfilSegundaGuardado, olvidarPerfilSegunda, fotoPerfil } from "./perfiles";
 import { AvisoActualizacion, publicarSiToca } from "./actualizar";
 import { iniciarActualizarWeb } from "./actualizar_web";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
@@ -63,6 +63,70 @@ const vueltaGoogle = !codigoEntrar && (/access_token=|[?&#]code=|error=/.test(lo
 // (2-12, 4.38.4) la web publicada se pone al día sola (Safari enseñaba la versión vieja guardada)
 iniciarActualizarWeb({ saltarArranque: !!codigoEntrar || vueltaGoogle });
 
+// (4-12, 4.44.0) la SEGUNDA VENTANA (doble ventana, solo en el PC): otro perfil a la vez. No arranca nada de fondo (ya lo hace
+// la principal), no toca el perfil «de siempre» ni el de volver tras actualizar, y no puede abrir el perfil de la principal
+// (los dos se pisarían los datos). Si la principal se pasa al perfil de esta, esta vuelve a elegir.
+const esSegunda = esSegundaVentana() && !esEditor && !esChat && !esCash && !esFit;
+if (esSegunda) try {
+  document.title = "RandomStudio · 2.ª ventana";
+  window.studioFS && window.studioFS.onPerfilPrincipal && window.studioFS.onPerfilPrincipal((d) => {
+    if (!d) return;
+    try { sessionStorage.setItem("rs_segunda", d.principal || ""); } catch (e) {}
+    if (d.ocupado) { olvidarPerfilSegunda(); location.reload(); }
+  });
+} catch (e) {}
+function ElegirSegunda({ onElegir }) {
+  const principal = perfilPrincipal();
+  const lista = PERFILES.filter(p => p.activo && p.id !== principal);
+  const nombreDe = (id) => (PERFILES.find(p => p.id === id) || {}).nombre || id;
+  const [entrando, setEntrando] = React.useState("");
+  const elegir = (p) => { if (entrando) return; setEntrando(p.id); entrarEnPerfil(p.id).then(() => onElegir(p.id)); };
+  const fila = (p, sangria) => (
+    <button key={p.id} onClick={() => elegir(p)} disabled={!!entrando}
+      style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", padding: "10px 12px", paddingLeft: sangria ? 30 : 12, borderRadius: 12,
+        border: "1px solid var(--border)", background: entrando === p.id ? "rgba(212,175,55,.12)" : "var(--bg-2)", textAlign: "left", cursor: entrando ? "default" : "pointer" }}>
+      <img src={fotoPerfil(p)} alt="" referrerPolicy="no-referrer" style={{ width: 34, height: 34, borderRadius: 9, objectFit: "cover", flexShrink: 0 }}/>
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: "block", fontWeight: 700, fontSize: 14, color: "var(--text)" }}>{p.nombre}</span>
+        <span style={{ display: "block", fontSize: 12, color: "var(--text-3)" }}>{entrando === p.id ? "Abriendo…" : p.lema}</span>
+      </span>
+    </button>);
+  const sinEmpresa = lista.filter(p => p.tipo !== "negocio" || !lista.some(e => e.id === p.padre));
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+      <div style={{ width: "min(460px, 100%)" }}>
+        <div style={{ fontFamily: "Sora, sans-serif", fontWeight: 800, fontSize: 22, textAlign: "center" }}>
+          <span style={{ color: "var(--text)" }}>Random</span><span className="gold-text">Studio</span>
+          <span style={{ marginLeft: 8, fontFamily: "Inter, sans-serif", fontSize: 12, fontWeight: 800, color: "var(--gold)", border: "1px solid var(--border-gold)", borderRadius: 6, padding: "2px 6px", verticalAlign: "4px" }}>2.ª ventana</span>
+        </div>
+        <div style={{ textAlign: "center", fontSize: 13, color: "var(--text-2)", margin: "8px 0 18px" }}>
+          Elige el perfil para esta ventana.{principal ? <> La principal está en <b>{nombreDe(principal)}</b>.</> : null}</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: "70vh", overflow: "auto" }}>
+          {sinEmpresa.map(p => p.tipo === "empresa"
+            ? <React.Fragment key={p.id}>{fila(p, false)}{lista.filter(n => n.padre === p.id).map(n => fila(n, true))}</React.Fragment>
+            : fila(p, false))}
+          {!lista.length && <div style={{ textAlign: "center", fontSize: 13, color: "var(--text-3)", padding: 20 }}>No hay otro perfil con permiso en este equipo.</div>}
+        </div>
+      </div>
+    </div>);
+}
+function InicioSegunda() {
+  const [estado, setEstado] = React.useState(null);
+  const [perfil, setPerfil] = React.useState("");
+  React.useEffect(() => {
+    comprobarAcceso().then(r => {
+      const g = perfilSegundaGuardado();
+      const ok = !r.bloqueado && g && g !== perfilPrincipal() && PERFILES.find(p => p.id === g && p.activo);
+      if (ok) entrarEnPerfil(g).then(() => { setPerfil(g); setEstado(r); });
+      else setEstado(r);
+    });
+  }, []);
+  if (estado === null) return null;
+  if (estado.bloqueado) return <PantallaBloqueo ip={estado.ip}/>;
+  if (!perfil) return <ElegirSegunda onElegir={setPerfil}/>;
+  return <App/>;
+}
+
 // v3.26: todos los perfiles abren la MISMA app; cambia la cuenta (datos, Google y carpetas)
 function Inicio() {
   const [estado, setEstado] = React.useState(null);     // null = comprobando
@@ -108,4 +172,4 @@ document.addEventListener("touchstart", () => {}, { passive: true });   // iOS: 
 const entradaApp = (app, hijo) => <EntradaApp app={app} codigo={codigoEntrar}>{hijo}</EntradaApp>;
 ReactDOM.createRoot(document.getElementById("root")).render(esEditor ? <EditorApp/> : esChat ? <ChatApp/>
   : esCash ? (q.get("perfil") ? <CashApp/> : entradaApp("cash", <CashApp/>))
-  : esFit ? <FitEntrada codigo={codigoEntrar} conPerfil={!!q.get("perfil")} /> : <Inicio/>);
+  : esFit ? <FitEntrada codigo={codigoEntrar} conPerfil={!!q.get("perfil")} /> : esSegunda ? <InicioSegunda/> : <Inicio/>);

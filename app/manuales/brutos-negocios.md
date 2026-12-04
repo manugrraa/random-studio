@@ -25,7 +25,7 @@ Leer antes de tocar `src/brutos.jsx`, `src/brutos_drive.js`, `src/salida_drive.j
 - **💻 Se exportan a…:** la carpeta «Shorts listos» del perfil (`carpetas.cjs`, clave `listos`). Es donde exporta el RandomEditor. «Cambiar carpeta» la elige.
 - **☁️ Subirlos a una carpeta de Drive…** (solo negocios): `est.salida = { tipo:"drive", id, nombre, desde }`. También se guarda en este equipo (`rds_salida`).
 - `salida_drive.js` (arranca en `main.jsx`) mira cada 60 s y sube solo lo exportado DESPUÉS de `desde`. Lo de antes se sube con «Subir los nuevos».
-- Sube con el perfil del negocio puesto en la ventana principal.
+- Sube con el perfil del negocio puesto en la ventana principal. **SUPERADO en 4.44.0**: sube los de TODOS los negocios de fondo, esté la ventana en el perfil que esté (ver «Montar Carental con la ventana en otro perfil»).
 - `terminados-subir` con `destino` sube cada vídeo a **su propia carpeta** dentro de la elegida: `<destino>/<nombre sin «Carental - »>/` (vídeo + miniatura). `drive.rutaCarpetas` acepta `{id}` como primera parte.
 - `terminados-detectar` (al elegir la carpeta, en «🔍 Comprobar Drive» y antes de subir):
   - da por subido un vídeo si hay una carpeta con su nombre o un archivo con su nombre;
@@ -48,7 +48,7 @@ Leer antes de tocar `src/brutos.jsx`, `src/brutos_drive.js`, `src/salida_drive.j
 ## La cola de montaje (30-11, 4.22.0)
 - **Solo monta el PC marcado como montador** («Que este PC monte la cola»). Antes estaba escondido en «⋯» y las carpetas se quedaban «en cola» para siempre sin avisar. Ahora, si hay carpetas en cola, Brutos enseña arriba quién monta (y hace cuánto dio señales) o «⚠️ ningún PC está montando la cola» con el botón para activarlo.
 - El montador apunta en la nube que está vivo (`est.montador = { id, nombre, visto }`, como mucho una escritura cada 10 min por negocio).
-- **Ya no espera a que no haya NINGUNA historia**: solo si una historia usa Roblox Studio (escena, animatic, render) o se está empaquetando (`studioOcupado()` en historias.cjs). Con el guion o las voces, monta a la vez.
+- **(4.44.0: ya no espera NADA, ni a Roblox Studio; ver abajo)** **Ya no espera a que no haya NINGUNA historia**: solo si una historia usa Roblox Studio (escena, animatic, render) o se está empaquetando (`studioOcupado()` en historias.cjs). Con el guion o las voces, monta a la vez.
 - **4.22.2 (30-11), «le doy a que este PC monte la cola, pero no se monta»**: el montador SÍ cogía las carpetas, pero el clon fallaba en 1 s con «no existe la carpeta». El `carpetas.json` del perfil (el que recibe el clon en `RS_CARPETAS`) se quedó con las rutas del perfil viejo `local-carental` y solo se escribía si no existía; la app dejaba la carpeta en `Perfiles
 eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trabajo`. Ahora `archivoCarpetas()` lo pone al día SIEMPRE con lo que resuelve la app (y una ruta propia del archivo viejo que exista en disco pasa a «elegida», para no perder lo que hay en ella). Regla: **la app y el clon leen las carpetas de un solo sitio**.
 - **El error se ve**: `cola.cjs` recoge el `evento: error` del clon (o la última línea de stderr) y lo devuelve; la carpeta queda «Con error: <motivo>» y el registro lo apunta (antes solo «El montaje no acabó»).
@@ -65,3 +65,11 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
 - **Clips bajados de Drive**: tras un montaje bien hecho se BORRAN del PC los que bajó la cola (apuntados en `trabajo/brutos/bajados_cola.json`); nunca los que ya estaban en el PC; de Drive no se borra nada. Si falla, se quedan para reintentar sin volver a bajar. Ojo: para retocar ese montaje en el RandomEditor harían falta otra vez.
 - Brutos muestra por defecto TODOS los clips en su grabación (con «▸ carpeta»): meterlos en una carpeta de montaje NO los mueve en Drive (antes el filtro «sin usar» los escondía y parecía que la grabación desaparecía).
 - 4.19.0 dejó la app en negro al abrir una carpeta (`preparando` sin pasar a `DetalleCarpeta`): arreglado.
+
+## Montar Carental con la ventana en otro perfil (4-12, 4.44.0)
+Él: «¿puedo montar vídeos de Carental en mi ordenador aunque esté metido en el perfil de RandomHistorias?… lo que más valoro es la velocidad». La torre siempre encendida monta los negocios aunque esté en RandomHistorias.
+- **La cola de montaje ya era de todos los negocios** (`cola_reachit.js` `unaVuelta`, cada minuto, con `tokenDeEmpresa(padre)`), estuviera la ventana en el perfil que estuviera.
+- **Ya no espera a Roblox Studio** (él: «se pueden montar los de Rental mientras se renderiza en el Roblox Studio. Claro que se puede»): fuera el `studioOcupado` de `cola.cjs` `cola-montar` y el `if (oc.historias)` de la vuelta. Carental no usa Blender ni Roblox; solo comparten CPU con el render.
+- **Subida a Drive de fondo de TODOS los negocios** (`salida_drive.js` `subirTodosNegocios`): cada 60 s, para cada negocio con `est.salida` de Drive, llama a `terminados-lista/subir/detectar` con `{ __perfil: <negocio> }` como último argumento (`studioFS.enPerfil`, solo esos 3 canales), con el token de su empresa. Al subir avisa al móvil. «Subir los nuevos» a mano sigue con el perfil puesto.
+- **Perfil por petición en el proceso principal** (`electron/perfil_ventana.cjs`): `ipcMain.handle` envuelto con AsyncLocalStorage. Cada petición corre con el perfil de la ventana que la hace (la segunda ventana) o con el de `{ __perfil }`; si no, el de la principal. `carpetas.perfilActivo()` lo mira primero; `perfilPrincipal()` es siempre el de la principal.
+- **Montador por equipo y negocio desde el desplegable «Disponible»** (ver randomhistorias.md, «Disponible por perfil y doble ventana»): para un negocio, encenderlo = meter el equipo en `est.montan` (lo mismo que «Montar aquí»), y se puede cambiar desde otro equipo o el móvil (orden `disponible_perfil`).

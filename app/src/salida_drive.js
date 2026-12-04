@@ -44,9 +44,62 @@ export async function subirNuevos({ todos = false, alSubir } = {}) {
   return n;
 }
 
+/* (4-12, 4.44.0, él: «mi torre siempre va a estar encendida… metida en RandomHistorias») LA SUBIDA DE FONDO DE TODOS LOS
+ * NEGOCIOS, esté el perfil que esté en pantalla. Antes solo subía el negocio abierto, así que con la torre en RandomHistorias
+ * los vídeos montados de Carental se quedaban en el disco. Para cada negocio:
+ *  - la carpeta de Drive es la que eligió (est.salida, que la cola trae cada minuto; si no, la guardada en su almacén);
+ *  - la sesión es la de su empresa (tokenDeEmpresa), con permiso de Drive completo;
+ *  - lista, comprueba y sube con las carpetas de ESE perfil (studioFS.enPerfil → el proceso principal lo hace con él). */
+const completoDe = {};          // token → ¿tiene Drive completo? (se pregunta una vez por sesión de Google)
+async function tokenCompleto(t) {
+  if (!t) return false;
+  if (completoDe[t] != null) return completoDe[t];
+  try {
+    const j = await (await fetch("https://oauth2.googleapis.com/tokeninfo?access_token=" + encodeURIComponent(t))).json();
+    completoDe[t] = String(j.scope || "").split(" ").includes("https://www.googleapis.com/auth/drive");
+  } catch (e) { return false; }
+  return completoDe[t];
+}
+async function subirNegocio(n) {
+  const fs = window.studioFS;
+  const { salidaDeNegocio, tokenDeEmpresa } = await import("./cola_reachit");
+  const { almacenDe } = await import("./perfiles");
+  let s = salidaDeNegocio(n.id);
+  if (s === undefined) { try { s = JSON.parse(almacenDe(n.id).get(CLAVE) || "null"); } catch (e) { s = null; } }
+  if (!s || s.tipo !== "drive" || !s.id) return 0;
+  const lista = await fs.enPerfil(n.id, "terminados-lista");
+  const desde = Date.parse(s.desde || 0) || 0;
+  if (!((lista && lista.lista) || []).some(t => !t.drive && Date.parse(t.fecha) > desde)) return 0;   // nada nuevo: ni se mira Drive
+  const token = await tokenDeEmpresa(n.padre).catch(() => null);
+  if (!(await tokenCompleto(token))) return 0;
+  try { await fs.enPerfil(n.id, "terminados-detectar", token, n.nombre, { id: s.id, nombre: s.nombre }); } catch (e) {}
+  const r = await fs.enPerfil(n.id, "terminados-lista");
+  let hechos = 0;
+  for (const t of ((r && r.lista) || []).filter(t => !t.drive && Date.parse(t.fecha) > desde)) {
+    const tk = (await tokenDeEmpresa(n.padre).catch(() => null)) || token;     // (una subida larga: el token pudo caducar)
+    const x = await fs.enPerfil(n.id, "terminados-subir", t.id, tk, n.nombre, { id: s.id, nombre: s.nombre });
+    if (x && x.ok) { hechos++; window.dispatchEvent(new CustomEvent("rs-salida-subido", { detail: { nombre: t.nombre, carpeta: s.nombre, perfil: n.id } })); }
+  }
+  if (hechos) { try { const { avisar } = await import("./avisos"); avisar("Subido a Drive · " + n.nombre, hechos + (hechos === 1 ? " vídeo terminado subido" : " vídeos terminados subidos") + " a «" + s.nombre + "»", "salida" + n.id + Date.now()); } catch (e) {} }
+  return hechos;
+}
+export async function subirTodosNegocios() {
+  const fs = window.studioFS;
+  if (subiendo || !fs || !fs.enPerfil) return 0;
+  subiendo = true;
+  let n = 0;
+  try {
+    for (const p of PERFILES.filter(x => x.tipo === "negocio" && x.activo && x.padre)) {
+      try { n += await subirNegocio(p); } catch (e) { console.warn("salida a Drive de " + p.nombre + ":", e.message); }
+    }
+  } finally { subiendo = false; }
+  return n;
+}
+
 let iniciado = false;
 export function iniciarSalida() {
   if (iniciado || !(window.studioFS && window.studioFS.terminadosLista)) return;
   iniciado = true;
-  setInterval(() => { subirNuevos(); }, 60000);
+  // (4.44.0) todos los negocios a la vez (los de antes de esta versión, sin enPerfil: solo el abierto, como siempre)
+  setInterval(() => { (window.studioFS.enPerfil ? subirTodosNegocios() : subirNuevos()); }, 60000);
 }
