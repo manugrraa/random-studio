@@ -611,18 +611,33 @@ function useEstrecho(px = 760) {
 /* (30-11, Manu/Maggi) La lista «Virales»: lo viral sano de todas las plataformas que analiza Maggi lunes y jueves
  * (tools/estudio/mandar_viral.py). Cada uno se despliega (qué es, por qué está de moda, plataforma, fuente, fecha);
  * «Crear idea» pide a Claude una idea completa sobre él (sale en Ideas y sigue el proceso normal); «Descartar» lo aparta. */
-function ListaVirales({ virales, generando, onCrear, onPoner, estrecho }) {
+function ListaVirales({ virales, ideas, cola, carpeta, enviando, onMontar, onCrear, onPoner, estrecho }) {
   const [abiertos, setAbiertos] = useState({});
   const [ver, setVer] = useState("nuevo");
   const lista = (virales || []).filter(v => ver === "todos" ? true : (v.estado || "nuevo") === ver);
   const btn = (prim) => ({ fontSize: 12, fontWeight: 700, borderRadius: 8, padding: "6px 10px", border: "1px solid " + (prim ? "var(--gold)" : "var(--border)"), color: prim ? "var(--gold)" : "var(--text-2)" });
-  const botones = (v) => <>
-    {v.estado === "usado" ? <span style={{ fontSize: 11.5, fontWeight: 700, color: "#4ade80" }}>Con idea</span>
-      : <button onClick={(e) => { e.stopPropagation(); onCrear(v); }} style={{ ...btn(true), flex: estrecho ? 1 : "none" }} title="Claude crea una idea completa sobre este viral (sale en Ideas). Si ya está pensando otras, se pone en la cola">{Icons.sparkles} Crear idea</button>}
+  /* (4-12, él: «pone con idea, pero no me deja hacer el vídeo… tengo 10 ideas de los virales y no puedo montar») cada viral
+   * enseña SU idea (la que tiene su viralId) con Montar, como las de anime; si la idea no llegó, se puede volver a crear */
+  const ideaDe = (v) => {
+    const suyas = (ideas || []).filter(i => i.viralId === v.id || (!i.viralId && i.viral && i.viral === v.titulo));
+    const rango = (i) => carpeta(i) === "hechas" ? 3 : carpeta(i) === "marcha" ? 2 : i.estado === "descartada" ? 0 : 1;
+    return suyas.sort((a, b) => rango(b) - rango(a))[0] || null;
+  };
+  const pensandoDe = (v) => [...((cola && cola.pensando) || []), ...((cola && cola.esperan) || [])].some(x => String(x.titulo || "").includes(String(v.titulo).slice(0, 40)));
+  const botones = (v) => {
+    const i = v.estado === "usado" ? ideaDe(v) : null, c = i ? carpeta(i) : "";
+    if (v.estado === "usado" && i && c) return <span style={{ fontSize: 11.5, fontWeight: 700, color: c === "hechas" ? "var(--green)" : "var(--gold)" }}>{c === "hechas" ? "Vídeo terminado" : "Haciéndose"}</span>;
+    if (v.estado === "usado" && i && i.estado !== "descartada") return <button disabled={!!(enviando || {})[i.id]} onClick={(e) => { e.stopPropagation(); onMontar(i); }} className="grad-gold"
+      style={{ ...botonOro, padding: "6px 12px", fontSize: 12, opacity: (enviando || {})[i.id] ? .6 : 1, flex: estrecho ? 1 : "none", justifyContent: "center" }} title={"Montar el vídeo de la idea «" + i.titulo + "»"}>{(enviando || {})[i.id] ? "Añadiendo…" : "Montar"}</button>;
+    if (v.estado === "usado" && pensandoDe(v)) return <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--gold)" }}>Pensando la idea…</span>;
+    return <>
+    {v.estado === "usado" && <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{i ? "Idea descartada" : "La idea no llegó"}</span>}
+    {v.estado === "descartado" ? null : <button onClick={(e) => { e.stopPropagation(); onCrear(v); }} style={{ ...btn(true), flex: estrecho ? 1 : "none" }} title="Claude crea una idea completa sobre este viral (sale en Ideas). Si ya está pensando otras, se pone en la cola">{Icons.sparkles} {v.estado === "usado" ? "Crear otra vez" : "Crear idea"}</button>}
     {v.estado === "descartado"
       ? <button onClick={(e) => { e.stopPropagation(); onPoner(v, "nuevo"); }} style={btn(false)}>Recuperar</button>
       : v.estado !== "usado" && <button onClick={(e) => { e.stopPropagation(); onPoner(v, "descartado"); }} style={btn(false)}>Descartar</button>}
   </>;
+  };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: estrecho ? "nowrap" : "wrap", overflowX: estrecho ? "auto" : "visible", scrollbarWidth: "none", fontSize: 12, color: "var(--text-3)", paddingBottom: estrecho ? 2 : 0 }}>
@@ -645,6 +660,12 @@ function ListaVirales({ virales, generando, onCrear, onPoner, estrecho }) {
                 <div onClick={e => e.stopPropagation()} style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0, ...(estrecho ? { flexBasis: "100%", paddingLeft: 18 } : {}) }}>{botones(v)}</div>
               </div>
               {ab && <div style={{ padding: estrecho ? "0 14px 12px 30px" : "0 14px 12px 32px", fontSize: 13, color: "var(--text-2)", lineHeight: 1.55, display: "flex", flexDirection: "column", gap: 6, animation: "rh-entra .2s ease both" }}>
+                {(() => { const i = v.estado === "usado" ? ideaDe(v) : null; return i && <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "8px 10px", background: "var(--card-2)" }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: ".06em", color: "var(--gold)" }}>LA IDEA</div>
+                  <div style={{ fontFamily: "'Sora'", fontWeight: 800, color: "var(--text)" }}>{i.titulo}</div>
+                  {i.regla && <div style={{ color: "var(--gold)", fontWeight: 600, fontSize: 12.5 }}>{i.regla}</div>}
+                  {i.resumen && <div style={{ fontSize: 12.5 }}>{i.resumen}</div>}
+                </div>; })()}
                 {v.resumen && <div><b style={{ color: "var(--text)" }}>Qué es: </b>{v.resumen}</div>}
                 {v.por_que && <div><b style={{ color: "var(--text)" }}>Por qué está de moda: </b>{v.por_que}</div>}
                 <div style={{ fontSize: 12, color: "var(--text-3)" }}>{[v.plataforma, v.fecha, v.de ? "lo mandó " + v.de : ""].filter(Boolean).join(" · ")}
@@ -831,7 +852,7 @@ function IdeasUI({ ideas, virales, cola, pista, setPista, onGenerar, onCrear, on
           </div>
           {estrecho && filtros && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>{filtros}</div>}
           {!ideas && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Cargando…</div>}
-          {tipoF === "virales" && <ListaVirales virales={virales} onCrear={onCrearViral} onPoner={onPonerViral} estrecho={estrecho} />}
+          {tipoF === "virales" && <ListaVirales virales={virales} ideas={lista} cola={cola} carpeta={carpeta} enviando={enviando} onMontar={onCrear} onCrear={onCrearViral} onPoner={onPonerViral} estrecho={estrecho} />}
           {ideas && !vis.length && tipoF !== "virales" && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{tipoF === "hechas" ? "Aquí llegan las ideas cuando su vídeo está terminado." : tipoF === "marcha" ? "Ninguna idea se está haciendo ahora." : "Nada por aquí todavía."}</div>}
           {/* (30-11, él: «las ideas en una lista, que se puedan desplegar para leer la trama; si no, solo el anime y el título,
               y los tres botones») — cerrada: categoría/anime + título + Montar · Guardar · Descartar; al pulsarla se despliega la trama */}
@@ -846,6 +867,7 @@ function IdeasUI({ ideas, virales, cola, pista, setPista, onGenerar, onCrear, on
                     style={{ display: "flex", alignItems: "center", gap: estrecho ? 8 : 10, padding: estrecho ? "11px 12px" : "10px 12px", cursor: "pointer", flexWrap: "wrap" }}>
                     <span style={{ color: "var(--text-3)", fontSize: 11, width: 10, transform: abierta ? "rotate(90deg)" : "none", transition: "transform .15s" }}>▶</span>
                     {etiqueta && <span style={{ fontSize: 11, fontWeight: 800, color: TIPOS_IDEA[tipoIdea(i)]?.color, maxWidth: estrecho ? 130 : 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flexShrink: 0 }}>{etiqueta}</span>}
+                    {(i.viralId || i.viral) && <span title={i.viral ? "Del viral «" + i.viral + "»" : "De un viral"} style={{ fontSize: 10, fontWeight: 800, letterSpacing: ".06em", color: "#fb923c", border: "1px solid rgba(251,146,60,.6)", borderRadius: 99, padding: "1px 7px", flexShrink: 0 }}>VIRAL</span>}
                     {i.estado === "guardada" && <span title="Guardada" style={{ color: "var(--gold)", display: "inline-flex" }}>★</span>}
                     <span style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 13.5, flex: estrecho ? "1 1 100%" : "1 1 140px", minWidth: 0, lineHeight: 1.3, ...(estrecho ? { paddingLeft: 18 } : {}) }}>{i.titulo}</span>
                     {i.temporada && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#F59E0B", border: "1px solid rgba(245,158,11,.5)", borderRadius: 99, padding: "2px 8px", whiteSpace: "nowrap" }}>{i.temporada}</span>}
