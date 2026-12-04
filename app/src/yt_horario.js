@@ -14,9 +14,28 @@ export function guardarHorasYt(l) {
   try { if (v.length) localStorage.setItem(K_HORAS, JSON.stringify(v)); else localStorage.removeItem(K_HORAS); } catch (e) {}
   return v.length ? v : HORAS_DEF.slice();
 }
+/* (4-12, Manu: «cada domingo vamos a subir una recopilación … tienes que dejar ese hueco») el hueco de la recopilación:
+ * un día de la semana (0 = domingo, como getDay) y una hora. Ese hueco no se propone para Shorts; si un domingo no hay
+ * recopilación, Manu arrastra un Short ahí a mano. null = sin hueco reservado. */
+export const RECOP_DEF = { dia: 0, hora: "17:10" };
+const K_RECOP = "rh_yt_recop";
+export function recopYt() {
+  try { const j = JSON.parse(localStorage.getItem(K_RECOP) || "null"); if (j === false) return null; if (j && hora(j.hora) && +j.dia >= 0 && +j.dia <= 6) return { dia: +j.dia, hora: j.hora }; } catch (e) {}
+  return { ...RECOP_DEF };
+}
+export function guardarRecopYt(r) {
+  try { localStorage.setItem(K_RECOP, JSON.stringify(r && hora(r.hora) ? { dia: +r.dia || 0, hora: r.hora } : false)); } catch (e) {}
+  return recopYt();
+}
+/** ¿Esa hora (ms) es la de la recopilación? */
+export function esHuecoRecop(t, recop) {
+  if (!recop) return false;
+  const d = new Date(t);
+  return d.getDay() === recop.dia && String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") === recop.hora;
+}
 export function plantillaYt() { try { return localStorage.getItem(K_PLANT) || PLANTILLA_DEF; } catch (e) { return PLANTILLA_DEF; } }
 export function guardarPlantillaYt(t) { try { if (t && t.trim()) localStorage.setItem(K_PLANT, t); else localStorage.removeItem(K_PLANT); } catch (e) {} }
 /** Lo que publica cada equipo (pequeño). */
 /** (4-12) cómo se leyó el canal la última vez (lo apunta programar_historias.jsx en rh_yt_fondo): fuente, completo, n, cuando, conectado */
 export function lecturaCanalYt() { try { const l = (JSON.parse(localStorage.getItem("rh_yt_fondo") || "{}") || {}).lectura; return l && typeof l === "object" ? l : null; } catch (e) { return null; } }
-export const ytPublicable = () => ({ horas: horasYt(), plantilla: plantillaYt().slice(0, 1500), lectura: lecturaCanalYt() });
+export const ytPublicable = () => ({ horas: horasYt(), plantilla: plantillaYt().slice(0, 1500), lectura: lecturaCanalYt(), recop: recopYt() });

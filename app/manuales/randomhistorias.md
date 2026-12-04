@@ -242,3 +242,21 @@ La subida de verdad no se ha probado: necesita el permiso del canal y su OK.
 - Se arrastra igual que en «Próximos».
 
 Probado el 4-12 en vite con datos falsos, a 1440 px y 375 px. El emparejado se probó con los títulos reales del canal: casan los 4 retitulados («AQUÍ ESTÁ PROHIBIDO EL COLOR!», «…PELO DORADO!», «…OJOS VENDADOS!», «…FUEGO POR LAS MANOS!»).
+
+## Recopilación cada domingo y grupos de 15 (4-12, 4.41.0)
+
+Manu: «cada domingo vamos a subir una recopilación … tienes que dejar ese hueco», y «a partir de ahora la recopilación la vamos a hacer de 15 vídeos».
+
+**El hueco de la recopilación:**
+- Se guarda en `yt_horario.js`: `recopYt()` / `guardarRecopYt()`, clave `rh_yt_recop` (`{dia, hora}` con `dia` como `getDay()`, 0 = domingo; `false` = sin hueco). Por defecto, domingo a las 17:10 (`RECOP_DEF`).
+- El portátil lo publica en su estado (`ytPublicable().recop`) y el móvil usa el del portátil (`useHorario`). Si el portátil es anterior y no lo publica, el móvil usa el de por defecto.
+- `huecos(horas, ahora, dias, recop)` se salta esa hora, así que `planYt`, `huecosLibres` y los pedidos del móvil no ponen ahí ningún Short.
+- `huecosRecop(recop, ahora, dias)` da los huecos reservados para pintarlos.
+  - Próximos: «Recopilación · hueco reservado».
+  - Semana y Mes: «17:10 Recopilación», en morado y con borde discontinuo (`COLOR_RECOP`).
+  - En el móvil, en el Mes, sale un cuadrito discontinuo.
+- Si un domingo no hay recopilación, Manu pone un Short en ese hueco a mano. Puede arrastrarlo o elegirlo en la tarjeta («Llevarlo a un hueco libre…», donde sale como «(hueco de la recopilación)»). Si un Short ocupa la hora, manda el Short y la reserva no se pinta.
+- Ajustes de YouTube → «Hueco de la recopilación»: el día (o «Sin hueco») y la hora (las del horario).
+- Todavía no se sube la recopilación desde aquí: el hueco solo se reserva.
+
+**15 por recopilación:** `POR_GRUPO = 15` en `electron/recopilaciones.cjs`. Eso cambia «Nueva recopilación» (preselecciona 15), el «faltan N» y el aviso «Recopilación NN lista». Las recopilaciones ya hechas (01-04, de 14) no se tocan.

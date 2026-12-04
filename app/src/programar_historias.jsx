@@ -18,7 +18,7 @@ import { Icons } from "./base";
 import { getSyncCode, ytAuthHeader, ytEnsureToken, ytGetChannelStats, ytGetTokens, ytIsConnected, ytSetThumbnail, ytStartAuth, ytUpdateSchedule, ytUpdateVideoMeta } from "./datos";
 import { ponerYtTerminada, sincronizarTerminadas, terminadasEstado } from "./remoto";
 import { avisar } from "./avisos";
-import { HORAS_DEF, PLANTILLA_DEF, guardarHorasYt, guardarPlantillaYt, horasYt, lecturaCanalYt, plantillaYt } from "./yt_horario";
+import { HORAS_DEF, PLANTILLA_DEF, RECOP_DEF, esHuecoRecop, guardarHorasYt, guardarPlantillaYt, guardarRecopYt, horasYt, lecturaCanalYt, plantillaYt, recopYt } from "./yt_horario";
 
 const SF = () => window.studioFS || {};
 const anotar = (ambito, texto) => { try { const s = SF(); if (s.registro) s.registro(ambito, texto); } catch (e) {} };
@@ -42,23 +42,36 @@ export const ESTADOS = {
 };
 const FIJOS = new Set(["pedido", "subiendo", "programado", "publicado", "ya"]);
 
-/** Los huecos del horario a partir de ahora (los primeros `dias` días). */
-function huecos(horas, ahora, dias) {
+/** Los huecos del horario a partir de ahora (los primeros `dias` días), sin el de la recopilación (4-12). */
+function huecos(horas, ahora, dias, recop = recopYt()) {
   const out = [], base = new Date(ahora); base.setHours(0, 0, 0, 0);
   for (let d = 0; d < dias; d++) {
     const dia = new Date(base); dia.setDate(base.getDate() + d);
     for (const h of horas) {
       const [hh, mm] = h.split(":").map(Number);
       const t = new Date(dia); t.setHours(hh, mm, 0, 0);
-      if (t.getTime() >= ahora + MARGEN) out.push(t.getTime());
+      if (t.getTime() >= ahora + MARGEN && !esHuecoRecop(t.getTime(), recop)) out.push(t.getTime());
     }
+  }
+  return out;
+}
+/** (4-12) los huecos de la recopilación (uno por semana) a partir de ahora, en los primeros `dias` días */
+function huecosRecop(recop, ahora, dias) {
+  if (!recop) return [];
+  const out = [], base = new Date(ahora); base.setHours(0, 0, 0, 0);
+  const [hh, mm] = recop.hora.split(":").map(Number);
+  for (let d = 0; d < dias; d++) {
+    const t = new Date(base); t.setDate(base.getDate() + d);
+    if (t.getDay() !== recop.dia) continue;
+    t.setHours(hh, mm, 0, 0);
+    if (t.getTime() >= ahora) out.push(t.getTime());
   }
   return out;
 }
 
 /** El plan: cada Short con su estado y su hora. Los que no tienen hora fija van, del más antiguo al más nuevo, al
  * siguiente hueco libre. Mismo resultado en todos los equipos con el mismo horario. */
-export function planYt(filas, horas, ahora = Date.now()) {
+export function planYt(filas, horas, ahora = Date.now(), recop = recopYt()) {
   const items = (filas || []).filter(f => !f.borrada).map(f => {
     const yt = f.yt || {};
     return { nombre: f.nombre, fila: f, yt, estado: yt.estado || "propuesto", cuando: ms(yt.cuando) || null, propuesto: false };
@@ -72,7 +85,7 @@ export function planYt(filas, horas, ahora = Date.now()) {
   }
   const sinHora = items.filter(i => i.estado === "propuesto" && !i.cuando).sort((a, b) => ms(a.fila.fecha) - ms(b.fila.fecha) || a.nombre.localeCompare(b.nombre));
   if (sinHora.length) {
-    const libres = huecos(horas, ahora, Math.ceil(sinHora.length / Math.max(1, horas.length)) + 60).filter(t => !ocupado.has(enMinuto(t)));
+    const libres = huecos(horas, ahora, Math.ceil(sinHora.length / Math.max(1, horas.length)) + 60, recop).filter(t => !ocupado.has(enMinuto(t)));
     sinHora.forEach((i, k) => { if (libres[k]) { i.cuando = libres[k]; i.propuesto = true; } });
   }
   return items;
@@ -328,7 +341,7 @@ async function avisoRecopilacion(fondo) {
   fondo.recopMirada = Date.now(); guardarFondo(fondo);
   const r = await sf.recopLista();
   if (!r || !r.ok) return;
-  const listos = conEstadoYt(r.disponibles, terminadasEstado().filas).filter(h => h.subido).length, por = r.porGrupo || 14;
+  const listos = conEstadoYt(r.disponibles, terminadasEstado().filas).filter(h => h.subido).length, por = r.porGrupo || 15;
   if (listos < por) return;
   const hechas = (r.recopilaciones || []).map(x => parseInt(x.numero, 10)).filter(n => n > 0);
   const nn = String((hechas.length ? Math.max(...hechas) : 0) + 1).padStart(2, "0");
@@ -393,7 +406,7 @@ async function vueltaFondo() {
     // 4) una vez al día: los que ya están en el canal (subidos a mano o desde aquí) se marcan y no se proponen
     await detectarSubidos(false).catch(() => {});
     Object.assign(fondo, leerFondo());                    // (detectarSubidos guarda su propia marca: no pisarla)
-    // 4b) aviso cuando hay 14 Shorts subidos sin recopilación (una vez por cada número)
+    // 4b) aviso cuando hay 15 Shorts subidos sin recopilación (una vez por cada número)
     await avisoRecopilacion(fondo).catch(() => {});
     // 5) el recordatorio al móvil (como mucho cada 12 h)
     if (ahora - (fondo.recordado || 0) > 12 * 3600000) {
@@ -428,10 +441,11 @@ function useHorario(equipos) {
   const [v, setV] = useState(0);
   useEffect(() => { const h = () => setV(x => x + 1); window.addEventListener("rs-yt-horario", h); return () => window.removeEventListener("rs-yt-horario", h); }, []);
   return useMemo(() => {
-    if (SF().terminadasLocales) return { horas: horasYt(), plantilla: plantillaYt(), de: "este equipo", lectura: lecturaCanalYt() };
+    if (SF().terminadasLocales) return { horas: horasYt(), plantilla: plantillaYt(), de: "este equipo", lectura: lecturaCanalYt(), recop: recopYt() };
     const conYt = (equipos || []).filter(e => e.datos && e.datos.ytHistorias && Array.isArray(e.datos.ytHistorias.horas));
     const e = conYt.find(x => /port[aá]til/i.test(x.nombre || "")) || conYt[0];
-    return e ? { horas: e.datos.ytHistorias.horas, plantilla: e.datos.ytHistorias.plantilla || PLANTILLA_DEF, de: e.nombre, lectura: e.datos.ytHistorias.lectura || null } : { horas: HORAS_DEF, plantilla: PLANTILLA_DEF, de: null, lectura: null };
+    const yh = e && e.datos.ytHistorias;
+    return e ? { horas: yh.horas, plantilla: yh.plantilla || PLANTILLA_DEF, de: e.nombre, lectura: yh.lectura || null, recop: "recop" in yh ? yh.recop : RECOP_DEF } : { horas: HORAS_DEF, plantilla: PLANTILLA_DEF, de: null, lectura: null, recop: RECOP_DEF };
   }, [equipos, v]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
@@ -447,7 +461,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
   const [encima, setEncima] = useState(null);
   const [ajustes, setAjustes] = useState(false);
   const pc = !!SF().terminadasLocales;
-  const { horas, plantilla, de, lectura } = useHorario(equipos);
+  const { horas, plantilla, de, lectura, recop } = useHorario(equipos);
   useEffect(() => {
     const f = () => setEst(terminadasEstado()), g = () => setTic(x => x + 1);
     window.addEventListener("rs-terminadas", f); window.addEventListener("rs-yt-progreso", g);
@@ -457,8 +471,10 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
     return () => { window.removeEventListener("rs-terminadas", f); window.removeEventListener("rs-yt-progreso", g); clearInterval(reloj); };
   }, []);
   const ahora = Date.now();
-  const items = useMemo(() => planYt(est.filas, horas, ahora), [est, horas, Math.floor(ahora / 60000)]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const libres = useMemo(() => huecos(horas, ahora, dias).filter(t => !items.some(i => i.cuando && enMinuto(i.cuando) === enMinuto(t) && i.estado !== "fuera" && i.estado !== "ya")), [items, horas, dias]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const items = useMemo(() => planYt(est.filas, horas, ahora, recop), [est, horas, recop && recop.dia, recop && recop.hora, Math.floor(ahora / 60000)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const libres = useMemo(() => huecos(horas, ahora, dias, recop).filter(t => !items.some(i => i.cuando && enMinuto(i.cuando) === enMinuto(t) && i.estado !== "fuera" && i.estado !== "ya")), [items, horas, dias, recop]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // (4-12) el hueco de la recopilación de cada domingo (si un Short ocupa esa hora, manda el Short)
+  const reservas = useMemo(() => huecosRecop(recop, ahora, dias).filter(t => !items.some(i => i.cuando && enMinuto(i.cuando) === enMinuto(t) && i.estado !== "fuera" && i.estado !== "ya")), [items, recop, dias]);   // eslint-disable-line react-hooks/exhaustive-deps
   const porProgramar = items.filter(i => i.estado === "propuesto" || i.estado === "error").length;
   const errores = items.filter(i => i.estado === "error");
   const lista = vista === "proximos" ? items.filter(i => i.cuando && i.cuando >= new Date(new Date().setHours(0, 0, 0, 0)).getTime() && i.cuando < ahora + dias * 86400000 && i.estado !== "fuera" && i.estado !== "ya")
@@ -472,8 +488,9 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
     const m = new Map();
     for (const i of lista) { const k = isoDia(new Date(i.cuando)); if (!m.has(k)) m.set(k, []); m.get(k).push({ t: i.cuando, i }); }
     for (const t of libres) { const k = isoDia(new Date(t)); if (!m.has(k)) m.set(k, []); m.get(k).push({ t, libre: true }); }
+    for (const t of reservas) { const k = isoDia(new Date(t)); if (!m.has(k)) m.set(k, []); m.get(k).push({ t, libre: true, recop: true }); }
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, l]) => [k, l.sort((a, b) => a.t - b.t)]);
-  }, [vista, lista, libres]);
+  }, [vista, lista, libres, reservas]);
   const soltar = async (t) => {
     setEncima(null);
     const i = arrastro; setArrastro(null);
@@ -512,7 +529,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
           <h2 style={{ fontSize: 19, fontWeight: 700 }}>Subir a YouTube</h2>
           <p style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 3 }}>
             {porProgramar ? (porProgramar === 1 ? "1 Short por programar" : porProgramar + " Shorts por programar") : "Todo programado"}
-            {" · horario " + horas.join(", ")}{!pc && de ? " (del " + de + ")" : ""}
+            {" · horario " + horas.join(", ")}{recop ? " · recopilación los " + DIAS_LARGOS[recop.dia] + " a las " + recop.hora : ""}{!pc && de ? " (del " + de + ")" : ""}
             {pc && <span className="hint-desktop"> · arrastra un Short a otro hueco para moverlo</span>}
           </p>
           <LecturaCanal l={lectura} />
@@ -534,8 +551,8 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
           <div style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".05em", marginTop: 4 }}>{nombreDia(l[0].t)}</div>
           {l.map(x => x.libre
             ? <div key={"h" + x.t} onDragOver={e => { if (arrastro) { e.preventDefault(); setEncima(x.t); } }} onDragLeave={() => setEncima(y => y === x.t ? null : y)} onDrop={e => { e.preventDefault(); soltar(x.t); }}
-                style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 8px", borderRadius: 10, border: "1px dashed " + (encima === x.t ? "var(--gold)" : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", color: "var(--text-3)", fontSize: 12.5 }}>
-                <b style={{ width: 44 }}>{horaDe(x.t)}</b>Hueco libre</div>
+                style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 8px", borderRadius: 10, border: "1px dashed " + (encima === x.t ? "var(--gold)" : x.recop ? COLOR_RECOP : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", color: x.recop ? COLOR_RECOP : "var(--text-3)", fontSize: 12.5 }}>
+                <b style={{ width: 44 }}>{horaDe(x.t)}</b>{x.recop ? <span><b>Recopilación</b> <span style={{ color: "var(--text-3)" }}>· hueco reservado (si no hay, arrastra aquí un Short)</span></span> : "Hueco libre"}</div>
             : fila(x.i, x.t))}
         </div>))}
       {grupos && !grupos.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>No hay nada en estos días.</div>}
@@ -544,16 +561,18 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
         {sinHueco > 0 && <span style={{ fontSize: 12, color: "var(--text-3)" }}>{sinHueco} sin hueco todavía</span>}
         {items.some(i => i.estado === "propuesto" && i.cuando >= ahora + dias * 86400000) && <span style={{ fontSize: 12, color: "var(--text-3)" }}>{items.filter(i => i.estado === "propuesto" && i.cuando >= ahora + dias * 86400000).length} propuestos más adelante</span>}
       </div>}
-      {esCal && <CalendarioYt modo={vista} setModo={setVista} items={items} horas={horas} pc={pc} arrastro={arrastro} setArrastro={setArrastro} encima={encima} setEncima={setEncima} soltar={soltar} movible={movible} abrir={setAbierta} />}
+      {esCal && <CalendarioYt modo={vista} setModo={setVista} items={items} horas={horas} recop={recop} pc={pc} arrastro={arrastro} setArrastro={setArrastro} encima={encima} setEncima={setEncima} soltar={soltar} movible={movible} abrir={setAbierta} />}
       {!grupos && !esCal && lista.map(i => fila(i, i.cuando))}
       {!grupos && !esCal && !lista.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{vista === "errores" ? "Ningún error." : vista === "publicados" ? "Aún no hay ninguno publicado desde aquí." : "Ninguno fuera del plan."}</div>}
-      {abiertaItem && <TarjetaYt i={abiertaItem} items={items} horas={horas} plantilla={plantilla} pc={pc} toast={toast} onCerrar={() => setAbierta(null)} />}
+      {abiertaItem && <TarjetaYt i={abiertaItem} items={items} horas={horas} recop={recop} plantilla={plantilla} pc={pc} toast={toast} onCerrar={() => setAbierta(null)} />}
     </div>);
 }
 
 /* ------------------------------------------------------------------ el calendario (4-12, Manu: «que se vean TODOS: los
  * publicados con su fecha real, los programados y los huecos propuestos; vista semana y mes; que funcione en el móvil») */
 const DIAS_SEM = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+const DIAS_LARGOS = ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"];   // por getDay()
+const COLOR_RECOP = "#C084FC";
 const lunesDe = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
 const miniDe = (i) => (i.yt.videoId && (i.estado === "publicado" || i.estado === "ya" || i.estado === "programado") ? miniVideo(i.yt.videoId) : i.fila.mini) || null;
 function useEstrechoYt(px = 760) {
@@ -567,7 +586,7 @@ function useEstrechoYt(px = 760) {
   }, [q]);
   return e;
 }
-function CalendarioYt({ modo, setModo, items, horas, pc, arrastro, setArrastro, encima, setEncima, soltar, movible, abrir }) {
+function CalendarioYt({ modo, setModo, items, horas, recop, pc, arrastro, setArrastro, encima, setEncima, soltar, movible, abrir }) {
   const [ancla, setAncla] = useState(() => Date.now());
   const estrecho = useEstrechoYt();
   const ahora = Date.now();
@@ -595,18 +614,21 @@ function CalendarioYt({ modo, setModo, items, horas, pc, arrastro, setArrastro, 
     const fin = dias[dias.length - 1].getTime() + 86400000;
     if (fin > ahora) {
       const ocup = new Set(items.filter(i => i.cuando && i.estado !== "fuera").map(i => enMinuto(i.cuando)));
-      for (const t of huecos(horas, ahora, Math.ceil((fin - ahora) / 86400000) + 1)) if (t >= dias[0].getTime() && t < fin && !ocup.has(enMinuto(t))) meter(isoDia(new Date(t)), { t, libre: true });
+      const n = Math.ceil((fin - ahora) / 86400000) + 1;
+      for (const t of huecos(horas, ahora, n, recop)) if (t >= dias[0].getTime() && t < fin && !ocup.has(enMinuto(t))) meter(isoDia(new Date(t)), { t, libre: true });
+      for (const t of huecosRecop(recop, ahora, n)) if (t >= dias[0].getTime() && t < fin && !ocup.has(enMinuto(t))) meter(isoDia(new Date(t)), { t, libre: true, recop: true });
     }
     m.forEach(l => l.sort((a, b) => a.t - b.t));
     return m;
-  }, [items, horas, dias, Math.floor(ahora / 60000)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items, horas, recop, dias, Math.floor(ahora / 60000)]);   // eslint-disable-line react-hooks/exhaustive-deps
   const mover = (d) => setAncla(a => { const x = new Date(a); if (modo === "semana") x.setDate(x.getDate() + 7 * d); else { x.setDate(1); x.setMonth(x.getMonth() + d); } return x.getTime(); });
   const enRango = dias.reduce((n, d) => n + ((porDia.get(isoDia(d)) || []).filter(x => !x.libre).length), 0);
   const color = (i) => (ESTADOS[i.estado] || ESTADOS.propuesto).color;
   const hueco = (x, compacto) => (
     <div key={"h" + x.t} onDragOver={e => { if (arrastro) { e.preventDefault(); setEncima(x.t); } }} onDragLeave={() => setEncima(y => y === x.t ? null : y)} onDrop={e => { e.preventDefault(); soltar(x.t); }}
-      style={{ fontSize: compacto ? 10.5 : 11.5, color: "var(--text-3)", border: "1px dashed " + (encima === x.t ? "var(--gold)" : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", borderRadius: 7, padding: compacto ? "2px 5px" : "5px 7px" }}>
-      <b>{horaDe(x.t)}</b> libre</div>);
+      title={x.recop ? "Hueco de la recopilación. Si este domingo no hay, arrastra aquí un Short." : undefined}
+      style={{ fontSize: compacto ? 10.5 : 11.5, color: x.recop ? COLOR_RECOP : "var(--text-3)", border: "1px dashed " + (encima === x.t ? "var(--gold)" : x.recop ? COLOR_RECOP : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", borderRadius: 7, padding: compacto ? "2px 5px" : "5px 7px" }}>
+      <b>{horaDe(x.t)}</b> {x.recop ? "Recopilación" : "libre"}</div>);
   const ficha = (x, compacto) => {
     const i = x.i, mini = miniDe(i);
     return (
@@ -633,6 +655,7 @@ function CalendarioYt({ modo, setModo, items, horas, pc, arrastro, setArrastro, 
       </div>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11, color: "var(--text-3)" }}>
         {["publicado", "programado", "pedido", "propuesto", "error"].map(k => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 9, height: 9, borderRadius: 3, background: ESTADOS[k].color }} />{ESTADOS[k].txt}</span>)}
+        {recop && <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 9, height: 9, borderRadius: 3, border: "1px dashed " + COLOR_RECOP }} />Recopilación ({DIAS_LARGOS[recop.dia]} {recop.hora})</span>}
       </div>
       {modo === "semana" && (estrecho
         ? dias.map(d => { const l = porDia.get(isoDia(d)) || []; return (
@@ -651,16 +674,16 @@ function CalendarioYt({ modo, setModo, items, horas, pc, arrastro, setArrastro, 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: estrecho ? 3 : 6 }}>
           {DIAS_SEM.map(n => <div key={n} style={{ fontSize: 10.5, fontWeight: 800, color: "var(--text-3)", textAlign: "center", textTransform: "uppercase" }}>{estrecho ? n.charAt(0) : n}</div>)}
           {dias.map(d => {
-            const k = isoDia(d), l = porDia.get(k) || [], shorts = l.filter(x => !x.libre), libresDia = l.length - shorts.length, fuera = d.getMonth() !== mesVisto;
+            const k = isoDia(d), l = porDia.get(k) || [], shorts = l.filter(x => !x.libre), rec = l.find(x => x.recop), libresDia = l.filter(x => x.libre && !x.recop).length, fuera = d.getMonth() !== mesVisto;
             return (
               <div key={k} onClick={() => { setAncla(d.getTime()); setModo("semana"); }} title="Ver esa semana"
                 style={{ minWidth: 0, minHeight: estrecho ? 54 : 112, padding: estrecho ? 3 : 5, borderRadius: 8, cursor: "pointer", display: "flex", flexDirection: "column", gap: 3, opacity: fuera ? 0.45 : 1,
                   background: k === hoy ? "rgba(212,175,55,0.06)" : "var(--card-2)", border: "1px solid " + (k === hoy ? "var(--gold)" : "var(--border)") }}>
                 <div style={{ fontSize: 11, fontWeight: 800, color: k === hoy ? "var(--gold)" : "var(--text-2)" }}>{d.getDate()}</div>
                 {estrecho
-                  ? <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>{shorts.slice(0, 6).map(x => <span key={x.i.nombre} style={{ width: 7, height: 7, borderRadius: 2, background: color(x.i) }} />)}
+                  ? <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>{rec && <span style={{ width: 7, height: 7, borderRadius: 2, border: "1px dashed " + COLOR_RECOP, boxSizing: "border-box" }} />}{shorts.slice(0, 6).map(x => <span key={x.i.nombre} style={{ width: 7, height: 7, borderRadius: 2, background: color(x.i) }} />)}
                       {shorts.length > 6 && <span style={{ fontSize: 9, color: "var(--text-3)" }}>+{shorts.length - 6}</span>}</div>
-                  : <>{shorts.slice(0, 3).map(x => <div key={x.i.nombre} onClick={e => { e.stopPropagation(); abrir(x.i.nombre); }}>{ficha(x, true)}</div>)}
+                  : <>{rec && hueco(rec, true)}{shorts.slice(0, 3).map(x => <div key={x.i.nombre} onClick={e => { e.stopPropagation(); abrir(x.i.nombre); }}>{ficha(x, true)}</div>)}
                       {shorts.length > 3 && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>+{shorts.length - 3} más</div>}
                       {libresDia > 0 && !shorts.length && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>{libresDia === 1 ? "1 hueco libre" : libresDia + " huecos libres"}</div>}</>}
               </div>);
@@ -716,10 +739,10 @@ function EstadoCanal({ pc }) {
   return <span style={{ fontSize: 12, color: "var(--green)", fontWeight: 700 }}>Canal: {canal.title}</span>;
 }
 
-function TarjetaYt({ i, items, horas, plantilla, pc, toast, onCerrar }) {
+function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
   const [titulo, setTitulo] = useState(() => tituloDe(i));
   const [desc, setDesc] = useState(() => descripcionDe(i, plantilla));
-  const [cuando, setCuando] = useState(() => i.cuando || huecos(horas, Date.now(), 30)[0]);
+  const [cuando, setCuando] = useState(() => i.cuando || huecos(horas, Date.now(), 30, recop)[0]);
   const [mini, setMini] = useState(() => i.yt.mini || "entrega");
   const [arch, setArch] = useState(null);
   const [fotos, setFotos] = useState(null);
@@ -728,7 +751,9 @@ function TarjetaYt({ i, items, horas, plantilla, pc, toast, onCerrar }) {
   const fijo = FIJOS.has(i.estado);
   const editaYt = i.estado === "programado" && i.yt.videoId;
   useEffect(() => { if (pc && SF().rhYtArchivos) SF().rhYtArchivos(i.nombre).then(setArch).catch(() => setArch({ aqui: false })); }, [i.nombre, pc]);
-  const libres = useMemo(() => huecos(horas, Date.now(), 21).filter(t => !items.some(x => x !== i && x.cuando && enMinuto(x.cuando) === enMinuto(t) && FIJOS.has(x.estado))).slice(0, 12), [items, horas, i]);
+  // (4-12) también el hueco de la recopilación, marcado: si un domingo no hay recopilación, va un Short
+  const libres = useMemo(() => [...huecos(horas, Date.now(), 21, recop), ...huecosRecop(recop, Date.now() + MARGEN, 21)].sort((a, b) => a - b)
+    .filter(t => !items.some(x => x !== i && x.cuando && enMinuto(x.cuando) === enMinuto(t) && FIJOS.has(x.estado))).slice(0, 12), [items, horas, recop, i]);
   const aqui = !!(arch && arch.aqui);
   const fecha = cuando ? isoDia(new Date(cuando)) : "", hora = cuando ? horaDe(cuando) : "";
   const ponerFecha = (d, h) => { if (!d || !h) return; const t = new Date(d + "T" + h + ":00").getTime(); if (t) setCuando(t); };
@@ -821,7 +846,7 @@ function TarjetaYt({ i, items, horas, plantilla, pc, toast, onCerrar }) {
             </div>
             {(!fijo || editaYt) && <select value="" onChange={e => e.target.value && setCuando(Number(e.target.value))} style={campo} disabled={!!ocupado}>
               <option value="">Llevarlo a un hueco libre…</option>
-              {libres.map(t => <option key={t} value={t}>{nombreDia(t)} · {horaDe(t)}</option>)}
+              {libres.map(t => <option key={t} value={t}>{nombreDia(t)} · {horaDe(t)}{esHuecoRecop(t, recop) ? " (hueco de la recopilación)" : ""}</option>)}
             </select>}
           </div>
         </div>
@@ -898,6 +923,8 @@ export function AjustesYoutube({ toast }) {
   const [horas, setHoras] = useState(() => horasYt());
   const [plant, setPlant] = useState(() => plantillaYt());
   const [nueva, setNueva] = useState("12:10");
+  const [recop, setRecop] = useState(() => recopYt());
+  const cambiarRecop = (r) => { const v = guardarRecopYt(r); setRecop(v); try { window.dispatchEvent(new Event("rs-yt-horario")); } catch (e) {} toast && toast(v ? "Recopilación: los " + DIAS_LARGOS[v.dia] + " a las " + v.hora : "Sin hueco para la recopilación"); };
   const cambiarHoras = (l) => { const v = guardarHorasYt(l); setHoras(v); try { window.dispatchEvent(new Event("rs-yt-horario")); } catch (e) {} toast && toast("Horario: " + v.join(", ")); };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 14, borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)" }}>
@@ -913,6 +940,19 @@ export function AjustesYoutube({ toast }) {
           {horas.join() !== HORAS_DEF.join() && <button onClick={() => cambiarHoras(HORAS_DEF)} style={{ ...boton, color: "var(--text-3)" }}>Volver a 17:10, 20:10 y 23:10</button>}
         </div>
         <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Lo propuesto se recoloca solo; lo ya programado no se mueve. El móvil usa el horario del portátil.</div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ fontSize: 12.5 }}>Hueco de la recopilación (uno por semana: ahí no se propone ningún Short)</div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          <select value={recop ? recop.dia : ""} onChange={e => cambiarRecop(e.target.value === "" ? null : { dia: +e.target.value, hora: (recop && recop.hora) || RECOP_DEF.hora })} style={{ ...campo, width: 150 }}>
+            <option value="">Sin hueco</option>
+            {[1, 2, 3, 4, 5, 6, 0].map(d => <option key={d} value={d}>{DIAS_LARGOS[d].charAt(0).toUpperCase() + DIAS_LARGOS[d].slice(1)}</option>)}
+          </select>
+          {recop && <select value={recop.hora} onChange={e => cambiarRecop({ dia: recop.dia, hora: e.target.value })} style={{ ...campo, width: 110 }}>
+            {[...new Set([...horas, recop.hora])].sort().map(h => <option key={h} value={h}>{h}</option>)}
+          </select>}
+        </div>
+        <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Si esa semana no hay recopilación, arrastra un Short a su hueco en el calendario.</div>
       </div>
       <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>Descripción de plantilla <span style={{ fontSize: 11, color: "var(--text-3)" }}>{"{titulo}"} se cambia por el título del Short</span>
         <textarea value={plant} onChange={e => setPlant(e.target.value)} onBlur={() => { guardarPlantillaYt(plant); try { window.dispatchEvent(new Event("rs-yt-horario")); } catch (e) {} }} rows={4} style={{ ...campo, resize: "vertical" }} /></label>
