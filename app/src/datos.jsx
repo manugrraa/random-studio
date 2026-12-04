@@ -325,7 +325,8 @@ export function ytStartAuth(){
     access_type: "offline",
     scope: YT_SCOPES,
     include_granted_scopes: "false",
-    prompt: "consent",
+    // (4-12) con el selector: así se elige el canal (RandomHistorias es una cuenta de marca de la misma cuenta de Google)
+    prompt: "select_account consent",
     state: "yt_auth"
   });
   const authUrl = "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString();
@@ -515,6 +516,7 @@ export async function ytGetChannelStats(){
   if(!ch) return null;
   const st = ch.statistics || {};
   return {
+    id: ch.id || null,
     title: ch.snippet?.title || "",
     thumb: ch.snippet?.thumbnails?.default?.url || null,
     subscribers: st.hiddenSubscriberCount ? null : parseInt(st.subscriberCount||"0",10),

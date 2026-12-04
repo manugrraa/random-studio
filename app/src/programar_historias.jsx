@@ -15,7 +15,7 @@ import React from "react";
 import ReactDOM from "react-dom";
 const { useState, useEffect, useMemo, useRef } = React;
 import { Icons } from "./base";
-import { getSyncCode, ytAuthHeader, ytEnsureToken, ytGetChannelStats, ytGetTokens, ytIsConnected, ytListUploadsFull, ytSetThumbnail, ytUpdateSchedule, ytUpdateVideoMeta } from "./datos";
+import { getSyncCode, ytAuthHeader, ytEnsureToken, ytGetChannelStats, ytGetTokens, ytIsConnected, ytListUploadsFull, ytSetThumbnail, ytStartAuth, ytUpdateSchedule, ytUpdateVideoMeta } from "./datos";
 import { ponerYtTerminada, sincronizarTerminadas, terminadasEstado } from "./remoto";
 import { avisar } from "./avisos";
 import { HORAS_DEF, PLANTILLA_DEF, guardarHorasYt, guardarPlantillaYt, horasYt, plantillaYt } from "./yt_horario";
@@ -120,6 +120,9 @@ export async function subirYt(nombre, datos) {
   if (_enCurso.has(nombre)) throw new Error("Ya se está subiendo");
   if (!sf.ytUpload || !sf.rhYtArchivos) throw new Error("Esto solo se puede subir desde un PC");
   if (!ytIsConnected() || !(await ytEnsureToken())) throw new Error("Conecta YouTube (el canal de RandomHistorias) en este perfil: Configuración → Cuentas");
+  // (4-12) nunca al canal equivocado: la conexión de este perfil tiene que ser la del canal RandomHistorias
+  const canal = await ytGetChannelStats().catch(() => null);
+  if (canal && canal.id && canal.id !== CANAL_HISTORIAS) throw new Error("Este perfil está conectado a «" + canal.title + "», no a RandomHistorias: vuelve a conectar YouTube y elige RandomHistorias");
   const cuando = Number(datos.cuando);
   if (!cuando || cuando < Date.now() + 15 * 60000) throw new Error("Elige una hora de al menos 15 minutos desde ahora");
   const arch = await sf.rhYtArchivos(nombre);
@@ -324,7 +327,7 @@ async function vueltaFondo() {
               else if (st.privacyStatus === "public" || st.privacyStatus === "unlisted") await ponerYtTerminada(i.nombre, { estado: "publicado" });
               else if (st.uploadStatus === "rejected" || st.uploadStatus === "failed") await ponerYtTerminada(i.nombre, { estado: "error", error: "YouTube lo rechazó: " + (st.rejectionReason || st.failureReason || "sin motivo") });
               else if (i.cuando < ahora - 3 * 3600000)
-                await ponerYtTerminada(i.nombre, { estado: "error", error: "Sigue en privado pasada su hora. Si pasa con todos, YouTube bloquea las subidas de la app hasta que apruebe la auditoría: súbelo a mano y mira Ajustes → YouTube." });
+                await ponerYtTerminada(i.nombre, { estado: "error", error: "Sigue en privado pasada su hora. Míralo en YouTube Studio; si pasa con todos, comprueba en Google Cloud que la app es la misma de RDeRandom (Ajustes → YouTube)." });
             }
           }
         } catch (e) {}
@@ -617,9 +620,11 @@ function EstadoCanal({ pc }) {
     ytGetChannelStats().then(c => { if (c) { setCanal(c); try { sessionStorage.setItem("rh_yt_canal", JSON.stringify(c)); } catch (e) {} } }).catch(() => setCanal({ error: true }));
   }, [pc]);
   if (!pc) return <span style={{ fontSize: 12, color: "var(--text-3)" }}>Lo sube el portátil</span>;
-  if (!ytIsConnected()) return <span style={{ fontSize: 12, fontWeight: 700, color: "var(--red)" }}>YouTube sin conectar en este perfil</span>;
+  const conectar = <button onClick={() => { try { sessionStorage.removeItem("rh_yt_canal"); } catch (e) {} ytStartAuth(); }} style={{ ...boton, padding: "5px 10px" }}>Conectar el canal</button>;
+  if (!ytIsConnected()) return <span style={{ display: "inline-flex", gap: 8, alignItems: "center", fontSize: 12, fontWeight: 700, color: "var(--red)" }}>YouTube sin conectar en este perfil {conectar}</span>;
   if (!canal) return <span style={{ fontSize: 12, color: "var(--text-3)" }}>Mirando el canal…</span>;
-  if (canal.error) return <span style={{ fontSize: 12, fontWeight: 700, color: "var(--red)" }}>El permiso de YouTube falla: vuelve a conectarlo</span>;
+  if (canal.error) return <span style={{ display: "inline-flex", gap: 8, alignItems: "center", fontSize: 12, fontWeight: 700, color: "var(--red)" }}>El permiso de YouTube falla {conectar}</span>;
+  if (canal.id && canal.id !== CANAL_HISTORIAS) return <span style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12, fontWeight: 700, color: "var(--red)" }}>Conectado a «{canal.title}», no a RandomHistorias: elige RandomHistorias en Google {conectar}</span>;
   return <span style={{ fontSize: 12, color: "var(--green)", fontWeight: 700 }}>Canal: {canal.title}</span>;
 }
 
@@ -790,11 +795,11 @@ export function AjustesYoutube({ toast }) {
       <details style={{ fontSize: 12.5, color: "var(--text-2)" }}>
         <summary style={{ cursor: "pointer", fontWeight: 700, color: "var(--text)" }}>Lo que hay que hacer una vez en Google (lo haces tú)</summary>
         <ol style={{ margin: "8px 0 0 18px", display: "flex", flexDirection: "column", gap: 6, lineHeight: 1.45 }}>
-          <li>En este PC, con el perfil RandomHistorias: Configuración → Cuentas → conectar YouTube con la cuenta del canal RandomHistorias. Arriba tiene que salir «Canal: RandomHistorias».</li>
+          <li>En este PC, con el perfil RandomHistorias, conecta YouTube y, en el selector de Google, elige el canal RandomHistorias (no RDeRandom). Arriba tiene que salir «Canal: RandomHistorias». La conexión de RDeRandom no se toca: cada perfil guarda la suya.</li>
           <li>console.cloud.google.com, proyecto de RandomStudio → API y servicios → Biblioteca → «YouTube Data API v3» activada.</li>
-          <li>API y servicios → Pantalla de consentimiento de OAuth (Audiencia) → «Publicar app» para pasarla de «Prueba» a «En producción». En prueba, el permiso caduca cada 7 días (también el de Drive). Con menos de 100 usuarios no hace falta la verificación de Google.</li>
-          <li>Auditoría de YouTube: los vídeos que sube una app sin auditar se quedan bloqueados en privado y no llegan a publicarse. Pídela en support.google.com/youtube/contact/yt_api_form («YouTube API Services - Audit and Quota Extension»). Tarda semanas.</li>
-          <li>Mientras no esté aprobada: usa «Subir a mano» en cada Short (abre la carpeta y YouTube Studio con el título y la descripción copiados) y luego «Ya lo subí». El calendario y los avisos funcionan igual.</li>
+          <li>Solo si la conexión caduca cada semana: API y servicios → Pantalla de consentimiento de OAuth (Audiencia) → «Publicar app», para pasarla de «Prueba» a «En producción».</li>
+          <li>Si un vídeo sigue en privado pasada su hora: en Google Cloud, comprueba que la app (el ID de cliente de OAuth) es la misma que usa RDeRandom. Es la misma conexión y el mismo proyecto, así que no hace falta pedir nada más.</li>
+          <li>Mientras tanto, «Subir a mano» en cada Short abre la carpeta y YouTube Studio con el título y la descripción copiados; luego «Ya lo subí».</li>
         </ol>
       </details>
     </div>);

@@ -166,17 +166,23 @@ Además, si un archivo ya existía en la carpeta de verdad, la burbuja lo sobres
 2. Las subidas cortadas (más de 40 min en `subiendo`) pasan a error.
 3. Cada hora, una llamada a videos.list para los programados que ya pasaron su hora:
    - si salió → `publicado`;
-   - si sigue en privado más de 3 h → error que habla de la auditoría.
+   - si sigue en privado más de 3 h → error: mirarlo en YouTube Studio y, si pasa con todos, comprobar que la app de Google Cloud es la misma de RDeRandom.
 4. Una vez al día, lee el canal (`detectarSubidos`, ver «Ya subidos» abajo). Después, el aviso de recopilación (`avisoRecopilacion`).
 5. El recordatorio al móvil, como mucho cada 12 h: «N Shorts esperando; en las próximas 24 h hay M huecos libres».
 
-**Lo que le toca a él (también en Ajustes → YouTube):**
-- conectar YouTube del canal RandomHistorias en ese perfil;
-- activar YouTube Data API v3;
-- pasar la app de Google a «En producción» (en «Prueba», los permisos caducan a los 7 días, también Drive);
-- pedir la **auditoría de YouTube API Services**: sin ella, lo que sube la app se queda bloqueado en privado.
+**Conexión (corrección del 4-12):** la subida usa la MISMA conexión que RDeRandom (`ytEnsureToken` y `studioFS.ytUpload` de `datos.jsx`, el mismo proyecto de Google Cloud). La auditoría de YouTube va por proyecto y Manu ya programa vídeos de RDeRandom que salen bien, así que NO hace falta pedirla.
+- Cada perfil guarda su sesión (`perfil:randomhistorias:rds_yt_tokens`; RDeRandom usa `rds_yt_tokens` sin prefijo): conectar uno no pisa al otro.
+- El inicio de sesión lleva `prompt=select_account consent` (también `ytStartAuth` desde la 4.40.1), para que Google enseñe el selector de cuentas y canales.
+- Si el perfil está conectado a otro canal, la pestaña YouTube lo dice en rojo y `subirYt` no sube nada (compara con `CANAL_HISTORIAS`).
 
-Plan B mientras tanto: «Subir a mano» abre la carpeta y YouTube Studio, y copia el título y la descripción. Después se marca con «Ya lo subí».
+**Tutorial para Manu:**
+1. Abre RandomStudio en el portátil con el perfil **RandomHistorias**.
+2. Pestaña YouTube → si arriba no pone «Canal: RandomHistorias», conecta YouTube.
+3. En la ventana de Google, elige tu cuenta y, en el selector de canales, **RandomHistorias** (no RDeRandom). Acepta los permisos.
+4. Arriba tiene que salir «Canal: RandomHistorias». RDeRandom sigue conectado a su canal.
+5. Solo si la conexión caduca cada semana: console.cloud.google.com → API y servicios → Pantalla de consentimiento de OAuth → «Publicar app», para pasarla de «Prueba» a «En producción».
+
+Si un vídeo sigue en privado pasada su hora: «Subir a mano» (abre la carpeta y YouTube Studio y copia el título y la descripción) y luego «Ya lo subí».
 
 Probado el 3-12 en vite con datos falsos, a 1280 px y a 375 px:
 - propuestos en los huecos;
