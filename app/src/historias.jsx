@@ -13,7 +13,7 @@ import { AccionesDeVista } from "./base";
 import { VideoDrive } from "./drive_video";
 import { Recopilaciones } from "./recopilaciones";
 import { ProgramarShort } from "./redes";
-import { AjustesYoutube, ProgramarHistorias } from "./programar_historias";
+import { AjustesYoutube, ProgramarHistorias, detectarSubidos, subidoYt, urlVideo } from "./programar_historias";
 
 /* ============================ HISTORIAS (v3.21; v3.30 estudio completo) ============================
  * Todo el proceso de RandomHistorias dentro del Studio, con una «carpeta» por historia:
@@ -367,10 +367,19 @@ function MarcaRecop({ r, grande }) {
   const c = !r ? ["var(--text-3)", "var(--card-2)", "var(--border)"] : lista ? ["#4ADE80", "rgba(74,222,128,.14)", "rgba(74,222,128,.5)"] : ["#F59E0B", "rgba(245,158,11,.14)", "rgba(245,158,11,.5)"];
   return <span style={{ display: "inline-block", fontSize: grande ? 11 : 9.5, fontWeight: 800, letterSpacing: ".03em", color: c[0], background: c[1], border: "1px solid " + c[2], borderRadius: 999, padding: grande ? "4px 10px" : "2px 7px", lineHeight: 1.35 }}>{txt}</span>;
 }
+/* (4-12, Manu: «que se vea cuáles están ya subidos») subido al canal: con su fecha; programado: la hora a la que sale */
+function MarcaYt({ yt, grande }) {
+  if (!subidoYt(yt)) return null;
+  const t = Date.parse(yt.cuando || "") || 0, prog = yt.estado === "programado" && t > Date.now();
+  const txt = (prog ? "PROGRAMADO" : "SUBIDO") + (t ? " · " + fechaCorta(yt.cuando).toUpperCase() + (prog ? " " + new Date(t).toTimeString().slice(0, 5) : "") : "");
+  const c = prog ? ["var(--green)", "rgba(74,222,128,.12)", "rgba(74,222,128,.45)"] : ["#60a5fa", "rgba(96,165,250,.14)", "rgba(96,165,250,.5)"];
+  return <span style={{ display: "inline-block", alignSelf: "flex-start", fontSize: grande ? 11 : 9.5, fontWeight: 800, letterSpacing: ".03em", color: c[0], background: c[1], border: "1px solid " + c[2], borderRadius: 999, padding: grande ? "4px 10px" : "2px 7px", lineHeight: 1.35 }}>{txt}</span>;
+}
 function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
   const [est, setEst] = useState(() => terminadasEstado());
   const [q, setQ] = useState("");
   const [filtro, setFiltro] = useState("todas");
+  const [filtroYt, setFiltroYt] = useState("todas");
   const [orden, setOrden] = useState("nuevas");
   const [elegir, setElegir] = useState(false);
   const [sel, setSel] = useState(() => new Set());
@@ -380,6 +389,7 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
     const f = () => setEst(terminadasEstado());
     window.addEventListener("rs-terminadas", f);
     sincronizarTerminadas(true).then(f).catch(() => {});
+    detectarSubidos(true).then(n => n && f()).catch(() => {});
     return () => window.removeEventListener("rs-terminadas", f);
   }, []);
   // la lista del servidor, con lo que hay de cada una en este equipo (sin servidor, solo lo de aquí)
@@ -390,10 +400,12 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
     const hid = f.historia_id || l.historia_id || "";
     return { nombre: f.nombre, fecha: f.fecha || l.fecha, mini: f.mini || l.mini, recop: usarServidor ? f.recop || null : l.recop || null, numero: hid.slice(0, 2),
       equipo: (est.equipos || {})[f.equipo] || "", enDrive: !!((f.drive || l.drive || {}).archivos || []).length, local: !!l.local, propia: l.historia_id || null,
-      archivos: (f.drive || l.drive || {}).archivos || [] };
+      archivos: (f.drive || l.drive || {}).archivos || [], yt: (usarServidor && f.yt) || null };
   });
   const cuenta = { todas: items.length, sin: items.filter(i => !i.recop).length, sinMontar: items.filter(i => i.recop && !recopLista(i.recop)).length, borrables: items.filter(i => recopLista(i.recop)).length };
+  const cuentaYt = { todas: items.length, subidos: items.filter(i => subidoYt(i.yt)).length, sinSubir: items.filter(i => !subidoYt(i.yt)).length };
   const pasa = (i) => (filtro === "todas" || (filtro === "sin" && !i.recop) || (filtro === "sinMontar" && i.recop && !recopLista(i.recop)) || (filtro === "borrables" && recopLista(i.recop)))
+    && (filtroYt === "todas" || (filtroYt === "subidos") === subidoYt(i.yt))
     && (!q.trim() || sinAcentos(i.nombre).includes(sinAcentos(q.trim())) || i.numero === q.trim());
   const vista = items.filter(pasa).sort((a, b) => (orden === "nuevas" ? -1 : 1) * ((Date.parse(a.fecha || "") || 0) - (Date.parse(b.fecha || "") || 0)));
   // por grupos: primero las que no están en ninguna recopilación, luego cada recopilación (la más nueva antes)
@@ -426,7 +438,9 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
           <button onClick={() => { setOcupado("Mirando…"); sincronizarTerminadas(true).finally(() => { setOcupado(""); setEst(terminadasEstado()); }); }} style={{ ...botonSec, padding: "6px 10px" }}>Actualizar</button>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <div className="rs-seg">{chip("todas", "Todas")}{chip("sin", "Sin recopilación")}{chip("sinMontar", "Recopilación sin montar")}{chip("borrables", "Se pueden borrar")}</div>
+          <div className="rs-seg rh-desliza" style={{ maxWidth: "100%" }}>{chip("todas", "Todas")}{chip("sin", "Sin recopilación")}{chip("sinMontar", "Recopilación sin montar")}{chip("borrables", "Se pueden borrar")}</div>
+          {usarServidor && <div className="rs-seg">{[["todas", "YouTube: todas"], ["subidos", "Subidos"], ["sinSubir", "Sin subir"]].map(([k, t]) =>
+            <button key={k} onClick={() => setFiltroYt(k)} className={filtroYt === k ? "on" : ""}>{t}{k !== "todas" ? " · " + cuentaYt[k] : ""}</button>)}</div>}
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por título o número…"
             style={{ flex: 1, minWidth: 180, fontSize: 13, padding: "8px 10px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
           <select value={orden} onChange={e => setOrden(e.target.value)} style={{ ...botonSec, padding: "7px 8px" }}>
@@ -468,6 +482,7 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
                   <div style={{ fontSize: 11.5, fontWeight: 700, lineHeight: 1.3, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", minHeight: 30 }}>{i.nombre}</div>
                   <div style={{ fontSize: 10, color: "var(--text-3)" }}>{[i.equipo, fechaCorta(i.fecha)].filter(Boolean).join(" · ")}{!i.local && i.enDrive ? " · en Drive" : ""}</div>
                   {i.recop && <MarcaRecop r={i.recop} />}
+                  <MarcaYt yt={i.yt} />
                 </button>);
             })}
           </div>
@@ -479,14 +494,17 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-3)", letterSpacing: ".06em" }}>{[actual.numero && "HISTORIA " + actual.numero, actual.equipo && "LA HIZO " + actual.equipo.toUpperCase(), fechaCorta(actual.fecha)].filter(Boolean).join(" · ")}</div>
               <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 19, margin: "4px 0 8px", lineHeight: 1.25 }}>{actual.nombre}</div>
-              <MarcaRecop r={actual.recop} grande />
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                <MarcaRecop r={actual.recop} grande /><MarcaYt yt={actual.yt} grande />
+              </div>
             </div>
             <button onClick={() => setAbierta(null)} style={{ ...botonSec, padding: "6px 10px" }}>Cerrar</button>
           </div>
           <div style={{ fontSize: 12, color: "var(--text-2)" }}>{est.web ? (actual.enDrive ? "Está en tu Drive." : "Todavía no está en Drive: solo en el equipo que la hizo (el portátil se la pide sola).")
             : actual.local ? "El vídeo está en este equipo." : actual.enDrive ? "El vídeo no está en este equipo: está en Drive." : "El vídeo solo está en el equipo que la hizo (no se subió a Drive)."}</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {actual.local && <BotonProgramar nombre={actual.nombre} toast={toast} />}
+            {subidoYt(actual.yt) && <a href={urlVideo(actual.yt.videoId)} target="_blank" rel="noopener" style={{ ...botonSec, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6 }}>{Icons.youtube} Ver en YouTube</a>}
+            {actual.local && !subidoYt(actual.yt) && <BotonProgramar nombre={actual.nombre} toast={toast} />}
             {/* (1-12) en el móvil no hay disco: se abre en Drive */}
             {est.web && actual.enDrive && (actual.archivos || []).filter(a => /\.(mp4|png)$/i.test(a.nombre) && !/_sin_interfaz/i.test(a.nombre)).map(a =>
               <a key={a.id} href={"https://drive.google.com/file/d/" + a.id + "/view"} target="_blank" rel="noopener" className={/\.mp4$/i.test(a.nombre) ? "grad-gold" : ""}

@@ -3,6 +3,8 @@
  * electron/recopilaciones.cjs; el proceso, en tools/estudio/recopilacion.md. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Icons } from "./base";
+import { sincronizarTerminadas, terminadasEstado } from "./remoto";
+import { conEstadoYt, detectarSubidos } from "./programar_historias";
 
 const SF = () => window.studioFS;
 const mmss = (s) => { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
@@ -14,6 +16,15 @@ export function Recopilaciones({ toast }) {
   const [sel, setSel] = useState(null);
   const [creando, setCreando] = useState(false);
   const [progreso, setProgreso] = useState({});
+  // (4-12, Manu: «solo entran los Shorts YA SUBIDOS a YouTube») el estado en YouTube de cada historia, de la lista compartida
+  const [term, setTerm] = useState(() => terminadasEstado());
+  useEffect(() => {
+    const f = () => setTerm(terminadasEstado());
+    window.addEventListener("rs-terminadas", f);
+    sincronizarTerminadas().then(f).catch(() => {});
+    detectarSubidos(true).then(n => n && f()).catch(() => {});
+    return () => window.removeEventListener("rs-terminadas", f);
+  }, []);
   const cargar = useCallback(async () => {
     const r = await SF().recopLista();
     if (!r.ok) { toast(r.error); return; }
@@ -35,18 +46,22 @@ export function Recopilaciones({ toast }) {
   }, [cargar, toast]);
 
   if (!datos) return <div className="rs-vacio">Cargando…</div>;
-  const recs = datos.recopilaciones || [], disp = datos.disponibles || [];
+  const recs = datos.recopilaciones || [];
+  const conYt = term.filas.length > 0;                       // sin la lista compartida no se sabe: no se limita nada
+  const disp = conEstadoYt(datos.disponibles || [], term.filas).map(h => conYt ? h : { ...h, subido: true, sinDato: true });
+  const subidas = disp.filter(h => h.subido).length;
   const r = recs.find(x => x.numero === sel);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="rs-kpis">
         <span className="kpi"><span className="punto" /><b>{recs.length}</b>recopilaciones</span>
         <span className="kpi"><span className="punto" /><b>{disp.length}</b>historias sin recopilar</span>
-        <span className="kpi"><span className="punto" />{disp.length >= datos.porGrupo ? <b>lista la siguiente</b> : <>faltan <b>{datos.porGrupo - disp.length}</b>para la siguiente</>}</span>
+        {conYt && <span className="kpi"><span className="punto" /><b>{subidas}</b>ya subidas a YouTube</span>}
+        <span className="kpi"><span className="punto" />{subidas >= datos.porGrupo ? <b>lista la siguiente</b> : <>faltan <b>{datos.porGrupo - subidas}</b>{conYt ? "subidas para la siguiente" : "para la siguiente"}</>}</span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(220px,280px) 1fr", gap: 16, alignItems: "start" }} className="historias-grid">
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <button className={"rs-btn" + (disp.length >= datos.porGrupo ? " primary" : "")} onClick={() => { setCreando(true); setSel(null); }}>{Icons.plus} Nueva recopilación</button>
+          <button className={"rs-btn" + (subidas >= datos.porGrupo ? " primary" : "")} onClick={() => { setCreando(true); setSel(null); }}>{Icons.plus} Nueva recopilación</button>
           {recs.map(x => (
             <button key={x.numero} onClick={() => { setSel(x.numero); setCreando(false); }} className="rs-card"
               style={{ display: "flex", gap: 10, alignItems: "center", textAlign: "left", padding: 8, borderColor: x.numero === sel && !creando ? "var(--border-gold)" : undefined }}>
@@ -76,7 +91,8 @@ function FilaHistoria({ h, n, acciones }) {
       {h.miniatura ? <img src={h.miniatura} alt="" style={{ width: 34, height: 60, objectFit: "cover", borderRadius: 6 }} /> : <div style={{ width: 34, height: 60 }} />}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 600 }}>{h.titulo}</div>
-        <div style={{ fontSize: 12, color: h.falta ? "var(--red)" : "var(--text-3)" }}>{h.falta ? "No está en la carpeta" : (h.numero ? "Historia " + String(h.numero).padStart(2, "0") + " · " : "") + mmss(h.duracion)}</div>
+        <div style={{ fontSize: 12, color: h.falta ? "var(--red)" : "var(--text-3)" }}>{h.falta ? "No está en la carpeta" : (h.numero ? "Historia " + String(h.numero).padStart(2, "0") + " · " : "") + mmss(h.duracion)}
+          {!h.falta && h.subido !== undefined && !h.sinDato && <b style={{ marginLeft: 8, color: h.subido ? "#60a5fa" : "var(--text-3)" }}>{h.subido ? "Subida" + (h.yt && h.yt.cuando ? " el " + new Date(h.yt.cuando).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : "") : "Sin subir a YouTube"}</b>}</div>
       </div>
       {acciones}
     </div>
@@ -84,7 +100,8 @@ function FilaHistoria({ h, n, acciones }) {
 }
 
 function Crear({ disp, porGrupo, minSeg, numero, onHecho, toast }) {
-  const [elegidas, setElegidas] = useState(() => disp.slice(0, porGrupo).map(h => h.titulo));
+  // las primeras ya subidas a YouTube, en el orden en que se hicieron
+  const [elegidas, setElegidas] = useState(() => disp.filter(h => h.subido).slice(0, porGrupo).map(h => h.titulo));
   const [yendo, setYendo] = useState(false);
   const orden = disp.filter(h => elegidas.includes(h.titulo));
   const total = orden.reduce((s, h) => s + (h.duracion || 0), 0);
@@ -92,15 +109,15 @@ function Crear({ disp, porGrupo, minSeg, numero, onHecho, toast }) {
   return (
     <div className="rs-card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="rs-kicker">Recopilación {numero}: elige las historias</div>
-      <div style={{ fontSize: 13, color: "var(--text-2)" }}>Van en el orden en que se hicieron. Al crearla, la carpeta de cada historia (vídeo y miniatura) se mueve a <i>.Recopilaciones\{numero}</i>.</div>
+      <div style={{ fontSize: 13, color: "var(--text-2)" }}>Van en el orden en que se hicieron y solo entran las que ya están subidas a YouTube. Al crearla, la carpeta de cada historia (vídeo y miniatura) se mueve a <i>.Recopilaciones\{numero}</i>.</div>
       <div className="rs-kpis">
         <span className="kpi"><span className="punto" /><b>{orden.length}</b>de {porGrupo}</span>
         <span className="kpi" style={{ color: total + INTRO_OUTRO < minSeg ? "var(--red)" : undefined }}><span className="punto" /><b>{mmss(total + INTRO_OUTRO)}</b>{total + INTRO_OUTRO < minSeg ? "con intro y outro (menos de 20 min)" : "con intro y outro"}</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", maxHeight: 520, overflow: "auto" }}>
         {disp.map((h, i) => (
-          <label key={h.titulo} style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", opacity: elegidas.includes(h.titulo) ? 1 : .55 }}>
-            <input type="checkbox" checked={elegidas.includes(h.titulo)} onChange={() => cambiar(h.titulo)} />
+          <label key={h.titulo} title={h.subido ? "" : "Todavía no está subida a YouTube"} style={{ display: "flex", alignItems: "center", gap: 8, cursor: h.subido ? "pointer" : "not-allowed", opacity: elegidas.includes(h.titulo) ? 1 : .55 }}>
+            <input type="checkbox" disabled={!h.subido && !elegidas.includes(h.titulo)} checked={elegidas.includes(h.titulo)} onChange={() => cambiar(h.titulo)} />
             <div style={{ flex: 1 }}><FilaHistoria h={h} n={elegidas.includes(h.titulo) ? orden.findIndex(x => x.titulo === h.titulo) + 1 : i + 1} /></div>
           </label>))}
         {!disp.length && <div className="rs-vacio">No hay historias entregadas fuera de una recopilación.</div>}
@@ -181,7 +198,7 @@ function Grupo({ r, disp, porGrupo, minSeg, hacer }) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <select className="rs-input" value={anadir} onChange={e => setAnadir(e.target.value)} style={{ flex: 1, minWidth: 200 }}>
             <option value="">Añadir otra historia…</option>
-            {disp.filter(h => !lista.includes(h.titulo)).map(h => <option key={h.titulo} value={h.titulo}>{(h.numero ? String(h.numero).padStart(2, "0") + " · " : "") + h.titulo}</option>)}
+            {disp.filter(h => !lista.includes(h.titulo)).map(h => <option key={h.titulo} value={h.titulo} disabled={!h.subido}>{(h.numero ? String(h.numero).padStart(2, "0") + " · " : "") + h.titulo + (h.subido ? "" : " (sin subir)")}</option>)}
           </select>
           <button className="rs-btn" disabled={!anadir} onClick={() => { setLista(l => [...l, anadir]); setAnadir(""); }}>Añadir</button>
           <span style={{ flex: 1 }} />
