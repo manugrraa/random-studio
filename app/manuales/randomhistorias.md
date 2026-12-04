@@ -204,6 +204,18 @@ La subida de verdad no se ha probado: necesita el permiso del canal y su OK.
 - Escribe en `terminadas.yt`: `estado` publicado / programado / ya, `videoId`, `cuando` (fecha real en YouTube), `tituloYt` y `detectado: true`.
 - Cuándo: al abrir la pestaña YouTube, Terminadas o Recopilaciones (como mucho cada hora) y de fondo una vez al día. La marca va en `rh_yt_fondo.canal`.
 
+**Corrección 4.40.2 (4-12, Manu: «de los 13 sin subir, varios están subidos desde hace semanas»):**
+- Causa: la lectura del canal dependía del permiso del perfil (`mine=true`, tope de 200) o del RSS (15 últimos), y el casado no aguantaba «CADA VEZ QUE TE RÍES» → «SI TE RÍES». Mi lectura pública de la web también se quedó en 48 de 67.
+- Ahora se lee SIEMPRE la lista de subidas de RandomHistorias (`UU` + id del canal, paginada) con el permiso que haya; los públicos se ven con el permiso de cualquier canal. Sin permiso, la lista pública entera de la web (`rh-yt-canal-publico`, página `playlist?list=UUSH…`: los 67). El RSS solo completa fechas.
+- `rh_yt_fondo.lectura` = { fuente api/web/rss, completo, n, cuando, conectado {id, title}, fallo }. Se publica en `datos.ytHistorias.lectura`. Si no se leyó entero, la pestaña dice «lo que sale sin subir está sin comprobar» y el filtro de Terminadas «Sin subir (sin comprobar)».
+- Si el permiso es de otro canal, se dice en rojo en la pestaña y en Ajustes → YouTube.
+- Casado en tres niveles: igual → núcleo → «claves» (sin AQUÍ/AQUI, EN ESTE PUEBLO, NADIE PUEDE, SI, CADA VEZ QUE…, artículos y emojis; Jaccard ≥ 0,75, o todas las claves del corto dentro del largo con Jaccard ≥ 0,5). Un vídeo subido más de un día ANTES de hacerse el Short no vale.
+- `subirYt` no sube si el Short ya está en la última lista del canal (niveles igual o núcleo).
+- Tarjeta: «Ya está subido» abre la lista del canal sin Short (los más parecidos arriba), o se pega el enlace, o «apuntarlo como subido» sin enlace.
+- Botón «Leer el canal» en la pestaña YouTube (sin esperar la hora).
+- Probado con los 67 títulos reales: casan los 7 que faltaban (MUERTOS, LLUEVE, PROHIBIDO EL COLOR, PELO DORADO, OJOS VENDADOS, FUEGO POR LAS MANOS y RÍES), y ningún vídeo del canal queda sin su Short. Los 7 se marcaron ya en `terminadas` (con la fecha real de cada vídeo).
+- Siguen sin subir de verdad 10: MONSTRUOS LLEVAN MÁSCARA, CABRAS FUERA DE NOCHE, SI OYES SILBAR DE NOCHE (su vídeo «AQUÍ NADIE PUEDE SILBAR DE NOCHE!» es de otra Terminada), SÉPTIMA ESFERA, CÉSPED, HUEVO, CHARCOS, PUERTA ROSA, RITMO y NO TE QUEDES EN CASA.
+
 **Terminadas:**
 - marca «SUBIDO · fecha» (azul) o «PROGRAMADO · fecha hora» (verde) en cada Short;
 - filtro «Subidos / Sin subir»;

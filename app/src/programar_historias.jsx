@@ -15,10 +15,10 @@ import React from "react";
 import ReactDOM from "react-dom";
 const { useState, useEffect, useMemo, useRef } = React;
 import { Icons } from "./base";
-import { getSyncCode, ytAuthHeader, ytEnsureToken, ytGetChannelStats, ytGetTokens, ytIsConnected, ytListUploadsFull, ytSetThumbnail, ytStartAuth, ytUpdateSchedule, ytUpdateVideoMeta } from "./datos";
+import { getSyncCode, ytAuthHeader, ytEnsureToken, ytGetChannelStats, ytGetTokens, ytIsConnected, ytSetThumbnail, ytStartAuth, ytUpdateSchedule, ytUpdateVideoMeta } from "./datos";
 import { ponerYtTerminada, sincronizarTerminadas, terminadasEstado } from "./remoto";
 import { avisar } from "./avisos";
-import { HORAS_DEF, PLANTILLA_DEF, guardarHorasYt, guardarPlantillaYt, horasYt, plantillaYt } from "./yt_horario";
+import { HORAS_DEF, PLANTILLA_DEF, guardarHorasYt, guardarPlantillaYt, horasYt, lecturaCanalYt, plantillaYt } from "./yt_horario";
 
 const SF = () => window.studioFS || {};
 const anotar = (ambito, texto) => { try { const s = SF(); if (s.registro) s.registro(ambito, texto); } catch (e) {} };
@@ -123,6 +123,10 @@ export async function subirYt(nombre, datos) {
   // (4-12) nunca al canal equivocado: la conexión de este perfil tiene que ser la del canal RandomHistorias
   const canal = await ytGetChannelStats().catch(() => null);
   if (canal && canal.id && canal.id !== CANAL_HISTORIAS) throw new Error("Este perfil está conectado a «" + canal.title + "», no a RandomHistorias: vuelve a conectar YouTube y elige RandomHistorias");
+  // (4-12) nunca dos veces: si ya está en el canal (la última lectura), no se sube
+  { const f = terminadasEstado().filas.find(x => x.nombre === nombre);
+    const ya = f && casarConCanal(planYt([f], horasYt()), videosCanalYt()).find(x => x.nivel !== "claves");
+    if (ya) throw new Error("Ya está en el canal como «" + ya.video.title + "»: márcalo con «Ya está subido»"); }
   const cuando = Number(datos.cuando);
   if (!cuando || cuando < Date.now() + 15 * 60000) throw new Error("Elige una hora de al menos 15 minutos desde ahora");
   const arch = await sf.rhYtArchivos(nombre);
@@ -193,64 +197,117 @@ export async function cambiarProgramado(i, cambios) {
  * o por palabras en común; si hay varios candidatos, gana el subido más cerca después de hacerse el Short. */
 const textoNormal = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9ñ ]+/g, " ").replace(/\s+/g, " ").trim();
 const nucleo = (t) => textoNormal(t).replace(/^(en este pueblo|en esta ciudad|en este lugar|en este mundo|aqui|aca)\s+/, "");
-const parecido = (a, b) => { const A = new Set(nucleo(a).split(" ")), B = new Set(nucleo(b).split(" ")); let c = 0; A.forEach(x => B.has(x) && c++); return c / Math.max(1, new Set([...A, ...B]).size); };
+/* (4-12, 2.ª vuelta) las palabras que cuentan: sin «AQUÍ», «EN ESTE PUEBLO», «NADIE PUEDE», «SI», «CADA VEZ QUE»…
+ * («AQUÍ CADA VEZ QUE TE RÍES CUMPLES UN AÑO» y «AQUÍ SI TE RÍES CUMPLES UN AÑO» se quedan en «ries cumples ano») */
+const VACIAS = new Set("aqui aca en este esta estos estas ese esa pueblo ciudad lugar mundo nadie puede pueden puedes si cada vez veces que te tu tus de del la las el los lo le les un una unos unas al a y o u se con por para su sus todos todo toda todas hay es son mi me mis nos muy mas ya".split(" "));
+const claves = (t) => new Set(textoNormal(t).split(" ").filter(w => w && !VACIAS.has(w)));
+const parecido = (a, b) => { const A = claves(a), B = claves(b); let c = 0; A.forEach(x => B.has(x) && c++); return { j: c / Math.max(1, new Set([...A, ...B]).size), dentro: c === Math.min(A.size, B.size) && Math.min(A.size, B.size) >= 2 }; };
 export const urlVideo = (id) => "https://www.youtube.com/shorts/" + id;
 export const miniVideo = (id) => "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg";
 export const subidoYt = (yt) => !!(yt && yt.videoId && (yt.estado === "publicado" || yt.estado === "ya" || yt.estado === "programado"));
-/** Empareja Shorts sin subir con vídeos del canal. Devuelve [{ item, video }]. */
+const casa = (nivel, t, v) => nivel === "igual" ? textoNormal(t) === textoNormal(v.title) : nivel === "nucleo" ? nucleo(t) === nucleo(v.title)
+  : (() => { const p = parecido(t, v.title); return p.j >= 0.75 || (p.dentro && p.j >= 0.5); })();
+/** Empareja Shorts sin vídeo con vídeos del canal. Devuelve [{ item, video, nivel }]. Un vídeo subido ANTES de hacerse el
+ * Short (más de un día) no vale; entre varios, el subido más cerca después. */
 export function casarConCanal(items, videos) {
   const usados = new Set(items.map(i => i.yt.videoId).filter(Boolean));
   const libres = (videos || []).filter(v => v.id && !usados.has(v.id));
-  const pend = items.filter(i => !i.yt.videoId && (i.estado === "propuesto" || i.estado === "error" || i.estado === "fuera"));
+  const pend = items.filter(i => !i.yt.videoId && (i.estado === "propuesto" || i.estado === "error" || i.estado === "fuera" || i.estado === "ya" || i.estado === "pedido"));
   const out = [];
-  for (const nivel of ["igual", "nucleo", "palabras"]) {
+  for (const nivel of ["igual", "nucleo", "claves"]) {
     for (const i of pend) {
       if (out.some(x => x.item === i)) continue;
-      const ts = [tituloDe(i), i.nombre];
-      const cands = libres.filter(v => !out.some(x => x.video === v) && ts.some(t =>
-        nivel === "igual" ? textoNormal(t) === textoNormal(v.title) : nivel === "nucleo" ? nucleo(t) === nucleo(v.title) : parecido(t, v.title) >= 0.8));
+      const f = ms(i.fila.fecha), ts = [tituloDe(i), i.nombre];
+      const cands = libres.filter(v => !out.some(x => x.video === v) && ts.some(t => casa(nivel, t, v))
+        && (!f || !ms(v.publishAt || v.publishedAt) || ms(v.publishAt || v.publishedAt) >= f - 86400000));
       if (!cands.length) continue;
-      const f = ms(i.fila.fecha);
-      const despues = cands.filter(v => !f || ms(v.publishAt || v.publishedAt) >= f - 86400000);
-      const pool = despues.length ? despues : cands;
-      pool.sort((a, b) => Math.abs(ms(a.publishAt || a.publishedAt) - f) - Math.abs(ms(b.publishAt || b.publishedAt) - f));
-      out.push({ item: i, video: pool[0] });
+      cands.sort((a, b) => Math.abs((ms(a.publishAt || a.publishedAt) || f) - f) - Math.abs((ms(b.publishAt || b.publishedAt) || f) - f));
+      out.push({ item: i, video: cands[0], nivel });
     }
+  }
+  return out;
+}
+/* La lista del canal que se leyó la última vez (en este PC): para «Ya está subido → elegir vídeo» y para no subir dos veces */
+const K_VIDEOS = "rh_yt_canal_videos";
+export const videosCanalYt = () => { try { const l = JSON.parse(localStorage.getItem(K_VIDEOS) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+/** Todos los vídeos de la lista de subidas de RandomHistorias (UU…), paginada. Vale con el permiso de cualquier canal: los
+ * públicos se ven siempre; los privados y programados, solo si el permiso es del propio canal. */
+async function subidasCanalApi() {
+  const lista = "UU" + CANAL_HISTORIAS.slice(2), out = [];
+  let page = "";
+  for (let k = 0; k < 40; k++) {
+    const q = new URLSearchParams({ part: "snippet,contentDetails,status", playlistId: lista, maxResults: "50" });
+    if (page) q.set("pageToken", page);
+    const r = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?" + q, { headers: ytAuthHeader() });
+    if (!r.ok) throw new Error("lista de subidas " + r.status);
+    const d = await r.json();
+    for (const it of d.items || []) {
+      const id = it.contentDetails && it.contentDetails.videoId;
+      if (id) out.push({ id, title: (it.snippet && it.snippet.title) || "", publishedAt: (it.contentDetails && it.contentDetails.videoPublishedAt) || null, privacyStatus: (it.status && it.status.privacyStatus) || "public" });
+    }
+    page = d.nextPageToken || "";
+    if (!page) break;
+  }
+  // los programados (privados con hora): su hora de salida
+  const priv = out.filter(v => v.privacyStatus === "private").map(v => v.id);
+  for (let k = 0; k < priv.length; k += 50) {
+    try {
+      const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status&id=" + priv.slice(k, k + 50).join(","), { headers: ytAuthHeader() });
+      if (r.ok) for (const v of (await r.json()).items || []) { const x = out.find(y => y.id === v.id); if (x && v.status && v.status.publishAt) x.publishAt = v.status.publishAt; }
+    } catch (e) {}
   }
   return out;
 }
 let _detectando = null;
 /** Mira el canal y apunta como subidos los que encuentre. forzar = al abrir RandomHistorias (como mucho cada hora);
- * si no, una vez al día. Solo en un PC (el móvil lo ve en la lista compartida). */
+ * si no, una vez al día. Solo en un PC (el móvil lo ve en la lista compartida).
+ * Fuentes, de mejor a peor: la API con el permiso de YouTube (todo, con fechas) → la lista pública de la web (todos los
+ * públicos, sin fechas) → el RSS (los 15 últimos). Con solo el RSS la lectura queda «sin comprobar» (lectura.completo false). */
 export function detectarSubidos(forzar) {
   if (_detectando) return _detectando;
   const sf = SF();
   if (!sf.terminadasLocales || !esPerfilHistorias() || !navigator.onLine) return Promise.resolve(0);
-  const fondo = leerFondo(), espera = forzar ? 3600000 : 20 * 3600000;
+  const fondo = leerFondo(), espera = forzar === "ya" ? 0 : forzar ? 3600000 : 20 * 3600000;
   if (Date.now() - (fondo.canal || 0) < espera) return Promise.resolve(0);
   _detectando = (async () => {
     fondo.canal = Date.now(); guardarFondo(fondo);
     await sincronizarTerminadas().catch(() => {});
-    let videos = [], completo = false;
+    let videos = [], fuente = "", completo = false, conectado = null, fallo = "";
     if (ytIsConnected() && await ytEnsureToken().catch(() => false)) {
-      try { videos = await ytListUploadsFull(Infinity); completo = true; } catch (e) { anotar("youtube", "no pude leer el canal entero: " + (e.message || e)); }
+      try { const c = await ytGetChannelStats(); if (c) conectado = { id: c.id || null, title: c.title || "" }; } catch (e) {}
+      try { videos = await subidasCanalApi(); fuente = "api"; completo = true; } catch (e) { fallo = e.message || String(e); }
     }
-    if (!completo && sf.rhYtRss) {
+    if (sf.rhYtCanalPublico) {
+      const r = await sf.rhYtCanalPublico(CANAL_HISTORIAS).catch(() => null);
+      if (r && r.ok && r.videos.length) {
+        if (!videos.length) { videos = r.videos.map(v => ({ ...v, privacyStatus: "public" })); fuente = "web"; completo = !!r.completo; }
+        else for (const v of r.videos) if (!videos.some(x => x.id === v.id)) videos.push({ ...v, privacyStatus: "public" });   // (por si la API se deja alguno)
+      } else if (r && !r.ok) fallo = fallo || r.error;
+    }
+    if (sf.rhYtRss) {
       const r = await sf.rhYtRss(CANAL_HISTORIAS).catch(() => null);
-      if (r && r.ok) videos = r.videos.map(v => ({ ...v, privacyStatus: "public" }));
+      if (r && r.ok) for (const v of r.videos) {
+        const x = videos.find(y => y.id === v.id);
+        if (x) { if (!x.publishedAt) x.publishedAt = v.publishedAt; }
+        else { videos.push({ ...v, privacyStatus: "public" }); if (!fuente) fuente = "rss"; }
+      }
     }
-    if (!videos.length) return 0;
+    const lectura = { fuente: fuente || "nada", completo, n: videos.length, cuando: new Date().toISOString(), conectado, fallo: fallo ? String(fallo).slice(0, 160) : null };
+    const f2 = leerFondo(); f2.lectura = lectura; guardarFondo(f2);
+    try { window.dispatchEvent(new Event("rs-yt-horario")); } catch (e) {}
+    if (!videos.length) { anotar("youtube", "no pude leer el canal" + (fallo ? ": " + fallo : "")); return 0; }
+    try { localStorage.setItem(K_VIDEOS, JSON.stringify(videos.map(v => ({ id: v.id, title: String(v.title || "").slice(0, 120), publishedAt: v.publishAt || v.publishedAt || null })))); } catch (e) {}
     const items = planYt(terminadasEstado().filas, horasYt());
     let n = 0;
-    for (const { item, video } of casarConCanal(items, videos)) {
+    for (const { item, video, nivel } of casarConCanal(items, videos)) {
       const pub = video.privacyStatus === "public" || video.privacyStatus === "unlisted";
       try {
-        await ponerYtTerminada(item.nombre, { estado: pub ? "publicado" : (video.publishAt ? "programado" : "ya"), videoId: video.id, cuando: video.publishAt || video.publishedAt || null,
-          tituloYt: String(video.title || "").slice(0, 120), detectado: true, error: null });
+        await ponerYtTerminada(item.nombre, { estado: pub ? "publicado" : (video.publishAt ? "programado" : "ya"), videoId: video.id, cuando: video.publishAt || video.publishedAt || item.yt.cuando || null,
+          tituloYt: String(video.title || "").slice(0, 120), detectado: true, casado: nivel, error: null });
         n++;
       } catch (e) {}
     }
-    if (n) anotar("youtube", n + " Shorts reconocidos en el canal (" + (completo ? "canal entero" : "RSS, los últimos") + ")");
+    anotar("youtube", "canal leído (" + lectura.fuente + (completo ? ", entero" : ", incompleto") + ", " + videos.length + " vídeos" + (conectado ? ", permiso de «" + conectado.title + "»" : ", sin permiso") + "): " + n + " Shorts reconocidos");
     return n;
   })().finally(() => { _detectando = null; });
   return _detectando;
@@ -371,10 +428,10 @@ function useHorario(equipos) {
   const [v, setV] = useState(0);
   useEffect(() => { const h = () => setV(x => x + 1); window.addEventListener("rs-yt-horario", h); return () => window.removeEventListener("rs-yt-horario", h); }, []);
   return useMemo(() => {
-    if (SF().terminadasLocales) return { horas: horasYt(), plantilla: plantillaYt(), de: "este equipo" };
+    if (SF().terminadasLocales) return { horas: horasYt(), plantilla: plantillaYt(), de: "este equipo", lectura: lecturaCanalYt() };
     const conYt = (equipos || []).filter(e => e.datos && e.datos.ytHistorias && Array.isArray(e.datos.ytHistorias.horas));
     const e = conYt.find(x => /port[aá]til/i.test(x.nombre || "")) || conYt[0];
-    return e ? { horas: e.datos.ytHistorias.horas, plantilla: e.datos.ytHistorias.plantilla || PLANTILLA_DEF, de: e.nombre } : { horas: HORAS_DEF, plantilla: PLANTILLA_DEF, de: null };
+    return e ? { horas: e.datos.ytHistorias.horas, plantilla: e.datos.ytHistorias.plantilla || PLANTILLA_DEF, de: e.nombre, lectura: e.datos.ytHistorias.lectura || null } : { horas: HORAS_DEF, plantilla: PLANTILLA_DEF, de: null, lectura: null };
   }, [equipos, v]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
@@ -390,7 +447,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
   const [encima, setEncima] = useState(null);
   const [ajustes, setAjustes] = useState(false);
   const pc = !!SF().terminadasLocales;
-  const { horas, plantilla, de } = useHorario(equipos);
+  const { horas, plantilla, de, lectura } = useHorario(equipos);
   useEffect(() => {
     const f = () => setEst(terminadasEstado()), g = () => setTic(x => x + 1);
     window.addEventListener("rs-terminadas", f); window.addEventListener("rs-yt-progreso", g);
@@ -458,9 +515,11 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
             {" · horario " + horas.join(", ")}{!pc && de ? " (del " + de + ")" : ""}
             {pc && <span className="hint-desktop"> · arrastra un Short a otro hueco para moverlo</span>}
           </p>
+          <LecturaCanal l={lectura} />
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <EstadoCanal pc={pc} />
+          {pc && <button onClick={() => { toast && toast("Leyendo el canal…"); detectarSubidos("ya").then(n => toast && toast(n ? (n === 1 ? "1 Short reconocido" : n + " Shorts reconocidos") : "Canal leído: nada nuevo")).catch(e => toast && toast("No se pudo leer: " + e.message)); }} style={boton}>Leer el canal</button>}
           {pc && <button onClick={() => setAjustes(a => !a)} style={boton}>{ajustes ? "Cerrar ajustes" : "Ajustes de YouTube"}</button>}
         </div>
       </div>
@@ -612,6 +671,17 @@ function CalendarioYt({ modo, setModo, items, horas, pc, arrastro, setArrastro, 
     </div>);
 }
 
+/** (4-12) cómo se leyó el canal: si no fue entero, lo que sale «sin subir» está SIN COMPROBAR */
+const haceTxt = (x) => { const m = Math.round((Date.now() - ms(x)) / 60000); return m < 2 ? "ahora" : m < 60 ? "hace " + m + " min" : m < 48 * 60 ? "hace " + Math.round(m / 60) + " h" : "hace " + Math.round(m / 1440) + " días"; };
+export function LecturaCanal({ l }) {
+  if (!l) return <div style={{ fontSize: 12, color: "var(--gold)", marginTop: 3 }}>El canal aún no se ha leído: lo que sale sin subir está sin comprobar.</div>;
+  const otro = l.conectado && l.conectado.id && l.conectado.id !== CANAL_HISTORIAS;
+  return (
+    <div style={{ fontSize: 12, marginTop: 3, color: l.completo && !otro ? "var(--text-3)" : "var(--gold)" }}>
+      {l.completo ? "Canal comprobado entero (" + l.n + " vídeos, " + haceTxt(l.cuando) + ")" : "Canal leído a medias (" + l.n + " vídeos, " + haceTxt(l.cuando) + "): lo que sale sin subir está sin comprobar"}
+      {otro && <b style={{ color: "var(--red)" }}> · el permiso de YouTube es de «{l.conectado.title}», no de RandomHistorias</b>}
+    </div>);
+}
 function EstadoCanal({ pc }) {
   const [canal, setCanal] = useState(null);
   useEffect(() => {
@@ -636,6 +706,7 @@ function TarjetaYt({ i, items, horas, plantilla, pc, toast, onCerrar }) {
   const [arch, setArch] = useState(null);
   const [fotos, setFotos] = useState(null);
   const [ocupado, setOcupado] = useState("");
+  const [elegirVideo, setElegirVideo] = useState(false);
   const fijo = FIJOS.has(i.estado);
   const editaYt = i.estado === "programado" && i.yt.videoId;
   useEffect(() => { if (pc && SF().rhYtArchivos) SF().rhYtArchivos(i.nombre).then(setArch).catch(() => setArch({ aqui: false })); }, [i.nombre, pc]);
@@ -755,19 +826,53 @@ function TarjetaYt({ i, items, horas, plantilla, pc, toast, onCerrar }) {
             : aqui ? "Se sube ahora en privado y YouTube lo publica solo a esa hora, aunque el PC esté apagado."
             : "Lo sube el portátil (tiene todos los Shorts) en cuanto lo vea. Te llega un aviso con el resultado."}
         </div>
+        {elegirVideo && <ElegirVideo i={i} items={items} onCerrar={() => setElegirVideo(false)}
+          onElegido={(v) => v ? marcar({ estado: "publicado", videoId: v.id, cuando: v.publishedAt || null, tituloYt: String(v.title || "").slice(0, 120), detectado: false, casado: "a mano", error: null }, "Apuntado: ya está en YouTube")
+            : marcar({ estado: "ya", cuando: new Date(cuando).toISOString(), error: null }, "Apuntado como subido (sin enlace)")} />}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>
           {ocupado && <span style={{ fontSize: 12, color: "var(--gold)", marginRight: "auto" }}>{ocupado}</span>}
           {!ocupado && (i.estado === "propuesto" || i.estado === "error") && <button onClick={() => marcar({ estado: "fuera", error: null }, "Fuera del plan: no se subirá")} style={{ ...boton, color: "var(--text-3)", marginRight: "auto" }}>No subir este</button>}
           {!ocupado && i.estado === "fuera" && <button onClick={() => marcar({ estado: null, cuando: null }, "De vuelta al plan")} style={{ ...boton, marginRight: "auto" }}>Volver al plan</button>}
           {!ocupado && i.estado === "pedido" && <button onClick={() => marcar({ estado: null }, "Cancelado: ya no se subirá solo")} style={{ ...boton, marginRight: "auto" }}>Cancelar el pedido</button>}
           {!ocupado && aqui && (i.estado === "propuesto" || i.estado === "error") && <button onClick={aMano} style={boton} title="Por si YouTube no deja subir desde la app">Subir a mano</button>}
-          {!ocupado && (i.estado === "propuesto" || i.estado === "error") && <button onClick={() => marcar({ estado: "ya", cuando: new Date(cuando).toISOString(), error: null }, "Apuntado como subido a mano")} style={boton}>Ya lo subí</button>}
+          {!ocupado && !i.yt.videoId && i.estado !== "pedido" && i.estado !== "subiendo" && <button onClick={() => setElegirVideo(true)} style={boton}>Ya está subido</button>}
           <button onClick={onCerrar} disabled={!!ocupado} style={boton}>Cerrar</button>
           {(!fijo || editaYt) && <button onClick={guardar} disabled={!!ocupado} style={boton}>Guardar</button>}
           {!fijo && <button onClick={programar} disabled={!!ocupado || (pc && !arch)} className="grad-gold" style={{ fontSize: 13, fontWeight: 700, padding: "8px 16px", borderRadius: 9, color: "#000" }}>Programar</button>}
         </div>
       </div>
     </div>, document.body);
+}
+
+/** (4-12) «Ya está subido → elegir vídeo»: los vídeos del canal sin Short (de la última lectura, los más parecidos antes) o un enlace */
+const idDeEnlace = (t) => { const x = String(t || "").trim(), m = x.match(/(?:shorts\/|[?&]v=|youtu\.be\/|live\/)([\w-]{11})/); return m ? m[1] : /^[\w-]{11}$/.test(x) ? x : null; };
+function ElegirVideo({ i, items, onElegido, onCerrar }) {
+  const [enlace, setEnlace] = useState("");
+  const lista = useMemo(() => {
+    const usados = new Set(items.map(x => x.yt.videoId).filter(Boolean));
+    return videosCanalYt().filter(v => !usados.has(v.id)).map(v => ({ ...v, p: Math.max(parecido(tituloDe(i), v.title).j, parecido(i.nombre, v.title).j) }))
+      .sort((a, b) => b.p - a.p || ms(b.publishedAt) - ms(a.publishedAt));
+  }, [i, items]);
+  const id = idDeEnlace(enlace);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 10, borderRadius: 10, background: "var(--card-2)", border: "1px solid var(--border)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "baseline" }}>
+        <b style={{ fontSize: 13 }}>¿Cuál es en el canal?</b>
+        <button onClick={onCerrar} style={{ ...boton, padding: "4px 8px" }}>Cancelar</button>
+      </div>
+      {lista.length ? <div style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 260, overflowY: "auto" }}>
+        {lista.map(v => <button key={v.id} onClick={() => onElegido(v)} style={{ display: "flex", gap: 8, alignItems: "center", textAlign: "left", padding: 5, borderRadius: 8, border: "1px solid var(--border)", background: "var(--card)" }}>
+          <img src={miniVideo(v.id)} alt="" loading="lazy" style={{ width: 36, height: 48, objectFit: "cover", borderRadius: 4, flex: "none" }} />
+          <span style={{ minWidth: 0, flex: 1 }}><span style={{ display: "block", fontSize: 12.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.title}</span>
+            <span style={{ fontSize: 11, color: "var(--text-3)" }}>{v.publishedAt ? fechaLarga(ms(v.publishedAt)) : "sin fecha"}</span></span>
+        </button>)}
+      </div> : <div style={{ fontSize: 12, color: "var(--text-3)" }}>Aquí no está la lista del canal (se lee en el PC). Pega el enlace del Short:</div>}
+      <div style={{ display: "flex", gap: 6 }}>
+        <input value={enlace} onChange={e => setEnlace(e.target.value)} placeholder="Enlace del Short en YouTube" style={campo} />
+        <button disabled={!id} onClick={() => onElegido({ id, title: "", publishedAt: null })} style={{ ...boton, opacity: id ? 1 : 0.5 }}>Este</button>
+      </div>
+      <button onClick={() => onElegido(null)} style={{ ...boton, alignSelf: "flex-start", color: "var(--text-3)" }}>No tengo el enlace: apuntarlo como subido</button>
+    </div>);
 }
 
 /** Ajustes → YouTube (en el PC): el horario, la plantilla y lo que le toca hacer a Manu una vez en Google. */
@@ -779,6 +884,7 @@ export function AjustesYoutube({ toast }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 14, borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)" }}>
       <div style={{ fontWeight: 800, fontSize: 14 }}>YouTube</div>
+      <div><EstadoCanal pc /><LecturaCanal l={lecturaCanalYt()} /></div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ fontSize: 12.5 }}>Horario (hora de España): {horas.length === 1 ? "1 Short al día" : horas.length + " Shorts al día"}</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>

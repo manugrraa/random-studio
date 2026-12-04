@@ -17,4 +17,6 @@ export function guardarHorasYt(l) {
 export function plantillaYt() { try { return localStorage.getItem(K_PLANT) || PLANTILLA_DEF; } catch (e) { return PLANTILLA_DEF; } }
 export function guardarPlantillaYt(t) { try { if (t && t.trim()) localStorage.setItem(K_PLANT, t); else localStorage.removeItem(K_PLANT); } catch (e) {} }
 /** Lo que publica cada equipo (pequeño). */
-export const ytPublicable = () => ({ horas: horasYt(), plantilla: plantillaYt().slice(0, 1500) });
+/** (4-12) cómo se leyó el canal la última vez (lo apunta programar_historias.jsx en rh_yt_fondo): fuente, completo, n, cuando, conectado */
+export function lecturaCanalYt() { try { const l = (JSON.parse(localStorage.getItem("rh_yt_fondo") || "{}") || {}).lectura; return l && typeof l === "object" ? l : null; } catch (e) { return null; } }
+export const ytPublicable = () => ({ horas: horasYt(), plantilla: plantillaYt().slice(0, 1500), lectura: lecturaCanalYt() });

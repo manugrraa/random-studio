@@ -505,6 +505,35 @@ ipcMain.handle("rh-yt-rss", async (e, canal) => {
     return { ok: true, videos };
   } catch (x) { return { ok: false, error: x.message }; }
 });
+/* (4-12, 2.ª vuelta) sin permiso de YouTube, la lista PÚBLICA de Shorts del canal entera (la página de la lista UUSH…, la
+ * misma que se ve en el canal): el RSS solo da los 15 últimos y dejaba Shorts viejos como «sin subir» */
+ipcMain.handle("rh-yt-canal-publico", async (e, canal) => {
+  try {
+    if (!/^UC[\w-]{22}$/.test(String(canal || ""))) throw new Error("canal no válido");
+    const r = await fetch("https://www.youtube.com/playlist?list=UUSH" + canal.slice(2), { signal: AbortSignal.timeout(30000), headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+      "Accept-Language": "es-ES,es;q=0.9", "Cookie": "CONSENT=YES+1; SOCS=CAI" } });
+    if (!r.ok) throw new Error("canal " + r.status);
+    const h = await r.text(), m = h.match(/var ytInitialData = (\{.*?\});<\/script>/s);
+    if (!m) throw new Error("la página del canal no trae la lista");
+    const d = JSON.parse(m[1]), videos = [], vistos = new Set();
+    const meter = (id, title) => { if (id && !vistos.has(id)) { vistos.add(id); videos.push({ id, title: String(title || ""), publishedAt: null }); } };
+    const andar = (x) => {
+      if (Array.isArray(x)) { x.forEach(andar); return; }
+      if (!x || typeof x !== "object") return;
+      if (x.shortsLockupViewModel) {
+        const v = x.shortsLockupViewModel, id = (((v.onTap || {}).innertubeCommand || {}).reelWatchEndpoint || {}).videoId;
+        meter(id, ((v.overlayMetadata || {}).primaryText || {}).content || String(v.accessibilityText || "").split(", ")[0]);
+      } else if (x.playlistVideoRenderer) {
+        const v = x.playlistVideoRenderer, t = v.title || {};
+        meter(v.videoId, t.simpleText || (t.runs || []).map(q => q.text).join(""));
+      }
+      for (const k in x) andar(x[k]);
+    };
+    andar(d.contents || d);
+    return { ok: true, videos, completo: !/"continuationCommand"/.test(JSON.stringify(d.contents || {})) };
+  } catch (x) { return { ok: false, error: x.message }; }
+});
 ipcMain.handle("rh-yt-archivos", async (e, nombre) => {
   const x = entregaPorNombre(nombre);
   if (!x) return { ok: true, aqui: false };
