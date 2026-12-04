@@ -314,3 +314,15 @@ Lo que pidió Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anim
 - Las ideas «en la cola» o ya creadas (`usada`) salen de las categorías y de «por mirar». En el desplegable de estado ya no están «en la cola» ni «ya creadas».
 - Una idea va a **Hechas** cuando su historia está en la lista compartida de Terminadas (`useTerminadasIdeas`). Se coteja por `historia_id`, por la parte del nombre sin número (por si se renumeró) o por el título del Short. Si no, va a **En marcha**.
 - **Arreglo de fondo:** al crear la historia de un pedido, `estudio-crear` hacía una copia de la idea («p123», ya creada) y la idea de verdad se quedaba «En la cola» para siempre. Ahora el pedido lleva `ideaId` y se marca esa misma (si no, la que esté en la cola con el mismo título). Las copias viejas se juntan en pantalla con su original por el título.
+
+## Montar desde Virales (4-12, 4.43.1)
+Él: «en virales pone "Con idea" pero no me deja hacer el vídeo… tengo 10 ideas de los virales y no puedo montar».
+- Las ideas de un viral sí existían: llevan `viralId` y salen en su categoría (Aleatoria, Anime…). Pero desde Virales no se llegaba a ellas.
+- Ahora, en Virales, cada viral «usado» enseña su idea (`ideaDe`: la que tiene su `viralId`):
+  - idea por mirar → botón **Montar** (el mismo `onCrear` que las demás);
+  - en la cola o creada → «Haciéndose»;
+  - vídeo terminado → «Vídeo terminado».
+- Al desplegar el viral se ve «LA IDEA» con su título, regla y trama.
+- Si la idea nunca llegó (falló al pensarla o se perdió), dice «La idea no llegó» y deja «Crear otra vez». Mientras se está pensando, dice «Pensando la idea…».
+- En las listas de ideas (también en «Todas»), las que vienen de un viral llevan la etiqueta naranja **VIRAL**.
+- El 4-12, en el portátil: 11 ideas de virales (5 por mirar, 3 creadas) y 2 virales «usado» sin idea (`vh9h52d33rr`, `v7be9bbe5dk`).
