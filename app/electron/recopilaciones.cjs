@@ -17,7 +17,7 @@ const raiz = () => process.env.RANDOMHISTORIAS_DIR || carpetas().historias;
 const entregas = () => carpetas().entregas;
 const recDir = () => path.join(entregas(), ".Recopilaciones");
 const histDir = () => path.join(raiz(), "historias");
-const POR_GRUPO = 14;          // (14-11, Manu) 14 historias: así pasa de 20 minutos siempre
+const POR_GRUPO = 15;          // (14-11, Manu) 14 historias: así pasa de 20 minutos siempre. (4-12, Manu) 15: una por semana, cada domingo
 const MIN_SEG = 20 * 60;
 
 const existe = (p) => { try { return fs.existsSync(p); } catch (e) { return false; } };
