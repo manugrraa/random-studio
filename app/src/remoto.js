@@ -224,6 +224,7 @@ export function iniciarRemotoEscritorio(t) {
       ytHistorias: ytPublicable(),   // (3-12) horario y plantilla de YouTube (el móvil propone los mismos huecos)
       ideas: (id.ideas || []).filter(i => i.estado !== "descartada").slice(0, 30).map(i => ({ id: i.id, tipo: i.tipo, anime: i.anime, titulo: i.titulo, regla: i.regla, resumen: i.resumen, estado: i.estado, temporada: i.temporada, historia: i.historia, de: i.de, comentario: i.comentario })),
       generandoIdeas: !!id.generando,
+      colaIdeas: (id.cola || []).length + (id.actual ? 1 : 0),     // (4-12) tandas de ideas pensándose o esperando aquí
       // v3.40.6: el uso de Claude de este equipo (lo ve el móvil en su marcador); se lee como mucho cada 10 min
       claudeUso: s.claudeUso ? await s.claudeUso(false).catch(() => null) : null,
       // (4.11.0) las cuentas de Claude de este equipo (solo nombres y límites, nunca permisos), la elegida y la que usa
@@ -972,7 +973,11 @@ export function iniciarTrabajador(t) {
     }
   });
   s.onEstudioIdeas && s.onEstudioIdeas((d) => {
-    const m = mios(), p = Object.keys(m).find(k => m[k].tipo === "ideas" && !m[k].fin);
+    // (4-12) con la cola de ideas, cada tanda dice de qué pedido es; las tandas pedidas aquí a mano no tienen pedido
+    pedidosNuevos = true;           // libre otra vez para coger ideas de la cola compartida
+    const m = mios(), p = d.pedido ? (m[d.pedido] && m[d.pedido].tipo === "ideas" && !m[d.pedido].fin ? String(d.pedido) : null)
+      : (d.titulo ? null : Object.keys(m).find(k => m[k].tipo === "ideas" && !m[k].fin));
+    if (p && d.quitada) { m[p].fin = true; guardarMios(m); pedidosApi("POST", { accion: "cancelar", id: Number(p) }).catch(() => {}); return; }
     if (p && !d.ok && d.limite) {
       const w = esperas(); w["i:" + p] = d.limite; guardarEsperas(w);
       delete ultimoAviso[p + "trabajando"];
@@ -1214,7 +1219,10 @@ export function iniciarTrabajador(t) {
     const porDelante = await voyPorDelante();
     // (9-11) el que va por delante no pide historias nuevas: el servidor no deja «devolver» una nueva (solo relevos) y se
     // quedaban atadas a este equipo sin empezar (6 pedidos del móvil, 9-11). El dueño sí pide: le tocan antes las de animar
-    const tipos = porDelante && (!puedeRodar || !_soyDueno) ? ["ideas"] : ["historia", "ideas"];
+    let tipos = porDelante && (!puedeRodar || !_soyDueno) ? ["ideas"] : ["historia", "ideas"];
+    // (4-12) con ideas pensándose aquí, las de la cola compartida se dejan para otro equipo libre (al acabar, se vuelve a mirar)
+    if (s.estudioIdeasCola) { const ci = await s.estudioIdeasCola().catch(() => null); if (ci && (ci.actual || (ci.cola || []).length)) tipos = tipos.filter(x => x !== "ideas"); }
+    if (!tipos.length) return;
     ocupadoCogiendo = true;
     try {
       // v3.41: solo se ofrece a seguir relevos si puede bajar la copia de Drive
@@ -1267,7 +1275,7 @@ export function iniciarTrabajador(t) {
       }
       if (p.tipo === "historia") {
         const idea = (p.args && p.args.idea) || { titulo: p.titulo };
-        let c; try { c = await s.estudioCrear("p" + p.id, { nn: p.numero, idea }); } catch (e) { c = { ok: false, error: e.message || String(e) }; }
+        let c; try { c = await s.estudioCrear("p" + p.id, { nn: p.numero, idea, ideaId: p.args && p.args.ideaId }); } catch (e) { c = { ok: false, error: e.message || String(e) }; }
         // (30-11) falló DESPUÉS de crear la carpeta: se apunta igual (si no, a los 3 min el pedido volvía a la cola y salía otra
         // historia repetida); el guion se reintenta solo como cualquier historia a medias
         if (c && c.ok === false && c.id) {
@@ -1290,7 +1298,7 @@ export function iniciarTrabajador(t) {
       } else {
         const coms = p.args && p.args.comentarios ? await comentariosDelCanal().catch(() => []) : [];
         // (1-12) desde el móvil también se piden por tipo (2 de miedo / anime / aleatorias) y desde un viral
-        const opc = ideasOpciones(p.args);
+        const opc = { ...ideasOpciones(p.args), pedido: p.id };
         const g = await s.estudioIdeasGenerar(Number(p.args && p.args.n) || 5, String((p.args && p.args.pista) || ""), coms, opc);
         if (g && g.ok === false) { await pedidosApi("POST", { accion: "estado", id: p.id, estado: "fallido", detalle: g.error }); return; }
         m[p.id] = { tipo: "ideas", n: Number(p.args && p.args.n) || 5, pista: String((p.args && p.args.pista) || ""), opc }; guardarMios(m);
