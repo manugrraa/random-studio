@@ -4,7 +4,7 @@ import { AgentView } from "./agente";
 import { RankingView } from "./ranking";
 import { DirectosView, ClipsView } from "./clon";
 import { BrutosView } from "./brutos";
-import { esLocal, perfilActual as perfilDeAhora } from "./perfiles";
+import { esLocal, perfilActual as perfilDeAhora, esSegundaVentana } from "./perfiles";
 import { tipoPerfil } from "./perfil_estado";
 import { ConvertidorView } from "./convertidor";
 import { HistoriasView } from "./historias";
@@ -182,8 +182,9 @@ export function App() {
   const [toast, toastNode] = useToast();
   useEffect(() => { const h = (e) => toast(e.detail); window.addEventListener("rs-toast", h); return () => window.removeEventListener("rs-toast", h); }, []);   // (30-11) nadie escuchaba estos avisos
   // v3.30: el escritorio publica cómo va y atiende las órdenes del móvil (y sube los Shorts a Drive)
-  useEffect(()=>{ iniciarRemotoEscritorio(toast); iniciarTrabajador(toast); iniciarVigilante(); },[]);
-  useSesionChat(toast);   // v3.8.2: la sesión de YouTube llega al RandomChat esté donde esté
+  // (4.44.0) la segunda ventana no arranca nada de fondo: el equipo ya trabaja desde la principal (si no, todo iría doble)
+  useEffect(()=>{ if (esSegundaVentana()) return; iniciarRemotoEscritorio(toast); iniciarTrabajador(toast); iniciarVigilante(); },[]);
+  useSesionChat(toast, esSegundaVentana());   // v3.8.2: la sesión de YouTube llega al RandomChat esté donde esté
 
   const lastSyncedRef = useRef(null); // huella de los últimos datos sincronizados (para ignorar ecos)
   const lastRemoteTsRef = useRef(0);  // fecha de la última versión de la nube que hemos integrado

@@ -1819,7 +1819,9 @@ export function HistoriasRemoto({ toast, incrustado }) {
                   <b style={{ fontFamily: "'Sora'", fontSize: 15 }}>{icoEquipo(e)} {corto(e.nombre)}</b>
                   <span style={{ fontSize: 12, fontWeight: 700, color: e.en_linea ? "var(--green)" : "var(--red)" }}>● {e.en_linea ? "en línea" : "sin conexión desde " + new Date(e.actualizado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span>
                   {e.datos.version && <span style={{ fontSize: 11, color: "var(--text-3)" }}>v{e.datos.version}</span>}
-                  <span style={{ fontSize: 12, color: e.datos.disponible === false ? "var(--text-3)" : "var(--green)" }}>{e.datos.disponible === false ? "· no disponible" : "· disponible"}</span>
+                  {/* (4.44.0) para qué perfiles trabaja (desplegable; se cambia desde aquí también en otro equipo) */}
+                  {e.datos.tipo === "escritorio" ? <BotonDisponible equipo={e} ordenar={ordenA} compacto />
+                    : <span style={{ fontSize: 12, color: e.datos.disponible === false ? "var(--text-3)" : "var(--green)" }}>{e.datos.disponible === false ? "· no disponible" : "· disponible"}</span>}
                   <span style={{ flex: 1 }} />
                   {/* (v3.51) solo este equipo: «Parar/Reanudar todo» actúa sobre todos */}
                   {e.en_linea && (e.datos.disponible === false

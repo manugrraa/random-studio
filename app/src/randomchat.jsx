@@ -44,9 +44,9 @@ function pasarSesion(e, toast) {
 }
 /* v3.8.2: se llama desde Principal (siempre montado), así el chat recibe la sesión aunque no se abra este
    apartado (antes solo se pasaba con RandomChat abierto y los suscriptores no se leían). */
-export function useSesionChat(toast) {
+export function useSesionChat(toast, apagado) {
   useEffect(()=>{
-    if(!(window.studioFS && window.studioFS.chatEstado)) return;
+    if(apagado || !(window.studioFS && window.studioFS.chatEstado)) return;
     const mirar = () => window.studioFS.chatEstado().then(e=>pasarSesion(e, toast)).catch(()=>{});
     mirar(); const t = setInterval(mirar, 20000); return ()=>clearInterval(t);
   },[]);

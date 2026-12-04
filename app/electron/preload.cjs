@@ -101,6 +101,10 @@ contextBridge.exposeInMainWorld("studioFS", {
   },
   // Perfiles y carpetas (v3.26)
   perfilPoner: (id, info) => ipcRenderer.invoke("perfil-poner", id, info),
+  // (4.44.0) la segunda ventana (otro perfil a la vez, solo en el PC)
+  segundaAbrir: () => ipcRenderer.invoke("segunda-abrir"),
+  segundaEstado: () => ipcRenderer.invoke("segunda-estado"),
+  onPerfilPrincipal: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("perfil-principal", f); return () => ipcRenderer.removeListener("perfil-principal", f); },
   claude: (prompt, opts) => ipcRenderer.invoke("claude-generar", prompt, opts),
   claudeDisponible: () => ipcRenderer.invoke("claude-disponible"),
   claudeComprobar: (forzar) => ipcRenderer.invoke("claude-comprobar", forzar),
@@ -210,6 +214,9 @@ contextBridge.exposeInMainWorld("studioFS", {
   colaVistoBueno: (perfil, nombre, rels) => ipcRenderer.invoke("cola-visto-bueno", perfil, nombre, rels),   // (29-11) ReachIt: bajar los clips de una carpeta antes de montarla
   brutosDriveCarpeta: (token, perfil) => ipcRenderer.invoke("brutos-drive-carpeta", token, perfil),
   terminadosLista: () => ipcRenderer.invoke("terminados-lista"),
+  // (4-12, 4.44.0) lo mismo, con OTRO perfil (la subida de fondo de un negocio aunque la ventana esté en otro perfil)
+  enPerfil: (perfil, canal, ...args) => ["terminados-lista", "terminados-subir", "terminados-detectar"].includes(canal)
+    ? ipcRenderer.invoke(canal, ...args, { __perfil: perfil }) : Promise.reject(new Error("no permitido")),
   redesPreparar: (ruta) => ipcRenderer.invoke("redes-preparar", ruta),
   copiaPosible: () => ipcRenderer.invoke("copia-posible"),
   estadisticasGuardar: (datos) => ipcRenderer.invoke("estadisticas-guardar", datos),

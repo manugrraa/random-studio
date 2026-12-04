@@ -17,6 +17,28 @@ const K_MONTADOR = "rs_perfil_montador";      // (antes de la 4.22.3: «este PC 
 const esMontadorViejo = () => { try { return localStorage.getItem(K_MONTADOR) === "1"; } catch (e) { return false; } };
 
 let _yo = null;
+// (4-12, 4.44.0) la «salida» (carpeta de Drive de los terminados) de cada negocio, tal cual la trae la vuelta de la cola
+// cada minuto: la subida de fondo (salida_drive.js) la usa sin volver a preguntar a la nube
+const _salidas = {};
+// (4.44.0) ¿este equipo monta cada negocio? (lo que dice est.montan en la última vuelta; para el desplegable «Disponible»)
+const _montaEste = {};
+export const montaEsteNegocio = (id) => Object.prototype.hasOwnProperty.call(_montaEste, id) ? _montaEste[id] : null;
+/** Que ESTE equipo monte (o deje de montar) un negocio: lo mismo que «Montar aquí» en Brutos. */
+export async function ponerMontaEste(n, on) {
+  const yo = await miEquipoId();
+  if (!yo) throw new Error("Este equipo aún no tiene id");
+  const token = await tokenDeEmpresa(n.padre);
+  if (!token) throw new Error("Falta la sesión de Google de la empresa en este equipo: entra una vez en " + n.nombre);
+  const est = (await leer(n.id, token)) || estadoVacio();
+  const montan = montanDe(est).filter(x => x !== yo);
+  if (on) montan.push(yo);
+  await cambiarEst(n.id, token, { tipo: "montan", montan });
+  _montaEste[n.id] = !!on;
+  try { window.dispatchEvent(new Event("rs-disponible-perfiles")); } catch (e) {}
+  if (on) mirarColaYa();
+  return true;
+}
+export const salidaDeNegocio = (id) => Object.prototype.hasOwnProperty.call(_salidas, id) ? _salidas[id] : undefined;
 /** El id de ESTE equipo (el mismo que ve el servidor). */
 export async function miEquipoId() {
   if (_yo) return _yo;
@@ -133,6 +155,8 @@ async function unaVuelta() {
     if (!token) { anotar("cola: sin la sesión de Google de la empresa de " + n.nombre + " en este equipo (entra una vez en el negocio)"); continue; }
     let est; try { est = await leer(n.id, token); } catch (e) { anotar("cola: no se pudo leer la cola de " + n.nombre + ": " + e.message); continue; }
     est = await senales(n, token, est || estadoVacio(), yo);
+    _salidas[n.id] = est.salida || null;      // (4.44.0) la carpeta de Drive de sus terminados, para la subida de fondo
+    if (_montaEste[n.id] !== montanDe(est).includes(yo)) { _montaEste[n.id] = montanDe(est).includes(yo); try { window.dispatchEvent(new Event("rs-disponible-perfiles")); } catch (e) {} }
     // una carpeta «montando» de este PC que ya no monta (la app se cerró o se actualizó a mitad), o con más de 3 h, vuelve a la cola
     for (const x of est.carpetas || []) {
       if (x.estado !== "montando" || !x.cola) continue;
@@ -144,7 +168,7 @@ async function unaVuelta() {
     const siguiente = ordenCola(est.carpetas)[0];
     if (!siguiente) { if (!oc.montando) avisarCola("Libre · no hay nada en cola de " + n.nombre); continue; }
     if (oc.montando) { anotar("cola: hay carpetas en cola de " + n.nombre + ": empiezan cuando acabe «" + oc.montando.nombre + "»"); continue; }
-    if (oc.historias) { anotar("cola: hay carpetas en cola, esperando a que Roblox Studio quede libre"); continue; }
+    // (4-12, 4.44.0) ya no espera a Roblox Studio: monta a la vez que las historias
     const c = siguiente;
     // reservar: se marca «montando» con este equipo y se vuelve a leer para ver que nadie se adelantó
     await cambiarCarpeta(n.id, token, c.id, { estado: "montando", error: null, cola: { ...(c.cola || {}), montador: yo, empezado: new Date().toISOString(), progreso: { frac: 0, paso: "Empezando", quedan: mediaSegundos(est, c.clips.length), act: new Date().toISOString() } } });

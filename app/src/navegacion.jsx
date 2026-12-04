@@ -1,6 +1,6 @@
 import { Icons } from "./base.jsx";
 import React from "react";
-import { PERFILES, cambiarPerfil, fotoPerfil, irAPerfil, perfilActual } from "./perfiles";
+import { PERFILES, cambiarPerfil, fotoPerfil, irAPerfil, perfilActual, esSegundaVentana, perfilPrincipal } from "./perfiles";
 
 /* v3.11 (26/10), él: "reforma la distribución de TODO el RandomStudio, porque las pestañas arriba se
    me hacen feas visualmente". Barra lateral con los apartados agrupados por lo que se hace en cada
@@ -27,14 +27,26 @@ function Boton({ tb, activo, plegada, onClick, conPC }) {
 
 /** `estado`: lo que va abajo (nube, Claude, tema); `version`: el número de versión. */
 /* (29-11, Fase 4) el selector de perfil: canales, empresas y sus negocios; se cambia sin pasar por la pantalla de perfiles */
+/* (4-12, 4.44.0) «Doble ventana»: otra ventana del Studio con otro perfil a la vez. Solo en el PC (el móvil y la web no
+   tienen ventanas) y solo desde la principal. En la segunda, el perfil de la principal sale bloqueado. */
+export const hayDobleVentana = () => !!(window.studioFS && window.studioFS.segundaAbrir) && !esSegundaVentana();
+export function abrirDobleVentana() {
+  if (!hayDobleVentana()) return;
+  window.studioFS.segundaAbrir().catch(e => { try { window.dispatchEvent(new CustomEvent("rs-toast", { detail: "No se pudo abrir la segunda ventana: " + (e && e.message || e) })); } catch (x) {} });
+}
 function SelectorPerfil({ actual, cerrar }) {
   const lista = PERFILES.filter(p => p.activo);
-  const fila = (p, sangria, texto) => (
-    <button key={p.id} onClick={() => { cerrar(); if (p.id !== actual) irAPerfil(p.id); }}
+  const segunda = esSegundaVentana(), principal = segunda ? perfilPrincipal() : "";
+  const fila = (p, sangria, texto) => {
+    const enPrincipal = segunda && p.id === principal;
+    return (
+    <button key={p.id} disabled={enPrincipal} onClick={() => { cerrar(); if (p.id !== actual) irAPerfil(p.id); }}
+      title={enPrincipal ? "Abierto en la ventana principal" : undefined}
       style={{display:"flex",alignItems:"center",gap:8,width:"100%",padding:"8px 10px",paddingLeft:sangria?26:10,borderRadius:8,textAlign:"left",fontSize:13,fontWeight:p.id===actual?800:600,
-        color:p.id===actual?"var(--gold)":"var(--text)",background:p.id===actual?"rgba(212,175,55,.10)":"transparent"}}>
+        color:p.id===actual?"var(--gold)":"var(--text)",background:p.id===actual?"rgba(212,175,55,.10)":"transparent",opacity:enPrincipal?.45:1,cursor:enPrincipal?"default":"pointer"}}>
       {texto || p.nombre}{p.id===actual && <span style={{marginLeft:"auto",fontSize:11}}>●</span>}
-    </button>);
+      {enPrincipal && <span style={{marginLeft:"auto",fontSize:10.5,fontWeight:600,color:"var(--text-3)"}}>ventana principal</span>}
+    </button>); };
   return (
     <div style={{margin:"0 4px 8px",padding:6,borderRadius:12,border:"1px solid var(--border)",background:"var(--bg-2)",display:"flex",flexDirection:"column",gap:1,maxHeight:340,overflow:"auto"}}>
       {lista.filter(p => p.tipo !== "negocio").map(p => p.tipo === "empresa"
@@ -44,7 +56,9 @@ function SelectorPerfil({ actual, cerrar }) {
             {fila(p, true, "⚙ Ajustes de " + p.nombre)}
           </React.Fragment>
         : fila(p, false))}
-      <button onClick={cambiarPerfil} style={{marginTop:4,padding:"8px 10px",borderRadius:8,textAlign:"left",fontSize:12.5,color:"var(--text-3)",borderTop:"1px solid var(--border)"}}>Pantalla de perfiles…</button>
+      {hayDobleVentana() && <button onClick={() => { cerrar(); abrirDobleVentana(); }} title="Abre otra ventana del Studio para trabajar con otro perfil a la vez"
+        style={{marginTop:4,padding:"8px 10px",borderRadius:8,textAlign:"left",fontSize:12.5,fontWeight:700,color:"var(--gold)",borderTop:"1px solid var(--border)"}}>Doble ventana: abrir otro perfil</button>}
+      <button onClick={cambiarPerfil} style={{marginTop:hayDobleVentana()?0:4,padding:"8px 10px",borderRadius:8,textAlign:"left",fontSize:12.5,color:"var(--text-3)",borderTop:hayDobleVentana()?"none":"1px solid var(--border)"}}>{esSegundaVentana() ? "Elegir otro perfil para esta ventana…" : "Pantalla de perfiles…"}</button>
     </div>);
 }
 
@@ -64,11 +78,17 @@ export function BarraLateral({ tabs, view, setView, plegada, setPlegada, estado,
             style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/>
         </button>
         {!plegada && <div style={{minWidth:0,cursor:"pointer",flex:1}} onClick={()=>setSelector(x=>!x)}>
-          <div style={{fontFamily:"'Sora'",fontWeight:700,fontSize:15,letterSpacing:"-.01em",lineHeight:1.15}}>Random<span className="gold-text">Studio</span></div>
+          <div style={{fontFamily:"'Sora'",fontWeight:700,fontSize:15,letterSpacing:"-.01em",lineHeight:1.15}}>Random<span className="gold-text">Studio</span>
+            {esSegundaVentana() && <span style={{marginLeft:6,fontFamily:"Inter, sans-serif",fontSize:10,fontWeight:800,color:"var(--gold)",border:"1px solid var(--border-gold)",borderRadius:6,padding:"1px 5px",verticalAlign:"2px"}}>2.ª</span>}</div>
           {/* (29-11, Fase 4) en un negocio: «Empresa › Negocio», para saber siempre dónde estás */}
           <div style={{fontSize:11,color:"var(--text-3)",fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
             {perfil.tipo === "negocio" && perfil.padre ? ((PERFILES.find(p => p.id === perfil.padre) || {}).nombre || "") + " › " : ""}<b style={{color:"var(--text-2)"}}>{perfil.nombre}</b></div>
         </div>}
+        {/* (4.44.0) arriba, a mano: la doble ventana (solo en el PC y en la principal) */}
+        {!plegada && hayDobleVentana() && <button onClick={abrirDobleVentana} className="rs-icon-btn" title="Doble ventana: abrir otro perfil a la vez"
+          style={{width:28,height:28,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center"}}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="12" height="12" rx="2"/><path d="M9 5V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-5"/></svg>
+        </button>}
       </div>
       {selector && <SelectorPerfil actual={perfil.id} cerrar={()=>setSelector(false)}/>}
       <nav>

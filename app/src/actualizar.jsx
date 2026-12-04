@@ -3,7 +3,7 @@ const { useState, useEffect } = React;
 import { APP_VERSION } from "./base";
 import { YT_BACKEND } from "./datos";
 import { cabecerasEquipo } from "./seguridad";
-import { perfilActual } from "./perfiles";
+import { perfilActual, esSegundaVentana } from "./perfiles";
 import { ponerDisponible } from "./remoto";
 import { Icons } from "./base";
 
@@ -65,7 +65,7 @@ export function AvisoActualizacion() {
   const [oculto, setOculto] = useState(false);
   const [espera, setEspera] = useState(null);     // v3.41.4: lo que está en marcha y hay que dejar terminar
   useEffect(() => {
-    if (!SF() || !SF().actInstalar) return;
+    if (!SF() || !SF().actInstalar || esSegundaVentana()) return;    // (4.44.0) el aviso solo en la principal (reinicia el Studio entero)
     const mirar = async (forzar) => {
       // 1) el portátil: versión ya preparada al lado (npm run instalar con la app abierta); además se publica ya para los demás
       try {

@@ -3,6 +3,7 @@
    login de Google en una ventana propia, sin depender de la web. */
 const { app, BrowserWindow, ipcMain, shell, dialog, nativeTheme, Menu } = require("electron");
 require("./vigia.cjs");
+require("./perfil_ventana.cjs");   // (4-12, 4.44.0) el perfil de cada ventana (doble ventana): antes de registrar peticiones
 require("./drive_ver.cjs");   // (30-11, 4.18.0) ver vídeos de Drive en streaming sin descargarlos (rsdrive://v/<id>)   // (29/11) vigía de tirones: mide qué peticiones bloquean el proceso principal (vigia_tirones.json)
 const fs = require("fs");
 const path = require("path");
@@ -635,7 +636,38 @@ function abrirEditor(req) {
   editorWin.on("closed", () => { editorWin = null; editorListo = false; });
   return editorWin;
 }
-ipcMain.handle("editor-abrir", async (e, req) => { abrirEditor(req); return true; });
+ipcMain.handle("editor-abrir", async (e, req) => {
+  const w = abrirEditor(req);
+  // (4.44.0) el RandomEditor trabaja con el perfil de la ventana que lo abre (la principal o la segunda)
+  try { const pv = require("./perfil_ventana.cjs"); pv.ponerPerfilVentana(w.webContents, pv.perfilDeVentana(e.sender)); } catch (x) {}
+  return true;
+});
+
+/* (4-12, 4.44.0, él: «una opción de doble ventana para poder poner 2 perfiles… solo para portátiles, PCs y torres») LA
+ * SEGUNDA VENTANA: otro Studio entero con otro perfil (perfil_ventana.cjs). Una sola; se cierra con la principal. */
+let segundaWin = null;
+const ventanaSegundaFile = () => path.join(dataDir(), "ventana_segunda.json");
+function abrirSegunda() {
+  if (segundaWin && !segundaWin.isDestroyed()) { if (segundaWin.isMinimized()) segundaWin.restore(); segundaWin.show(); segundaWin.focus(); return segundaWin; }
+  let v = {}; try { v = JSON.parse(fs.readFileSync(ventanaSegundaFile(), "utf8")); } catch (x) {}
+  segundaWin = new BrowserWindow({
+    width: v.width || 1280, height: v.height || 860, x: v.x, y: v.y, minWidth: 900, minHeight: 600,
+    backgroundColor: "#000000", icon: ICONO, title: "RandomStudio · 2.ª ventana", show: false, autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, backgroundThrottling: true }
+  });
+  if (v.max) segundaWin.maximize();
+  segundaWin.once("ready-to-show", () => { try { segundaWin.show(); } catch (x) {} });
+  const principal = require("./carpetas.cjs").perfilPrincipal();
+  segundaWin.loadFile(path.join(__dirname, "..", "dist", "index.html"), { search: "segunda=1&principal=" + encodeURIComponent(principal) });
+  segundaWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  segundaWin.webContents.on("will-navigate", (e, u) => { if (!u.startsWith("file:")) e.preventDefault(); });
+  segundaWin.on("close", () => { try { fs.writeFileSync(ventanaSegundaFile(), JSON.stringify({ ...segundaWin.getNormalBounds(), max: segundaWin.isMaximized() })); } catch (x) {} });
+  segundaWin.on("closed", () => { segundaWin = null; });
+  return segundaWin;
+}
+ipcMain.handle("segunda-abrir", async () => { abrirSegunda(); return { ok: true }; });
+ipcMain.handle("segunda-estado", async () => ({ ok: true, abierta: !!(segundaWin && !segundaWin.isDestroyed()),
+  principal: require("./carpetas.cjs").perfilPrincipal(), suya: segundaWin && !segundaWin.isDestroyed() ? require("./perfil_ventana.cjs").perfilDeVentana(segundaWin.webContents) : null }));
 // (1-12, 4.32.0) RandomCash y RandomFit, APARTE del Studio también en el PC. Él: «vamos a ponerle una entrada en el PC,
 // fuera de los perfiles… lo pondré en el escritorio con acceso rápido, y en la barra de tareas». Cada una tiene su acceso
 // directo (RandomStudio.exe --app=cash / --app=fit, en el escritorio y en el menú Inicio) que abre SOLO su ventana, sin la
@@ -821,7 +853,7 @@ function createWindow() {
   // (17/11, él: "no me deja abrir el RandomStudio"): cerrar la ventana principal CIERRA el Studio entero. Antes la ventana
   // invisible del contador de suscriptores (contador.cjs, mientras el RandomChat está encendido) lo mantenía vivo sin ninguna
   // ventana, y al volver a abrirlo el nuevo cedía el sitio a ese Studio sin pantalla: no se veía nada.
-  mainWindow.on("closed", () => { mainWindow = null; if (!process.env.STUDIO_CAPTURA && !Object.keys(appWins).length) app.quit(); });   // (1-12) si RandomCash o RandomFit siguen abiertos, siguen
+  mainWindow.on("closed", () => { mainWindow = null; try { if (segundaWin && !segundaWin.isDestroyed()) segundaWin.close(); } catch (x) {} if (!process.env.STUDIO_CAPTURA && !Object.keys(appWins).length) app.quit(); });   // (1-12) si RandomCash o RandomFit siguen abiertos, siguen
   // STUDIO_CAPTURA=carpeta: abre cada pestaña de STUDIO_PESTANAS ("Clips,Directos"),
   // guarda una captura de cada una y se cierra (pruebas del clon sin tocar la pantalla)
   if (process.env.STUDIO_CAPTURA) {

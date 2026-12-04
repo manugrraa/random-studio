@@ -326,3 +326,16 @@ Lo que pidió Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anim
 - Si la idea nunca llegó (falló al pensarla o se perdió), dice «La idea no llegó» y deja «Crear otra vez». Mientras se está pensando, dice «Pensando la idea…».
 - En las listas de ideas (también en «Todas»), las que vienen de un viral llevan la etiqueta naranja **VIRAL**.
 - El 4-12, en el portátil: 11 ideas de virales (5 por mirar, 3 creadas) y 2 virales «usado» sin idea (`vh9h52d33rr`, `v7be9bbe5dk`).
+
+## Disponible por perfil y doble ventana (4-12, 4.44.0)
+Él: «el botón de disponible… que sea un desplegable para ver para qué perfil está disponible el ordenador… en el portátil quitaría disponible de todo menos de Rental» y «una opción de doble ventana para poder poner 2 perfiles, solo en portátiles, PCs y torres». Eligió: segunda ventana aparte y TODOS los perfiles en el desplegable.
+- **Desplegable «Disponible»** (`cola.jsx` `BotonDisponible`, lógica en `src/disponible_perfiles.js`): «Disponible · <perfil>» / «Disponible · N perfiles» / «Parado». Dentro, «<EQUIPO> TRABAJA PARA» con un interruptor por perfil (menos el contenedor de una empresa) y «Todos / Ninguno».
+  - RandomHistorias: el «disponible» de siempre (`remoto.js`, se recuerda «parado»).
+  - Un negocio: si el equipo está en `est.montan` de su `-brutos` (el «Montar aquí» de Brutos). «Comprobando su cola…» hasta que la cola lo mira.
+  - Los demás (RDeRandom…): interruptor local `rs_perfil_disponible` (aún sin trabajo de fondo).
+  - En **Equipos**, cada PC (`datos.tipo === "escritorio"`) tiene el mismo desplegable en remoto: lee `datos.disponiblePerfiles` (lo publica `remoto.js`) y manda la orden `disponible_perfil {perfil, on}`.
+- **Doble ventana** (solo el PC; botón de dos ventanas junto al perfil, arriba de la barra lateral, y «Doble ventana: abrir otro perfil» en su selector):
+  - `main.cjs` `abrirSegunda()` (IPC `segunda-abrir`/`segunda-estado`): otra BrowserWindow con `?segunda=1&principal=<perfil>`; guarda su tamaño en `ventana_segunda.json`; se cierra con la principal.
+  - La segunda ventana (`main.jsx` `InicioSegunda`/`ElegirSegunda`) entra en su último perfil (`rs_perfil_segunda`) o enseña la lista sin el de la principal. Su perfil solo vale para ella (`perfil-poner` con `soloVentana` → `perfil_ventana.ponerPerfilVentana`), su localStorage va con el prefijo de su perfil y no toca `rs_perfil`, `rs_perfil_siempre` ni `rs_perfil_volver`.
+  - **No arranca nada de fondo** (remoto, trabajador, vigilante, colas, subida a Drive, sesión del chat, aviso de actualización): ya lo hace la principal; si no, todo iría doble.
+  - Si la principal se pasa al perfil de la segunda, esta recibe `perfil-principal {ocupado}` y vuelve a elegir (dos ventanas con el mismo perfil se pisarían los datos). El RandomEditor abierto desde la segunda usa el perfil de la segunda.

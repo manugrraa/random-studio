@@ -93,6 +93,24 @@ export function usarPerfilPuesto(id) {
   separarAlmacen(id);
 }
 
+/* (4-12, 4.44.0, él: «una opción de doble ventana para poder poner 2 perfiles», solo en el PC) LA SEGUNDA VENTANA: otra
+ * ventana del Studio con otro perfil. Se abre con ?segunda=1&principal=<perfil de la principal> y lo recuerda en su
+ * sessionStorage (sobrevive a recargar). Su perfil solo vale para ella: el proceso principal lo apunta para ESA ventana
+ * (perfil-poner con soloVentana) y el de la principal no cambia. No arranca nada de fondo (eso ya lo hace la principal). */
+const K_SEGUNDA = "rs_perfil_segunda";       // el último perfil de la segunda ventana (empieza por rs_perfil: es de este equipo)
+const _qs = (() => { try { return new URLSearchParams(location.search); } catch (e) { return new URLSearchParams(""); } })();
+const _segunda = (() => {
+  try {
+    if (_qs.get("segunda") === "1") { sessionStorage.setItem("rs_segunda", _qs.get("principal") || ""); return true; }
+    return sessionStorage.getItem("rs_segunda") !== null;
+  } catch (e) { return _qs.get("segunda") === "1"; }
+})();
+export const esSegundaVentana = () => _segunda;
+/** El perfil de la ventana principal (el que esta no puede abrir). */
+export function perfilPrincipal() { try { return sessionStorage.getItem("rs_segunda") || _qs.get("principal") || ""; } catch (e) { return _qs.get("principal") || ""; } }
+export const perfilSegundaGuardado = () => leer(K_SEGUNDA);
+export const olvidarPerfilSegunda = () => { try { localStorage.removeItem(K_SEGUNDA); } catch (e) {} };
+
 /** Prepara el perfil ANTES de montar la app: almacén aparte y, en el escritorio, datos y carpetas del perfil. */
 export async function entrarEnPerfil(id) {
   // 29-11 (ReachIt): un negocio usa la sesión de Google de su empresa (es la misma cuenta)
@@ -105,8 +123,10 @@ export async function entrarEnPerfil(id) {
   fijarPerfilEnUso(id);
   separarAlmacen(id);
   const p = PERFILES.find(x => x.id === id);
-  try { if (window.studioFS && window.studioFS.perfilPoner) await window.studioFS.perfilPoner(id, p ? (p.local ? { nombre: p.nombre, local: true }
-    : p.tipo === "negocio" || p.tipo === "empresa" ? { nombre: p.nombre } : { nombre: p.nombre, canal: p.canal_id }) : null); } catch (e) {}
+  const info = p ? (p.local ? { nombre: p.nombre, local: true } : p.tipo === "negocio" || p.tipo === "empresa" ? { nombre: p.nombre } : { nombre: p.nombre, canal: p.canal_id }) : null;
+  // (4.44.0) en la segunda ventana, solo para ella
+  if (_segunda) { try { localStorage.setItem(K_SEGUNDA, id); } catch (e) {} }
+  try { if (window.studioFS && window.studioFS.perfilPoner) await window.studioFS.perfilPoner(id, _segunda ? { ...(info || {}), soloVentana: true } : info); } catch (e) {}
 }
 
 // ------------------------------------------------------------------ fotos de perfil
@@ -141,6 +161,7 @@ function recortar(file) {
  */
 export async function comprobarAcceso() {
   let j;
+  const segunda = esSegundaVentana();
   await cargarLocales();
   try { j = await accesoApi(YT_BACKEND, "estado"); }
   catch (e) {
@@ -152,6 +173,8 @@ export async function comprobarAcceso() {
   }
   if (j.baneado) return { bloqueado: true, ip: j.ip };
   ponerPerfiles(j.perfiles || []);
+  // (4.44.0) la segunda ventana no toca «volver» ni «siempre» (son de la principal): solo necesita la lista
+  if (segunda) return { lista: PERFILES, dispositivo: j.dispositivo };
   // v3.37.4: tras reiniciarse para actualizar, vuelve sola al perfil en el que estaba (si no, el equipo dejaba de trabajar)
   const volver = leer("rs_perfil_volver");
   if (volver) try { localStorage.removeItem("rs_perfil_volver"); } catch (e) {}
@@ -161,11 +184,18 @@ export async function comprobarAcceso() {
 
 /** (29-11, Fase 4) pasar directamente a otro perfil (el selector de la barra lateral), sin la pantalla de perfiles. */
 export function irAPerfil(id) {
+  if (esSegundaVentana()) {
+    if (id === perfilPrincipal()) { alert("Ese perfil ya está abierto en la ventana principal. Elige otro para esta ventana."); return; }
+    try { localStorage.setItem(K_SEGUNDA, id); } catch (e) {}
+    location.reload();
+    return;
+  }
   try { localStorage.setItem(K_PERFIL, id); localStorage.setItem("rs_perfil_volver", id); } catch (e) {}
   location.reload();
 }
 
 export function cambiarPerfil() {
+  if (esSegundaVentana()) { try { localStorage.removeItem(K_SEGUNDA); } catch (e) {} location.reload(); return; }
   try { localStorage.removeItem(K_SIEMPRE); } catch (e) {}
   location.reload();
 }

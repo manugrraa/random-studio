@@ -48,9 +48,12 @@ const dirPerfil = (id) => path.join(userData(), "perfiles", id);
 let activo = "rderandom";
 try { const j = JSON.parse(fs.readFileSync(path.join(userData(), "perfil.json"), "utf8")); if (valido(j.perfil)) activo = j.perfil; } catch (e) {}
 
-function perfilActivo() { return activo; }
+// (4-12, 4.44.0) el de la ventana que hace la petición (doble ventana) o el pedido a propósito; si no, el de la principal
+function perfilActivo() { try { const p = require("./perfil_ventana.cjs").perfilDePeticion(); if (p) return p; } catch (e) {} return activo; }
+/** (4.44.0) el de la ventana principal, se pregunte desde donde se pregunte */
+function perfilPrincipal() { return activo; }
 function canalDe(id) { return (PERFILES[id] || PERFILES.rderandom).canal; }
-function dirDatos(id = activo) { return id === "rderandom" ? userData() : dirPerfil(id); }
+function dirDatos(id = perfilActivo()) { return id === "rderandom" ? userData() : dirPerfil(id); }
 
 function defecto(d, id) {
   if (id === "rderandom" || d.otro === null) return d.def;
@@ -63,7 +66,7 @@ function defecto(d, id) {
 // Perfiles\reachit-carental\_trabajo y el clon la buscaba en Perfiles\local-carental\_trabajo: «no existe la carpeta».
 // Ahora el archivo se pone al día SIEMPRE con lo que resuelve la app; y si traía una ruta propia que existe en disco (lo
 // que el clon venía usando), pasa a ser elegida, para no perder lo que ya había en ella.
-function archivoCarpetas(id = activo) {
+function archivoCarpetas(id = perfilActivo()) {
   const f = path.join(dirPerfil(id), "carpetas.json");
   let viejo = null; try { viejo = JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) {}
   const elegidas = elegidasDe(id);
@@ -95,7 +98,7 @@ function escribir(id, elegidas) {
 function elegidasDe(id) {
   try { return JSON.parse(fs.readFileSync(path.join(dirPerfil(id), "carpetas_elegidas.json"), "utf8")) || {}; } catch (e) { return {}; }
 }
-function carpetasDe(id = activo) { return resolver(id, elegidasDe(id)); }
+function carpetasDe(id = perfilActivo()) { return resolver(id, elegidasDe(id)); }
 /** v3.40.1: las historias son las mismas en todos los perfiles: su proyecto y sus entregas salen de lo elegido en
  * RandomHistorias (o en RDeRandom), no del perfil abierto, para que cambiar de perfil no las cambie de carpeta. */
 function carpetasHistorias() {
@@ -120,9 +123,17 @@ ipcMain.handle("perfil-poner", async (e, id, info) => {
     PERFILES[id] = { nombre: String(info.nombre).slice(0, 80), negocio: true, canal: (PERFILES.rderandom || {}).canal };
     try { fs.writeFileSync(path.join(userData(), "perfiles.json"), JSON.stringify(PERFILES, null, 1)); } catch (x) {}
   }
+  // (4-12, 4.44.0) la SEGUNDA ventana pone su perfil solo para ella: el de la principal (y perfil.json) no cambian
+  if (info && info.soloVentana) {
+    require("./perfil_ventana.cjs").ponerPerfilVentana(e.sender, id);
+    archivoCarpetas(id);
+    return { ok: true, perfil: id, canal: canalDe(id), soloVentana: true };
+  }
   activo = id;
   try { fs.writeFileSync(path.join(userData(), "perfil.json"), JSON.stringify({ perfil: id })); } catch (x) {}
   archivoCarpetas(id);
+  // (4.44.0) la segunda ventana se entera del perfil nuevo de la principal (y si es el suyo, vuelve a elegir otro)
+  try { require("./perfil_ventana.cjs").avisarPrincipal(id, e.sender); } catch (x) {}
   return { ok: true, perfil: id, canal: canalDe(id) };
 });
 
@@ -141,7 +152,7 @@ function elegir(id, clave, ruta) {
 }
 
 ipcMain.handle("carpetas-leer", async (e, id) => {
-  id = valido(id) ? id : activo;
+  id = valido(id) ? id : perfilActivo();
   const elegidas = elegidasDe(id);
   return { ok: true, perfil: id, archivo: archivoCarpetas(id),
     carpetas: DEFS.map(d => ({ grupo: d.grupo, clave: d.clave, nombre: d.nombre, ayuda: d.ayuda, defecto: defecto(d, id),
@@ -196,4 +207,4 @@ function mudarSalidas() {
 }
 mudarSalidas();
 
-module.exports = { PERFILES, perfilActivo, canalDe, dirDatos, carpetasDe, carpetasHistorias, archivoCarpetas, registrarLocal, elegir };
+module.exports = { PERFILES, perfilActivo, perfilPrincipal, canalDe, dirDatos, carpetasDe, carpetasHistorias, archivoCarpetas, registrarLocal, elegir };

@@ -2,6 +2,7 @@ import React from "react";
 const { useState, useEffect, useCallback } = React;
 import { alCambiarDisponible, disponible, enTodosLosEquipos, guardarParado, pedidosApi, ponerDisponible } from "./remoto";
 import { alTimbre } from "./timbre";
+import { alCambiarDisponiblePerfiles, estaDisponible, perfilesDisponibles, ponerDisponiblePerfil, queHace } from "./disponible_perfiles";
 
 /* ============================ COLA DE TRABAJO (v3.33) ============================
  * La cola compartida de pedidos (/api/pedidos): se ve igual desde el portátil, el ordenador y el móvil.
@@ -25,21 +26,72 @@ export function useDisponible() {
 /** El estado de ESTE equipo junto a «Parar / Reanudar todo» (solo escritorio).
  * Disponible: botón verde; al pulsarlo deja de coger trabajo nuevo pero termina lo que tiene (parada suave).
  * Parado: solo se informa (la acción es «Reanudar todo», al lado). */
-export function BotonDisponible() {
+/* (4-12, 4.44.0, él: «que el botón de disponible sea un desplegable para ver para qué perfil está disponible el ordenador…
+ * quitaría disponible de todo menos de Rental») Un desplegable con TODOS los perfiles de este equipo y un interruptor en
+ * cada uno (ver disponible_perfiles.js). Sin «equipo»: este equipo. Con «equipo» (una fila del estado remoto) y «ordenar»:
+ * otro equipo, desde el móvil o el otro PC (la orden «disponible_perfil»). */
+export function BotonDisponible({ equipo, ordenar, compacto }) {
+  const remoto = !!equipo;
   const d = useDisponible();
-  if (!window.studioFS) return null;
-  // v3.45.7: «Parado» también se pulsa (antes era solo un letrero y él no encontraba cómo volver a ponerlo disponible):
-  // este equipo vuelve a coger trabajo, sin tocar los demás
-  if (!d) return (
-    <button onClick={() => { guardarParado(false); ponerDisponible(true); }} className="rs-btn ghost"
-      title="Este equipo no coge trabajo. Pulsa para que vuelva a cogerlo (solo este equipo; «Reanudar todo» los reanuda todos).">
-      <span style={{ width: 8, height: 8, borderRadius: 8, background: "var(--text-3)" }} />Parado · pulsa para seguir
-    </button>);
+  const [, setVuelta] = useState(0);
+  const [abierto, setAbierto] = useState(false);
+  const [haciendo, setHaciendo] = useState("");
+  const [error, setError] = useState("");
+  const caja = React.useRef(null);
+  useEffect(() => alCambiarDisponiblePerfiles(() => setVuelta(x => x + 1)), []);
+  useEffect(() => {
+    if (!abierto) return;
+    const fuera = (e) => { if (caja.current && !caja.current.contains(e.target)) setAbierto(false); };
+    document.addEventListener("pointerdown", fuera);
+    return () => document.removeEventListener("pointerdown", fuera);
+  }, [abierto]);
+  if (!remoto && !window.studioFS) return null;
+  const perfiles = perfilesDisponibles();
+  const mapa = remoto ? ((equipo.datos && equipo.datos.disponiblePerfiles) || null) : null;
+  const valor = (p) => remoto ? (mapa ? (p.id in mapa ? mapa[p.id] : null) : (p.id === "randomhistorias" ? equipo.datos.disponible !== false : null)) : estaDisponible(p);
+  const on = perfiles.filter(p => valor(p) === true);
+  const ninguno = !on.length && (remoto ? !!mapa || equipo.datos.disponible === false : !d);
+  const poner = async (p, v) => {
+    setHaciendo(p.id); setError("");
+    try {
+      if (remoto) await ordenar(equipo, "disponible_perfil", { perfil: p.id, on: v }, (v ? "Disponible para " : "Ya no está disponible para ") + p.nombre);
+      else await ponerDisponiblePerfil(p.id, v);
+    } catch (e) { setError(e.message || String(e)); }
+    setHaciendo(""); setVuelta(x => x + 1);
+  };
+  const todos = async (v) => { for (const p of perfiles) if (valor(p) !== v) await poner(p, v); };
+  const texto = ninguno ? (remoto ? "No disponible" : "Parado") : on.length === 1 ? "Disponible · " + on[0].nombre : "Disponible · " + on.length + " perfiles";
+  const sw = (v) => ({ width: 34, height: 20, borderRadius: 20, flexShrink: 0, position: "relative", background: v ? "var(--green)" : "var(--card-2)", border: "1px solid " + (v ? "var(--green)" : "var(--border)"), transition: "background .15s" });
   return (
-    <button onClick={() => { guardarParado(true); ponerDisponible(false); }} className="rs-btn ok"
-      title="Este equipo coge trabajo de la cola. Pulsa para que termine lo que está haciendo y no coja más.">
-      <span style={{ width: 8, height: 8, borderRadius: 8, background: "var(--green)" }} />Disponible
-    </button>);
+    <div ref={caja} style={{ position: "relative", display: "inline-flex" }}>
+      <button onClick={() => setAbierto(x => !x)} className={"rs-btn " + (ninguno ? "ghost" : "ok")} aria-expanded={abierto} aria-haspopup="menu"
+        title={remoto ? "Para qué perfiles trabaja " + equipo.nombre : "Para qué perfiles coge trabajo este equipo"} style={compacto ? { padding: "5px 9px", fontSize: 12 } : undefined}>
+        <span style={{ width: 8, height: 8, borderRadius: 8, background: ninguno ? "var(--text-3)" : "var(--green)" }} />{texto}<span style={{ fontSize: 10, opacity: .7, marginLeft: 2 }}>▾</span>
+      </button>
+      {abierto && (
+        <div role="menu" style={{ position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 60, width: 300, maxWidth: "calc(100vw - 24px)", background: "var(--card)", border: "1px solid var(--border)",
+          borderRadius: 12, boxShadow: "0 12px 32px rgba(0,0,0,.45)", padding: 6, display: "flex", flexDirection: "column", gap: 2 }}>
+          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", color: "var(--text-3)", padding: "6px 8px 4px" }}>{(remoto ? equipo.nombre : "ESTE EQUIPO").toUpperCase()} TRABAJA PARA</div>
+          {perfiles.map(p => {
+            const v = valor(p), cargando = haciendo === p.id;
+            return (
+              <button key={p.id} role="menuitemcheckbox" aria-checked={v === true} disabled={!!haciendo || (remoto && !equipo.en_linea)} onClick={() => poner(p, !v)}
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px", borderRadius: 9, textAlign: "left", opacity: haciendo && !cargando ? .6 : 1 }}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: "block", fontSize: 13, fontWeight: 700, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.nombre}</span>
+                  <span style={{ display: "block", fontSize: 11, color: "var(--text-3)" }}>{cargando ? "Cambiando…" : v === null ? (p.tipo === "negocio" ? "Comprobando su cola…" : "Sin datos") : queHace(p)}</span>
+                </span>
+                <span style={sw(v === true)}><span style={{ position: "absolute", top: 2, left: v === true ? 16 : 2, width: 14, height: 14, borderRadius: 14, background: "#fff", transition: "left .15s" }} /></span>
+              </button>);
+          })}
+          {error && <div style={{ fontSize: 11.5, color: "var(--red)", padding: "4px 8px" }}>{error}</div>}
+          {remoto && !equipo.en_linea && <div style={{ fontSize: 11.5, color: "var(--text-3)", padding: "4px 8px" }}>Está apagado: se cambia cuando se encienda.</div>}
+          <div style={{ display: "flex", gap: 6, padding: "6px 4px 2px", borderTop: "1px solid var(--border)", marginTop: 4 }}>
+            <button disabled={!!haciendo} onClick={() => todos(true)} style={{ ...boton, flex: 1 }}>Todos</button>
+            <button disabled={!!haciendo} onClick={() => todos(false)} style={{ ...boton, flex: 1 }}>Ninguno</button>
+          </div>
+        </div>)}
+    </div>);
 }
 
 /** v3.38.2 / v3.43.1: PARAR TODO y REANUDAR TODO, en todos los equipos a la vez (este y los demás que estén encendidos).
