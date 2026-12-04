@@ -253,6 +253,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   recopMiniatura: (nn, paneles, titulo) => ipcRenderer.invoke("recop-miniatura", nn, paneles, titulo),
   recopMontar: (nn) => ipcRenderer.invoke("recop-montar", nn),
   recopPublicada: (nn, v) => ipcRenderer.invoke("recop-publicada", nn, v),
+  recopSubida: (nn) => ipcRenderer.invoke("recop-subida", nn),
+  recopYt: (nn, yt) => ipcRenderer.invoke("recop-yt", nn, yt),
   recopParar: (nn) => ipcRenderer.invoke("recop-parar", nn),
   recopAbrir: (nn) => ipcRenderer.invoke("recop-abrir", nn),
   onRecopProgreso: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("recop-progreso", f); return () => ipcRenderer.removeListener("recop-progreso", f); },

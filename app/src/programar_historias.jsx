@@ -96,7 +96,8 @@ export function huecosLibres(items, horas, ahora = Date.now(), horasVista = 24) 
   return huecos(horas, ahora, 3).filter(t => t <= ahora + horasVista * 3600000 && !reales.has(enMinuto(t)));
 }
 const tituloDe = (i) => (i.yt.titulo || i.nombre).slice(0, 100);
-const descripcionDe = (i, plantilla) => i.yt.descripcion != null ? i.yt.descripcion : (plantilla || PLANTILLA_DEF).split("{titulo}").join(tituloDe(i));
+// (4-12, Manu: «los Shorts no llevan descripción») solo la que se escriba a mano en su tarjeta
+const descripcionDe = (i) => i.yt.descripcion != null && !/#shorts #historias #anime\s*$/.test(i.yt.descripcion) ? i.yt.descripcion : "";
 const fechaLarga = (t) => new Date(t).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }) + " a las " + horaDe(t);
 
 /* ------------------------------------------------------------------ la subida (en un PC que tiene el vídeo) */
@@ -201,6 +202,139 @@ export async function cambiarProgramado(i, cambios) {
     await ytUpdateVideoMeta(i.yt.videoId, { title: cambios.titulo, description: cambios.descripcion });
   await ponerYtTerminada(i.nombre, { cuando: new Date(cambios.cuando || i.cuando).toISOString(), titulo: cambios.titulo, descripcion: cambios.descripcion });
 }
+
+/* ------------------------------------------------------------------ (4-12) la recopilación del domingo
+ * Manu: «me debe dejar seleccionar las recopilaciones que ya están hechas … copiar literalmente los datos de la
+ * recopilación anteriormente subida y modificar la descripción, el título y la miniatura». Título: el de la anterior con
+ * el número de esta (la 04 → «#4»). Descripción: la de la recopilación (descripcion.txt, la que se hace al montarla).
+ * Miniatura: la suya. Lo demás se copia de la última del canal: categoría, etiquetas, idiomas, audiencia, licencia,
+ * insertar, estadísticas, contenido alterado y las listas de reproducción en las que esté. */
+const K_RECOPS = "rh_yt_recops";
+const TITULO_RECOP = "Me mudé a ESTOS PUEBLOS con REGLAS IMPOSIBLES 😱 | Historias Animadas de Roblox";
+const esRecopCanal = (t) => /historias animadas de roblox/i.test(String(t || ""));
+export const tituloRecop = (n, anterior) => ((esRecopCanal(anterior) ? String(anterior).replace(/\s*#\d+\s*$/, "") : TITULO_RECOP) + " #" + n).slice(0, 100);
+const urlLargo = (id) => "https://www.youtube.com/watch?v=" + id;
+function guardarRecops(lista) {
+  try { localStorage.setItem(K_RECOPS, JSON.stringify((lista || []).filter(r => (r.hecho && r.hecho.montaje) || r.youtube).map(r => ({ nn: r.numero, montada: !!(r.hecho && r.hecho.montaje), yt: r.youtube || null })))); } catch (e) {}
+}
+/** las recopilaciones que hay en el canal (de la última lectura; si no hay ninguna, se lee), la más nueva primero */
+async function recopsCanal() {
+  let vs = videosCanalYt();
+  if (!vs.some(v => esRecopCanal(v.title)) && ytIsConnected()) vs = await subidasCanalApi().catch(() => vs);
+  return vs.filter(v => esRecopCanal(v.title)).sort((a, b) => ms(b.publishAt || b.publishedAt) - ms(a.publishAt || a.publishedAt));
+}
+const tituloAnteriorCache = () => { const l = videosCanalYt().filter(v => esRecopCanal(v.title)).sort((a, b) => ms(b.publishAt || b.publishedAt) - ms(a.publishAt || a.publishedAt)); return l[0] ? l[0].title : null; };
+async function listasDe(videoId) {
+  const out = []; let page = "";
+  for (let k = 0; k < 6; k++) {
+    const q = new URLSearchParams({ part: "id,snippet", mine: "true", maxResults: "50" }); if (page) q.set("pageToken", page);
+    const r = await fetch("https://www.googleapis.com/youtube/v3/playlists?" + q, { headers: ytAuthHeader() });
+    if (!r.ok) throw new Error("listas " + r.status);
+    const d = await r.json();
+    for (const pl of d.items || []) {
+      const r2 = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?" + new URLSearchParams({ part: "id", playlistId: pl.id, videoId, maxResults: "1" }), { headers: ytAuthHeader() });
+      if (r2.ok && ((await r2.json()).items || []).length) out.push({ id: pl.id, title: (pl.snippet && pl.snippet.title) || pl.id });
+    }
+    page = d.nextPageToken || ""; if (!page) break;
+  }
+  return out;
+}
+export async function subirRecopYt(nn, datos) {
+  const sf = SF(), clave = "recop:" + nn;
+  if (_enCurso.has(clave)) throw new Error("Ya se está subiendo");
+  if (!sf.ytUpload || !sf.recopSubida) throw new Error("La recopilación se sube desde el PC que la tiene");
+  if (!ytIsConnected() || !(await ytEnsureToken())) throw new Error("Conecta YouTube (el canal de RandomHistorias) en este perfil");
+  const canal = await ytGetChannelStats().catch(() => null);
+  if (canal && canal.id && canal.id !== CANAL_HISTORIAS) throw new Error("Este perfil está conectado a «" + canal.title + "», no a RandomHistorias: vuelve a conectar YouTube y elige RandomHistorias");
+  const cuando = Number(datos.cuando);
+  if (!cuando || cuando < Date.now() + MARGEN) throw new Error("Elige una hora de al menos 45 minutos desde ahora (la subida es larga)");
+  const s = await sf.recopSubida(nn);
+  if (!s || !s.ok) throw new Error((s && s.error) || "No encuentro la recopilación");
+  if (s.youtube && s.youtube.videoId) throw new Error("Esta recopilación ya está programada en YouTube");
+  const enCanal = await recopsCanal();
+  const repe = enCanal.find(v => new RegExp("#" + s.numero + "\\s*$").test(v.title));
+  if (repe) throw new Error("Ya hay en el canal una recopilación #" + s.numero + ": «" + repe.title + "»");
+  // la anterior, con todos sus datos
+  let prev = null;
+  if (enCanal[0]) {
+    const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,status&id=" + enCanal[0].id, { headers: ytAuthHeader() });
+    if (r.ok) prev = ((await r.json()).items || [])[0] || null;
+  }
+  const ps = (prev && prev.snippet) || {}, pst = (prev && prev.status) || {};
+  const titulo = String(datos.titulo || tituloRecop(s.numero, ps.title)).replace(/[<>]/g, "").trim().slice(0, 100);
+  const descripcion = String(datos.descripcion != null ? datos.descripcion : s.descripcion).replace(/[<>]/g, "").slice(0, 4900);
+  const snippet = { title: titulo, description: descripcion, categoryId: ps.categoryId || "20" };
+  if (ps.tags && ps.tags.length) snippet.tags = ps.tags;
+  if (ps.defaultLanguage) snippet.defaultLanguage = ps.defaultLanguage;
+  if (ps.defaultAudioLanguage) snippet.defaultAudioLanguage = ps.defaultAudioLanguage;
+  const status = { privacyStatus: "private", publishAt: new Date(cuando).toISOString(), selfDeclaredMadeForKids: !!(pst.selfDeclaredMadeForKids != null ? pst.selfDeclaredMadeForKids : pst.madeForKids) };
+  for (const k of ["license", "embeddable", "publicStatsViewable", "containsSyntheticMedia"]) if (pst[k] != null) status[k] = pst[k];
+  _enCurso.set(clave, { pct: 0, paso: "Subiendo" }); avisarProgreso();
+  const off = sf.onUploadProgress && sf.onUploadProgress(d => { _enCurso.set(clave, { pct: d.pct, paso: "Subiendo" }); avisarProgreso(); });
+  let videoId;
+  try {
+    const r = await sf.ytUpload({ filePath: s.video, token: ytGetTokens().access_token, meta: { snippet, status } });
+    if (!r || r.error || !r.videoId) throw new Error((r && r.error) || "YouTube no devolvió el vídeo");
+    videoId = r.videoId;
+  } catch (e) {
+    if (off) off(); _enCurso.delete(clave); avisarProgreso();
+    const msg = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+    avisar("No se pudo programar la recopilación", "Recopilación " + nn + ": " + msg.slice(0, 160), "yt-recop-" + nn);
+    throw new Error(msg);
+  }
+  if (off) off();
+  await sf.recopYt(nn, { videoId, cuando: new Date(cuando).toISOString(), titulo, estado: "programada", copiadaDe: prev ? prev.id : null, subida: new Date().toISOString() }).catch(() => {});
+  try { window.dispatchEvent(new Event("rs-recops")); } catch (e) {}
+  avisar("Recopilación programada", "«" + titulo + "» sale el " + fechaLarga(cuando), "yt-recop-" + nn);
+  // de fondo: la miniatura y las listas de la anterior
+  _enCurso.set(clave, { pct: 100, paso: "Miniatura y listas" }); avisarProgreso();
+  (async () => {
+    const faltas = [];
+    const mini = datos.miniatura || s.miniatura;
+    if (mini) {
+      try {
+        const blob = await (await fetch(mini)).blob();
+        try { await ytSetThumbnail(videoId, blob); }
+        catch (e) { const pr = await esperarProcesado(videoId); if (pr === false) throw new Error("YouTube no pudo procesar el vídeo"); await ytSetThumbnail(videoId, blob); }
+      } catch (e) { faltas.push("miniatura: " + (e.message || e)); }
+    } else faltas.push("no hay miniatura en la carpeta");
+    if (prev) {
+      try {
+        for (const l of await listasDe(prev.id)) {
+          const r = await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet", { method: "POST", headers: { ...ytAuthHeader(), "Content-Type": "application/json" },
+            body: JSON.stringify({ snippet: { playlistId: l.id, resourceId: { kind: "youtube#video", videoId } } }) });
+          if (!r.ok) faltas.push("lista «" + l.title + "»");
+        }
+      } catch (e) { faltas.push("listas: " + (e.message || e)); }
+    }
+    _enCurso.delete(clave); avisarProgreso();
+    await sf.recopYt(nn, { aviso: faltas.length ? faltas.join("; ").slice(0, 300) : null }).catch(() => {});
+    try { window.dispatchEvent(new Event("rs-recops")); } catch (e) {}
+    if (faltas.length) avisar("Recopilación programada, pero falta algo", faltas.join("; ").slice(0, 160), "yt-recop-mini-" + nn);
+  })();
+  return videoId;
+}
+/** las recopilaciones para el calendario: en el PC que las tiene, las suyas (con miniatura); si no, las que publica ese PC */
+function useRecops(equipos) {
+  const [lista, setLista] = useState(null);
+  useEffect(() => {
+    const sf = SF();
+    if (!sf.recopLista) return;
+    let vivo = true;
+    const cargar = () => sf.recopLista().then(r => { if (vivo && r && r.ok) { setLista(r.recopilaciones || []); guardarRecops(r.recopilaciones); } }).catch(() => {});
+    cargar(); window.addEventListener("rs-recops", cargar);
+    return () => { vivo = false; window.removeEventListener("rs-recops", cargar); };
+  }, []);
+  return useMemo(() => {
+    const propias = (lista || []).filter(r => (r.hecho && r.hecho.montaje) || r.youtube);
+    if (propias.length) return { aqui: true, lista: propias.map(r => ({ nn: r.numero, montada: !!(r.hecho && r.hecho.montaje), yt: r.youtube || null, miniatura: r.miniatura || null, total: r.total || 0, n: (r.historias || []).length })) };
+    const de = (equipos || []).map(e => e.datos && e.datos.ytHistorias && e.datos.ytHistorias.recops).filter(x => Array.isArray(x) && x.length).sort((a, b) => b.length - a.length)[0] || [];
+    return { aqui: false, lista: de.map(r => ({ nn: r.nn, montada: !!r.montada, yt: r.yt || null, miniatura: null, total: 0, n: 0 })) };
+  }, [lista, equipos]);
+}
+const recopCuando = (r) => (r.yt && r.yt.cuando ? ms(r.yt.cuando) : 0);
+const recopSalio = (r) => recopCuando(r) && recopCuando(r) <= Date.now();
+const libresRecop = (recops) => recops.lista.filter(r => r.montada && !(r.yt && r.yt.videoId)).sort((a, b) => a.nn.localeCompare(b.nn));
 
 /* ------------------------------------------------------------------ reconocer los Shorts que ya están en YouTube
  * (4-12, Manu: «que se vea cuáles están ya subidos y que no me los vuelva a proponer»). Se cotejan TODOS los vídeos del
@@ -462,6 +596,8 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
   const [ajustes, setAjustes] = useState(false);
   const pc = !!SF().terminadasLocales;
   const { horas, plantilla, de, lectura, recop } = useHorario(equipos);
+  const recops = useRecops(equipos);
+  const [recopAbierta, setRecopAbierta] = useState(null);   // { t } (un hueco del domingo) o { nn } (una ya programada)
   useEffect(() => {
     const f = () => setEst(terminadasEstado()), g = () => setTic(x => x + 1);
     window.addEventListener("rs-terminadas", f); window.addEventListener("rs-yt-progreso", g);
@@ -474,7 +610,9 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
   const items = useMemo(() => planYt(est.filas, horas, ahora, recop), [est, horas, recop && recop.dia, recop && recop.hora, Math.floor(ahora / 60000)]);   // eslint-disable-line react-hooks/exhaustive-deps
   const libres = useMemo(() => huecos(horas, ahora, dias, recop).filter(t => !items.some(i => i.cuando && enMinuto(i.cuando) === enMinuto(t) && i.estado !== "fuera" && i.estado !== "ya")), [items, horas, dias, recop]);   // eslint-disable-line react-hooks/exhaustive-deps
   // (4-12) el hueco de la recopilación de cada domingo (si un Short ocupa esa hora, manda el Short)
-  const reservas = useMemo(() => huecosRecop(recop, ahora, dias).filter(t => !items.some(i => i.cuando && enMinuto(i.cuando) === enMinuto(t) && i.estado !== "fuera" && i.estado !== "ya")), [items, recop, dias]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const recopsCal = useMemo(() => recops.lista.filter(r => recopCuando(r)).map(r => ({ t: recopCuando(r), r })), [recops]);
+  const reservas = useMemo(() => huecosRecop(recop, ahora, dias).filter(t => !items.some(i => i.cuando && enMinuto(i.cuando) === enMinuto(t) && i.estado !== "fuera" && i.estado !== "ya")
+    && !recopsCal.some(x => isoDia(new Date(x.t)) === isoDia(new Date(t)))), [items, recop, dias, recopsCal]);   // eslint-disable-line react-hooks/exhaustive-deps
   const porProgramar = items.filter(i => i.estado === "propuesto" || i.estado === "error").length;
   const errores = items.filter(i => i.estado === "error");
   const lista = vista === "proximos" ? items.filter(i => i.cuando && i.cuando >= new Date(new Date().setHours(0, 0, 0, 0)).getTime() && i.cuando < ahora + dias * 86400000 && i.estado !== "fuera" && i.estado !== "ya")
@@ -489,8 +627,10 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
     for (const i of lista) { const k = isoDia(new Date(i.cuando)); if (!m.has(k)) m.set(k, []); m.get(k).push({ t: i.cuando, i }); }
     for (const t of libres) { const k = isoDia(new Date(t)); if (!m.has(k)) m.set(k, []); m.get(k).push({ t, libre: true }); }
     for (const t of reservas) { const k = isoDia(new Date(t)); if (!m.has(k)) m.set(k, []); m.get(k).push({ t, libre: true, recop: true }); }
+    const hoy0 = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
+    for (const x of recopsCal) if (x.t >= hoy0 && x.t < ahora + dias * 86400000) { const k = isoDia(new Date(x.t)); if (!m.has(k)) m.set(k, []); m.get(k).push({ t: x.t, rec: x.r }); }
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, l]) => [k, l.sort((a, b) => a.t - b.t)]);
-  }, [vista, lista, libres, reservas]);
+  }, [vista, lista, libres, reservas, recopsCal]);
   const soltar = async (t) => {
     setEncima(null);
     const i = arrastro; setArrastro(null);
@@ -549,10 +689,11 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
       {grupos && grupos.map(([k, l]) => (
         <div key={k} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".05em", marginTop: 4 }}>{nombreDia(l[0].t)}</div>
-          {l.map(x => x.libre
-            ? <div key={"h" + x.t} onDragOver={e => { if (arrastro) { e.preventDefault(); setEncima(x.t); } }} onDragLeave={() => setEncima(y => y === x.t ? null : y)} onDrop={e => { e.preventDefault(); soltar(x.t); }}
+          {l.map(x => x.rec ? <FichaRecop key={"r" + x.rec.nn} x={x} abrir={() => setRecopAbierta({ nn: x.rec.nn })} />
+            : x.libre
+            ? <div key={"h" + x.t} onClick={x.recop ? () => setRecopAbierta({ t: x.t }) : undefined} onDragOver={e => { if (arrastro) { e.preventDefault(); setEncima(x.t); } }} onDragLeave={() => setEncima(y => y === x.t ? null : y)} onDrop={e => { e.preventDefault(); soltar(x.t); }}
                 style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 8px", borderRadius: 10, border: "1px dashed " + (encima === x.t ? "var(--gold)" : x.recop ? COLOR_RECOP : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", color: x.recop ? COLOR_RECOP : "var(--text-3)", fontSize: 12.5 }}>
-                <b style={{ width: 44 }}>{horaDe(x.t)}</b>{x.recop ? <span><b>Recopilación</b> <span style={{ color: "var(--text-3)" }}>· hueco reservado (si no hay, arrastra aquí un Short)</span></span> : "Hueco libre"}</div>
+                <b style={{ width: 44 }}>{horaDe(x.t)}</b>{x.recop ? <span style={{ cursor: "pointer" }}><b>Recopilación</b> <span style={{ color: "var(--text-3)" }}>· {libresRecop(recops).length ? "toca para elegir cuál (" + libresRecop(recops).map(r => r.nn).join(", ") + ")" : "ninguna terminada: si no hay, arrastra aquí un Short"}</span></span> : "Hueco libre"}</div>
             : fila(x.i, x.t))}
         </div>))}
       {grupos && !grupos.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>No hay nada en estos días.</div>}
@@ -561,9 +702,10 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
         {sinHueco > 0 && <span style={{ fontSize: 12, color: "var(--text-3)" }}>{sinHueco} sin hueco todavía</span>}
         {items.some(i => i.estado === "propuesto" && i.cuando >= ahora + dias * 86400000) && <span style={{ fontSize: 12, color: "var(--text-3)" }}>{items.filter(i => i.estado === "propuesto" && i.cuando >= ahora + dias * 86400000).length} propuestos más adelante</span>}
       </div>}
-      {esCal && <CalendarioYt modo={vista} setModo={setVista} items={items} horas={horas} recop={recop} pc={pc} arrastro={arrastro} setArrastro={setArrastro} encima={encima} setEncima={setEncima} soltar={soltar} movible={movible} abrir={setAbierta} />}
+      {esCal && <CalendarioYt modo={vista} setModo={setVista} items={items} horas={horas} recop={recop} recopsCal={recopsCal} abrirRecop={setRecopAbierta} pc={pc} arrastro={arrastro} setArrastro={setArrastro} encima={encima} setEncima={setEncima} soltar={soltar} movible={movible} abrir={setAbierta} />}
       {!grupos && !esCal && lista.map(i => fila(i, i.cuando))}
       {!grupos && !esCal && !lista.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{vista === "errores" ? "Ningún error." : vista === "publicados" ? "Aún no hay ninguno publicado desde aquí." : "Ninguno fuera del plan."}</div>}
+      {recopAbierta && <TarjetaRecop abierta={recopAbierta} recops={recops} recop={recop} pc={pc} toast={toast} onCerrar={() => setRecopAbierta(null)} />}
       {abiertaItem && <TarjetaYt i={abiertaItem} items={items} horas={horas} recop={recop} plantilla={plantilla} pc={pc} toast={toast} onCerrar={() => setAbierta(null)} />}
     </div>);
 }
@@ -586,7 +728,7 @@ function useEstrechoYt(px = 760) {
   }, [q]);
   return e;
 }
-function CalendarioYt({ modo, setModo, items, horas, recop, pc, arrastro, setArrastro, encima, setEncima, soltar, movible, abrir }) {
+function CalendarioYt({ modo, setModo, items, horas, recop, recopsCal, abrirRecop, pc, arrastro, setArrastro, encima, setEncima, soltar, movible, abrir }) {
   const [ancla, setAncla] = useState(() => Date.now());
   const estrecho = useEstrechoYt();
   const ahora = Date.now();
@@ -616,20 +758,22 @@ function CalendarioYt({ modo, setModo, items, horas, recop, pc, arrastro, setArr
       const ocup = new Set(items.filter(i => i.cuando && i.estado !== "fuera").map(i => enMinuto(i.cuando)));
       const n = Math.ceil((fin - ahora) / 86400000) + 1;
       for (const t of huecos(horas, ahora, n, recop)) if (t >= dias[0].getTime() && t < fin && !ocup.has(enMinuto(t))) meter(isoDia(new Date(t)), { t, libre: true });
-      for (const t of huecosRecop(recop, ahora, n)) if (t >= dias[0].getTime() && t < fin && !ocup.has(enMinuto(t))) meter(isoDia(new Date(t)), { t, libre: true, recop: true });
+      for (const t of huecosRecop(recop, ahora, n)) if (t >= dias[0].getTime() && t < fin && !ocup.has(enMinuto(t)) && !recopsCal.some(x => isoDia(new Date(x.t)) === isoDia(new Date(t)))) meter(isoDia(new Date(t)), { t, libre: true, recop: true });
     }
+    for (const x of recopsCal) if (x.t >= dias[0].getTime() && x.t < fin) meter(isoDia(new Date(x.t)), { t: x.t, rec: x.r });
     m.forEach(l => l.sort((a, b) => a.t - b.t));
     return m;
-  }, [items, horas, recop, dias, Math.floor(ahora / 60000)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items, horas, recop, recopsCal, dias, Math.floor(ahora / 60000)]);   // eslint-disable-line react-hooks/exhaustive-deps
   const mover = (d) => setAncla(a => { const x = new Date(a); if (modo === "semana") x.setDate(x.getDate() + 7 * d); else { x.setDate(1); x.setMonth(x.getMonth() + d); } return x.getTime(); });
   const enRango = dias.reduce((n, d) => n + ((porDia.get(isoDia(d)) || []).filter(x => !x.libre).length), 0);
   const color = (i) => (ESTADOS[i.estado] || ESTADOS.propuesto).color;
   const hueco = (x, compacto) => (
-    <div key={"h" + x.t} onDragOver={e => { if (arrastro) { e.preventDefault(); setEncima(x.t); } }} onDragLeave={() => setEncima(y => y === x.t ? null : y)} onDrop={e => { e.preventDefault(); soltar(x.t); }}
+    <div key={"h" + x.t} onClick={x.recop ? (e) => { e.stopPropagation(); abrirRecop({ t: x.t }); } : undefined} onDragOver={e => { if (arrastro) { e.preventDefault(); setEncima(x.t); } }} onDragLeave={() => setEncima(y => y === x.t ? null : y)} onDrop={e => { e.preventDefault(); soltar(x.t); }}
       title={x.recop ? "Hueco de la recopilación. Si este domingo no hay, arrastra aquí un Short." : undefined}
-      style={{ fontSize: compacto ? 10.5 : 11.5, color: x.recop ? COLOR_RECOP : "var(--text-3)", border: "1px dashed " + (encima === x.t ? "var(--gold)" : x.recop ? COLOR_RECOP : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", borderRadius: 7, padding: compacto ? "2px 5px" : "5px 7px" }}>
+      style={{ cursor: x.recop ? "pointer" : undefined, fontSize: compacto ? 10.5 : 11.5, color: x.recop ? COLOR_RECOP : "var(--text-3)", border: "1px dashed " + (encima === x.t ? "var(--gold)" : x.recop ? COLOR_RECOP : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", borderRadius: 7, padding: compacto ? "2px 5px" : "5px 7px" }}>
       <b>{horaDe(x.t)}</b> {x.recop ? "Recopilación" : "libre"}</div>);
   const ficha = (x, compacto) => {
+    if (x.rec) return <FichaRecop key={"r" + x.rec.nn} x={x} compacto={compacto} abrir={(e) => { if (e) e.stopPropagation(); abrirRecop({ nn: x.rec.nn }); }} />;
     const i = x.i, mini = miniDe(i);
     return (
       <div key={i.nombre} draggable={movible(i)} onDragStart={() => setArrastro(i)} onDragEnd={() => { setArrastro(null); setEncima(null); }} onClick={() => abrir(i.nombre)}
@@ -681,9 +825,9 @@ function CalendarioYt({ modo, setModo, items, horas, recop, pc, arrastro, setArr
                   background: k === hoy ? "rgba(212,175,55,0.06)" : "var(--card-2)", border: "1px solid " + (k === hoy ? "var(--gold)" : "var(--border)") }}>
                 <div style={{ fontSize: 11, fontWeight: 800, color: k === hoy ? "var(--gold)" : "var(--text-2)" }}>{d.getDate()}</div>
                 {estrecho
-                  ? <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>{rec && <span style={{ width: 7, height: 7, borderRadius: 2, border: "1px dashed " + COLOR_RECOP, boxSizing: "border-box" }} />}{shorts.slice(0, 6).map(x => <span key={x.i.nombre} style={{ width: 7, height: 7, borderRadius: 2, background: color(x.i) }} />)}
+                  ? <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>{shorts.filter(x => x.rec).map(x => <span key={"r" + x.rec.nn} style={{ width: 7, height: 7, borderRadius: 2, background: COLOR_RECOP }} />)}{rec && <span style={{ width: 7, height: 7, borderRadius: 2, border: "1px dashed " + COLOR_RECOP, boxSizing: "border-box" }} />}{shorts.filter(x => x.i).slice(0, 6).map(x => <span key={x.i.nombre} style={{ width: 7, height: 7, borderRadius: 2, background: color(x.i) }} />)}
                       {shorts.length > 6 && <span style={{ fontSize: 9, color: "var(--text-3)" }}>+{shorts.length - 6}</span>}</div>
-                  : <>{rec && hueco(rec, true)}{shorts.slice(0, 3).map(x => <div key={x.i.nombre} onClick={e => { e.stopPropagation(); abrir(x.i.nombre); }}>{ficha(x, true)}</div>)}
+                  : <>{rec && hueco(rec, true)}{shorts.slice(0, 3).map(x => x.rec ? ficha(x, true) : <div key={x.i.nombre} onClick={e => { e.stopPropagation(); abrir(x.i.nombre); }}>{ficha(x, true)}</div>)}
                       {shorts.length > 3 && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>+{shorts.length - 3} más</div>}
                       {libresDia > 0 && !shorts.length && <div style={{ fontSize: 10.5, color: "var(--text-3)" }}>{libresDia === 1 ? "1 hueco libre" : libresDia + " huecos libres"}</div>}</>}
               </div>);
@@ -692,6 +836,124 @@ function CalendarioYt({ modo, setModo, items, horas, recop, pc, arrastro, setArr
         {estrecho && <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Toca un día para ver su semana.</div>}
       </>}
     </div>);
+}
+
+/** (4-12) una recopilación en el calendario */
+function FichaRecop({ x, compacto, abrir }) {
+  const r = x.rec, salio = recopSalio(r), id = r.yt && r.yt.videoId;
+  return (
+    <div onClick={abrir} title={"Recopilación " + r.nn + (r.yt && r.yt.titulo ? " · " + r.yt.titulo : "")}
+      style={{ display: "flex", gap: 6, alignItems: "center", padding: compacto ? "2px 4px" : 5, borderRadius: 7, cursor: "pointer", minWidth: 0, background: "var(--card)", border: "1px solid var(--border)", borderLeft: "3px solid " + COLOR_RECOP }}>
+      {!compacto && (id ? <img src={miniVideo(id)} alt="" loading="lazy" style={{ width: 54, height: 30, objectFit: "cover", borderRadius: 4, flex: "none" }} /> : <span style={{ width: 54, height: 30, borderRadius: 4, background: "#111", flex: "none" }} />)}
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ fontSize: compacto ? 10.5 : 11, fontWeight: 800, color: COLOR_RECOP, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{horaDe(x.t)} · {salio ? "Publicada" : "Programada"}</div>
+        <div style={{ fontSize: compacto ? 10.5 : 11.5, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Recopilación {r.nn}</div>
+      </div>
+    </div>);
+}
+const minutos = (s) => (s ? Math.round(s / 60) + " min" : "");
+/** (4-12) el hueco del domingo: elegir una recopilación terminada y programarla; o ver la que ya está */
+function TarjetaRecop({ abierta, recops, recop, pc, toast, onCerrar }) {
+  const ya = abierta.nn ? recops.lista.find(r => r.nn === abierta.nn) : null;
+  const libres = libresRecop(recops);
+  const [nn, setNn] = useState(() => (ya ? null : libres.length === 1 ? libres[0].nn : null));
+  const [sub, setSub] = useState(null);           // lo de recopSubida
+  const [titulo, setTitulo] = useState("");
+  const [desc, setDesc] = useState("");
+  const [cuando, setCuando] = useState(() => abierta.t || huecosRecop(recop, Date.now() + MARGEN, 14)[0] || null);
+  const [ocupado, setOcupado] = useState("");
+  const [, setTic] = useState(0);
+  const sePuede = recops.aqui && !!SF().recopSubida;
+  useEffect(() => { const g = () => setTic(x => x + 1); window.addEventListener("rs-yt-progreso", g); return () => window.removeEventListener("rs-yt-progreso", g); }, []);
+  useEffect(() => {
+    if (!nn || !sePuede) { setSub(null); return; }
+    let vivo = true; setSub({ cargando: true });
+    SF().recopSubida(nn).then(s => { if (!vivo) return; setSub(s); if (s && s.ok) { setTitulo(tituloRecop(s.numero, tituloAnteriorCache())); setDesc(s.descripcion || ""); } }).catch(e => vivo && setSub({ ok: false, error: e.message }));
+    return () => { vivo = false; };
+  }, [nn, sePuede]);
+  const prog = progresoYt("recop:" + (nn || (ya && ya.nn)));
+  const fecha = cuando ? isoDia(new Date(cuando)) : "", hora = cuando ? horaDe(cuando) : "";
+  const ponerFecha = (d, h) => { if (!d || !h) return; const t = new Date(d + "T" + h + ":00").getTime(); if (t) setCuando(t); };
+  const programar = async () => {
+    setOcupado("Empezando la subida…");
+    try {
+      const p = subirRecopYt(nn, { cuando, titulo, descripcion: desc });
+      toast && toast("Subiendo la recopilación " + nn + ": puedes cerrar esto, sigue sola (avisa al acabar)");
+      await p; toast && toast("Recopilación " + nn + " programada para el " + fechaLarga(cuando)); onCerrar();
+    } catch (e) { toast && toast("No se pudo: " + e.message); setOcupado(""); }
+  };
+  const caja = { width: 620, maxWidth: "100%", maxHeight: "94vh", overflowY: "auto", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16, padding: 16, display: "flex", flexDirection: "column", gap: 12, boxSizing: "border-box" };
+  let cuerpo;
+  if (ya) {
+    const id = ya.yt && ya.yt.videoId;
+    cuerpo = <>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
+        {id ? <img src={miniVideo(id)} alt="" style={{ width: 200, maxWidth: "100%", aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 10 }} /> : ya.miniatura && <img src={ya.miniatura} alt="" style={{ width: 200, maxWidth: "100%", borderRadius: 10 }} />}
+        <div style={{ flex: 1, minWidth: 200, display: "flex", flexDirection: "column", gap: 6, fontSize: 13 }}>
+          <b>{(ya.yt && ya.yt.titulo) || "Recopilación " + ya.nn}</b>
+          <span style={{ color: "var(--text-2)" }}>{recopSalio(ya) ? "Salió el " : "Sale el "}{fechaLarga(recopCuando(ya))}</span>
+          {ya.yt && ya.yt.aviso && <span style={{ color: "var(--gold)", fontSize: 12 }}>Falta: {ya.yt.aviso}</span>}
+          {prog && <span style={{ color: "var(--gold)", fontSize: 12 }}>{prog.paso}{prog.pct < 100 ? " " + prog.pct + "%" : "…"}</span>}
+          {id && <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12.5 }}>
+            <a href={urlLargo(id)} target="_blank" rel="noreferrer" style={{ color: "#60a5fa", fontWeight: 700 }}>Ver en YouTube</a>
+            <a href={"https://studio.youtube.com/video/" + id + "/edit"} target="_blank" rel="noreferrer" style={{ color: "var(--gold)" }}>Abrir en YouTube Studio</a></div>}
+          <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>Para cambiar la hora, el título o la miniatura, hazlo en YouTube Studio.</span>
+        </div>
+      </div></>;
+  } else if (!libres.length) {
+    cuerpo = <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5 }}>No hay ninguna recopilación terminada sin subir. Cuando montes la siguiente, saldrá aquí. Si este domingo no hay, arrastra un Short a este hueco.</div>;
+  } else {
+    cuerpo = <>
+      <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>Elige cuál sale{libres.length === 1 ? " (solo hay una terminada)" : ""}:</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        {libres.map(r => <button key={r.nn} onClick={() => setNn(r.nn)} disabled={!!ocupado}
+          style={{ display: "flex", gap: 10, alignItems: "center", textAlign: "left", padding: 6, borderRadius: 10, background: "var(--card-2)", border: "2px solid " + (nn === r.nn ? COLOR_RECOP : "var(--border)") }}>
+          {r.miniatura ? <img src={r.miniatura} alt="" style={{ width: 96, aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 6, flex: "none" }} /> : <span style={{ width: 96, aspectRatio: "16 / 9", borderRadius: 6, background: "#111", flex: "none" }} />}
+          <span style={{ minWidth: 0 }}><b style={{ fontSize: 13.5 }}>Recopilación {r.nn}</b>
+            <span style={{ display: "block", fontSize: 11.5, color: "var(--text-3)" }}>{[r.n ? r.n + " historias" : "", minutos(r.total), "sale como «#" + parseInt(r.nn, 10) + "»"].filter(Boolean).join(" · ")}</span></span>
+        </button>)}
+      </div>
+      {!sePuede && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Se programa desde el PC que tiene las recopilaciones.</div>}
+      {sePuede && nn && sub && sub.cargando && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Leyendo la recopilación {nn}…</div>}
+      {sePuede && nn && sub && sub.ok === false && <div style={{ fontSize: 12.5, color: "var(--red)" }}>{sub.error}</div>}
+      {sePuede && nn && sub && sub.ok && <>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>Título <span style={{ fontSize: 11, color: "var(--text-3)" }}>{titulo.length}/100</span>
+          <input value={titulo} onChange={e => setTitulo(e.target.value)} maxLength={100} style={campo} disabled={!!ocupado} /></label>
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>Descripción
+          <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={9} maxLength={4900} style={{ ...campo, resize: "vertical", fontSize: 12 }} disabled={!!ocupado} /></label>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <div style={{ fontSize: 12.5, display: "flex", flexDirection: "column", gap: 4 }}>Miniatura
+            {sub.miniatura ? <img src={sub.miniatura} alt="" style={{ width: 200, aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 8 }} /> : <span style={{ color: "var(--red)" }}>No hay miniatura en la carpeta</span>}</div>
+          <div style={{ display: "flex", gap: 8, flex: 1, minWidth: 220 }}>
+            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, flex: 1 }}>Día
+              <input type="date" value={fecha} min={isoDia(new Date())} onChange={e => ponerFecha(e.target.value, hora)} style={campo} disabled={!!ocupado} /></label>
+            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, flex: 1 }}>Hora
+              <input type="time" value={hora} onChange={e => ponerFecha(fecha, e.target.value)} style={campo} disabled={!!ocupado} /></label>
+          </div>
+        </div>
+        <div style={{ fontSize: 11.5, color: "var(--text-3)", lineHeight: 1.45 }}>
+          Lo demás se copia de la última recopilación del canal{tituloAnteriorCache() ? " («" + tituloAnteriorCache() + "»)" : ""}: categoría, etiquetas, idioma, audiencia, licencia y las listas de reproducción en las que esté.
+          Se sube ahora en privado ({(sub.tamano / 1073741824).toFixed(1)} GB) y YouTube la publica sola a esa hora.
+        </div>
+      </>}
+    </>;
+  }
+  return ReactDOM.createPortal(
+    <div onClick={ocupado ? undefined : onCerrar} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
+      <div onClick={e => e.stopPropagation()} style={caja}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline" }}>
+          <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 16 }}>{ya ? "Recopilación " + ya.nn : "Recopilación del " + (cuando ? nombreDia(cuando).toLowerCase() + " · " + horaDe(cuando) : "domingo")}</div>
+          <span style={{ fontSize: 11, fontWeight: 700, color: COLOR_RECOP }}>{ya ? (recopSalio(ya) ? "Publicada" : "Programada") : "Hueco reservado"}</span>
+        </div>
+        {cuerpo}
+        {prog && !ya && <div style={{ fontSize: 12.5, color: "var(--gold)" }}>{prog.paso}{prog.pct < 100 ? " " + prog.pct + "%" : "…"}</div>}
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>
+          {ocupado && <span style={{ fontSize: 12, color: "var(--gold)", marginRight: "auto" }}>{ocupado}</span>}
+          <button onClick={onCerrar} style={boton}>{ocupado ? "Seguir de fondo" : "Cerrar"}</button>
+          {!ya && sePuede && nn && sub && sub.ok && !prog && <button onClick={programar} disabled={!!ocupado || !cuando} className="grad-gold" style={{ fontSize: 13, fontWeight: 700, padding: "8px 16px", borderRadius: 9, color: "#000" }}>Programar</button>}
+        </div>
+      </div>
+    </div>, document.body);
 }
 
 /** (4-12) cómo se leyó el canal: si no fue entero, lo que sale «sin subir» está SIN COMPROBAR */
@@ -836,8 +1098,9 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
           <div style={{ flex: 1, minWidth: 220, display: "flex", flexDirection: "column", gap: 8 }}>
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>Título <span style={{ fontSize: 11, color: "var(--text-3)" }}>{titulo.length}/100</span>
               <input value={titulo} onChange={e => setTitulo(e.target.value)} maxLength={100} style={campo} disabled={!!ocupado || (fijo && !editaYt)} /></label>
-            <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>Descripción
-              <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={5} maxLength={4900} style={{ ...campo, resize: "vertical" }} disabled={!!ocupado || (fijo && !editaYt)} /></label>
+            {desc ? <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>Descripción <span style={{ fontSize: 11, color: "var(--text-3)" }}>los Shorts van sin descripción: bórrala si no la quieres</span>
+              <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={3} maxLength={4900} style={{ ...campo, resize: "vertical" }} disabled={!!ocupado || (fijo && !editaYt)} /></label>
+              : <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Sin descripción (los Shorts no llevan)</div>}
             <div style={{ display: "flex", gap: 8 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, flex: 1 }}>Día
                 <input type="date" value={fecha} min={isoDia(new Date())} onChange={e => ponerFecha(e.target.value, hora)} style={campo} disabled={!!ocupado || (fijo && !editaYt)} /></label>
@@ -921,7 +1184,6 @@ function ElegirVideo({ i, items, onElegido, onCerrar }) {
 /** Ajustes → YouTube (en el PC): el horario, la plantilla y lo que le toca hacer a Manu una vez en Google. */
 export function AjustesYoutube({ toast }) {
   const [horas, setHoras] = useState(() => horasYt());
-  const [plant, setPlant] = useState(() => plantillaYt());
   const [nueva, setNueva] = useState("12:10");
   const [recop, setRecop] = useState(() => recopYt());
   const cambiarRecop = (r) => { const v = guardarRecopYt(r); setRecop(v); try { window.dispatchEvent(new Event("rs-yt-horario")); } catch (e) {} toast && toast(v ? "Recopilación: los " + DIAS_LARGOS[v.dia] + " a las " + v.hora : "Sin hueco para la recopilación"); };
@@ -954,8 +1216,7 @@ export function AjustesYoutube({ toast }) {
         </div>
         <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Si esa semana no hay recopilación, arrastra un Short a su hueco en el calendario.</div>
       </div>
-      <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5 }}>Descripción de plantilla <span style={{ fontSize: 11, color: "var(--text-3)" }}>{"{titulo}"} se cambia por el título del Short</span>
-        <textarea value={plant} onChange={e => setPlant(e.target.value)} onBlur={() => { guardarPlantillaYt(plant); try { window.dispatchEvent(new Event("rs-yt-horario")); } catch (e) {} }} rows={4} style={{ ...campo, resize: "vertical" }} /></label>
+      <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>Los Shorts se suben solo con su título y su miniatura, sin descripción. La descripción solo la llevan las recopilaciones (la que se hace al montarlas).</div>
       <details style={{ fontSize: 12.5, color: "var(--text-2)" }}>
         <summary style={{ cursor: "pointer", fontWeight: 700, color: "var(--text)" }}>Lo que hay que hacer una vez en Google (lo haces tú)</summary>
         <ol style={{ margin: "8px 0 0 18px", display: "flex", flexDirection: "column", gap: 6, lineHeight: 1.45 }}>
