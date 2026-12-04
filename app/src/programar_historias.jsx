@@ -682,6 +682,24 @@ export function LecturaCanal({ l }) {
       {otro && <b style={{ color: "var(--red)" }}> · el permiso de YouTube es de «{l.conectado.title}», no de RandomHistorias</b>}
     </div>);
 }
+/** (4-12) La barra de cifras del Calendario en el perfil RandomHistorias: los Shorts de verdad (no las fichas del planificador) */
+export function CifrasHistorias() {
+  const [est, setEst] = useState(() => terminadasEstado());
+  useEffect(() => { const f = () => setEst(terminadasEstado()); window.addEventListener("rs-terminadas", f); return () => window.removeEventListener("rs-terminadas", f); }, []);
+  const items = planYt(est.filas, horasYt());
+  const n = (fn) => items.filter(fn).length;
+  const datos = [
+    ["Shorts", items.length, "var(--text-2)"],
+    ["publicados", n(i => i.estado === "publicado" || i.estado === "ya" || (i.estado === "programado" && i.cuando && i.cuando <= Date.now())), ESTADOS.publicado.color],
+    ["programados", n(i => i.estado === "programado" && (!i.cuando || i.cuando > Date.now())), ESTADOS.programado.color],
+    ["esperando al portátil", n(i => i.estado === "pedido" || i.estado === "subiendo"), ESTADOS.pedido.color],
+    ["sin subir", n(i => i.estado === "propuesto" || i.estado === "error"), ESTADOS.propuesto.color],
+  ];
+  return (
+    <div className="rs-kpis" style={{ marginBottom: 18 }}>
+      {datos.map(([t, v, c]) => <span key={t} className="kpi"><span className="punto" style={{ background: c }} /><b>{v}</b>{t}</span>)}
+    </div>);
+}
 function EstadoCanal({ pc }) {
   const [canal, setCanal] = useState(null);
   useEffect(() => {

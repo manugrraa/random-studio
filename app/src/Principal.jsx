@@ -28,6 +28,7 @@ import { TasksView, dailyDayKey, weekKey } from "./tareas";
 import { ExpandCtx, VideoModal, YouTubeUploadModal, inputStyle } from "./videos";
 import { ScheduledView, StatsView, TrashView } from "./youtube";
 import { RedStats, RED } from "./redes";
+import { CifrasHistorias, esPerfilHistorias } from "./programar_historias";
 // (5/11, él: "en estadísticas haz un apartado para cada red social"): YouTube, Instagram y TikTok
 function EstadisticasRedes({ videos, goals, onConnect, toast }) {
   const [red, setRed] = React.useState(() => { try { return localStorage.getItem("rds_stats_red") || "youtube"; } catch(e){ return "youtube"; } });
@@ -1283,7 +1284,8 @@ export function App() {
       {/* MAIN */}
       <main className="app-main">
         <ExpandCtx.Provider value={cardsExpanded}>
-        {["calendar","kanban","scheduled"].includes(view) && <StatStrip videos={videos}/>}
+        {/* (4-12) en RandomHistorias, el Calendario cuenta sus Shorts en YouTube, no las fichas del planificador */}
+        {["calendar","kanban","scheduled"].includes(view) && (view==="calendar" && esPerfilHistorias() ? <CifrasHistorias/> : <StatStrip videos={videos}/>)}
         {view==="kanban" && (
           <div style={{position:"relative",marginBottom:16,maxWidth:340}}>
             <span style={{position:"absolute",left:13,top:"50%",transform:"translateY(-50%)",color:"var(--text-3)",display:"flex"}}>{Icons.search}</span>
