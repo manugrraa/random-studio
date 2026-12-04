@@ -216,6 +216,10 @@ La subida de verdad no se ha probado: necesita el permiso del canal y su OK.
 - Probado con los 67 títulos reales: casan los 7 que faltaban (MUERTOS, LLUEVE, PROHIBIDO EL COLOR, PELO DORADO, OJOS VENDADOS, FUEGO POR LAS MANOS y RÍES), y ningún vídeo del canal queda sin su Short. Los 7 se marcaron ya en `terminadas` (con la fecha real de cada vídeo).
 - Siguen sin subir de verdad 10: MONSTRUOS LLEVAN MÁSCARA, CABRAS FUERA DE NOCHE, SI OYES SILBAR DE NOCHE (su vídeo «AQUÍ NADIE PUEDE SILBAR DE NOCHE!» es de otra Terminada), SÉPTIMA ESFERA, CÉSPED, HUEVO, CHARCOS, PUERTA ROSA, RITMO y NO TE QUEDES EN CASA.
 
+**Corrección 4.40.3 (4-12):**
+- «No se pudo leer la lista: Supabase 400 PGRST102 All object keys must match». Era la escritura en lote de `terminadas_poner` (backend `api/pedidos.js`): las filas nuevas llevan `mini` y las que ya estaban no (no se lee para no bajarla). Ahora se escribe un lote por cada juego de claves, y el error dice «guardar terminadas (N de M)». No se rellena con null: borraría las miniaturas.
+- La barra de cifras del Calendario, en el perfil RandomHistorias, cuenta sus Shorts (`CifrasHistorias`: publicados, programados, esperando al portátil y sin subir), no las fichas del planificador.
+
 **Terminadas:**
 - marca «SUBIDO · fecha» (azul) o «PROGRAMADO · fecha hora» (verde) en cada Short;
 - filtro «Subidos / Sin subir»;
