@@ -14,6 +14,7 @@ import { VideoDrive } from "./drive_video";
 import { Recopilaciones } from "./recopilaciones";
 import { ProgramarShort } from "./redes";
 import { AjustesYoutube, ProgramarHistorias, detectarSubidos, subidoYt, urlVideo } from "./programar_historias";
+import { lecturaCanalYt } from "./yt_horario";
 
 /* ============================ HISTORIAS (v3.21; v3.30 estudio completo) ============================
  * Todo el proceso de RandomHistorias dentro del Studio, con una «carpeta» por historia:
@@ -439,7 +440,7 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <div className="rs-seg rh-desliza" style={{ maxWidth: "100%" }}>{chip("todas", "Todas")}{chip("sin", "Sin recopilación")}{chip("sinMontar", "Recopilación sin montar")}{chip("borrables", "Se pueden borrar")}</div>
-          {usarServidor && <div className="rs-seg">{[["todas", "YouTube: todas"], ["subidos", "Subidos"], ["sinSubir", "Sin subir"]].map(([k, t]) =>
+          {usarServidor && <div className="rs-seg">{[["todas", "YouTube: todas"], ["subidos", "Subidos"], ["sinSubir", (lecturaCanalYt() || {}).completo === false ? "Sin subir (sin comprobar)" : "Sin subir"]].map(([k, t]) =>
             <button key={k} onClick={() => setFiltroYt(k)} className={filtroYt === k ? "on" : ""}>{t}{k !== "todas" ? " · " + cuentaYt[k] : ""}</button>)}</div>}
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por título o número…"
             style={{ flex: 1, minWidth: 180, fontSize: 13, padding: "8px 10px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
