@@ -618,7 +618,7 @@ function ListaVirales({ virales, generando, onCrear, onPoner, estrecho }) {
   const btn = (prim) => ({ fontSize: 12, fontWeight: 700, borderRadius: 8, padding: "6px 10px", border: "1px solid " + (prim ? "var(--gold)" : "var(--border)"), color: prim ? "var(--gold)" : "var(--text-2)" });
   const botones = (v) => <>
     {v.estado === "usado" ? <span style={{ fontSize: 11.5, fontWeight: 700, color: "#4ade80" }}>Con idea</span>
-      : <button disabled={generando} onClick={(e) => { e.stopPropagation(); onCrear(v); }} style={{ ...btn(true), opacity: generando ? .5 : 1, flex: estrecho ? 1 : "none" }} title="Claude crea una idea completa sobre este viral (sale en Ideas)">{Icons.sparkles} Crear idea</button>}
+      : <button onClick={(e) => { e.stopPropagation(); onCrear(v); }} style={{ ...btn(true), flex: estrecho ? 1 : "none" }} title="Claude crea una idea completa sobre este viral (sale en Ideas). Si ya está pensando otras, se pone en la cola">{Icons.sparkles} Crear idea</button>}
     {v.estado === "descartado"
       ? <button onClick={(e) => { e.stopPropagation(); onPoner(v, "nuevo"); }} style={btn(false)}>Recuperar</button>
       : v.estado !== "usado" && <button onClick={(e) => { e.stopPropagation(); onPoner(v, "descartado"); }} style={btn(false)}>Descartar</button>}
@@ -656,10 +656,55 @@ function ListaVirales({ virales, generando, onCrear, onPoner, estrecho }) {
     </div>);
 }
 
+/* (4-12, Manu: «que se pueda mandar ideas y se pongan en cola… y que se vayan haciendo») lo que Claude está pensando y lo
+ * que espera detrás, con una × para quitar lo que aún no ha empezado. cola = { pensando: [{ id, titulo, detalle }],
+ * esperan: [{ id, titulo }], espera (hasta cuándo para el límite de Claude), onQuitar(id) } */
+function ColaIdeas({ cola }) {
+  const pensando = cola.pensando || [], esperan = cola.esperan || [];
+  const hora = (ms) => new Date(ms).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div style={{ flexBasis: "100%", display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+      {cola.espera > 0 && <div style={{ fontSize: 12.5, fontWeight: 700, color: "#F59E0B" }}>Límite de Claude: la cola sigue sola a las {hora(cola.espera)}</div>}
+      {pensando.map(x => <div key={x.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>Claude está pensando: <b style={{ color: "var(--gold)" }}>{x.titulo}</b>{x.detalle ? <span style={{ color: "var(--text-3)" }}> · {x.detalle}</span> : null}</div>
+        <Barra />
+      </div>)}
+      {esperan.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 12, color: "var(--text-3)" }}>
+        <span style={{ fontWeight: 700 }}>En cola ({esperan.length}):</span>
+        {esperan.map((x, n) => <span key={x.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, border: "1px solid var(--border)", borderRadius: 99, padding: "3px 4px 3px 10px", color: "var(--text-2)", background: "var(--card-2)", maxWidth: "100%" }}>
+          <span style={{ color: "var(--text-3)", fontWeight: 700 }}>{n + 1}</span>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.titulo}</span>
+          {cola.onQuitar && <button onClick={() => cola.onQuitar(x.id)} title="Quitar de la cola" aria-label={"Quitar «" + x.titulo + "» de la cola"}
+            style={{ width: 20, height: 20, borderRadius: 99, color: "var(--text-3)", fontSize: 14, lineHeight: 1, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>×</button>}
+        </span>)}
+      </div>}
+    </div>);
+}
+
+/* (4-12, Manu: «las ideas que ya estén hechas y que los vídeos estén hechos deben irse a una carpeta Hechas… si no se
+ * acumulan y es difícil navegar») qué Shorts están terminados (la lista compartida de Terminadas), para separar las ideas */
+function useTerminadasIdeas() {
+  const [est, setEst] = useState(() => terminadasEstado());
+  useEffect(() => {
+    const f = () => setEst(terminadasEstado());
+    window.addEventListener("rs-terminadas", f);
+    Promise.resolve(sincronizarTerminadas()).catch(() => {}).finally(f);
+    return () => window.removeEventListener("rs-terminadas", f);
+  }, []);
+  return useMemo(() => {
+    const ids = new Set(), titulos = new Set();
+    for (const f of [...(est.filas || []), ...(est.locales || [])]) {
+      if (f.historia_id) { ids.add(f.historia_id); const sl = f.historia_id.slice(3); if (sl && sl !== "historia") ids.add("~" + sl); }
+      const t = norm(String(f.nombre || "").replace(/^\d+\s*[-_.]\s*/, "")); if (t) titulos.add(t);
+    }
+    return { ids, titulos };
+  }, [est]);
+}
+
 /* (29-11, Fase 5; 1-12 también en el móvil) LA PANTALLA DE IDEAS, igual en el PC y en el móvil: categorías (y dentro de
  * Anime, un apartado por anime), estado, orden, la lista desplegable y los botones de pedir 2 ideas por tipo. Los datos y
  * las acciones los pone quien la usa: el PC con su disco (Ideas) y el móvil con la nube y la cola (IdeasRemotas). */
-function IdeasUI({ ideas, virales, generando, pista, setPista, onGenerar, onCrear, onPoner, onCrearViral, onPonerViral, enviando, info, extra }) {
+function IdeasUI({ ideas, virales, cola, pista, setPista, onGenerar, onCrear, onPoner, onCrearViral, onPonerViral, enviando, info, extra }) {
   const estrecho = useEstrecho();
   const [filtro, setFiltro] = useState("todas");
   const [tipoF, setTipoF] = useState(() => { try { return localStorage.getItem("rds_ideas_tipo") || "anime"; } catch (e) { return "anime"; } });
@@ -667,8 +712,30 @@ function IdeasUI({ ideas, virales, generando, pista, setPista, onGenerar, onCrea
   const [orden, setOrden] = useState("nuevas");
   const [abiertas, setAbiertas] = useState({});
   useEffect(() => { try { localStorage.setItem("rds_ideas_tipo", tipoF); } catch (e) {} }, [tipoF]);
-  const deEstado = (i) => filtro === "todas" ? !["descartada", "usada"].includes(i.estado) : i.estado === filtro;
   const lista = ideas || [];
+  // (4-12) las que ya tienen historia van a «En marcha» y, con el vídeo terminado, a «Hechas»; fuera de las categorías.
+  // La copia «p123» que hacían los pedidos de la cola y la idea de verdad «En la cola» se juntan por el título.
+  const term = useTerminadasIdeas();
+  const historiaPorTitulo = {};
+  for (const i of lista) if (i.historia && i.titulo) historiaPorTitulo[norm(i.titulo)] = i.historia;
+  const historiaDe = (i) => i.historia || historiaPorTitulo[norm(i.titulo)] || "";
+  const carpeta = (i) => {
+    if (i.estado !== "usada" && i.estado !== "en_cola") return "";
+    const h = historiaDe(i);
+    const hecha = (h && (term.ids.has(h) || term.ids.has("~" + h.slice(3)))) || term.titulos.has(norm(i.titulo));
+    return hecha ? "hechas" : "marcha";
+  };
+  const deCarpeta = (k) => {
+    const vistas = new Map();
+    for (const i of lista) {
+      if (carpeta(i) !== k) continue;
+      const t = norm(i.titulo), y = vistas.get(t);
+      if (!y || (!y.historia && i.historia)) vistas.set(t, i);
+    }
+    return [...vistas.values()];
+  };
+  const enMarcha = deCarpeta("marcha"), hechas = deCarpeta("hechas");
+  const deEstado = (i) => filtro === "todas" ? !["descartada", "usada", "en_cola"].includes(i.estado) : i.estado === filtro;
   // (30-11, él: «hay dos Attack on Titan y dos Dragon Ball»): Claude pone el anime con una explicación distinta entre
   // paréntesis en cada idea; se agrupan por el nombre sin paréntesis y sin mirar mayúsculas (se enseña el primero que sale)
   const canon = {};
@@ -678,7 +745,9 @@ function IdeasUI({ ideas, virales, generando, pista, setPista, onGenerar, onCrea
   const animes = [...new Set(lista.filter(i => tipoIdea(i) === "anime").map(nombreAnime))]
     .filter(a => a === animeF || cuenta(i => tipoIdea(i) === "anime" && nombreAnime(i) === a) > 0)   // (los que no tienen ninguna por mirar, fuera)
     .sort((a, b) => a === "Otros animes" ? 1 : b === "Otros animes" ? -1 : a.localeCompare(b, "es"));
-  const vis = lista.filter(i => deEstado(i) && (tipoF === "*" || (tipoF === "" ? !tipoIdea(i) : tipoIdea(i) === tipoF)) && (tipoF !== "anime" || !animeF || nombreAnime(i) === animeF))
+  const enCarpeta = tipoF === "marcha" || tipoF === "hechas";
+  const vis = enCarpeta ? (tipoF === "marcha" ? enMarcha : hechas).slice().sort((a, b) => (Number(b.cambio) || Date.parse(b.fecha) || 0) - (Number(a.cambio) || Date.parse(a.fecha) || 0))
+    : lista.filter(i => deEstado(i) && (tipoF === "*" || (tipoF === "" ? !tipoIdea(i) : tipoIdea(i) === tipoF)) && (tipoF !== "anime" || !animeF || nombreAnime(i) === animeF))
     .slice().sort((a, b) => orden === "viejas" ? String(a.fecha).localeCompare(String(b.fecha)) : orden === "guardadas" ? (b.estado === "guardada") - (a.estado === "guardada") || String(b.fecha).localeCompare(String(a.fecha)) : String(b.fecha).localeCompare(String(a.fecha)));
   // las categorías: en el PC, barra lateral; en el móvil, una fila de chips que se desliza
   const cats = [
@@ -687,6 +756,8 @@ function IdeasUI({ ideas, virales, generando, pista, setPista, onGenerar, onCrea
     ...(lista.some(i => !tipoIdea(i)) ? [["", "Sin categoría", cuenta(i => !tipoIdea(i)), null]] : []),
     ["*", "Todas", cuenta(() => true), null],
     ["virales", "Virales", (virales || []).filter(v => (v.estado || "nuevo") === "nuevo").length, "#fb923c"],
+    ["marcha", "En marcha", enMarcha.length, "var(--gold)"],
+    ["hechas", "Hechas", hechas.length, "var(--green)"],
   ];
   const apartado = (k, txt, n, color, sub) => (
     <button key={k + (sub || "")} onClick={() => { setTipoF(k); setAnimeF(sub || ""); }}
@@ -697,13 +768,11 @@ function IdeasUI({ ideas, virales, generando, pista, setPista, onGenerar, onCrea
       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{txt}</span><span style={{ color: "var(--text-3)", fontWeight: 600 }}>{n}</span>
     </button>);
   const selIdeas = { background: "var(--card-2)", border: "1px solid var(--border)", borderRadius: 9, padding: "8px 10px", color: "var(--text)", fontSize: 12.5, fontWeight: 600, minWidth: 0 };
-  const tituloVista = tipoF === "virales" ? "Virales" : tipoF === "*" ? "Todas" : tipoF === "" ? "Sin categoría" : tipoF === "anime" && animeF ? animeF : (TIPOS_IDEA[tipoF] || { txt: "" }).txt.charAt(0) + (TIPOS_IDEA[tipoF] || { txt: "" }).txt.slice(1).toLowerCase();
-  const filtros = tipoF !== "virales" && <>
+  const tituloVista = tipoF === "virales" ? "Virales" : tipoF === "marcha" ? "En marcha" : tipoF === "hechas" ? "Hechas" : tipoF === "*" ? "Todas" : tipoF === "" ? "Sin categoría" : tipoF === "anime" && animeF ? animeF : (TIPOS_IDEA[tipoF] || { txt: "" }).txt.charAt(0) + (TIPOS_IDEA[tipoF] || { txt: "" }).txt.slice(1).toLowerCase();
+  const filtros = tipoF !== "virales" && !enCarpeta && <>
     <select value={filtro} onChange={e => setFiltro(e.target.value)} aria-label="Estado de las ideas" style={selIdeas}>
       <option value="todas">Estado: por mirar</option>
       <option value="guardada">Estado: guardadas</option>
-      <option value="en_cola">Estado: en la cola</option>
-      <option value="usada">Estado: ya creadas</option>
       <option value="descartada">Estado: descartadas</option>
     </select>
     <select value={orden} onChange={e => setOrden(e.target.value)} aria-label="Orden" style={selIdeas}>
@@ -716,13 +785,12 @@ function IdeasUI({ ideas, virales, generando, pista, setPista, onGenerar, onCrea
       <div style={{ ...tarjeta, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", ...(estrecho ? { padding: 12 } : {}) }}>
         <input value={pista} onChange={e => setPista(e.target.value)} placeholder={estrecho ? "(opcional) Una pista: tema, un anime…" : "(opcional) Una pista: tema, fiesta, un anime, algo que quieras probar…"}
           style={{ flex: "1 1 280px", minWidth: 0, fontSize: 13, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
-        {generando ? <button disabled className="grad-gold" style={{ ...botonOro, opacity: 0.6, ...(estrecho ? { flexBasis: "100%" } : {}) }}>Claude está pensando…</button>
-          : <div style={{ display: estrecho ? "grid" : "flex", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, ...(estrecho ? { flexBasis: "100%" } : {}) }}>
-            {[["miedo", "2 de miedo"], ["anime", "2 de anime"], ["aleatoria", "2 aleatorias"]].map(([t, txt]) =>
-              <button key={t} onClick={() => onGenerar(t)} className="grad-gold" style={{ ...botonOro, ...(estrecho ? { padding: "10px 6px", fontSize: 12.5, justifyContent: "center" } : {}) }} title={"Pide a Claude 2 ideas de " + t + " (gasta menos que una tanda grande)"}>{txt}</button>)}
-          </div>}
+        <div style={{ display: estrecho ? "grid" : "flex", gridTemplateColumns: "repeat(3, 1fr)", gap: 8, ...(estrecho ? { flexBasis: "100%" } : {}) }}>
+          {[["miedo", "2 de miedo"], ["anime", "2 de anime"], ["aleatoria", "2 aleatorias"]].map(([t, txt]) =>
+            <button key={t} onClick={() => onGenerar(t)} className="grad-gold" style={{ ...botonOro, ...(estrecho ? { padding: "10px 6px", fontSize: 12.5, justifyContent: "center" } : {}) }} title={"Pide a Claude 2 ideas de " + t + ". Si ya está pensando otras, se pone en la cola"}>{txt}</button>)}
+        </div>
         {extra}
-        {generando && <div style={{ flexBasis: "100%" }}><Barra /></div>}
+        {cola && ((cola.pensando || []).length > 0 || (cola.esperan || []).length > 0 || cola.espera > 0) && <ColaIdeas cola={cola} />}
         {info && <div style={{ flexBasis: "100%", fontSize: 11.5, color: "var(--text-3)", lineHeight: 1.5 }}>{info}</div>}
       </div>
       <div style={{ display: "flex", gap: 14, alignItems: "flex-start", flexDirection: estrecho ? "column" : "row" }}>
@@ -748,9 +816,12 @@ function IdeasUI({ ideas, virales, generando, pista, setPista, onGenerar, onCrea
             <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", color: "var(--text-3)", padding: "4px 10px 6px" }}>CATEGORÍAS</div>
             {apartado("anime", "Anime", cuenta(i => tipoIdea(i) === "anime"), TIPOS_IDEA.anime.color)}
             {tipoF === "anime" && animes.map(a => apartado("anime", a, cuenta(i => tipoIdea(i) === "anime" && nombreAnime(i) === a), null, a))}
-            {cats.filter(([k]) => k !== "anime" && k !== "virales").map(([k, txt, n, color]) => apartado(k, txt, n, color))}
+            {cats.filter(([k]) => !["anime", "virales", "marcha", "hechas"].includes(k)).map(([k, txt, n, color]) => apartado(k, txt, n, color))}
             <div style={{ height: 1, background: "var(--border)", margin: "6px 4px" }} />
             {apartado("virales", "Virales", (virales || []).filter(v => (v.estado || "nuevo") === "nuevo").length, "#fb923c")}
+            <div style={{ height: 1, background: "var(--border)", margin: "6px 4px" }} />
+            {apartado("marcha", "En marcha", enMarcha.length, "var(--gold)")}
+            {apartado("hechas", "Hechas", hechas.length, "var(--green)")}
           </nav>)}
         <div style={{ flex: "1 1 480px", minWidth: 0, width: estrecho ? "100%" : undefined, display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -760,8 +831,8 @@ function IdeasUI({ ideas, virales, generando, pista, setPista, onGenerar, onCrea
           </div>
           {estrecho && filtros && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>{filtros}</div>}
           {!ideas && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Cargando…</div>}
-          {tipoF === "virales" && <ListaVirales virales={virales} generando={generando} onCrear={onCrearViral} onPoner={onPonerViral} estrecho={estrecho} />}
-          {ideas && !vis.length && tipoF !== "virales" && <div style={{ fontSize: 13, color: "var(--text-3)" }}>Nada por aquí todavía.</div>}
+          {tipoF === "virales" && <ListaVirales virales={virales} onCrear={onCrearViral} onPoner={onPonerViral} estrecho={estrecho} />}
+          {ideas && !vis.length && tipoF !== "virales" && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{tipoF === "hechas" ? "Aquí llegan las ideas cuando su vídeo está terminado." : tipoF === "marcha" ? "Ninguna idea se está haciendo ahora." : "Nada por aquí todavía."}</div>}
           {/* (30-11, él: «las ideas en una lista, que se puedan desplegar para leer la trama; si no, solo el anime y el título,
               y los tres botones») — cerrada: categoría/anime + título + Montar · Guardar · Descartar; al pulsarla se despliega la trama */}
           {tipoF !== "virales" && vis.length > 0 && <div style={{ ...tarjeta, padding: 0, overflow: "hidden" }}>
@@ -776,9 +847,11 @@ function IdeasUI({ ideas, virales, generando, pista, setPista, onGenerar, onCrea
                     <span style={{ color: "var(--text-3)", fontSize: 11, width: 10, transform: abierta ? "rotate(90deg)" : "none", transition: "transform .15s" }}>▶</span>
                     {etiqueta && <span style={{ fontSize: 11, fontWeight: 800, color: TIPOS_IDEA[tipoIdea(i)]?.color, maxWidth: estrecho ? 130 : 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flexShrink: 0 }}>{etiqueta}</span>}
                     {i.estado === "guardada" && <span title="Guardada" style={{ color: "var(--gold)", display: "inline-flex" }}>★</span>}
-                    <span style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 13.5, flex: estrecho ? "1 1 100%" : "1 1 200px", minWidth: 0, lineHeight: 1.3, ...(estrecho ? { paddingLeft: 18 } : {}) }}>{i.titulo}</span>
+                    <span style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 13.5, flex: estrecho ? "1 1 100%" : "1 1 140px", minWidth: 0, lineHeight: 1.3, ...(estrecho ? { paddingLeft: 18 } : {}) }}>{i.titulo}</span>
                     {i.temporada && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#F59E0B", border: "1px solid rgba(245,158,11,.5)", borderRadius: 99, padding: "2px 8px", whiteSpace: "nowrap" }}>{i.temporada}</span>}
-                    {i.estado !== "usada" ? (
+                    {carpeta(i) === "hechas" ? <span style={{ fontSize: 12, color: "var(--green)", fontWeight: 700, flexShrink: 0, ...(estrecho ? { paddingLeft: 18 } : {}) }}>{historiaDe(i) ? "Historia " + historiaDe(i).slice(0, 2) + " · " : ""}Vídeo terminado</span>
+                    : carpeta(i) === "marcha" && historiaDe(i) ? <span style={{ fontSize: 12, color: "var(--gold)", fontWeight: 700, flexShrink: 0, ...(estrecho ? { paddingLeft: 18 } : {}) }}>Historia {historiaDe(i).slice(0, 2)} · haciéndose</span>
+                    : i.estado !== "usada" ? (
                       <div onClick={e => e.stopPropagation()} style={{ display: "flex", gap: 6, flexShrink: 0, ...(estrecho ? { flexBasis: "100%", paddingLeft: 18 } : {}) }}>
                         {i.estado === "en_cola" ? <span style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)", padding: "6px 4px", flex: estrecho ? 1 : "none" }}>En la cola</span>
                           : <button disabled={!!enviando[i.id]} onClick={() => onCrear(i)} className="grad-gold" style={{ ...botonOro, padding: "7px 12px", fontSize: 12, opacity: enviando[i.id] ? .6 : 1, flex: estrecho ? 1 : "none", justifyContent: "center" }}>{enviando[i.id] ? "Añadiendo…" : "Montar"}</button>}
@@ -808,7 +881,7 @@ function IdeasUI({ ideas, virales, generando, pista, setPista, onGenerar, onCrea
 // ------------------------------------------------------------------ Ideas en el PC (con el disco del estudio)
 function Ideas({ toast, onCreada }) {
   const [ideas, setIdeas] = useState(null);
-  const [generando, setGenerando] = useState(false);
+  const [colaEst, setColaEst] = useState(null);     // (4-12) la cola de tandas de ideas de este equipo
   const [pista, setPista] = useState("");
   const [virales, setVirales] = useState([]);       // (30-11) lista «Virales» (la manda Maggi con mandar_viral.py)
   // (29-11) análisis semanal de la competencia (Gelo y Custerk): se rehace solo al abrir Ideas si tiene más de 7 días
@@ -827,32 +900,37 @@ function Ideas({ toast, onCreada }) {
     const x = await sincronizarIdeas(forzar);
     if (x) { setIdeas(x.ideas); setVirales(x.virales || []); }
   }, []);
-  const cargar = useCallback(async (yaSubir) => { const r = await SF().estudioIdeas(); setIdeas(r.ideas); setGenerando(r.generando);
+  const cargar = useCallback(async (yaSubir) => { const r = await SF().estudioIdeas(); setIdeas(r.ideas); setColaEst({ actual: r.actual || null, cola: r.cola || [], espera: r.espera || 0 });
     if (SF().estudioVirales) { const v = await SF().estudioVirales().catch(() => null); if (v && v.virales) setVirales(v.virales); }
     sincronizar(yaSubir === true); }, [sincronizar]);
   useEffect(() => { const t = setInterval(() => sincronizar(false), 90000); return () => clearInterval(t); }, [sincronizar]);
   useEffect(() => {
     cargar(true);
-    const off = SF().onEstudioIdeas(d => { setGenerando(false); toast(d.ok ? `💡 ${d.n} ideas nuevas` : "No se pudieron generar: " + d.error); cargar(true); });
+    const off = SF().onEstudioIdeas(d => {
+      if (!d.quitada) toast(d.ok ? `💡 ${d.n} ideas nuevas${d.titulo ? " (" + d.titulo + ")" : ""}` : d.limite ? "Límite de Claude: las ideas siguen solas cuando se restablezca" : "No se pudieron generar: " + d.error);
+      cargar(true);
+    });
+    const offCola = SF().onEstudioIdeasCola ? SF().onEstudioIdeasCola(d => setColaEst(d)) : null;
     // (lo que trae la vuelta de fondo, sin volver a preguntar a la nube)
     const alCambiar = () => { SF().estudioIdeas().then(r => setIdeas(r.ideas)).catch(() => {}); if (SF().estudioVirales) SF().estudioVirales().then(v => v && v.virales && setVirales(v.virales)).catch(() => {}); };
     window.addEventListener("rs-ideas", alCambiar);
-    return () => { off && off(); window.removeEventListener("rs-ideas", alCambiar); };
+    return () => { off && off(); offCola && offCola(); window.removeEventListener("rs-ideas", alCambiar); };
   }, [cargar, toast]);
   // (30-11, Manu: «elegir el tipo… cada pulsación pide SOLO 2 ideas de ese tipo, para gastar menos uso de Claude»)
+  // (4-12) cada pulsación entra en la cola: si Claude ya está pensando, se hace después
+  const avisoCola = (r) => toast(r.enCola ? "En la cola: «" + r.titulo + "» (" + r.enCola + " por delante)" : "Claude está pensando «" + r.titulo + "»");
   const generar = async (tipo) => {
     const r = await SF().estudioIdeasGenerar(2, pista.trim(), null, { tipo });
     if (!r.ok) return toast(r.error);
-    setGenerando(true);
+    avisoCola(r);
   };
   // (30-11) «Crear idea» de un viral: UNA idea completa sobre él; el viral queda «usado»
   const ideaDeViral = async (v) => {
     const r = await SF().estudioIdeasGenerar(1, "", null, { viral: v });
     if (!r.ok) return toast(r.error);
-    setGenerando(true);
     const x = await SF().estudioViralPoner(v.id, { estado: "usado" }).catch(() => null);
     if (x && x.virales) setVirales(x.virales);
-    toast("💡 Claude está creando la idea de «" + v.titulo + "»: saldrá en su categoría");
+    toast(r.enCola ? "En la cola: la idea de «" + v.titulo + "» (" + r.enCola + " por delante)" : "Claude está creando la idea de «" + v.titulo + "»: saldrá en su categoría");
     sincronizar(true);
   };
   const ponerViral = async (v, estado) => { const x = await SF().estudioViralPoner(v.id, { estado }); if (x && x.virales) setVirales(x.virales); sincronizar(true); };
@@ -865,7 +943,7 @@ function Ideas({ toast, onCreada }) {
     setEnviando(x => ({ ...x, [i.id]: true }));
     const { id, estado, historia, fecha, ...idea } = i;
     try {
-      await pedidosApi("POST", { accion: "crear", tipo: "historia", titulo: i.titulo, args: { idea } });
+      await pedidosApi("POST", { accion: "crear", tipo: "historia", titulo: i.titulo, args: { idea, ideaId: i.id } });
       await SF().estudioIdeaPoner(i.id, { estado: "en_cola" });
       toast("📋 «" + i.titulo + "» añadida a la cola");
       cargar(true); onCreada && onCreada();
@@ -879,7 +957,9 @@ function Ideas({ toast, onCreada }) {
   const info = <>Cada botón pide 2 ideas de ese tipo (las de miedo acaban bien). Nunca repite una idea del registro de usadas ({usadas}) ni las historias que ya existen.
     {" "}Competencia (Gelo y Custerk): {analizando ? "analizando…" : comp ? `${comp.canales.reduce((a, k) => a + k.videos.length, 0)} vídeos, mirados ${(() => { const d = Math.floor((Date.now() - new Date(comp.fecha).getTime()) / 86400000); return d <= 0 ? "hoy" : d === 1 ? "ayer" : "hace " + d + " días"; })()}` : "sin analizar"}
     {" "}<button onClick={() => analizar(true)} disabled={analizando} style={{ fontSize: 11.5, fontWeight: 700, color: "var(--gold)" }}>{analizando ? "…" : "Analizar ahora"}</button></>;
-  return <IdeasUI ideas={ideas} virales={virales} generando={generando} pista={pista} setPista={setPista} onGenerar={generar} onCrear={crear} onPoner={poner}
+  const quitarDeCola = async (id) => { const r = await SF().estudioIdeasColaQuitar(id).catch(e => ({ ok: false, error: e.message })); if (r && r.ok) setColaEst(r); else toast((r && r.error) || "No se pudo quitar"); };
+  const cola = colaEst && { pensando: colaEst.actual ? [colaEst.actual] : [], esperan: colaEst.cola || [], espera: colaEst.espera || 0, onQuitar: quitarDeCola };
+  return <IdeasUI ideas={ideas} virales={virales} cola={cola} pista={pista} setPista={setPista} onGenerar={generar} onCrear={crear} onPoner={poner}
     onCrearViral={ideaDeViral} onPonerViral={ponerViral} enviando={enviando} info={info} />;
 }
 
@@ -888,7 +968,7 @@ function Ideas({ toast, onCreada }) {
  * pantalla que en el PC. Lee la copia de ideas de la nube (y junta las nuevas que publiquen los equipos y aún no estén en
  * ella); lo que se cambia aquí se escribe en esa copia y los PC lo recogen solos. Pedir ideas = un pedido a la cola: lo
  * hace el primer equipo libre. */
-function IdeasRemotas({ toast, equipos, pensando, pedido }) {
+function IdeasRemotas({ toast, equipos, pedidosIdeas, pedido }) {
   const [nube, setNube] = useState(null);
   const [error, setError] = useState("");
   const [pista, setPista] = useState("");
@@ -925,12 +1005,12 @@ function IdeasRemotas({ toast, equipos, pensando, pedido }) {
     } catch (e) { toast("❌ No se pudo guardar: " + (e.message || e)); cargar(true); }
   };
   const generar = (tipo) => pedido({ accion: "crear", tipo: "ideas", titulo: "2 ideas de " + (tipo === "aleatoria" ? "aleatorias" : tipo), args: { n: 2, tipo, pista: pista.trim() } },
-    "Pedido: 2 ideas de " + (tipo === "aleatoria" ? "aleatorias" : tipo) + " (las hace el primer equipo libre)");
+    "En la cola: 2 ideas de " + (tipo === "aleatoria" ? "aleatorias" : tipo) + " (las hace el primer equipo libre)");
   const crear = async (i) => {
     if (enviando[i.id]) return;
     setEnviando(x => ({ ...x, [i.id]: true }));
     const { id, estado, historia, fecha, e, cambio, ...idea } = i;
-    try { await pedidosApi("POST", { accion: "crear", tipo: "historia", titulo: i.titulo, args: { idea } }); toast("📋 «" + i.titulo + "» añadida a la cola"); await cambiar({ ideas: { [i.id]: { estado: "en_cola" } } }); }
+    try { await pedidosApi("POST", { accion: "crear", tipo: "historia", titulo: i.titulo, args: { idea, ideaId: i.id } }); toast("📋 «" + i.titulo + "» añadida a la cola"); await cambiar({ ideas: { [i.id]: { estado: "en_cola" } } }); }
     catch (x) { if (/ya está/.test(x.message)) await cambiar({ ideas: { [i.id]: { estado: "en_cola" } } }); toast((/ya está/.test(x.message) ? "📋 " : "❌ ") + x.message); }
     setEnviando(x => { const y = { ...x }; delete y[i.id]; return y; });
   };
@@ -941,11 +1021,16 @@ function IdeasRemotas({ toast, equipos, pensando, pedido }) {
   };
   const usadas = (ideas || []).filter(i => i.estado === "usada" || i.estado === "en_cola").length;
   if (error && !nube) return <div style={{ ...tarjeta, fontSize: 13, color: "var(--red)" }}>No se pudieron leer las ideas: {error}</div>;
-  return <IdeasUI ideas={ideas} virales={nube ? nube.virales : []} generando={pensando} pista={pista} setPista={setPista} onGenerar={generar} onCrear={crear}
+  // (4-12) los pedidos de ideas de la cola compartida: los que se están pensando y los que esperan (con × para quitarlos)
+  const pi = pedidosIdeas || [];
+  const cola = { pensando: pi.filter(p => p.estado !== "en_cola").map(p => ({ id: p.id, titulo: p.titulo || "Ideas", detalle: p.equipo_nombre ? "en " + p.equipo_nombre : "" })),
+    esperan: pi.filter(p => p.estado === "en_cola").map(p => ({ id: p.id, titulo: p.titulo || "Ideas" })),
+    onQuitar: (id) => pedido({ accion: "cancelar", id }, "Quitado de la cola") };
+  return <IdeasUI ideas={ideas} virales={nube ? nube.virales : []} cola={cola} pista={pista} setPista={setPista} onGenerar={generar} onCrear={crear}
     onPoner={(i, estado) => cambiar({ ideas: { [i.id]: { estado } } })} onCrearViral={crearViral} onPonerViral={(v, estado) => cambiar({ virales: { [v.id]: { estado } } })} enviando={enviando}
     info={<>Cada botón pide 2 ideas de ese tipo; las piensa el primer equipo libre. Nunca repite las usadas ({usadas}).</>}
-    extra={<button disabled={pensando} onClick={() => pedido({ accion: "crear", tipo: "ideas", titulo: "Ideas de los comentarios", args: { n: 5, comentarios: true } }, "Pedido: ideas de los comentarios")}
-      style={{ ...botonSec, opacity: pensando ? .5 : 1 }}>Ideas de los comentarios</button>} />;
+    extra={<button onClick={() => pedido({ accion: "crear", tipo: "ideas", titulo: "Ideas de los comentarios", args: { n: 5, comentarios: true } }, "En la cola: ideas de los comentarios")}
+      style={botonSec}>Ideas de los comentarios</button>} />;
 }
 
 // ------------------------------------------------------------------ Claude: estado real y permiso de larga duración
@@ -1696,7 +1781,7 @@ export function HistoriasRemoto({ toast, incrustado }) {
       </>)}
 
       {/* (1-12) la misma pantalla de Ideas que en el PC (filtros, orden, desplegables, 2 por tipo y Virales) */}
-      {pestana === "ideas" && <IdeasRemotas toast={toast} equipos={equipos} pensando={pensando} pedido={pedido} />}
+      {pestana === "ideas" && <IdeasRemotas toast={toast} equipos={equipos} pedidosIdeas={ideasEnMarcha} pedido={pedido} />}
       {pestana === "terminadas" && <TerminadasVista toast={toast} abrirHistoria={() => setPestana("historias")} />}
       {pestana === "youtube" && <ProgramarHistorias toast={toast} equipos={equipos} />}
       {pestana === "cola" && <ColaTrabajo toast={toast} />}

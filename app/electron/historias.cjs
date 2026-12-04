@@ -1609,7 +1609,17 @@ function titulosCompetencia() {
   return c ? c.canales.flatMap(k => k.videos.map(v => v.titulo + " (" + k.nombre + ")")) : [];
 }
 
-ipcMain.handle("estudio-ideas", async () => ({ ok: true, ideas: leerIdeas(), generando: !!ideasProc }));
+ipcMain.handle("estudio-ideas", async () => ({ ok: true, ideas: leerIdeas(), generando: !!ideasProc || ideasCola.length > 0, ...colaIdeasEstado() }));
+ipcMain.handle("estudio-ideas-cola", async () => ({ ok: true, ...colaIdeasEstado() }));
+// (4-12) quitar una tanda que aún espera en la cola (la que se está pensando no se corta)
+ipcMain.handle("estudio-ideas-cola-quitar", async (e, id) => {
+  const i = ideasCola.findIndex(x => x.id === id);
+  if (i < 0) return { ok: false, error: "Esa tanda ya no está en la cola" };
+  const [x] = ideasCola.splice(i, 1);
+  if (x.pedido) avisarIdeas({ ok: false, error: "Quitada de la cola", pedido: x.pedido, quitada: true });
+  avisarColaIdeas();
+  return { ok: true, ...colaIdeasEstado() };
+});
 /* (30-11, él: «en el ordenador no se sincroniza»): las ideas vivían solo en el disco de cada equipo. Ahora la ventana trae
  * la copia de la nube y se juntan aquí: por id, gana la versión con el «cambio» más reciente (las viejas, por su fecha).
  * Devuelve la lista junta (ya guardada en este equipo) para que la ventana la suba si ha cambiado. */
@@ -1630,10 +1640,66 @@ ipcMain.handle("estudio-ideas-juntar", async (e, deNube) => {
 
 // (30-11, Manu: «elegir el tipo y que cada pulsación pida SOLO 2 ideas de ese tipo, para gastar menos») opciones.tipo =
 // anime | miedo | aleatoria (sin él, el reparto de siempre); opciones.viral = un viral de la lista «Virales»: UNA idea sobre él
+/* (4-12, Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anime, 2 de miedo, 2 aleatorias o virales, y que se
+ * vayan haciendo, así estoy más tiempo sin mirarlo») Antes, con unas ideas pensándose, el resto se rechazaba («Ya está
+ * generando ideas»). Ahora cada pedido entra en esta cola y se piensan de una en una, en orden. Si Claude llega al límite,
+ * la cola se para hasta su hora (la tanda que falló vuelve la primera; la de un pedido la reintenta remoto.js) y sigue sola. */
+const ideasCola = [];          // { id, n, pista, comentarios, opciones, titulo, pedido }
+let ideasActual = null, ideasEspera = 0, ideasTimer = null;
+function tituloTandaIdeas(n, comentarios, op) {
+  if (op.viral && op.viral.titulo) return "Idea del viral «" + String(op.viral.titulo).slice(0, 70) + "»";
+  if (Array.isArray(comentarios) && comentarios.length) return "Ideas de los comentarios";
+  const t = op.tipo === "aleatoria" ? "aleatorias" : op.tipo === "miedo" ? "de miedo" : op.tipo === "anime" ? "de anime" : "";
+  return n + (n === 1 ? " idea" : " ideas") + (t ? " " + t : "");
+}
+function colaIdeasEstado() {
+  return { actual: ideasActual ? { id: ideasActual.id, titulo: ideasActual.titulo, desde: ideasActual.desde } : null,
+    cola: ideasCola.map(x => ({ id: x.id, titulo: x.titulo })), espera: ideasEspera > Date.now() ? ideasEspera : 0 };
+}
+const todasVentanas = () => { try { return require("electron").BrowserWindow.getAllWindows(); } catch (e) { return []; } };
+function avisarIdeas(datos) { for (const w of todasVentanas()) { try { w.webContents.send("estudio-ideas-listas", datos); } catch (e) {} } }
+function avisarColaIdeas() { const d = colaIdeasEstado(); for (const w of todasVentanas()) { try { w.webContents.send("estudio-ideas-cola", d); } catch (e) {} } }
+function siguienteIdeas() {
+  if (ideasProc || !ideasCola.length) return;
+  if (ideasEspera > Date.now()) {
+    clearTimeout(ideasTimer); ideasTimer = setTimeout(siguienteIdeas, ideasEspera - Date.now() + 5000);
+    return;
+  }
+  ideasEspera = 0;
+  const x = ideasCola.shift();
+  ideasActual = { ...x, desde: Date.now() };
+  avisarColaIdeas();
+  ideasProc = Promise.resolve().then(() => pensarIdeas(x))      // (un fallo al preparar el texto tampoco atasca la cola)
+    .then(nuevas => avisarIdeas({ ok: true, n: nuevas, pedido: x.pedido || null, titulo: x.titulo, quedan: ideasCola.length }))
+    .catch(err => {
+      const limite = claude.limiteDe(err.message, err.cuenta, "randomhistorias");
+      if (limite) {
+        ideasEspera = Number(limite) || Date.now() + 30 * 60000;
+        if (!x.pedido) ideasCola.unshift(x);      // la de un pedido la vuelve a pedir remoto.js a su hora
+      }
+      avisarIdeas({ ok: false, error: err.message, pedido: x.pedido || null, titulo: x.titulo, quedan: ideasCola.length, ...(limite ? { limite } : {}) });
+    })
+    .finally(() => { ideasProc = null; ideasActual = null; avisarColaIdeas(); setTimeout(siguienteIdeas, 500); });
+}
+
 ipcMain.handle("estudio-ideas-generar", async (e, cuantas, pista, comentarios, opciones) => {
-  if (ideasProc) return { ok: false, error: "Ya está generando ideas" };
   const n = Math.max(1, Math.min(10, Number(cuantas) || 5));
   const op = opciones && typeof opciones === "object" ? opciones : {};
+  const pedido = op.pedido != null ? String(op.pedido) : null;
+  // el mismo pedido dos veces (p. ej. el límite y un reinicio a la vez) no entra repetido
+  if (pedido && ((ideasActual && ideasActual.pedido === pedido) || ideasCola.some(x => x.pedido === pedido))) return { ok: true, enCola: ideasCola.length, repetido: true };
+  const x = { id: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), n, pista: String(pista || ""), comentarios, opciones: op, pedido,
+    titulo: tituloTandaIdeas(n, comentarios, op) };
+  ideasCola.push(x);
+  const delante = ideasCola.length - 1 + (ideasProc ? 1 : 0);
+  avisarColaIdeas();
+  siguienteIdeas();
+  return { ok: true, id: x.id, enCola: delante, titulo: x.titulo };
+});
+
+/** Piensa UNA tanda de ideas con Claude y las guarda. Devuelve cuántas nuevas quedaron. */
+function pensarIdeas({ n, pista, comentarios, opciones }) {
+  const op = opciones || {};
   const tipo = ["anime", "miedo", "aleatoria"].includes(op.tipo) ? op.tipo : "";
   const viral = op.viral && typeof op.viral === "object" && op.viral.titulo ? op.viral : null;
   const deTipo = tipo ? `\n\nREPARTO DE ESTA TANDA (manda sobre el punto 8 del reparto): las ${n} ideas son TODAS de tipo "${tipo}".` : "";
@@ -1642,7 +1708,6 @@ ipcMain.handle("estudio-ideas-generar", async (e, cuantas, pista, comentarios, o
 - Qué es: ${String(viral.resumen || "").slice(0, 600)}
 - Por qué está de moda: ${String(viral.por_que || "").slice(0, 400)}
 - Dónde: ${String(viral.plataforma || "").slice(0, 60)}` : "";
-  const sender = e.sender;
   // (5/11, él: "añadir ideas de gente que sugiera temas en los comentarios"): los comentarios recientes del canal
   const coms = Array.isArray(comentarios) ? comentarios.filter(c => c && c.texto).slice(0, 60) : [];
   const deComentarios = coms.length ? `\n\nIDEAS DE LOS ESPECTADORES. Estos son comentarios recientes del canal. Busca los que sugieren un tema, un
@@ -1650,6 +1715,7 @@ juego, un personaje o un pueblo, y convierte los mejores en ideas con las mismas
 y propón menos). En cada idea que salga de un comentario añade el campo "de" con el nombre de quien la sugirió y el campo
 "comentario" con su frase tal cual:\n` + coms.map(c => "- @" + String(c.autor || "alguien").slice(0, 40) + ": " + String(c.texto).replace(/\s+/g, " ").slice(0, 220)).join("\n") : "";
   const registro = registroUsadas(), competencia = titulosCompetencia();
+  const porMirar = leerIdeas().filter(i => ["nueva", "guardada"].includes(i.estado || "nueva") && i.titulo).slice(0, 120).map(i => i.titulo);
   const prompt = instrucciones("reglas") + "\n\n---\n\n" + instrucciones("ideas") + `\n\nPropón ${n} ideas.` + (pista ? `\nPista del usuario: ${String(pista).slice(0, 500)}` : "")
     + deComentarios + deTipo + deViral + `\nFecha de hoy: ${new Date().toISOString().slice(0, 10)}.`
     // (29-11, Fase 5, Manu: «un registro de ideas usadas para no repetir… no quiero que se repita la misma idea dos veces»):
@@ -1657,20 +1723,20 @@ y propón menos). En cada idea que salga de un comentario añade el campo "de" c
     // volver, se quitan las que se parezcan demasiado a algo del registro. Cada idea de anime lleva el nombre de su anime.
     + `\n\nCada idea lleva "tipo" ("anime", "miedo" o "aleatoria") y, si es de anime, "anime" con el nombre del anime tal cual se conoce (p. ej. "Dragon Ball", "Attack on Titan", "Demon Slayer"). Un mismo anime da para muchas historias distintas: busca en su lore.`
     + (registro.length ? `\n\nREGISTRO DE IDEAS USADAS (NO repitas ninguna ni hagas una muy parecida: misma premisa, mismo giro o el mismo personaje haciendo lo mismo):\n` + registro.slice(0, 250).map(x => "- " + x).join("\n") : "")
+    + (porMirar.length ? `\n\nIDEAS QUE YA ESTÁN PROPUESTAS Y ESPERAN (tampoco las repitas):\n` + porMirar.map(x => "- " + x).join("\n") : "")
     + (competencia.length ? `\n\nYA LO HAN HECHO OTROS CANALES (análisis semanal de la competencia: NO hagas la misma historia que ellos; busca otro ángulo):\n` + competencia.slice(0, 150).map(x => "- " + x).join("\n") : "");
-  ideasProc = claude.generar(prompt, { cwd: raiz(), herramientas: "lectura", segundos: 900, perfil: "randomhistorias" })   // (30-11) de la cuenta de RandomHistorias
+  return claude.generar(prompt, { cwd: raiz(), herramientas: "lectura", segundos: 900, perfil: "randomhistorias" })   // (30-11) de la cuenta de RandomHistorias
     .then(txt => {
       const todas = extraerJson(txt).map((x, i) => ({ id: "i" + Date.now().toString(36) + i, fecha: new Date().toISOString(), estado: "nueva", ...x,
         ...(tipo && !x.tipo ? { tipo } : {}), ...(viral ? { viral: String(viral.titulo).slice(0, 200), viralId: viral.id || null } : {}), cambio: Date.now() }));
-      const nuevas = todas.filter(x => !repetida(x.titulo, registro) && !repetida(x.titulo, competencia));
+      // (4-12) con la cola, varias tandas seguidas: tampoco se repite una idea que ya está por mirar
+      const pendientes = leerIdeas().filter(i => ["nueva", "guardada"].includes(i.estado || "nueva")).map(i => i.titulo).filter(Boolean);
+      const nuevas = todas.filter(x => !repetida(x.titulo, registro) && !repetida(x.titulo, competencia) && !repetida(x.titulo, pendientes));
       if (nuevas.length < todas.length) registroAnotar("ideas: quitadas " + (todas.length - nuevas.length) + " repetidas del registro de usadas");
       escribirJson(ideasArchivo(), [...nuevas, ...leerIdeas()]);
-      try { sender.send("estudio-ideas-listas", { ok: true, n: nuevas.length }); } catch (x) {}
-    })
-    .catch(err => { const limite = claude.limiteDe(err.message, err.cuenta, "randomhistorias"); try { sender.send("estudio-ideas-listas", { ok: false, error: err.message, ...(limite ? { limite } : {}) }); } catch (x) {} })
-    .finally(() => { ideasProc = null; });
-  return { ok: true };
-});
+      return nuevas.length;
+    });
+}
 
 ipcMain.handle("estudio-idea-poner", async (e, ideaId, cambios) => {
   const ideas = leerIdeas(), i = ideas.findIndex(x => x.id === ideaId);
@@ -1734,6 +1800,10 @@ ipcMain.handle("estudio-crear", async (e, ideaId, opts) => {
   fs.mkdirSync(histDir(), { recursive: true });
   const ideas = leerIdeas();
   let idea = ideas.find(x => x.id === ideaId);
+  // (4-12) un pedido de la cola («p123») viene de una idea que este equipo ya tiene (llega por la nube): se marca ESA como
+  // creada. Antes se hacía una copia «p123» y la de verdad se quedaba «En la cola» para siempre, mezclada con las nuevas.
+  if (!idea && opts && opts.ideaId) idea = ideas.find(x => x.id === opts.ideaId);
+  if (!idea && opts && opts.idea && opts.idea.titulo) idea = ideas.find(x => x.estado === "en_cola" && x.titulo === opts.idea.titulo);
   if (!idea && opts && opts.idea && opts.idea.titulo) { idea = { ...opts.idea, id: ideaId }; ideas.unshift(idea); }
   if (!idea) throw new Error("idea no encontrada");
   const nums = fs.readdirSync(histDir()).map(n => parseInt(n, 10)).filter(n => !isNaN(n));

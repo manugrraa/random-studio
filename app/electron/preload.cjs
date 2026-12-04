@@ -121,6 +121,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   estudioCompetencia: () => ipcRenderer.invoke("estudio-competencia"),   // (29-11) análisis semanal de la competencia
   estudioCompetenciaGuardar: (d) => ipcRenderer.invoke("estudio-competencia-guardar", d),
   estudioIdeasGenerar: (n, pista, comentarios, opciones) => ipcRenderer.invoke("estudio-ideas-generar", n, pista, comentarios, opciones),   // (30-11) opciones: { tipo, viral }
+  estudioIdeasCola: () => ipcRenderer.invoke("estudio-ideas-cola"),                       // (4-12) la cola de tandas de ideas
+  estudioIdeasColaQuitar: (id) => ipcRenderer.invoke("estudio-ideas-cola-quitar", id),
   checklistsEntrada: () => ipcRenderer.invoke("checklists-entrada"),                 // (30-11) buzón de las checklists
   checklistsHechos: (archivos) => ipcRenderer.invoke("checklists-hechos", archivos),
   checklistsEspejo: (datos) => ipcRenderer.invoke("checklists-espejo", datos),
@@ -159,6 +161,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   instalarCuda: () => ipcRenderer.invoke("instalar-cuda"),
   estudioIdeaBorrar: (id) => ipcRenderer.invoke("estudio-idea-borrar", id),
   onEstudioIdeas: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("estudio-ideas-listas", f); return () => ipcRenderer.removeListener("estudio-ideas-listas", f); },
+  onEstudioIdeasCola: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("estudio-ideas-cola", f); return () => ipcRenderer.removeListener("estudio-ideas-cola", f); },
   estudioCrear: (ideaId, opts) => ipcRenderer.invoke("estudio-crear", ideaId, opts),
   estudioEtapas: (id) => ipcRenderer.invoke("estudio-etapas", id),
   estudioAvanzar: (id) => ipcRenderer.invoke("estudio-avanzar", id),

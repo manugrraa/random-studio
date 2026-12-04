@@ -288,3 +288,29 @@ Lo que pidió Manu: «en la recopilación de cada domingo me debe dejar seleccio
 - `PLANTILLA_DEF = ""` y `plantillaYt()` siempre la da vacía. Lo guardado antes en `rh_yt_plantilla` ya no cuenta.
 - `descripcionDe` solo usa la escrita a mano en su tarjeta, y descarta la que lleve la plantilla vieja («#shorts #historias #anime»).
 - La tarjeta del Short ya no muestra el campo, salvo si tiene una guardada. Ajustes ya no tiene «Descripción de plantilla».
+
+## Cola de ideas y carpetas «En marcha» y «Hechas» (4-12, 4.43.0)
+Lo que pidió Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anime, 2 de miedo, 2 aleatorias o virales, y que se vayan haciendo» y «las ideas que ya estén hechas y que los vídeos estén hechos deben irse a una carpeta Hechas, porque si no se acumulan».
+
+**La cola de ideas en cada PC (`historias.cjs`):**
+- `estudio-ideas-generar` ya no rechaza con «Ya está generando ideas»: mete la tanda en `ideasCola` y devuelve `{ enCola, titulo }` (cuántas tiene delante).
+- `siguienteIdeas()` las piensa de una en una (`pensarIdeas`, el texto de siempre). Al acabar cada tanda manda `estudio-ideas-listas` con `{ ok, n, titulo, pedido, quedan }` a todas las ventanas, y `estudio-ideas-cola` con el estado (`actual`, `cola`, `espera`).
+- Límite de Claude: la cola se para hasta su hora (`ideasEspera`) y sigue sola. La tanda que falló vuelve la primera; la de un pedido no, porque la vuelve a pedir `remoto.js` con su espera de siempre.
+- `estudio-ideas-cola-quitar` quita una tanda que aún espera (la que se está pensando no se corta).
+- La cola vive en memoria: si se cierra la app, se pierde lo que esperaba (los pedidos de la cola compartida se dan por cortados, como antes).
+- Para que dos tandas seguidas no se repitan, Claude recibe también las ideas que esperan por mirar, y al volver se quitan las que se parezcan a ellas.
+
+**Con la cola compartida (`remoto.js`):**
+- Un pedido de ideas lleva su número en las opciones (`opc.pedido`). El aviso de fin trae ese número, así se cierra el pedido correcto aunque haya varios.
+- Un equipo que ya está pensando ideas no coge pedidos de ideas, para que los haga otro equipo libre. Al acabar una tanda vuelve a mirar la cola al momento.
+- Se publica `colaIdeas` (tandas pensándose o esperando en ese equipo).
+
+**En pantalla (`IdeasUI`):**
+- Los botones «2 de miedo / 2 de anime / 2 aleatorias», «Crear idea» de los virales e «Ideas de los comentarios» ya no se bloquean nunca.
+- Debajo sale `ColaIdeas`: lo que se está pensando, con su barra, y «En cola (N)» con una × para quitar cada tanda. En el PC es la cola local; en el móvil y en «Todos los equipos» son los pedidos de ideas de la cola compartida (la × cancela el pedido).
+
+**Carpetas «En marcha» y «Hechas»:**
+- Están en la barra de categorías, debajo de Virales (en el móvil, al final de los chips).
+- Las ideas «en la cola» o ya creadas (`usada`) salen de las categorías y de «por mirar». En el desplegable de estado ya no están «en la cola» ni «ya creadas».
+- Una idea va a **Hechas** cuando su historia está en la lista compartida de Terminadas (`useTerminadasIdeas`). Se coteja por `historia_id`, por la parte del nombre sin número (por si se renumeró) o por el título del Short. Si no, va a **En marcha**.
+- **Arreglo de fondo:** al crear la historia de un pedido, `estudio-crear` hacía una copia de la idea («p123», ya creada) y la idea de verdad se quedaba «En la cola» para siempre. Ahora el pedido lleva `ideaId` y se marca esa misma (si no, la que esté en la cola con el mismo título). Las copias viejas se juntan en pantalla con su original por el título.
