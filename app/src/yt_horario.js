@@ -2,7 +2,8 @@
  * YouTube) y cada equipo los publica en su estado, así el móvil propone los mismos huecos que el portátil.
  * Sin dependencias: lo usan remoto.js y programar_historias.js. */
 export const HORAS_DEF = ["17:10", "20:10", "23:10"];
-export const PLANTILLA_DEF = "{titulo}\n\n#shorts #historias #anime";
+/* (4-12, Manu: «los Shorts no llevan descripción; la descripción solo la llevan las recopilaciones») */
+export const PLANTILLA_DEF = "";
 const K_HORAS = "rh_yt_horas", K_PLANT = "rh_yt_plantilla";
 const hora = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(h || "")) ? String(h) : null;
 export function horasYt() {
@@ -33,9 +34,12 @@ export function esHuecoRecop(t, recop) {
   const d = new Date(t);
   return d.getDay() === recop.dia && String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") === recop.hora;
 }
-export function plantillaYt() { try { return localStorage.getItem(K_PLANT) || PLANTILLA_DEF; } catch (e) { return PLANTILLA_DEF; } }
+export function plantillaYt() { return PLANTILLA_DEF; }   // (4-12) los Shorts van sin descripción (lo guardado antes ya no cuenta)
 export function guardarPlantillaYt(t) { try { if (t && t.trim()) localStorage.setItem(K_PLANT, t); else localStorage.removeItem(K_PLANT); } catch (e) {} }
 /** Lo que publica cada equipo (pequeño). */
 /** (4-12) cómo se leyó el canal la última vez (lo apunta programar_historias.jsx en rh_yt_fondo): fuente, completo, n, cuando, conectado */
 export function lecturaCanalYt() { try { const l = (JSON.parse(localStorage.getItem("rh_yt_fondo") || "{}") || {}).lectura; return l && typeof l === "object" ? l : null; } catch (e) { return null; } }
-export const ytPublicable = () => ({ horas: horasYt(), plantilla: plantillaYt().slice(0, 1500), lectura: lecturaCanalYt(), recop: recopYt() });
+/** (4-12) las recopilaciones montadas y lo que pasó con ellas en YouTube, en corto (lo apunta programar_historias.jsx en el
+ * PC que las tiene; así el móvil ve en el calendario la del domingo) */
+export function recopsYt() { try { const l = JSON.parse(localStorage.getItem("rh_yt_recops") || "[]"); return Array.isArray(l) ? l.slice(0, 40) : []; } catch (e) { return []; } }
+export const ytPublicable = () => ({ horas: horasYt(), plantilla: "", lectura: lecturaCanalYt(), recop: recopYt(), recops: recopsYt() });

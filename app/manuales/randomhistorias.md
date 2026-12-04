@@ -260,3 +260,31 @@ Manu: «cada domingo vamos a subir una recopilación … tienes que dejar ese hu
 - Todavía no se sube la recopilación desde aquí: el hueco solo se reserva.
 
 **15 por recopilación:** `POR_GRUPO = 15` en `electron/recopilaciones.cjs`. Eso cambia «Nueva recopilación» (preselecciona 15), el «faltan N» y el aviso «Recopilación NN lista». Las recopilaciones ya hechas (01-04, de 14) no se tocan.
+
+## Programar la recopilación del domingo; Shorts sin descripción (4-12, 4.42.0)
+
+Lo que pidió Manu: «en la recopilación de cada domingo me debe dejar seleccionar las recopilaciones que ya están hechas», «copiar literalmente los datos de la recopilación anteriormente subida y modificar la descripción, el título y la miniatura» y «los Shorts no llevan descripción».
+
+**Elegir la recopilación (`TarjetaRecop`):**
+- Al tocar el hueco «Recopilación» (Próximos, Semana o Mes), salen las recopilaciones montadas que aún no tienen `youtube` en su `recopilacion.json` (`libresRecop`), con su miniatura, el número de historias, los minutos y «sale como #N».
+- Al elegir una, `recop-subida` da el vídeo, el `descripcion.txt` (la que se hace al montarla), la miniatura entera (en PNG, o en JPG si pasa de 1,9 MB) y el número.
+- Título: el de la última recopilación del canal con el número de esta (`tituloRecop`: la 04 → «… | Historias Animadas de Roblox #4»). En el canal están la #1 (sin número), la #2 y la #3. Las carpetas 01-03 ya se borraron tras subirlas.
+- El título, la descripción, el día y la hora se pueden cambiar antes de programar.
+
+**Subirla (`subirRecopYt`):**
+- Solo desde el PC que tiene las recopilaciones (`recopSubida` y `ytUpload`). Comprueba que el canal conectado sea RandomHistorias, que falten al menos 45 min y que no haya ya en el canal una «#N».
+- Lo que se copia de la última recopilación del canal (`videos.list` snippet,status): categoría, etiquetas, idioma por defecto y del audio, audiencia (`selfDeclaredMadeForKids`), licencia, insertar, estadísticas públicas, contenido alterado y las listas de reproducción en las que esté (las del canal, cotejadas con `playlistItems?videoId=`).
+- No se copia (la API no deja): la pantalla final, las tarjetas, la monetización ni los subtítulos. Tampoco las traducciones del título, que llevarían el «#3».
+- Se sube en privado con `publishAt`. Después se pone la miniatura (si YouTube aún no la acepta, se espera a que procese) y se mete en las listas. Lo que falle queda en `youtube.aviso` y llega un aviso al móvil.
+- La subida (`studio-yt-upload`, `main.cjs`) puede seguir si se corta: pregunta a YouTube cuánto le llegó (`Content-Range: bytes */total`) y sigue desde ahí, hasta 8 veces. Sirve también para los Shorts.
+- Al acabar, `recop-yt` guarda en `recopilacion.json` `youtube = {videoId, cuando, titulo, estado: "programada", copiadaDe, subida}`, y la recopilación pasa a «publicada» en Recopilaciones.
+
+**En el calendario:**
+- La recopilación programada sale en morado (`FichaRecop`: «17:10 · Programada / Publicada · Recopilación 04»). Al tocarla, se ven «Ver en YouTube» y «Abrir en YouTube Studio». Los cambios se hacen en Studio.
+- El hueco reservado de ese día deja de salir.
+- El móvil lo ve porque el PC publica `ytHistorias.recops` (`recopsYt()`, clave `rh_yt_recops`, sin imágenes).
+
+**Shorts sin descripción:**
+- `PLANTILLA_DEF = ""` y `plantillaYt()` siempre la da vacía. Lo guardado antes en `rh_yt_plantilla` ya no cuenta.
+- `descripcionDe` solo usa la escrita a mano en su tarjeta, y descarta la que lleve la plantilla vieja («#shorts #historias #anime»).
+- La tarjeta del Short ya no muestra el campo, salvo si tiene una guardada. Ajustes ya no tiene «Descripción de plantilla».

@@ -230,29 +230,50 @@ ipcMain.handle("studio-yt-upload", async (e, args) => {
     req.end(JSON.stringify(meta));
   });
 
-  // 2. Enviar el archivo con progreso
-  return await new Promise((resolve, reject) => {
-    const req = https.request(sesion, { method: "PUT", headers: { "Content-Length": String(size), "Content-Type": "video/*" } }, res => {
-      let body = ""; res.on("data", c => body += c);
-      res.on("end", () => {
-        try {
-          const data = JSON.parse(body || "{}");
-          if (res.statusCode >= 200 && res.statusCode < 300 && data.id) resolve({ videoId: data.id });
-          else reject(new Error(data?.error?.message || ("Error al subir (" + res.statusCode + ")")));
-        } catch (err) { reject(new Error("Respuesta inesperada de YouTube (" + res.statusCode + ")")); }
-      });
-    });
+  // 2. Enviar el archivo con progreso. (4-12) Si la conexión se corta (una recopilación pesa más de 2 GB), se pregunta a
+  // YouTube cuánto le llegó y se sigue desde ahí, hasta 8 veces; antes había que empezar de cero.
+  let enviado = 0, ultimoPct = -1;
+  const progreso = () => { const pct = Math.round(enviado / size * 100); if (pct !== ultimoPct) { ultimoPct = pct; try { wc.send("studio-upload-progress", { pct, enviado, total: size }); } catch (err) {} } };
+  const leerFin = (res, cb) => { let body = ""; res.on("data", c => body += c); res.on("end", () => cb(body)); };
+  const acabado = (code, body) => {
+    const data = (() => { try { return JSON.parse(body || "{}"); } catch (x) { return {}; } })();
+    if (code >= 200 && code < 300 && data.id) return { videoId: data.id };
+    throw Object.assign(new Error(data?.error?.message || ("Error al subir (" + code + ")")), { definitivo: code >= 400 && code < 500 });
+  };
+  // cuánto tiene YouTube: 308 con Range «bytes=0-N» → seguir desde N+1; 200/201 → ya estaba entero
+  const preguntar = () => new Promise((resolve, reject) => {
+    const req = https.request(sesion, { method: "PUT", headers: { "Content-Length": "0", "Content-Range": "bytes */" + size } }, res => leerFin(res, body => {
+      if (res.statusCode === 308) { const m = /bytes=0-(\d+)/.exec(res.headers.range || ""); resolve({ desde: m ? Number(m[1]) + 1 : 0 }); }
+      else { try { resolve({ hecho: acabado(res.statusCode, body) }); } catch (e) { reject(e); } }
+    }));
+    req.on("error", reject); req.end();
+  });
+  const enviar = (desde) => new Promise((resolve, reject) => {
+    const cab = { "Content-Length": String(size - desde), "Content-Type": "video/*" };
+    if (desde > 0) cab["Content-Range"] = "bytes " + desde + "-" + (size - 1) + "/" + size;
+    const req = https.request(sesion, { method: "PUT", headers: cab }, res => leerFin(res, body => {
+      if (res.statusCode === 308) return reject(new Error("incompleto"));
+      try { resolve(acabado(res.statusCode, body)); } catch (e) { reject(e); }
+    }));
     req.on("error", reject);
-    let enviado = 0, ultimoPct = -1;
-    const stream = fs.createReadStream(filePath, { highWaterMark: 1024 * 1024 });
-    stream.on("data", chunk => {
-      enviado += chunk.length;
-      const pct = Math.round(enviado / size * 100);
-      if (pct !== ultimoPct) { ultimoPct = pct; try { wc.send("studio-upload-progress", { pct, enviado, total: size }); } catch (err) {} }
-    });
+    enviado = desde;
+    const stream = fs.createReadStream(filePath, { start: desde, highWaterMark: 1024 * 1024 });
+    stream.on("data", chunk => { enviado += chunk.length; progreso(); });
     stream.on("error", err => { try { req.destroy(err); } catch (x) {} reject(err); });
     stream.pipe(req);
   });
+  let desde = 0, ultimoError = null;
+  for (let intento = 0; intento < 9; intento++) {
+    try { return await enviar(desde); }
+    catch (err) {
+      if (err.definitivo) throw err;
+      ultimoError = err;
+      await new Promise(r => setTimeout(r, Math.min(60000, 5000 * (intento + 1))));
+      try { const q = await preguntar(); if (q.hecho) return q.hecho; desde = q.desde; }
+      catch (e2) { if (e2.definitivo) throw e2; }
+    }
+  }
+  throw new Error("La subida se cortó varias veces: " + ((ultimoError && ultimoError.message) || "sin conexión"));
 });
 
 // ——— RANKING DE SHORTS (v3) ———

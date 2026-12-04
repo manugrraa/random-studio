@@ -464,6 +464,35 @@ ipcMain.handle("recop-publicada", async (e, nn, v) => {
   try { const j = leerJson(jsonRec(nn), { numero: nn }); j.estado = v ? "publicada" : undefined; if (v) j.publicada = new Date().toISOString(); escribirJson(jsonRec(nn), j); return { ok: true }; }
   catch (x) { return { ok: false, error: x.message }; }
 });
+/* (4-12, Manu: «en la recopilación de cada domingo me debe dejar seleccionar las recopilaciones que ya están hechas»)
+ * lo que hace falta para subirla: el vídeo, la descripción (descripcion.txt, la que se hace al montar), la miniatura
+ * entera (YouTube admite hasta 2 MB; si pesa más, va en JPG) y el número (la 04 sale como «#4»). */
+ipcMain.handle("recop-subida", async (e, nn) => {
+  try {
+    const r = leerRec(nnValido(nn)), fin = path.join(r.carpeta, ".Recopilación " + nn);
+    const video = path.join(fin, "Recopilación " + nn + ".mp4"), mini = path.join(fin, "Recopilación " + nn + " - miniatura.png");
+    if (!existe(video)) throw new Error("La recopilación " + nn + " no está montada");
+    if (!existe(path.join(fin, "descripcion.txt"))) textosSubida(nn);
+    const descripcion = fs.readFileSync(path.join(fin, "descripcion.txt"), "utf-8").replace(/^﻿/, "").trim();
+    let miniatura = null;
+    if (existe(mini)) {
+      const buf = fs.readFileSync(mini);
+      miniatura = buf.length < 1.9 * 1024 * 1024 ? "data:image/png;base64," + buf.toString("base64") : "data:image/jpeg;base64," + nativeImage.createFromPath(mini).toJPEG(88).toString("base64");
+    }
+    return { ok: true, numero: parseInt(nn, 10), video, tamano: fs.statSync(video).size, duracion: duracion(video), descripcion, miniatura, youtube: r.youtube || null };
+  } catch (x) { return { ok: false, error: x.message }; }
+});
+/* (4-12) lo que pasó en YouTube con ella: { videoId, cuando, titulo, estado: "programada" | "publicada" } o null (quitarlo) */
+ipcMain.handle("recop-yt", async (e, nn, yt) => {
+  try {
+    const j = leerJson(jsonRec(nnValido(nn)), { numero: nn });
+    if (yt) { j.youtube = { ...(j.youtube || {}), ...yt }; j.estado = "publicada"; j.publicada = yt.cuando || j.publicada || new Date().toISOString(); }
+    else { delete j.youtube; delete j.estado; delete j.publicada; }
+    escribirJson(jsonRec(nn), j);
+    registro.anotar("recopilaciones", "YouTube de la " + nn + ": " + (yt ? (yt.estado || "") + " " + (yt.videoId || "") : "quitado"));
+    return { ok: true };
+  } catch (x) { return { ok: false, error: x.message }; }
+});
 ipcMain.handle("recop-parar", async (e, nn) => {
   const t = tareas.get(nnValido(nn));
   if (!t) return { ok: true };
