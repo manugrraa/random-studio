@@ -207,6 +207,76 @@ export function NegociosPanel({ toast }) {
       </div>
     </div>);
 }
+/* (5-12, él: «a MDM le vamos a dar unas credenciales… desde el móvil no me deja meterme en MDM») el usuario y la contraseña
+ * de la EMPRESA: con ellos, otro equipo (el móvil) entra en ella y en todos sus negocios sin su cuenta de Google. Se
+ * guardan desde aquí, dentro de la empresa, con la sesión de Google de este equipo (el servidor la guarda cifrada y
+ * comprueba que es la de la empresa). La contraseña la eliges tú: el servidor solo guarda su huella. */
+export function CredencialesPanel({ toast }) {
+  const pe = perfilYEmpresa();
+  const [estado, setEstado] = useState(undefined);     // undefined = mirando; null = sin credenciales; { usuario, actualizado }
+  const [form, setForm] = useState(null);              // { usuario, clave, otra }
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState("");
+  const llamar = async (cuerpo) => {
+    const [{ cloudToken, YT_BACKEND }, { accesoApi }] = await Promise.all([import("./datos"), import("./seguridad")]);
+    const token = await cloudToken();
+    return accesoApi(YT_BACKEND, "credenciales", token, cuerpo, pe.e.id);
+  };
+  useEffect(() => { if (pe && pe.p === pe.e) llamar({ que: "ver" }).then(j => setEstado(j.credenciales || null)).catch(e => { setEstado(null); setError(e.message || String(e)); }); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  if (!pe || pe.p !== pe.e) return null;
+  const guardar = async () => {
+    setError("");
+    const usuario = (form.usuario || "").trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) { setError("El usuario: de 3 a 30 letras o números, sin espacios (vale . _ -)"); return; }
+    if ((form.clave || "").length < 10) { setError("La contraseña tiene que tener al menos 10 caracteres"); return; }
+    if (form.clave !== form.otra) { setError("Las dos contraseñas no coinciden"); return; }
+    setOcupado(true);
+    try {
+      const { ytGetTokens, ytEnsureToken } = await import("./datos");
+      await ytEnsureToken();
+      const t = ytGetTokens();
+      if (!t || !t.refresh_token) throw new Error("La sesión de Google de este equipo no se puede compartir: en Configuración → Cuenta, desconecta Google y vuelve a conectarlo con la cuenta de " + pe.e.nombre);
+      const j = await llamar({ que: "poner", usuario, clave: form.clave, refresh_token: t.refresh_token });
+      setEstado(j.credenciales); setForm(null);
+      toast("Credenciales guardadas: entra en " + pe.e.nombre + " desde cualquier equipo con «" + usuario + "»");
+    } catch (e) { setError(e.message || String(e)); }
+    setOcupado(false);
+  };
+  const quitar = async () => {
+    if (!window.confirm("¿Quitar el usuario y la contraseña de " + pe.e.nombre + "?\n\nYa no se podrá entrar con ellos. Los equipos que ya entraron siguen dentro: para echarlos, recházalos en Administración → Equipos.")) return;
+    setOcupado(true);
+    try { await llamar({ que: "quitar" }); setEstado(null); toast("Credenciales quitadas"); } catch (e) { setError(e.message || String(e)); }
+    setOcupado(false);
+  };
+  const campo = { background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 9, padding: "9px 11px", color: "var(--text)", fontSize: 13, minWidth: 0 };
+  const boton = { fontSize: 12.5, fontWeight: 800, borderRadius: 9, padding: "8px 14px" };
+  const fecha = estado && estado.actualizado ? new Date(estado.actualizado).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" }) : "";
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontSize: 13.5, fontWeight: 800 }}>Entrar con usuario y contraseña</div>
+      <div style={{ fontSize: 12.5, color: "var(--text-2)", lineHeight: 1.5 }}>
+        Para entrar en {pe.e.nombre} y en todos sus negocios desde un equipo que no tiene su cuenta de Google (el móvil): en la pantalla de perfiles, «+» → «Empresa con usuario y contraseña». Ese equipo entra al momento, sin esperar al portátil, y te llega un aviso cada vez que alguien entra así.</div>
+      {estado === undefined && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Mirando…</div>}
+      {estado === null && !form && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Todavía no tiene usuario ni contraseña.</div>}
+      {estado && !form && <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card-2)", flexWrap: "wrap" }}>
+        <span style={{ fontSize: 13 }}>Usuario <b>{estado.usuario}</b>{fecha ? <span style={{ color: "var(--text-3)" }}> · desde el {fecha}</span> : null}</span>
+      </div>}
+      {estado !== undefined && !form && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button onClick={() => { setError(""); setForm({ usuario: estado ? estado.usuario : "", clave: "", otra: "" }); }} disabled={ocupado} style={{ ...boton, color: "#000", background: "var(--gold)" }}>{estado ? "Cambiar la contraseña" : "Crear usuario y contraseña"}</button>
+        {estado && <button onClick={quitar} disabled={ocupado} style={{ ...boton, color: "var(--red)", border: "1px solid var(--border)", background: "var(--card-2)" }}>Quitar</button>}
+      </div>}
+      {form && <form onSubmit={e => { e.preventDefault(); guardar(); }} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} value={form.usuario} onChange={e => setForm({ ...form, usuario: e.target.value })} onKeyDown={e => e.stopPropagation()} placeholder="Usuario (p. ej. mdm)" style={campo} />
+        <input type="password" autoComplete="new-password" value={form.clave} onChange={e => setForm({ ...form, clave: e.target.value })} onKeyDown={e => e.stopPropagation()} placeholder="Contraseña (mínimo 10 caracteres)" style={campo} />
+        <input type="password" autoComplete="new-password" value={form.otra} onChange={e => setForm({ ...form, otra: e.target.value })} onKeyDown={e => e.stopPropagation()} placeholder="Repite la contraseña" style={campo} />
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button type="button" onClick={() => { setForm(null); setError(""); }} style={{ ...boton, color: "var(--text)", border: "1px solid var(--border)", background: "var(--card-2)" }}>Cancelar</button>
+          <button type="submit" disabled={ocupado} style={{ ...boton, color: "#000", background: "var(--gold)", opacity: ocupado ? .6 : 1 }}>{ocupado ? "Guardando…" : "Guardar"}</button>
+        </div>
+      </form>}
+      {error && <div style={{ fontSize: 12.5, color: "var(--red)" }}>{error}</div>}
+    </div>);
+}
 function FilaNegocio({ n, llamar, toast }) {
   const [nombre, setNombre] = useState(n.nombre);
   const guardar = async () => {

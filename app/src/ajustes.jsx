@@ -8,7 +8,7 @@ import { ingresosEstimadosActivos } from "./youtube";
 import { SeguridadPanel } from "./acceso";
 import { PERFILES, cambiarPerfil, perfilActual } from "./perfiles";
 import { CarpetasPanel } from "./carpetas";
-import { IaPerfilPanel, ModulosPanel, NegociosPanel } from "./modulos";
+import { CredencialesPanel, IaPerfilPanel, ModulosPanel, NegociosPanel } from "./modulos";
 import { tipoPerfil } from "./perfil_estado";
 import { AlmacenPanel } from "./almacen";
 import { activarAvisos, avisosPosibles, desactivarAvisos, enPantallaInicio, esIphone, estadoAvisos, probarAviso } from "./avisos";
@@ -184,6 +184,7 @@ export function ConfigView({ modulos, goals, setGoals, theme, setTheme, cardsExp
 
           {actual.id === "ia" && <Tarjeta><div style={{ padding: "14px 0" }}><IaPerfilPanel toast={toast} /></div></Tarjeta>}
           {actual.id === "negocios" && <Tarjeta><div style={{ padding: "14px 0" }}><NegociosPanel toast={toast} /></div></Tarjeta>}
+          {actual.id === "negocios" && <Tarjeta><div style={{ padding: "14px 0" }}><CredencialesPanel toast={toast} /></div></Tarjeta>}
           {actual.id === "apartados" && <Tarjeta><div style={{ padding: "14px 0" }}><ModulosPanel modulos={modulos} toast={toast} /></div></Tarjeta>}
 
           {actual.id === "apariencia" && (
