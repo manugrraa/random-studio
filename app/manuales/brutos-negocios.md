@@ -120,7 +120,8 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
   - Y los Logos de cada perfil, en `Recursos/<perfil>/Logos` (los que están junto a su carpeta de brutos). En total, unos 72 MB.
   - NO va dentro de la app: las versiones se reparten por Supabase, que tiene cuota de tráfico.
 - **Cómo se reparte:**
-  - El portátil, origen porque tiene `E:\A RdeRandom\RandomClon\clon.py`, lo sube cuando cambia la huella. La huella va por contenido en el código y por tamaño en lo demás.
+  - El portátil, origen porque tiene `E:\A RdeRandom\RandomClon\clon.py` Y la marca `.origen_kit` del kit de RandomHistorias, lo sube cuando cambia la huella. La huella va por contenido en el código y por tamaño en lo demás.
+  - **(4.47.2) Ojo:** en 4.47.1 el origen era «quien tenga clon.py». El Ordenador, al instalar el paquete en su `E:\A RdeRandom\RandomClon`, pasó a ser «origen» y resubió a Drive su versión (45 MB, incompleta: le faltaban canciones). Ahora el origen exige también `.origen_kit` (`origenClon()` en `historias.cjs`), y los demás bajan la subida más reciente (`clonVivo.fecha`).
   - Los demás equipos lo instalan en cuanto ven uno nuevo (`historias.cjs` → `base-estado/base-subir/base-instalar` con `cual: "clon"`; `src/remoto.js` → `igualarBase`). No esperan a que acabe una historia, pero sí a un montaje.
   - El servidor (`api/remoto.js`) pasa `clonVivo` entre equipos.
 - **Dónde se instala:** en `E:\A RdeRandom\RandomClon`. Si el equipo no tiene el disco E:, va en sus datos (`userData/RandomClon`).
