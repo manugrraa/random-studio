@@ -15,6 +15,7 @@ import { Recopilaciones } from "./recopilaciones";
 import { ProgramarShort } from "./redes";
 import { AjustesYoutube, ProgramarHistorias, detectarSubidos, subidoYt, urlVideo } from "./programar_historias";
 import { lecturaCanalYt } from "./yt_horario";
+import { tipoIdeaBase } from "./yt_categorias";
 
 /* ============================ HISTORIAS (v3.21; v3.30 estudio completo) ============================
  * Todo el proceso de RandomHistorias dentro del Studio, con una «carpeta» por historia:
@@ -582,8 +583,7 @@ const TIPOS_IDEA = {
   miedo: { txt: "MIEDO", color: "#A78BFA", fondo: "rgba(167,139,250,.14)" },
   aleatoria: { txt: "ALEATORIA", color: "#38BDF8", fondo: "rgba(56,189,248,.12)" },
 };
-const tipoIdea = (i) => (i && TIPOS_IDEA[i.tipo]) ? i.tipo
-  : (/\banime\b|naruto|dragon ball|one piece|demon slayer|jujutsu|titan|death note|pok[eé]mon/i.test([i && i.fundamento, i && i.resumen, i && i.visual].join(" ")) ? "anime" : "");
+const tipoIdea = tipoIdeaBase;   // (5-12) en yt_categorias.js: el calendario reparte los Shorts con el mismo tipo
 function TipoIdea({ i, grande }) {
   const k = tipoIdea(i), t = TIPOS_IDEA[k];
   if (!t) return null;
