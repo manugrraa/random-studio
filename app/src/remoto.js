@@ -376,7 +376,7 @@ export function iniciarRemotoEscritorio(t) {
         _clonVivo = b.subidaClon || null;
         if (!b.subidaClon || b.subidaClon.huella !== b.huellaClon) { const up = await s.baseSubir(await driveTokenTrabajo(), "clon"); if (up && up.ok) _clonVivo = up; }
       } else {
-        const oc = otros.find(x => x.clonVivo && x.clonVivo.archivo);
+        const oc = otros.filter(x => x.clonVivo && x.clonVivo.archivo).sort((x, y) => String(y.clonVivo.fecha || "").localeCompare(String(x.clonVivo.fecha || "")))[0];   // (4.47.2) la subida más reciente
         if (oc && !(b.instaladaClon && b.instaladaClon.huella === oc.clonVivo.huella)) {
           toast((b.puedeMontar ? "🎬 Pongo al día el montaje de los brutos (del " : "🎬 Bajo el montaje de los brutos (del ") + oc.nombre + ")…");
           const r = await s.baseInstalar(await driveTokenTrabajo(), oc.clonVivo, "clon").catch(e => ({ ok: false, error: e.message }));

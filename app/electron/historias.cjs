@@ -1391,10 +1391,13 @@ const prefijo = (cual) => (cual === "kit" ? "kit_" : cual === "clon" ? "clon_" :
 const jsonDe = (cual, que) => leerJson(path.join(baseDir(), prefijo(cual) + que + ".json"), null);
 // (5-12, 4.47.1) tercer paquete, «clon»: el montaje de los brutos de los negocios (ver clonkit.cjs). Lo sube el portátil
 const clonkit = require("./clonkit.cjs");
+// (5-12, 4.47.2) el origen del «clon» es SOLO el portátil (el de la marca .origen_kit del kit): en 4.47.1 el Ordenador, al
+// instalar el paquete en su E:\A RdeRandom\RandomClon, pasó a «tener el clon» y lo resubió a Drive incompleto (45 MB)
+const origenClon = () => esOrigen() && clonkit.esOrigenClon();
 let clonInstalando = false;
 ipcMain.handle("base-estado", async () => {
   try {
-    const o = esOrigen(), oc = clonkit.esOrigenClon();
+    const o = esOrigen(), oc = origenClon();
     return { ok: true, origen: o,
       huella: o ? await huellaDe("base") : null, subida: jsonDe("base", "subida"), instalada: jsonDe("base", "instalada"),
       huellaKit: o ? await huellaDe("kit") : null, subidaKit: jsonDe("kit", "subida"), instaladaKit: jsonDe("kit", "instalada"),
@@ -1403,7 +1406,7 @@ ipcMain.handle("base-estado", async () => {
   } catch (e) { return { ok: false, error: e.message }; }
 });
 async function subirClon(token) {
-  if (!clonkit.esOrigenClon()) return { ok: false, error: "Solo lo sube el portátil" };
+  if (!origenClon()) return { ok: false, error: "Solo lo sube el portátil" };
   try {
     fs.mkdirSync(baseDir(), { recursive: true });
     const tmp = path.join(baseDir(), "clon_paquete"), f = path.join(baseDir(), "clon.tgz"), huella = await clonkit.huella();
@@ -1420,7 +1423,7 @@ async function subirClon(token) {
   } catch (x) { return { ok: false, error: x.message }; }
 }
 async function instalarClon(token, info) {
-  if (clonkit.esOrigenClon()) return { ok: false, error: "El portátil es el origen" };
+  if (origenClon()) return { ok: false, error: "El portátil es el origen" };
   let montando = false; try { const m = await require("./cola.cjs").ocupadaCola(); montando = !!m; } catch (x) {}
   if (montando || clonInstalando) return { ok: false, error: "Se está montando un vídeo: se instala al acabar" };
   clonInstalando = true;
