@@ -647,6 +647,25 @@ ipcMain.handle("editor-abrir", async (e, req) => {
  * SEGUNDA VENTANA: otro Studio entero con otro perfil (perfil_ventana.cjs). Una sola; se cierra con la principal. */
 let segundaWin = null;
 const ventanaSegundaFile = () => path.join(dataDir(), "ventana_segunda.json");
+/* (5-12, 4.47.3, él: «cuando se actualice el RandomStudio, que se reabra con la doble ventana que estaba abierta… si no
+ * estuviese en mi casa no podría acceder a Carental») «abierta» en ventana_segunda.json: true mientras está abierta y si se
+ * cierra con el Studio entero (actualización, reinicio, cerrar la principal); false solo si él cierra la 2.ª ventana a mano.
+ * Al arrancar, si estaba abierta, se reabre sola (y entra sola en su perfil guardado: main.jsx → perfilSegundaGuardado). */
+let cerrandoTodo = false;
+app.on("before-quit", () => { cerrandoTodo = true; });
+function guardarSegunda(abierta) {
+  try { if (!segundaWin || segundaWin.isDestroyed()) return;
+    fs.writeFileSync(ventanaSegundaFile(), JSON.stringify({ ...segundaWin.getNormalBounds(), max: segundaWin.isMaximized(), abierta: !!abierta })); } catch (x) {}
+}
+function reabrirSegundaSiEstaba() {
+  let v = {}; try { v = JSON.parse(fs.readFileSync(ventanaSegundaFile(), "utf8")); } catch (x) {}
+  // el primer arranque con 4.47.3 (el archivo aún sin «abierta», lo escribió una versión vieja): si este equipo ya usó la
+  // 2.ª ventana, se abre (la actualización a esta versión la cerró sin apuntarlo; él puede estar fuera de casa)
+  const transicion = v.abierta === undefined && Object.keys(v).length > 0;
+  if (!v.abierta && !transicion) return;
+  try { require("./registro.cjs").anotar("version", "se reabre la 2.ª ventana (" + (transicion ? "primer arranque de 4.47.3" : "estaba abierta al cerrarse el Studio") + ")"); } catch (x) {}
+  abrirSegunda();
+}
 function abrirSegunda() {
   if (segundaWin && !segundaWin.isDestroyed()) { if (segundaWin.isMinimized()) segundaWin.restore(); segundaWin.show(); segundaWin.focus(); return segundaWin; }
   let v = {}; try { v = JSON.parse(fs.readFileSync(ventanaSegundaFile(), "utf8")); } catch (x) {}
@@ -656,12 +675,12 @@ function abrirSegunda() {
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false, backgroundThrottling: true }
   });
   if (v.max) segundaWin.maximize();
-  segundaWin.once("ready-to-show", () => { try { segundaWin.show(); } catch (x) {} });
+  segundaWin.once("ready-to-show", () => { try { segundaWin.show(); } catch (x) {} guardarSegunda(true); });
   const principal = require("./carpetas.cjs").perfilPrincipal();
   segundaWin.loadFile(path.join(__dirname, "..", "dist", "index.html"), { search: "segunda=1&principal=" + encodeURIComponent(principal) });
   segundaWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
   segundaWin.webContents.on("will-navigate", (e, u) => { if (!u.startsWith("file:")) e.preventDefault(); });
-  segundaWin.on("close", () => { try { fs.writeFileSync(ventanaSegundaFile(), JSON.stringify({ ...segundaWin.getNormalBounds(), max: segundaWin.isMaximized() })); } catch (x) {} });
+  segundaWin.on("close", () => { guardarSegunda(cerrandoTodo); });
   segundaWin.on("closed", () => { segundaWin = null; });
   return segundaWin;
 }
@@ -841,6 +860,8 @@ function createWindow() {
   else if (v.max) mainWindow.maximize();
   mainWindow.on("close", e => { guardarVentana(); if (chatWin && !chatWin.isDestroyed()) chatWin.close(); if (editorWin && !editorWin.isDestroyed()) { editorWin.close(); if (editorWin && !editorWin.isDestroyed()) e.preventDefault(); } });
   mainWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+  // (4.47.3) la 2.ª ventana vuelve si estaba abierta cuando se cerró el Studio (p. ej. al actualizarse)
+  if (!process.env.STUDIO_CAPTURA) mainWindow.webContents.once("did-finish-load", () => setTimeout(() => { if (mainWindow && !mainWindow.isDestroyed()) reabrirSegundaSiEstaba(); }, 2500));
   // Los enlaces externos (YouTube Studio, etc.) se abren en el navegador normal
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) shell.openExternal(url);
@@ -853,7 +874,7 @@ function createWindow() {
   // (17/11, él: "no me deja abrir el RandomStudio"): cerrar la ventana principal CIERRA el Studio entero. Antes la ventana
   // invisible del contador de suscriptores (contador.cjs, mientras el RandomChat está encendido) lo mantenía vivo sin ninguna
   // ventana, y al volver a abrirlo el nuevo cedía el sitio a ese Studio sin pantalla: no se veía nada.
-  mainWindow.on("closed", () => { mainWindow = null; try { if (segundaWin && !segundaWin.isDestroyed()) segundaWin.close(); } catch (x) {} if (!process.env.STUDIO_CAPTURA && !Object.keys(appWins).length) app.quit(); });   // (1-12) si RandomCash o RandomFit siguen abiertos, siguen
+  mainWindow.on("closed", () => { mainWindow = null; cerrandoTodo = true; try { if (segundaWin && !segundaWin.isDestroyed()) segundaWin.close(); } catch (x) {} if (!process.env.STUDIO_CAPTURA && !Object.keys(appWins).length) app.quit(); });   // (1-12) si RandomCash o RandomFit siguen abiertos, siguen
   // STUDIO_CAPTURA=carpeta: abre cada pestaña de STUDIO_PESTANAS ("Clips,Directos"),
   // guarda una captura de cada una y se cierra (pruebas del clon sin tocar la pantalla)
   if (process.env.STUDIO_CAPTURA) {

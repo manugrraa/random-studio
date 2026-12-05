@@ -338,6 +338,11 @@ Lo que pidió Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anim
   - `main.cjs` `abrirSegunda()` (IPC `segunda-abrir`/`segunda-estado`): otra BrowserWindow con `?segunda=1&principal=<perfil>`; guarda su tamaño en `ventana_segunda.json`; se cierra con la principal.
   - La segunda ventana (`main.jsx` `InicioSegunda`/`ElegirSegunda`) entra en su último perfil (`rs_perfil_segunda`) o enseña la lista sin el de la principal. Su perfil solo vale para ella (`perfil-poner` con `soloVentana` → `perfil_ventana.ponerPerfilVentana`), su localStorage va con el prefijo de su perfil y no toca `rs_perfil`, `rs_perfil_siempre` ni `rs_perfil_volver`.
   - **No arranca nada de fondo** (remoto, trabajador, vigilante, colas, subida a Drive, sesión del chat, aviso de actualización): ya lo hace la principal; si no, todo iría doble.
+  - **(5-12, 4.47.3) Se reabre sola.** Él: «cuando se actualice el RandomStudio, que se reabra con la doble ventana que estaba abierta… si no estuviese en mi casa no podría acceder a Carental».
+    - `ventana_segunda.json` lleva `abierta`. Se pone a `true` al mostrarse.
+    - Al cerrarse con el Studio entero (`before-quit` o la principal cerrada → `cerrandoTodo`) queda `true`. Si él cierra solo la 2.ª ventana, queda `false`.
+    - Al arrancar (`reabrirSegundaSiEstaba`, 2,5 s tras cargar la principal), si estaba abierta se abre, y entra sola en su perfil guardado.
+    - Transición: en el primer arranque de 4.47.3 el archivo aún no tiene `abierta`. Si existe (el equipo ya usó la 2.ª ventana), se abre una vez.
   - Si la principal se pasa al perfil de la segunda, esta recibe `perfil-principal {ocupado}` y vuelve a elegir (dos ventanas con el mismo perfil se pisarían los datos). El RandomEditor abierto desde la segunda usa el perfil de la segunda.
 
 ## Reparto por categorías en el calendario (5-12, 4.45.0)
