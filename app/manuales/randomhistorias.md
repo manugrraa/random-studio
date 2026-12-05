@@ -339,3 +339,36 @@ Lo que pidió Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anim
   - La segunda ventana (`main.jsx` `InicioSegunda`/`ElegirSegunda`) entra en su último perfil (`rs_perfil_segunda`) o enseña la lista sin el de la principal. Su perfil solo vale para ella (`perfil-poner` con `soloVentana` → `perfil_ventana.ponerPerfilVentana`), su localStorage va con el prefijo de su perfil y no toca `rs_perfil`, `rs_perfil_siempre` ni `rs_perfil_volver`.
   - **No arranca nada de fondo** (remoto, trabajador, vigilante, colas, subida a Drive, sesión del chat, aviso de actualización): ya lo hace la principal; si no, todo iría doble.
   - Si la principal se pasa al perfil de la segunda, esta recibe `perfil-principal {ocupado}` y vuelve a elegir (dos ventanas con el mismo perfil se pisarían los datos). El RandomEditor abierto desde la segunda usa el perfil de la segunda.
+
+## Reparto por categorías en el calendario (5-12, 4.45.0)
+Él: «si tengo 4 de anime, 4 virales, 4 de miedo y 4 aleatorios, que se repartan para que no coincidan en la misma categoría en el mismo día. Si hay muchos de una y se tienen que repetir el mismo día, no pasa nada» y «un botón de actualizar en el calendario: los vídeos que no le he dado a programar, que se reagrupen».
+
+**La categoría de cada Short (`src/yt_categorias.js`):**
+- Sale de su idea, en la copia de ideas de la nube (la misma en el PC y en el móvil). Se busca por la historia (`historia_id` de Terminadas = `idea.historia`; si no, por el nombre sin el número) o, si no, por el título.
+- Tiene dos niveles. `p` es la categoría que se reparte: viral, anime, miedo o aleatoria; las ideas de un viral cuentan como «viral». `t` es el tipo de su idea, también en las virales: «Viral · Anime». Sin idea, no tiene categoría y se reparte como un grupo más.
+- `tipoIdeaBase` (el tipo de una idea, con la detección de anime de las antiguas) vive aquí. `historias.jsx` lo usa para su `tipoIdea`.
+- Se guarda en el equipo (`rh_yt_cats`). Se refresca al abrir YouTube o el Calendario y luego cada minuto con la pantalla visible: como mucho cada 10 min, y solo se baja la copia si cambió su fecha. También se refresca con el evento `rs-ideas`. No hay sondeo de fondo.
+
+**El reparto (`repartirPorCategoria`, lo llama `planYt`):** solo toca los propuestos sin hora. Lo programado, lo pedido, lo publicado y lo movido a mano se quedan donde están, pero cuentan para su día.
+1. Hueco a hueco, en orden, entra el Short que menos repite ese día su categoría (×100) y su tipo (×10). A igualdad, gana el de la categoría a la que le quedan más; después, el más antiguo.
+2. Después se cambian de día dos propuestos mientras baje la suma, por día, de categoría² ×100 + tipo² ×10. Así, con 8 de miedo, 2 de anime y 2 aleatorias salen 2 de miedo cada día, y no 3 seguidos al final.
+3. Dentro de cada día se recolocan para que no vayan dos iguales seguidos («miedo, anime, miedo»). De un día al siguiente da igual.
+- Nunca deja un hueco vacío: si hay muchos de una categoría, se repiten.
+- Se recalcula solo cada vez que entra un Short nuevo o cambia la lista: los propuestos no se guardan. Todos los equipos calculan lo mismo con las mismas categorías.
+
+**Botón «Reorganizar»** (pestaña YouTube y Calendario, también en el móvil):
+1. Trae las categorías al momento.
+2. Suelta los propuestos que se movieron a mano sin programar (`yt.cuando` → null, con confirmación) para que entren en el reparto.
+- Lo programado no se toca.
+
+**En pantalla:**
+- La categoría de cada Short sale con su color en Próximos y en la Semana, y en el título al pasar el ratón: Viral #fb923c, Anime #F472B6, Miedo #A78BFA, Aleatoria #38BDF8.
+- La cabecera dice «los sin programar se reparten por categorías».
+
+**Pruebas (5-12):**
+- En node, con los datos reales y dos casos inventados:
+  - los 7 sin programar de hoy (6 virales y 1 de miedo): repiten viral, porque no hay más;
+  - 4 de cada categoría: ningún día repite;
+  - 8 de miedo, 2 de anime y 2 aleatorias: 2 de miedo por día, alternados.
+- En vite con datos falsos: la vista Próximos y la Semana con sus etiquetas, y «Reorganizar» suelta el Short movido a mano.
+- No se ha probado en la app instalada.

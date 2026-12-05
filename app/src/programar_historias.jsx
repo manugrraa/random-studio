@@ -19,6 +19,7 @@ import { getSyncCode, ytAuthHeader, ytEnsureToken, ytGetChannelStats, ytGetToken
 import { ponerYtTerminada, sincronizarTerminadas, terminadasEstado } from "./remoto";
 import { avisar } from "./avisos";
 import { HORAS_DEF, PLANTILLA_DEF, RECOP_DEF, esHuecoRecop, guardarHorasYt, guardarPlantillaYt, guardarRecopYt, horasYt, lecturaCanalYt, plantillaYt, recopYt } from "./yt_horario";
+import { CATS_YT, categoriaShort, refrescarCategoriasYt, repartirPorCategoria } from "./yt_categorias";
 
 const SF = () => window.studioFS || {};
 const anotar = (ambito, texto) => { try { const s = SF(); if (s.registro) s.registro(ambito, texto); } catch (e) {} };
@@ -84,9 +85,12 @@ export function planYt(filas, horas, ahora = Date.now(), recop = recopYt()) {
     ocupado.add(enMinuto(i.cuando));
   }
   const sinHora = items.filter(i => i.estado === "propuesto" && !i.cuando).sort((a, b) => ms(a.fila.fecha) - ms(b.fila.fecha) || a.nombre.localeCompare(b.nombre));
+  for (const i of items) i.cat = categoriaShort(i.fila);
   if (sinHora.length) {
     const libres = huecos(horas, ahora, Math.ceil(sinHora.length / Math.max(1, horas.length)) + 60, recop).filter(t => !ocupado.has(enMinuto(t)));
-    sinHora.forEach((i, k) => { if (libres[k]) { i.cuando = libres[k]; i.propuesto = true; } });
+    // (5-12) ya no del más antiguo al más nuevo sin más: repartidos por categoría, sin repetir en el mismo día si se puede
+    const fijos = items.filter(i => i.cuando && i.estado !== "fuera");
+    for (const [i, t] of repartirPorCategoria(sinHora, libres, fijos, (t) => isoDia(new Date(t)), (i) => i.cat)) { i.cuando = t; i.propuesto = true; }
   }
   return items;
 }
@@ -567,6 +571,9 @@ export function iniciarYtFondo() {
 /* ------------------------------------------------------------------ la pantalla */
 const boton = { fontSize: 12.5, fontWeight: 600, color: "var(--text)", border: "1px solid var(--border)", borderRadius: 10, padding: "8px 12px", background: "var(--card-2)" };
 const campo = { fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)", width: "100%", boxSizing: "border-box" };
+/** (5-12) la categoría del Short: «Viral · Anime», «Miedo»… (nada si no tiene) */
+const textoCat = (c) => c && c.p ? CATS_YT[c.p].txt + (c.p === "viral" && c.t ? " · " + CATS_YT[c.t].txt : "") : "";
+const CatYt = ({ c, chico }) => c && c.p ? <span style={{ fontSize: chico ? 10 : 11, fontWeight: 800, color: CATS_YT[c.p].color, whiteSpace: "nowrap" }}>{textoCat(c)}</span> : null;
 const Chip = ({ estado, extra }) => { const e = ESTADOS[estado] || ESTADOS.propuesto; return <span style={{ fontSize: 11, fontWeight: 700, color: e.color, whiteSpace: "nowrap" }}>{e.txt}{extra ? " · " + extra : ""}</span>; };
 const nombreDia = (t) => { const d = new Date(t), hoy = isoDia(new Date()), man = isoDia(new Date(Date.now() + 86400000)); const k = isoDia(d); const s = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }); return k === hoy ? "Hoy, " + s : k === man ? "Mañana, " + s : s.charAt(0).toUpperCase() + s.slice(1); };
 
@@ -600,14 +607,35 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
   const [recopAbierta, setRecopAbierta] = useState(null);   // { t } (un hueco del domingo) o { nn } (una ya programada)
   useEffect(() => {
     const f = () => setEst(terminadasEstado()), g = () => setTic(x => x + 1);
-    window.addEventListener("rs-terminadas", f); window.addEventListener("rs-yt-progreso", g);
+    // (5-12) las categorías de los Shorts (para repartir los propuestos): al abrir y, si cambian las ideas, otra vez
+    const c = () => setCats(x => x + 1), ideas = () => refrescarCategoriasYt(true);
+    window.addEventListener("rs-terminadas", f); window.addEventListener("rs-yt-progreso", g); window.addEventListener("rs-yt-cats", c); window.addEventListener("rs-ideas", ideas);
     sincronizarTerminadas().then(f).catch(() => {});
+    refrescarCategoriasYt(false);
     detectarSubidos(true).then(n => { if (n) { f(); toast && toast(n === 1 ? "1 Short reconocido en el canal" : n + " Shorts reconocidos en el canal"); } }).catch(() => {});
-    const reloj = setInterval(g, 60000);
-    return () => { window.removeEventListener("rs-terminadas", f); window.removeEventListener("rs-yt-progreso", g); clearInterval(reloj); };
+    const reloj = setInterval(() => { g(); if (document.visibilityState === "visible") refrescarCategoriasYt(false); }, 60000);
+    return () => { window.removeEventListener("rs-terminadas", f); window.removeEventListener("rs-yt-progreso", g); window.removeEventListener("rs-yt-cats", c); window.removeEventListener("rs-ideas", ideas); clearInterval(reloj); };
   }, []);
+  const [cats, setCats] = useState(0);
+  const [reorganizando, setReorganizando] = useState(false);
   const ahora = Date.now();
-  const items = useMemo(() => planYt(est.filas, horas, ahora, recop), [est, horas, recop && recop.dia, recop && recop.hora, Math.floor(ahora / 60000)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const items = useMemo(() => planYt(est.filas, horas, ahora, recop), [est, horas, cats, recop && recop.dia, recop && recop.hora, Math.floor(ahora / 60000)]);   // eslint-disable-line react-hooks/exhaustive-deps
+  /* (5-12, Manu: «un botón de actualizar en el calendario: los vídeos que no le he dado a programar, que se reagrupen») los
+   * propuestos ya se recolocan solos cada vez que entra un Short nuevo; el botón además trae las categorías al momento y
+   * suelta los que se movieron a mano sin programar, para que entren también en el reparto. Lo programado no se toca. */
+  const reorganizar = async () => {
+    const amano = items.filter(i => i.estado === "propuesto" && !i.propuesto && i.cuando && i.yt.cuando);
+    if (amano.length && !window.confirm((amano.length === 1 ? "1 Short que moviste a mano sin programar vuelve" : amano.length + " Shorts que moviste a mano sin programar vuelven") + " al reparto por categorías. Lo programado no se toca. ¿Seguimos?")) return;
+    setReorganizando(true);
+    try {
+      await refrescarCategoriasYt(true);
+      for (const i of amano) await ponerYtTerminada(i.nombre, { cuando: null });
+      setCats(x => x + 1);
+      const n = items.filter(i => i.estado === "propuesto").length;
+      toast && toast(n ? "Reorganizado: " + (n === 1 ? "1 Short sin programar repartido" : n + " Shorts sin programar repartidos") + " por categorías" : "No hay Shorts sin programar");
+    } catch (e) { toast && toast("No se pudo reorganizar: " + (e.message || e)); }
+    setReorganizando(false);
+  };
   const libres = useMemo(() => huecos(horas, ahora, dias, recop).filter(t => !items.some(i => i.cuando && enMinuto(i.cuando) === enMinuto(t) && i.estado !== "fuera" && i.estado !== "ya")), [items, horas, dias, recop]);   // eslint-disable-line react-hooks/exhaustive-deps
   // (4-12) el hueco de la recopilación de cada domingo (si un Short ocupa esa hora, manda el Short)
   const recopsCal = useMemo(() => recops.lista.filter(r => recopCuando(r)).map(r => ({ t: recopCuando(r), r })), [recops]);
@@ -652,6 +680,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
           <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={tituloDe(i)}>{tituloDe(i)}</div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 2, flexWrap: "wrap" }}>
             <Chip estado={i.estado} extra={p ? p.paso + (p.pct < 100 ? " " + p.pct + "%" : "") : i.caducada ? "su hora ya pasó" : null} />
+            <CatYt c={i.cat} />
             {vista !== "proximos" && i.cuando && <span style={{ fontSize: 11, color: "var(--text-3)" }}>{fechaLarga(i.cuando)}</span>}
             {i.estado === "error" && i.yt.error && <span style={{ fontSize: 11, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 380 }}>{i.yt.error}</span>}
             {i.yt.aviso && i.estado === "programado" && <span style={{ fontSize: 11, color: "var(--gold)" }}>{i.yt.aviso}</span>}
@@ -670,12 +699,14 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
           <p style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 3 }}>
             {porProgramar ? (porProgramar === 1 ? "1 Short por programar" : porProgramar + " Shorts por programar") : "Todo programado"}
             {" · horario " + horas.join(", ")}{recop ? " · recopilación los " + DIAS_LARGOS[recop.dia] + " a las " + recop.hora : ""}{!pc && de ? " (del " + de + ")" : ""}
+            {porProgramar ? " · los sin programar se reparten por categorías" : ""}
             {pc && <span className="hint-desktop"> · arrastra un Short a otro hueco para moverlo</span>}
           </p>
           <LecturaCanal l={lectura} />
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <EstadoCanal pc={pc} />
+          <button disabled={reorganizando} onClick={reorganizar} style={boton} title="Reparte los Shorts sin programar por categorías (viral, anime, miedo, aleatoria) para que no coincidan el mismo día. Lo programado no se toca.">{reorganizando ? "Reorganizando…" : "Reorganizar"}</button>
           {pc && <button onClick={() => { toast && toast("Leyendo el canal…"); detectarSubidos("ya").then(n => toast && toast(n ? (n === 1 ? "1 Short reconocido" : n + " Shorts reconocidos") : "Canal leído: nada nuevo")).catch(e => toast && toast("No se pudo leer: " + e.message)); }} style={boton}>Leer el canal</button>}
           {pc && <button onClick={() => setAjustes(a => !a)} style={boton}>{ajustes ? "Cerrar ajustes" : "Ajustes de YouTube"}</button>}
         </div>
@@ -777,7 +808,7 @@ function CalendarioYt({ modo, setModo, items, horas, recop, recopsCal, abrirReco
     const i = x.i, mini = miniDe(i);
     return (
       <div key={i.nombre} draggable={movible(i)} onDragStart={() => setArrastro(i)} onDragEnd={() => { setArrastro(null); setEncima(null); }} onClick={() => abrir(i.nombre)}
-        title={tituloDe(i) + " · " + (ESTADOS[i.estado] || ESTADOS.propuesto).txt}
+        title={tituloDe(i) + " · " + (ESTADOS[i.estado] || ESTADOS.propuesto).txt + (textoCat(i.cat) ? " · " + textoCat(i.cat) : "")}
         style={{ display: "flex", gap: 6, alignItems: compacto ? "center" : "flex-start", padding: compacto ? "2px 4px" : 5, borderRadius: 7, cursor: "pointer", minWidth: 0,
           background: "var(--card)", border: "1px solid var(--border)", borderLeft: "3px solid " + color(i), opacity: i.propuesto ? 0.85 : 1 }}>
         {!compacto && (mini ? <img src={mini} alt="" loading="lazy" style={{ width: 30, height: 40, objectFit: "cover", borderRadius: 4, flex: "none" }} /> : <span style={{ width: 30, height: 40, borderRadius: 4, background: "#111", flex: "none" }} />)}
@@ -785,6 +816,7 @@ function CalendarioYt({ modo, setModo, items, horas, recop, recopsCal, abrirReco
           <div style={{ fontSize: compacto ? 10.5 : 11, fontWeight: 800, color: color(i), whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {horaDe(x.t)}{compacto ? <span style={{ color: "var(--text)", fontWeight: 600 }}> {tituloDe(i)}</span> : " · " + (ESTADOS[i.estado] || ESTADOS.propuesto).txt}</div>
           {!compacto && <div style={{ fontSize: 11.5, fontWeight: 600, lineHeight: 1.25, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{tituloDe(i)}</div>}
+          {!compacto && <CatYt c={i.cat} chico />}
         </div>
       </div>);
   };
