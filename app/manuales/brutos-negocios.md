@@ -101,3 +101,13 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
 - En el servidor desplegado: usuario que no existe → «Usuario o contraseña incorrectos»; «credenciales» sin Google → «Falta la sesión de Google».
 - En vite: el menú del «+», el formulario y el error en pantalla.
 - Sin probar: la entrada buena de verdad. Necesita que Manu cree antes las credenciales desde MDM.
+
+## Ver los vídeos de Drive desde el móvil (5-12, 4.46.1)
+Él: «desde el móvil los vídeos en Drive no se pueden ver; pone "Esta versión no puede ver vídeos de Drive"… desde el ordenador sí cargan».
+- **Causa:** el reproductor de Brutos (`ver_drive.jsx`) solo sabía ver en streaming con el proceso principal de Electron (`rsdrive://`, `electron/drive_ver.cjs`). Un `<video>` en la web no puede mandar la sesión de Google a Drive.
+- **Ahora, en la web:**
+  1. `enlaceWeb` pide al servidor `accion: "ver_drive"` (con la puerta de siempre y `X-Perfil` del negocio).
+  2. El servidor devuelve un enlace de ESE vídeo con la sesión cifrada (AES-GCM, la misma llave de `lib/credenciales.js`). Caduca en 55 min.
+  3. `/api/drive/ver` (en `cloudflare/worker.mjs`, aparte del adaptador) lo trae de Drive a trozos: pasa la cabecera `Range` y devuelve 206 con `Content-Range`. No se baja entero, y el `<video>` del iPhone puede saltar.
+- El escritorio sigue igual (`rsdrive://`).
+- **Probado:** el servidor desplegado rechaza un enlace roto (403) y pedir el enlace sin la sesión de Google. Ver un vídeo de verdad en el móvil lo comprueba él.
