@@ -148,7 +148,7 @@ export function ChecklistsView({ toast }) {
     </div>);
   return (
     <div style={{ display: "flex", gap: 14, alignItems: "flex-start", flexWrap: "wrap" }}>
-      <nav style={{ ...tarjeta, flex: "1 1 200px", maxWidth: 260, display: "flex", flexDirection: "column", gap: 2, padding: 8 }}>
+      <nav className="ck-apartados" style={{ ...tarjeta, flex: "1 1 200px", maxWidth: 260, display: "flex", flexDirection: "column", gap: 2, padding: 8 }}>
         <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".08em", color: "var(--text-3)", padding: "4px 10px 6px" }}>APARTADOS</div>
         {listas.map(([k, l]) => (
           <button key={k} onClick={() => setAp(k)} style={{ display: "flex", justifyContent: "space-between", gap: 8, textAlign: "left", padding: "8px 10px", borderRadius: 9, fontSize: 13, fontWeight: 700,

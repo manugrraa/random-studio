@@ -53,3 +53,29 @@ La base de datos gratis se cayó 5 veces en un día. Causas y arreglos:
 - **Checklists** (`src/checklists.jsx`, `electron/checklists.cjs`, `electron/checklist.py`): una pestaña para todos los perfiles y el móvil; una sola copia en la nube (`MAIN-checklists`, el servidor la deja a cualquier perfil). Cada cambio se aplica sobre la nube (por punto gana el cambio más reciente; los borrados quedan marcados). Desde una sesión de Claude: `python "<RandomStudio>\checklists\checklist.py" anadir|hecho|quitar <apartado> "texto" --de maggi` y `ver`; el escritorio recoge el buzón (`checklists\entrada`) cada 20 s y deja `estado.json` para `ver`.
 - **Ideas por tipo**: «😱 2 de miedo / ⚔️ 2 de anime / 🎲 2 aleatorias» (`estudio-ideas-generar` con `opciones.tipo`; el reparto fijo queda solo sin tipo).
 - **Virales** (Ideas › 🔥 Virales): `estudio/virales.json` del proyecto de RandomHistorias, viajan en la copia `-ideas` de la nube. «Crear idea» = `estudio-ideas-generar(1, …, { viral })`. Los manda `RandomHistorias/tools/estudio/mandar_viral.py`.
+
+## El Studio en el móvil (5-12, 4.47.0)
+Él: «haz un análisis completo de usabilidad en el móvil… sin tocar nada del PC». Todo va en `@media (max-width: 760px)` o solo se nota en el móvil.
+- **Barra de abajo** (`.nav-movil`, `Principal.jsx` + `styles.css`):
+  - Lleva los 4 primeros apartados y Administración, con el rótulo «Admin». En un equipo sin ese poder, el quinto es Configuración. Ya no hay «Más»: el menú con todo lo demás se abre con ☰, arriba a la izquierda.
+  - Es la misma barra que RandomFit: el mismo alto y el mismo hueco con el borde del iPhone (`max(6px, inset - 12px)`).
+  - Cada icono va en una caja fija de 21 px. Antes medían 14, 16, 17 y 20 px y los nombres quedaban a distinta altura.
+  - Si hay solicitudes pendientes, sale el globo con el número.
+- **Cabecera:** en el móvil sube hasta arriba del todo con su fondo translúcido y su difuminado, y su contenido queda bajo la isla del iPhone.
+  - Antes, `body::before` pintaba una franja opaca a la altura de la hora.
+  - Va con la clase `html.rs-con-app`, que pone `Principal.jsx` mientras la app está abierta. Así la pantalla de cuentas no cambia.
+  - Lleva también el remedio de RandomFit para las apps de la pantalla de inicio (`html { min-height: calc(100% + inset-top) }`).
+- **Visor de vídeos de Brutos** (`.rs-visor`): va por encima de la barra, respeta la isla y el borde, y el vídeo deja sitio a «Elegir / Descartar / Cerrar», que son botones grandes.
+- **Más arreglos:**
+  - **Brutos:** la barra de lo elegido (`.rs-barra-sel`) va abajo, encima de la barra; antes se pegaba DEBAJO de la cabecera y no se veía. El «⋯» ya no sale en el móvil, porque todo su contenido es del PC y el menú salía vacío. Los campos de nombre ya no se salen de la pantalla.
+  - **RandomEditor:** tocarlo en el móvil avisa de que se abre en el PC (antes no hacía nada), y la vista nunca se queda en «editor», que dejaba la página en blanco.
+  - **Avisos flotantes:** salen encima de la barra.
+  - **Menú lateral:** «Deshacer/Rehacer» y «Formatos» solo salen donde hay vídeos o tareas.
+  - **Checklists:** los apartados van en una fila que se desliza.
+  - **Ventanas encima de la barra:** el panel de una historia de RandomHistorias (además respeta la isla), la ficha de un vídeo y las ventanas de YouTube.
+- **Brutos, tras su foto:** la rejilla tiene 3 columnas que llenan el ancho (`.rs-rejilla-brutos`); antes dejaba 2 columnas y un hueco. La cabecera de cada grabación (`.rs-dia-cab`) ya no parte el nombre ni las cifras: «Elegir todos» baja a su derecha si no cabe.
+- **Prueba en vite:** `?diseno=1` con 393×852. Para simular un negocio con administración, desde la consola:
+  1. `(await import("/src/perfil_estado.js")).fijarTiposPerfil([{id:"rderandom",tipo:"negocio",padre:"reachit"}])`
+  2. El evento `rs-seguridad` con `{estado:"aprobado",rol:"dueno"}`.
+  3. `rds_modulos_off` con los apartados apagados de la empresa.
+- **Sin probar en el iPhone de verdad:** el borde de la isla y de abajo (vite no simula `safe-area`). Lo comprueba él.

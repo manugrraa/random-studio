@@ -996,7 +996,7 @@ export function ScheduledView({ videos, trashYtIds, onOpen, onUpdateVideo, onAdd
       })()}
 
       {downloadFor && (
-        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",backdropFilter:"blur(3px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,zIndex:300}}>
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",backdropFilter:"blur(3px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,zIndex:1000}}>
           <div style={{background:"var(--bg-2)",border:"1px solid var(--border-gold)",borderRadius:14,padding:22,maxWidth:440,width:"100%"}} onClick={e=>e.stopPropagation()}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10,marginBottom:6}}>
               <h3 style={{fontSize:16,fontWeight:700,display:"flex",alignItems:"center",gap:8}}>{Icons.download} Descargar vídeo</h3>
@@ -1027,7 +1027,7 @@ export function ScheduledView({ videos, trashYtIds, onOpen, onUpdateVideo, onAdd
       )}
 
       {confirmDel && (
-        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",backdropFilter:"blur(3px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,zIndex:300}} onClick={()=>setConfirmDel(null)}>
+        <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",backdropFilter:"blur(3px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16,zIndex:1000}} onClick={()=>setConfirmDel(null)}>
           <div style={{background:"var(--bg-2)",border:"1px solid var(--border)",borderRadius:14,padding:22,maxWidth:400}} onClick={e=>e.stopPropagation()}>
             <h3 style={{fontSize:16,fontWeight:700,marginBottom:10}}>¿Eliminar de YouTube?</h3>
             <p style={{fontSize:13,color:"var(--text-2)",lineHeight:1.5,marginBottom:18}}>

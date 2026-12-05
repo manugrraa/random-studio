@@ -490,8 +490,8 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
           </div>
         </div>))}
       {actual && <>
-        <div onClick={() => setAbierta(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 60 }} />
-        <div style={{ position: "fixed", top: 0, right: 0, bottom: 0, width: "min(560px, 100vw)", background: "var(--bg-2)", borderLeft: "1px solid var(--border)", zIndex: 61, overflowY: "auto", padding: 20, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div onClick={() => setAbierta(null)} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", zIndex: 1000 }} />
+        <div style={{ position: "fixed", top: 0, right: 0, bottom: 0, width: "min(560px, 100vw)", background: "var(--bg-2)", borderLeft: "1px solid var(--border)", zIndex: 1001, overflowY: "auto", padding: "calc(20px + env(safe-area-inset-top, 0px)) 20px calc(20px + env(safe-area-inset-bottom, 0px))", display: "flex", flexDirection: "column", gap: 14 }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-3)", letterSpacing: ".06em" }}>{[actual.numero && "HISTORIA " + actual.numero, actual.equipo && "LA HIZO " + actual.equipo.toUpperCase(), fechaCorta(actual.fecha)].filter(Boolean).join(" · ")}</div>
