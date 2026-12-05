@@ -111,3 +111,29 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
   3. `/api/drive/ver` (en `cloudflare/worker.mjs`, aparte del adaptador) lo trae de Drive a trozos: pasa la cabecera `Range` y devuelve 206 con `Content-Range`. No se baja entero, y el `<video>` del iPhone puede saltar.
 - El escritorio sigue igual (`rsdrive://`).
 - **Probado:** el servidor desplegado rechaza un enlace roto (403) y pedir el enlace sin la sesión de Google. Ver un vídeo de verdad en el móvil lo comprueba él.
+
+## Montar en cualquier equipo: el paquete «clon» (5-12, 4.47.1)
+Él mandó 4 carpetas a la cola con «Disponible» puesto solo en el Ordenador, y las 4 fallaron con «python: can't open file 'E:\A RdeRandom\RandomClon\clon.py'». El montaje (`clon.py brutosmontar` → `clon/concesionario.py`) solo existía en el portátil.
+- **El paquete** (`electron/clonkit.cjs`) viaja como el kit de RandomHistorias. Va por Drive de la cuenta de RandomHistorias, en `RandomStudio/RandomHistorias/_Base/clon.tgz`.
+  - Lleva el código del clon (`clon.py`, `config_clon.py`, `perfil_carpetas.py`, `clon/`), `Biblioteca/Fuentes` y `Biblioteca/SFX/Carental`.
+  - Lleva también las canciones de Carental: las de `INICIO_MUSICA`/`MUSICA_COMO` y las que salieron en sus proyectos del RandomEditor (11, unos 62 MB).
+  - Y los Logos de cada perfil, en `Recursos/<perfil>/Logos` (los que están junto a su carpeta de brutos). En total, unos 72 MB.
+  - NO va dentro de la app: las versiones se reparten por Supabase, que tiene cuota de tráfico.
+- **Cómo se reparte:**
+  - El portátil, origen porque tiene `E:\A RdeRandom\RandomClon\clon.py`, lo sube cuando cambia la huella. La huella va por contenido en el código y por tamaño en lo demás.
+  - Los demás equipos lo instalan en cuanto ven uno nuevo (`historias.cjs` → `base-estado/base-subir/base-instalar` con `cual: "clon"`; `src/remoto.js` → `igualarBase`). No esperan a que acabe una historia, pero sí a un montaje.
+  - El servidor (`api/remoto.js`) pasa `clonVivo` entre equipos.
+- **Dónde se instala:** en `E:\A RdeRandom\RandomClon`. Si el equipo no tiene el disco E:, va en sus datos (`userData/RandomClon`).
+- **Al montar** (`electron/cola.cjs`):
+  - Usa `clonkit.clonDir()`.
+  - Si la Biblioteca del perfil no tiene los SFX de Carental, apunta la del paquete con un RS_CARPETAS derivado. Si «trabajo», «editados» o «resultados» están en un disco que no existe, usa unos en los datos del equipo.
+  - Pasa `--recursos` con los Logos del paquete si junto a los brutos de ese equipo no hay.
+  - Antes de montar, comprueba las librerías de Python (numpy, pillow, faster-whisper, opencv) y, si falta alguna, la instala con pip una vez.
+- **Reparto:**
+  - Un equipo sin el montaje ya no coge carpetas (`cola-ocupada` → `puede`): se las quedan los demás disponibles.
+  - Con varios disponibles, cada uno coge la siguiente de la cola, una a la vez.
+  - Las que fallaron por «can't open file … clon.py» vuelven solas a la cola cuando el equipo ya tiene el montaje.
+- **Probado en el portátil:**
+  - El paquete se prepara bien: 93 archivos, 72 MB.
+  - Desde una copia del paquete, el clon importa `concesionario`, `random_editor`, `subtitulos`, `cara`, `agente` y `color`, con la fuente, los SFX y las 11 canciones en su sitio.
+  - Sin probar: la instalación en el Ordenador y un montaje allí. Necesitan que el Ordenador tenga la 4.47.1.

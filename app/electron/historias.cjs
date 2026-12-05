@@ -1387,16 +1387,57 @@ async function huellaDe(cual) {
   return h.digest("hex").slice(0, 16);
 }
 const esOrigen = () => existe(path.join(raiz(), ".origen_kit"));
-const jsonDe = (cual, que) => leerJson(path.join(baseDir(), (cual === "kit" ? "kit_" : "") + que + ".json"), null);
+const prefijo = (cual) => (cual === "kit" ? "kit_" : cual === "clon" ? "clon_" : "");
+const jsonDe = (cual, que) => leerJson(path.join(baseDir(), prefijo(cual) + que + ".json"), null);
+// (5-12, 4.47.1) tercer paquete, «clon»: el montaje de los brutos de los negocios (ver clonkit.cjs). Lo sube el portátil
+const clonkit = require("./clonkit.cjs");
+let clonInstalando = false;
 ipcMain.handle("base-estado", async () => {
   try {
-    const o = esOrigen();
+    const o = esOrigen(), oc = clonkit.esOrigenClon();
     return { ok: true, origen: o,
       huella: o ? await huellaDe("base") : null, subida: jsonDe("base", "subida"), instalada: jsonDe("base", "instalada"),
-      huellaKit: o ? await huellaDe("kit") : null, subidaKit: jsonDe("kit", "subida"), instaladaKit: jsonDe("kit", "instalada") };
+      huellaKit: o ? await huellaDe("kit") : null, subidaKit: jsonDe("kit", "subida"), instaladaKit: jsonDe("kit", "instalada"),
+      origenClon: oc, huellaClon: oc ? await clonkit.huella() : null, subidaClon: jsonDe("clon", "subida"),
+      instaladaClon: jsonDe("clon", "instalada"), puedeMontar: clonkit.puedeMontar() };
   } catch (e) { return { ok: false, error: e.message }; }
 });
+async function subirClon(token) {
+  if (!clonkit.esOrigenClon()) return { ok: false, error: "Solo lo sube el portátil" };
+  try {
+    fs.mkdirSync(baseDir(), { recursive: true });
+    const tmp = path.join(baseDir(), "clon_paquete"), f = path.join(baseDir(), "clon.tgz"), huella = await clonkit.huella();
+    clonkit.preparar(tmp);
+    const r = await tar(["-czf", f, "-C", tmp, "."]);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    if (!r.ok) return r;
+    const up = await drive.subir(token, f, ["RandomStudio", "RandomHistorias", "_Base"]);
+    const info = { archivo: up.id, md5: up.md5, tam: up.tam, huella, fecha: new Date().toISOString() };
+    escribirJson(path.join(baseDir(), "clon_subida.json"), info);
+    try { fs.unlinkSync(f); } catch (x) {}
+    registro.anotar("kit", "subido a Drive el paquete «clon» del montaje (" + Math.round(up.tam / 1048576) + " MB)", { huella });
+    return { ok: true, ...info };
+  } catch (x) { return { ok: false, error: x.message }; }
+}
+async function instalarClon(token, info) {
+  if (clonkit.esOrigenClon()) return { ok: false, error: "El portátil es el origen" };
+  let montando = false; try { const m = await require("./cola.cjs").ocupadaCola(); montando = !!m; } catch (x) {}
+  if (montando || clonInstalando) return { ok: false, error: "Se está montando un vídeo: se instala al acabar" };
+  clonInstalando = true;
+  try {
+    const dir = clonkit.clonDir(), f = path.join(baseDir(), "clon.tgz");
+    fs.mkdirSync(baseDir(), { recursive: true }); fs.mkdirSync(dir, { recursive: true });
+    await drive.bajar(token, String(info.archivo), f, info.md5 || null);
+    const r = await tar(["-xzf", f, "-C", dir]);
+    try { fs.unlinkSync(f); } catch (x) {}
+    registro.anotar("kit", (r.ok ? "instalado" : "NO se pudo instalar") + " el paquete «clon» (el montaje de los brutos) en " + dir + (r.ok ? "" : ": " + r.error), { huella: info.huella });
+    if (!r.ok) return r;
+    escribirJson(path.join(baseDir(), "clon_instalada.json"), { huella: info.huella, fecha: new Date().toISOString(), origen: info.fecha });
+    return { ok: true };
+  } catch (x) { return { ok: false, error: x.message }; } finally { clonInstalando = false; }
+}
 ipcMain.handle("base-subir", async (e, token, cual) => {
+  if (cual === "clon") return subirClon(token);
   cual = cual === "kit" ? "kit" : "base";
   if (!esOrigen()) return { ok: false, error: "Solo la sube el portátil" };
   try {
@@ -1414,6 +1455,7 @@ ipcMain.handle("base-subir", async (e, token, cual) => {
   } catch (x) { return { ok: false, error: x.message }; }
 });
 ipcMain.handle("base-instalar", async (e, token, info, cual) => {
+  if (cual === "clon") return info && info.archivo ? instalarClon(token, info) : { ok: false, error: "Sin paquete" };
   cual = cual === "kit" ? "kit" : "base";
   if (esOrigen()) return { ok: false, error: "El portátil es el origen" };
   if (!info || !info.archivo) return { ok: false, error: "Sin paquete" };

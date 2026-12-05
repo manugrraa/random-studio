@@ -104,6 +104,8 @@ let _iniciado = false;
 /* v3.40.1: arrancan al abrir la app (main.jsx), antes de elegir perfil, y siguen igual al cambiar de perfil. Los avisos en
  * pantalla (toast) llegan cuando la ventana principal se monta y se los pasa. */
 let _toast = null, _base = null, _kitVivo = null, _kitPropio = null, _basePendiente = null, _instalarBase = null;
+// (5-12, 4.47.1) el paquete «clon» (el montaje de los brutos): lo sube el portátil y lo instalan los demás (clonkit.cjs)
+let _clonVivo = null, _puedeMontar = null;
 // 3-11: el kit compartido al momento (ver kitcompartido.cjs): lo que este equipo tiene del kit, en una huella corta que va
 // en el timbre; los demás, al oírla distinta, se ponen al día en segundos. _kitPendiente: llegaron cambios con una tarea en
 // marcha: se aplican en el primer hueco.
@@ -234,7 +236,7 @@ export function iniciarRemotoEscritorio(t) {
       // (4.11.0) las cuentas de Claude de este equipo (solo nombres y límites, nunca permisos), la elegida y la que usa
       claudeCuentas: aj.claudeCuentas || null,
       // v3.41.3: la base que sube el portátil (los demás la bajan) y el último fallo de este equipo (se ve en «Equipos»)
-      base: _base, kitVivo: _kitVivo, ultimoFallo: _ultimoFallo,
+      base: _base, kitVivo: _kitVivo, ultimoFallo: _ultimoFallo, clonVivo: _clonVivo, puedeMontar: _puedeMontar,
       // v3.45.4: los módulos del kit creados en este equipo (los demás bajan los que les falten); 3-11: todo el kit compartido
       kitPropio: _kitPropio && _kitPropio.archivo ? _kitPropio : null, kitHuella: miKitHuella(),
     };
@@ -368,6 +370,20 @@ export function iniciarRemotoEscritorio(t) {
       const b = await s.baseEstado();
       if (!b || !b.ok) return;
       await cambiarKitPropio().catch(() => {});
+      // (5-12) el montaje de los brutos: se sube o se instala ya (no espera a que acabe una historia; sí a un montaje)
+      _puedeMontar = b.puedeMontar == null ? null : !!b.puedeMontar;
+      if (b.origenClon) {
+        _clonVivo = b.subidaClon || null;
+        if (!b.subidaClon || b.subidaClon.huella !== b.huellaClon) { const up = await s.baseSubir(await driveTokenTrabajo(), "clon"); if (up && up.ok) _clonVivo = up; }
+      } else {
+        const oc = otros.find(x => x.clonVivo && x.clonVivo.archivo);
+        if (oc && !(b.instaladaClon && b.instaladaClon.huella === oc.clonVivo.huella)) {
+          toast((b.puedeMontar ? "🎬 Pongo al día el montaje de los brutos (del " : "🎬 Bajo el montaje de los brutos (del ") + oc.nombre + ")…");
+          const r = await s.baseInstalar(await driveTokenTrabajo(), oc.clonVivo, "clon").catch(e => ({ ok: false, error: e.message }));
+          if (r && r.ok) { _puedeMontar = true; toast("✅ Este equipo ya puede montar los brutos de los negocios"); publicarPronto(); }
+          else if (r && !/montando/.test(r.error || "")) toast("❌ No pude bajar el montaje de los brutos: " + ((r && r.error) || ""));
+        }
+      }
       if (b.origen) {
         _base = b.subida || null; _kitVivo = b.subidaKit || null;
         if (!b.subida || b.subida.huella !== b.huella) { const up = await s.baseSubir(await driveTokenTrabajo(), "base"); if (up && up.ok) _base = up; }
