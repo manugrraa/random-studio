@@ -86,7 +86,8 @@ export function App() {
   const [view, setView0] = useState(()=>{ try { const v = localStorage.getItem("rds_vista")||"calendar"; return v==="editor" ? "clips" : v==="randomchat" && chatEnVentana ? "calendar" : v; } catch(e){ return "calendar"; } });
   // v3.14: el RandomEditor es su propia ventana: «RandomEditor» la abre (o la trae delante) y no cambia de apartado
   // 2/11: el RandomChat igual (su ventana se mueve y se encoge donde él quiera)
-  const setView = v => { if(v==="editor"){ abrirEnEditor(); return; }
+  // (5-12, móvil) el RandomEditor solo existe en el PC: en el móvil antes no hacía nada al tocarlo
+  const setView = v => { if(v==="editor"){ if(window.studioFS) abrirEnEditor(); else toast("El RandomEditor se abre en el PC: los vídeos montados se revisan aquí en Brutos → Carpetas"); return; }
     // 30-11: RandomCash, en su ventana (PC) o en su página (móvil, con su propio icono)
     if(v==="cash"){ if(window.studioFS && window.studioFS.abrirCash) window.studioFS.abrirCash(); else location.href = "cash.html"; return; }
     // 1-12: RandomFit (su gimnasio), igual que RandomCash
@@ -180,6 +181,8 @@ export function App() {
   },[]);
   const [syncCode, setSyncCodeState] = useState(()=>getSyncCode());
   const [toast, toastNode] = useToast();
+  // (5-12) la cabecera del móvil llega hasta arriba (bajo la hora): solo con la app abierta, no en la pantalla de cuentas
+  useEffect(()=>{ document.documentElement.classList.add("rs-con-app"); return ()=>document.documentElement.classList.remove("rs-con-app"); },[]);
   useEffect(() => { const h = (e) => toast(e.detail); window.addEventListener("rs-toast", h); return () => window.removeEventListener("rs-toast", h); }, []);   // (30-11) nadie escuchaba estos avisos
   // v3.30: el escritorio publica cómo va y atiende las órdenes del móvil (y sube los Shorts a Drive)
   // (4.44.0) la segunda ventana no arranca nada de fondo: el equipo ya trabaja desde la principal (si no, todo iría doble)
@@ -868,7 +871,8 @@ export function App() {
   const todasTabs = ordenarTabs(todasTabsBase, ordenMods);
   // v3.29: cada perfil elige sus apartados (Ajustes → Apartados); por defecto, todos
   const tabs = todasTabs.filter(t=>t.grupo==="abajo" || !modulosOff.has(t.id));
-  useEffect(()=>{ if(modulosOff.has(view)) setView0((tabs[0]||{}).id || "config"); },[modulosOff, view]);
+  // (5-12) nunca a «editor» (es una ventana del PC, no una vista: la página se quedaba en blanco)
+  useEffect(()=>{ if(modulosOff.has(view) || view==="editor") setView0((tabs.find(t=>t.id!=="editor")||{}).id || "config"); },[modulosOff, view]);
   // v3.11: Ctrl+1…9 salta a cada apartado (en el orden de la barra)
   tabs.filter(t=>t.grupo!=="abajo").forEach((t,i)=>{ if(i<9) t.atajo = i+1; });
   const vistaActual = tabs.find(t=>t.id===view) || tabs[0];
@@ -1219,10 +1223,14 @@ export function App() {
         </div>
       )}
 
-      {/* (29-11, Fase 4) navegación de abajo en el móvil: los 4 primeros apartados del perfil + «Más» (el menú lateral) */}
+      {/* (29-11, Fase 4) navegación de abajo en el móvil: los 4 primeros apartados del perfil + el quinto.
+          (5-12, él: «en vez de Más… después va a poner Admin»): el quinto es Administración (o Configuración en un equipo
+          sin ese poder); el menú con todo lo demás se abre con el botón de arriba a la izquierda */}
       <nav className="nav-movil" aria-label="Apartados">
-        {tabs.filter(t => t.grupo !== "abajo").slice(0, 4).map(t => <button key={t.id} className={view === t.id ? "activo" : ""} onClick={() => setView(t.id)}><span className="ico">{t.icon}</span>{t.label}</button>)}
-        <button onClick={() => setMenuOpen(true)}><span className="ico">{Icons.menu}</span>Más</button>
+        {[...tabs.filter(t => t.grupo !== "abajo").slice(0, 4), tabs.find(t => t.id === "admin") || tabs.find(t => t.id === "config")].filter(Boolean).map(t =>
+          <button key={t.id} className={view === t.id ? "activo" : ""} onClick={() => setView(t.id)} aria-label={t.label}>
+            <span className="ico">{t.icon}</span><span className="txt">{t.id === "admin" ? "Admin" : t.label}</span>
+            {t.badge > 0 && <b className="cuenta">{t.badge > 99 ? "99+" : t.badge}</b>}</button>)}
       </nav>
       {/* MENÚ LATERAL (móvil) */}
       {menuOpen && (
@@ -1258,7 +1266,8 @@ export function App() {
                 </button>
               ))}
               <div style={{height:1,background:"var(--border)",margin:"10px 4px"}}/>
-              <div style={{display:"flex",gap:8,padding:"0 2px"}}>
+              {/* (5-12) deshacer y formatos solo donde hay vídeos o tareas (en Brutos o Administración no hacen nada) */}
+              {conHistorial && <div style={{display:"flex",gap:8,padding:"0 2px"}}>
                 <button onClick={undo} disabled={!historyRef.current.past.length} style={{
                   flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:13,fontWeight:600,padding:"11px",borderRadius:11,
                   color: historyRef.current.past.length?"var(--text-2)":"var(--empty)",border:"1px solid var(--border)",opacity:historyRef.current.past.length?1:0.55
@@ -1267,10 +1276,10 @@ export function App() {
                   flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:13,fontWeight:600,padding:"11px",borderRadius:11,
                   color: historyRef.current.future.length?"var(--text-2)":"var(--empty)",border:"1px solid var(--border)",opacity:historyRef.current.future.length?1:0.55
                 }}>{Icons.redo} Rehacer</button>
-              </div>
-              <button onClick={()=>{setShowFormats(true); setMenuOpen(false);}} style={{
+              </div>}
+              {conVideos && <button onClick={()=>{setShowFormats(true); setMenuOpen(false);}} style={{
                 display:"flex",alignItems:"center",gap:12,fontSize:14,fontWeight:600,padding:"13px 14px",borderRadius:11,color:"var(--text-2)",textAlign:"left"
-              }}>{Icons.tag}<span>Formatos</span></button>
+              }}>{Icons.tag}<span>Formatos</span></button>}
               <button onClick={()=>{setShowSync(true); setMenuOpen(false);}} style={{
                 display:"flex",alignItems:"center",gap:12,fontSize:14,fontWeight:600,padding:"13px 14px",borderRadius:11,color:"var(--text-2)",textAlign:"left"
               }}>{Icons.cloud}<span>Sincronización</span></button>
@@ -1427,7 +1436,7 @@ export function App() {
         @media (max-width: 480px) {
           .stat-grid { grid-template-columns: repeat(2,1fr) !important; gap: 8px !important; }
           .cal-grid { grid-template-columns: 1fr !important; }
-          .app-main { padding: 14px 11px 90px !important; }
+          .app-main { padding: 14px 11px 24px !important; }   /* (5-12) el hueco de la barra de abajo ya lo deja .app-col */
           /* Modales casi a pantalla completa, respetando el notch */
           .modal-overlay { padding: calc(env(safe-area-inset-top) + 12px) 10px calc(env(safe-area-inset-bottom) + 16px) 10px !important; align-items: flex-start !important; }
           /* El modal de YouTube ocupa casi toda la pantalla y permite scroll cómodo */

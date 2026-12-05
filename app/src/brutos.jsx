@@ -168,10 +168,10 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
           })}
         </div>)}
       {viendoT && (
-        <div onClick={() => setViendoT(null)} style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+        <div className="rs-visor" onClick={() => setViendoT(null)} style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div onClick={e => e.stopPropagation()} style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center" }}>
             <video key={viendoT.id} src={fileUrl(viendoT.video)} poster={viendoT.miniatura ? fileUrl(viendoT.miniatura) : undefined} controls autoPlay style={{ maxHeight: "80vh", maxWidth: "90vw", borderRadius: 12, background: "#000" }} />
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div className="rs-visor-botones" style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <b style={{ marginRight: 8 }}>{viendoT.nombre}</b>
               <button onClick={() => setViendoT(null)} style={boton(false)}>Cerrar</button>
             </div>
@@ -462,7 +462,8 @@ export function BrutosView({ toast }) {
           style={boton(!(est.drive && est.drive.id))}>{est.drive && est.drive.id ? "📁 " + est.drive.nombre : "Elegir carpeta de Drive"}</button>}
         {enPC && !negocio && <button onClick={elegirRaiz} title={"La carpeta de tus brutos: cada subcarpeta es una grabación" + (raiz ? "\n" + raiz : "")} style={boton(false)}>Elegir carpeta de brutos</button>}
         <button onClick={() => listar()} disabled={cargando} style={boton(false)}>{cargando ? "Buscando…" : "Actualizar"}</button>
-        <span style={{ position: "relative" }}>
+        {/* (5-12) en el móvil todo lo de «⋯» es del PC: salía un menú vacío */}
+        {enPC && <span style={{ position: "relative" }}>
           <button onClick={() => setMas(m => !m)} aria-label="Más opciones" title="Más opciones" style={{ ...boton(mas), padding: "6px 11px", fontSize: 16, lineHeight: 1 }}>⋯</button>
           {mas && <div onMouseLeave={() => setMas(false)} style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 30, width: 300, background: "var(--bg-2)", border: "1px solid var(--border)",
             borderRadius: 12, padding: 10, boxShadow: "0 18px 50px rgba(0,0,0,.55)", display: "flex", flexDirection: "column", gap: 8 }}>
@@ -475,7 +476,7 @@ export function BrutosView({ toast }) {
                 </>
               : <button onClick={conectarDrive} title="Solo pide permiso para Drive: los vídeos terminados se suben solos a RandomStudio/<perfil>" style={boton(false)}>Conectar Drive de los terminados</button>)}
           </div>}
-        </span>
+        </span>}
       </AccionesDeVista>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <select value={grabacion} onChange={e => setGrabacion(e.target.value)} aria-label="Grabación" style={selector}>
@@ -521,10 +522,10 @@ export function BrutosView({ toast }) {
                 </span>)}
             {eligiendoDrive.nueva == null
               ? <button onClick={() => setEligiendoDrive({ ...eligiendoDrive, nueva: "" })} style={{ ...boton(false), borderStyle: "dashed" }}>+ Nueva carpeta aquí</button>
-              : <span style={{ display: "inline-flex", gap: 6 }}>
+              : <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap", maxWidth: "100%" }}>
                   <input autoFocus value={eligiendoDrive.nueva} onChange={e => setEligiendoDrive({ ...eligiendoDrive, nueva: e.target.value })}
                     onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") crearCarpetaDrive(); if (e.key === "Escape") setEligiendoDrive({ ...eligiendoDrive, nueva: null }); }}
-                    placeholder="Nombre de la carpeta" style={{ width: 200, background: "var(--bg)", border: "1px solid rgba(212,175,55,0.5)", borderRadius: 8, padding: "6px 9px", color: "var(--text)", fontSize: 12.5 }} />
+                    placeholder="Nombre de la carpeta" style={{ width: 200, maxWidth: "100%", background: "var(--bg)", border: "1px solid rgba(212,175,55,0.5)", borderRadius: 8, padding: "6px 9px", color: "var(--text)", fontSize: 12.5 }} />
                   <button onClick={crearCarpetaDrive} style={boton(true)}>Crear</button>
                   <button onClick={() => setEligiendoDrive({ ...eligiendoDrive, nueva: null })} style={boton(false)}>Cancelar</button>
                 </span>}
@@ -559,23 +560,23 @@ export function BrutosView({ toast }) {
         {/* ---- los días y sus brutos ---- */}
         <div style={{ flex: "1 1 520px", minWidth: 0, display: estrecho && pestana !== "videos" ? "none" : "flex", flexDirection: "column", gap: 12 }}>
           {sel.size > 0 && (
-            <div style={{ position: "sticky", top: 0, zIndex: 3, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "10px 12px", borderRadius: 12,
+            <div className="rs-barra-sel" style={{ position: "sticky", top: 0, zIndex: 3, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", padding: "10px 12px", borderRadius: 12,
               background: "var(--bg-2)", border: "1px solid rgba(212,175,55,0.5)", boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}>
               <b style={{ fontSize: 13 }}>{sel.size} elegido(s)</b>
               {nombrando == null
                 ? <button onClick={() => setNombrando("")} style={boton(true)}>Nueva carpeta con ellos</button>
-                : <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                : <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", maxWidth: "100%" }}>
                     <input autoFocus value={nombrando} onChange={e => setNombrando(e.target.value)} placeholder="Nombre del vídeo (p. ej. Audi A3 vendido)"
                       onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") nuevaCarpeta(); if (e.key === "Escape") setNombrando(null); }}
-                      style={{ width: 230, background: "var(--bg)", border: "1px solid rgba(212,175,55,0.5)", borderRadius: 8, padding: "6px 9px", color: "var(--text)", fontSize: 12.5 }} />
+                      style={{ width: 230, maxWidth: "100%", background: "var(--bg)", border: "1px solid rgba(212,175,55,0.5)", borderRadius: 8, padding: "6px 9px", color: "var(--text)", fontSize: 12.5 }} />
                     <button onClick={nuevaCarpeta} style={boton(true)}>Crear</button>
                     <button onClick={() => setNombrando(null)} style={boton(false)}>Cancelar</button>
                   </span>}
               {sel.size === 1 && (renombrando
-                ? <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                ? <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", maxWidth: "100%" }}>
                     <input autoFocus value={renombrando.nombre} onChange={e => setRenombrando({ ...renombrando, nombre: e.target.value })} placeholder="Nombre del clip (p. ej. Golf toma buena)"
                       onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") renombrar(); if (e.key === "Escape") setRenombrando(null); }}
-                      style={{ width: 210, background: "var(--bg)", border: "1px solid rgba(212,175,55,0.5)", borderRadius: 8, padding: "6px 9px", color: "var(--text)", fontSize: 12.5 }} />
+                      style={{ width: 210, maxWidth: "100%", background: "var(--bg)", border: "1px solid rgba(212,175,55,0.5)", borderRadius: 8, padding: "6px 9px", color: "var(--text)", fontSize: 12.5 }} />
                     <button onClick={renombrar} style={boton(true)}>Guardar</button>
                     <button onClick={() => setRenombrando(null)} style={boton(false)}>Cancelar</button>
                   </span>
@@ -595,7 +596,7 @@ export function BrutosView({ toast }) {
             const plegado = plegados.has(d.rel);
             return (
               <div key={d.rel || "_"} style={{ border: "1px solid var(--border)", borderRadius: 14, background: "var(--card-2)", overflow: "hidden" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", cursor: "pointer" }}
+                <div className="rs-dia-cab" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", cursor: "pointer" }}
                   onClick={() => setPlegados(s => { const n = new Set(s); n.has(d.rel) ? n.delete(d.rel) : n.add(d.rel); return n; })}>
                   <span style={{ color: "var(--text-3)", transform: plegado ? "rotate(-90deg)" : "none", transition: "transform .15s" }}>▾</span>
                   <b style={{ fontSize: 14.5 }}>{d.nombre}</b>
@@ -610,7 +611,7 @@ export function BrutosView({ toast }) {
                       style={{ ...boton(todos), padding: "4px 10px", fontSize: 12 }}>{todos ? "☑ Quitar todos" : "☐ Elegir todos (" + visibles.length + ")"}{!todos && algunos ? " · " + algunos + " elegidos" : ""}</button>; })()}
                 </div>
                 {!plegado && (
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(104px, 128px))", gap: 10, padding: "0 14px 14px" }}>
+                  <div className="rs-rejilla-brutos" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(104px, 128px))", gap: 10, padding: "0 14px 14px" }}>
                     {visibles.map(b => {
                       const on = sel.has(b.rel), fuera = desc.has(b.rel), cs = enCarpeta[b.rel];
                       return (
@@ -684,7 +685,7 @@ export function BrutosView({ toast }) {
       </div>
 
       {viendo && (
-        <div onClick={() => setViendo(null)} style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+        <div className="rs-visor" onClick={() => setViendo(null)} style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(0,0,0,0.8)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div onClick={e => e.stopPropagation()} style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "center" }}>
             {viendo.driveId
               ? <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
@@ -692,7 +693,7 @@ export function BrutosView({ toast }) {
                   <span style={{ fontSize: 11.5, color: "#bbb" }}>Desde Drive, sin descargarlo · <a href="#" onClick={(e) => { e.preventDefault(); window.open("https://drive.google.com/file/d/" + viendo.driveId + "/view", "_blank"); }} style={{ color: "#bbb" }}>abrir en Drive</a></span>
                 </div>
               : <video src={fileUrl(viendo.ruta)} controls autoPlay style={{ maxHeight: "80vh", maxWidth: "90vw", borderRadius: 12, background: "#000" }} />}
-            <div style={{ display: "flex", gap: 8 }}>
+            <div className="rs-visor-botones" style={{ display: "flex", gap: 8 }}>
               <b style={{ alignSelf: "center", marginRight: 8 }}>{nom(viendo)} · {mmss(viendo.dur)}</b>
               {viendo.rel && <button onClick={() => { elegir(viendo.rel); setViendo(null); }} style={boton(sel.has(viendo.rel))}>{sel.has(viendo.rel) ? "Elegido ✓" : "Elegir"}</button>}
               {viendo.rel && <button onClick={async () => { await cambiar({ tipo: desc.has(viendo.rel) ? "restaurar" : "descartar", rels: [viendo.rel] }); setViendo(null); }} style={boton(false, !desc.has(viendo.rel))}>{desc.has(viendo.rel) ? "Restaurar" : "Descartar"}</button>}

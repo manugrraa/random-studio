@@ -176,7 +176,7 @@ export function useToast() {
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 3000);
   }, []);
   const node = (
-    <div style={{position:"fixed", bottom:"calc(env(safe-area-inset-bottom, 0px) + 24px)", right:"calc(env(safe-area-inset-right, 0px) + 24px)", zIndex:9999, display:"flex", flexDirection:"column", gap:10}}>
+    <div className="rs-toasts" style={{position:"fixed", bottom:"calc(env(safe-area-inset-bottom, 0px) + 24px)", right:"calc(env(safe-area-inset-right, 0px) + 24px)", zIndex:9999, display:"flex", flexDirection:"column", gap:10}}>
       {toasts.map(t => (
         <div key={t.id} className="pop" style={{
           background:"var(--card-2)", border:`1px solid ${t.kind==="gold"?"var(--border-gold)":"var(--border)"}`,

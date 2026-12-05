@@ -808,7 +808,7 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
     }
   };
 
-  const overlay = { position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",backdropFilter:"blur(3px)",display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"4vh 16px",zIndex:200,overflowY:"auto" };
+  const overlay = { position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",backdropFilter:"blur(3px)",display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"4vh 16px",zIndex:1000,overflowY:"auto" };   // (5-12) encima de la barra de abajo del móvil
   const panel = { background:"var(--bg-2)",border:"1px solid var(--border)",borderRadius:16,width:"100%",maxWidth:560,padding:22 };
 
   return (
