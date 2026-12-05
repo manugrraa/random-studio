@@ -165,9 +165,18 @@ async function unaVuelta() {
       if (mia || vieja) { try { est = await cambiarCarpeta(n.id, token, x.id, { estado: "en cola", error: null, cola: { ...x.cola, montador: null, progreso: null } }); anotar("cola: «" + x.nombre + "» se había quedado a medias: vuelve a la cola"); } catch (e) {} }
     }
     if (!montanDe(est).includes(yo)) continue;                 // este equipo no monta este negocio
+    // (5-12) las que fallaron porque el equipo no tenía el montaje («can't open file … clon.py») vuelven solas a la cola
+    // en cuanto este equipo ya lo tiene (las 4 de Carental del 5-12)
+    if (oc.puede) for (const x of est.carpetas || []) {
+      if (x.estado !== "error" || !/clon\.py/.test(String(x.error || "")) || !/can't open file|No such file/i.test(String(x.error || ""))) continue;
+      try { est = await cambiarCarpeta(n.id, token, x.id, { estado: "en cola", error: null, cola: { ...(x.cola || {}), montador: null, progreso: null, pedido: (x.cola && x.cola.pedido) || new Date().toISOString() } }); anotar("cola: «" + x.nombre + "» vuelve a la cola (falló porque faltaba el montaje)"); } catch (e) {}
+    }
     const siguiente = ordenCola(est.carpetas)[0];
     if (!siguiente) { if (!oc.montando) avisarCola("Libre · no hay nada en cola de " + n.nombre); continue; }
     if (oc.montando) { anotar("cola: hay carpetas en cola de " + n.nombre + ": empiezan cuando acabe «" + oc.montando.nombre + "»"); continue; }
+    // (5-12, 4.47.1) un equipo sin el programa de montaje no coge nada (antes la cogía y fallaba: «can't open file clon.py»);
+    // se las quedan los demás equipos disponibles. El programa le llega solo del portátil (clonkit.cjs)
+    if (oc.puede === false) { avisarCola("Este equipo aún no tiene el programa de montaje: le llega solo del portátil por Drive"); continue; }
     // (4-12, 4.44.0) ya no espera a Roblox Studio: monta a la vez que las historias
     const c = siguiente;
     // reservar: se marca «montando» con este equipo y se vuelve a leer para ver que nadie se adelantó
@@ -190,7 +199,7 @@ async function unaVuelta() {
     try { r = await window.studioFS.colaMontar(n.id, n.nombre, otra, token, items, (() => { try { return localStorage.getItem("rds_modelo_brutos") || ""; } catch (e) { return ""; } })()); }
     finally { pararProgreso(); }
     const token2 = (await tokenDeEmpresa(n.padre).catch(() => null)) || token;   // (un montaje largo: el token pudo caducar)
-    if (r && r.esperar) { await cambiarCarpeta(n.id, token2, c.id, { estado: "en cola", cola: { ...(otra.cola || {}), montador: null, progreso: null } }); return; }
+    if (r && (r.esperar || r.sinClon)) { await cambiarCarpeta(n.id, token2, c.id, { estado: "en cola", cola: { ...(otra.cola || {}), montador: null, progreso: null } }); return; }
     const fin = r && r.carpeta;
     const cola = { ...(otra.cola || {}), progreso: null, terminado: new Date().toISOString() };
     await cambiarCarpeta(n.id, token2, c.id, r && r.ok

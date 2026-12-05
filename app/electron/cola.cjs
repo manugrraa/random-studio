@@ -12,7 +12,8 @@ const path = require("path");
 const { spawn } = require("child_process");
 const carpetas = require("./carpetas.cjs");
 
-const CLON_DIR = "E:\\A RdeRandom\\RandomClon";
+// (5-12, 4.47.1) el clon ya no es solo del portátil: en los demás equipos llega como paquete (clonkit.cjs)
+const clonkit = require("./clonkit.cjs");
 let enMarcha = null;           // { perfil, id, inicio, paso }
 // (30-11) el python del montaje: sin tope ni limpieza se quedaba colgado para siempre (o huérfano al cerrar la app)
 let procMontar = null;
@@ -86,12 +87,14 @@ function avance(fase, h, t) {
 ipcMain.handle("cola-ocupada", async () => {
   let historias = false;
   try { const h = require("./historias.cjs"); historias = h.studioOcupado ? h.studioOcupado() : h.ocupadaHistorias(); } catch (e) {}
-  return { montando: enMarcha, historias };
+  return { montando: enMarcha, historias, puede: clonkit.puedeMontar() };
 });
 
 ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, items, modelo) => {
   if (enMarcha) return { error: "Ya se está montando otra carpeta de la cola" };
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil)) || !carpeta || !carpeta.id) return { error: "Pedido no válido" };
+  // (5-12) sin el programa de montaje no se baja nada ni se marca la carpeta: vuelve a la cola para otro equipo
+  if (!clonkit.puedeMontar()) return { error: "Este equipo aún no tiene el programa de montaje (llega solo del portátil por Drive)", sinClon: true };
   // (4-12, 4.44.0, él: «montar los vídeos de Rental mientras se está renderizando en el Roblox Studio. Claro que se puede»):
   // ya no se espera a que Roblox Studio quede libre; el montaje de un negocio va a la vez que las historias
   enMarcha = { perfil, id: carpeta.id, nombre: carpeta.nombre, inicio: Date.now(), paso: "Empezando", fase: "bajando", frac: 0 };
@@ -106,9 +109,14 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
     const c = { ...(i >= 0 ? est.carpetas[i] : {}), ...carpeta, estado: "montando", error: null };
     if (i >= 0) est.carpetas[i] = c; else est.carpetas.unshift(c);
     escribirJson(f, est);
+    // (5-12) las librerías de Python que usa el montaje (en un equipo sin ellas, se instalan una vez)
+    const libs = await clonkit.asegurarLibrerias((t) => paso(t));
+    if (!libs.ok) throw new Error(libs.error);
     avance("transcribir", 0, 1); paso("montando con el clon");
-    const env = require("./claude.cjs").entornoClaude({ PYTHONIOENCODING: "utf-8", RS_CARPETAS: carpetas.archivoCarpetas(perfil) }, undefined, perfil);
-    const args = [path.join(CLON_DIR, "clon.py"), "brutosmontar", carpeta.id, "--perfil", String(perfilNombre || "Carental"), ...(modelo ? ["--modelo", String(modelo)] : [])];
+    const CLON_DIR = clonkit.clonDir();
+    const env = require("./claude.cjs").entornoClaude({ PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1", RS_CARPETAS: clonkit.carpetasParaMontar(perfil, carpetas.archivoCarpetas(perfil)) }, undefined, perfil);
+    const recursos = clonkit.recursosPara(perfil);
+    const args = [path.join(CLON_DIR, "clon.py"), "brutosmontar", carpeta.id, "--perfil", String(perfilNombre || "Carental"), ...(modelo ? ["--modelo", String(modelo)] : []), ...(recursos ? ["--recursos", recursos] : [])];
     let errClon = "", colaErr = "";
     const codigo = await new Promise((ok) => {
       const p = spawn("python", args, { cwd: CLON_DIR, env, windowsHide: true });
@@ -166,4 +174,4 @@ ipcMain.handle("cola-visto-bueno", async (e, perfil, nombre, rels) => {
   return { ok: true, ...r };
 });
 
-module.exports = { apuntarBajado };
+module.exports = { apuntarBajado, ocupadaCola: () => enMarcha };
