@@ -138,7 +138,7 @@ export async function seguridadApi(backend, token, metodo, cuerpo) {
 export async function accesoApi(backend, accion, token, extra, comoPerfilId) {   // (30-11) comoPerfilId: pedir como otro perfil (X-Perfil)
   const k = await llave();
   const cuerpo = { ...(extra || {}), accion };
-  if (accion === "solicitar" && !k.id) { cuerpo.nombre = nombrePorDefecto(); cuerpo.clave_publica = k.publicaJwk; }
+  if ((accion === "solicitar" || accion === "credenciales_entrar") && !k.id) { cuerpo.nombre = nombrePorDefecto(); cuerpo.clave_publica = k.publicaJwk; }
   const r = await fetch(backend + "/api/acceso", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...(await firmar("POST", "/api/acceso")), ...(comoPerfilId ? { "X-Perfil": comoPerfilId } : {}) },
@@ -146,7 +146,7 @@ export async function accesoApi(backend, accion, token, extra, comoPerfilId) {  
   });
   const j = await r.json().catch(() => ({}));
   if (j.baneado) return { baneado: true, ip: j.ip, error: j.error };
-  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  if (!r.ok || !j.success) throw Object.assign(new Error(j.error || ("Error " + r.status)), { datos: j });
   if (j.id && !k.id) { k.id = j.id; await idbPut("par", k); try { localStorage.setItem(ID_KEY, j.id); } catch (e) {} }
   if (j.olvidado) await olvidarEquipo();
   return j;

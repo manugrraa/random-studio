@@ -73,3 +73,31 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
 - **Subida a Drive de fondo de TODOS los negocios** (`salida_drive.js` `subirTodosNegocios`): cada 60 s, para cada negocio con `est.salida` de Drive, llama a `terminados-lista/subir/detectar` con `{ __perfil: <negocio> }` como último argumento (`studioFS.enPerfil`, solo esos 3 canales), con el token de su empresa. Al subir avisa al móvil. «Subir los nuevos» a mano sigue con el perfil puesto.
 - **Perfil por petición en el proceso principal** (`electron/perfil_ventana.cjs`): `ipcMain.handle` envuelto con AsyncLocalStorage. Cada petición corre con el perfil de la ventana que la hace (la segunda ventana) o con el de `{ __perfil }`; si no, el de la principal. `carpetas.perfilActivo()` lo mira primero; `perfilPrincipal()` es siempre el de la principal.
 - **Montador por equipo y negocio desde el desplegable «Disponible»** (ver randomhistorias.md, «Disponible por perfil y doble ventana»): para un negocio, encenderlo = meter el equipo en `est.montan` (lo mismo que «Montar aquí»), y se puede cambiar desde otro equipo o el móvil (orden `disponible_perfil`).
+
+## Entrar en una empresa con usuario y contraseña (5-12, 4.46.0)
+Él: «desde el móvil no me deja meterme en MDM… en añadir cuenta va a poder añadir cuenta con credenciales… automáticamente te saldrá el perfil de MDM con todos los negocios dentro». En el móvil, su Google es el personal y MDM es otra cuenta; además, MDM va a llevar más empresas.
+
+**Cómo funciona:** todo lo de una empresa (el servidor con `puerta` y su Drive) va con la sesión de Google de SU cuenta. Las credenciales son la llave de esa sesión.
+- **Crearlas (dentro de la empresa, en un equipo que ya tiene su Google):** Configuración → Negocios → «Entrar con usuario y contraseña» (`CredencialesPanel` en `modulos.jsx`).
+  - Usuario de 3 a 30 caracteres (`a-z 0-9 . _ -`). Contraseña de al menos 10 caracteres; la elige él.
+  - Manda `accion: "credenciales", que: "poner"` con el `refresh_token` de este equipo.
+  - El servidor comprueba que esa sesión es de la cuenta de la empresa (`cuentaDe` = `perfiles.cuenta`) y la guarda cifrada.
+  - También se puede cambiar la contraseña o quitarlas. Al crearlas o cambiarlas llega un aviso al móvil.
+- **Entrar (cualquier equipo):** pantalla de perfiles → «+» → «Empresa con usuario y contraseña» (`entrarConCredenciales` en `perfiles.jsx`). El «+» ahora abre siempre el menú, también en el móvil.
+  - El servidor (`accion: "credenciales_entrar"`) comprueba usuario y contraseña. El equipo, nuevo o ya conocido, queda **aprobado** y con permiso **solo para esa empresa**; sus negocios lo heredan.
+  - Devuelve la sesión de Google de la empresa, que se guarda en `perfil:<empresa>:rds_yt_tokens`, igual que al entrar con Google.
+  - Un equipo borrado o rechazado olvida su llave y entra como nuevo (`olvidar`).
+  - Cada entrada manda un aviso al móvil: «🔑 Entrada en MDM…».
+
+**Seguridad (`rderandom-backend/lib/credenciales.js`, tabla `credenciales_empresa` con RLS y sin políticas):**
+- La contraseña solo se guarda como huella: PBKDF2-SHA256 con 100.000 vueltas (el máximo de Cloudflare) y una sal por empresa. Se compara sin atajos.
+- La sesión de Google va cifrada con AES-GCM. La llave sale de `SUPABASE_SERVICE_KEY` y `GOOGLE_CLIENT_SECRET`: quien solo vea la base de datos no puede usarla.
+- Con 5 fallos seguidos, el usuario queda bloqueado 15 min y llega un aviso. Cada fallo cuenta como rechazo de la IP: 15 en 10 min la bloquean (`demasiadosRechazos`).
+- Para echar a un equipo: Administración → Equipos → Rechazar, y cambiar la contraseña. Ese equipo se queda con la sesión de Google que recibió (como cualquiera que entra con Google); para cortarla del todo, hay que quitar el acceso de la app en la cuenta de Google de la empresa.
+- Si la sesión guardada caduca («invalid_grant»), entrar responde «La sesión de Google de MDM caducó: vuelve a guardar las credenciales desde un PC que tenga MDM abierta».
+
+**Probado (5-12):**
+- En node: la huella (contraseña buena y mala), cifrar y descifrar, y el formato del usuario.
+- En el servidor desplegado: usuario que no existe → «Usuario o contraseña incorrectos»; «credenciales» sin Google → «Falta la sesión de Google».
+- En vite: el menú del «+», el formulario y el error en pantalla.
+- Sin probar: la entrada buena de verdad. Necesita que Manu cree antes las credenciales desde MDM.

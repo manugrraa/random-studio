@@ -289,6 +289,7 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
   const [creando, setCreando] = useState(null);        // v3.40: el perfil local que se está creando { nombre, brutos }
   const [empresaAbierta, setEmpresaAbierta] = useState(null);   // 29-11 (ReachIt): la empresa cuyos negocios se ven
   const [creandoEmpresa, setCreandoEmpresa] = useState(null);   // nombre de la empresa nueva
+  const [cred, setCred] = useState(null);                       // (5-12) entrar en una empresa con usuario y contraseña { usuario, clave }
   const subir = useRef(null);
   const antes = useRef(new Set(PERFILES.filter(p => p.activo).map(p => p.id)));
   const size = Math.min(160, Math.max(108, Math.round(window.innerWidth / 7.5)));
@@ -352,6 +353,33 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
       if (code) await conCodigo(code);
       else if (window.studioFS) { try { localStorage.removeItem("rs_empresa_pendiente"); } catch (e) {} }   // (30-11) cancelado: sin marca de empresa
     } catch (e) { setError(e.message || String(e)); }
+  };
+
+  /* (5-12, él: «en añadir cuenta va a poder añadir cuenta con credenciales… automáticamente te saldrá el perfil de MDM con
+   * todos los negocios dentro») el servidor comprueba usuario y contraseña, aprueba este equipo SOLO para esa empresa y
+   * devuelve su sesión de Google, que se queda guardada en el perfil de la empresa (como si hubieras entrado con Google). */
+  const entrarConCredenciales = async () => {
+    const usuario = (cred && cred.usuario || "").trim(), clave = cred && cred.clave || "";
+    if (!usuario || !clave) { setError("Escribe el usuario y la contraseña"); return; }
+    if (ocupado) return;
+    setOcupado("Comprobando el usuario…"); setError("");
+    try {
+      if (disp && disp.estado === "revocado") await olvidarEquipo();
+      let j;
+      try { j = await accesoApi(YT_BACKEND, "credenciales_entrar", null, { usuario, clave }); }
+      catch (e) {
+        if (!(e.datos && e.datos.olvidar)) throw e;
+        await olvidarEquipo();                     // (este equipo estaba borrado o rechazado: entra como equipo nuevo)
+        j = await accesoApi(YT_BACKEND, "credenciales_entrar", null, { usuario, clave });
+      }
+      if (j.baneado) { setBloqueo(j.ip || ""); return; }
+      const g = j.google || {};
+      guardar(clavePerfil(j.perfil.id, "rds_yt_tokens"), JSON.stringify({ access_token: g.access_token, refresh_token: g.refresh_token || null, expires_at: Date.now() + (g.expires_in || 3600) * 1000 }));
+      setCred(null);
+      await actualizar();
+      setEmpresaAbierta(j.perfil.id);
+    } catch (e) { setError(e.message || String(e)); }
+    setOcupado("");
   };
 
   const volverAPedir = async () => {
@@ -463,7 +491,7 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
           {empresaVista ? <>Elige el negocio · <button className="rsp-op" style={{ display: "inline", color: "#FFD700" }} onClick={() => setEmpresaAbierta(null)}>← Volver</button>
             {" · "}<button className="rsp-op" style={{ display: "inline", color: "#FFD700" }} onClick={() => elegir(empresaVista, true)} title="Los apartados de todos sus negocios y crear negocios nuevos">⚙ Ajustes de {empresaVista.nombre}</button></>
             : lista.length ? (lista.some(p => p.local) ? "Cada perfil es una cuenta de Google o un perfil local de este equipo" : "Cada perfil es una cuenta de Google con su canal de YouTube")
-            : "Inicia sesión con tu cuenta de Google. El portátil tendrá que darte permiso antes de entrar."}</div>
+            : "Inicia sesión con tu cuenta de Google (el portátil tendrá que darte permiso) o con el usuario y la contraseña de una empresa."}</div>
       </div>
 
       {rechazado && (
@@ -528,8 +556,8 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
 
         {/* añadir un perfil: con una cuenta de Google o (v3.40, solo si este equipo ya tiene permiso) uno LOCAL sin Google.
             Él: "haz que el + para crear otro perfil te dé la opción de crear un perfil con una cuenta de Google o local" */}
-        {!empresaVista && <div role="button" tabIndex={0} onClick={(e) => { if (ocupado) return; if (!puedeLocal) { nuevaCuenta(); return; } e.stopPropagation(); setMenu(m => m === "+" ? null : "+"); }}
-          className="rsp-carta rsp-nueva" title={puedeLocal ? "Añadir un perfil: con una cuenta de Google o local" : "Iniciar sesión con otra cuenta de Google"}
+        {!empresaVista && <div role="button" tabIndex={0} onClick={(e) => { if (ocupado) return; e.stopPropagation(); setMenu(m => m === "+" ? null : "+"); }}
+          className="rsp-carta rsp-nueva" title={puedeLocal ? "Añadir un perfil: con una cuenta de Google, con usuario y contraseña o local" : "Iniciar sesión con Google o con el usuario y la contraseña de una empresa"}
           style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, cursor: ocupado ? "wait" : "pointer", width: size + 30, position: "relative",
             animation: `rsp-entra .6s ease ${0.12 + lista.length * 0.1}s both`, outline: "none" }}>
           <div className="rsp-avatar" style={{ width: size, height: size, borderRadius: size * 0.2, border: "2px dashed #3a3a3a", color: "#8a8a8a",
@@ -540,7 +568,7 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
           </div>
           <div style={{ textAlign: "center" }}>
             <div className="rsp-nombre" style={{ fontFamily: "'Sora'", fontWeight: 700, fontSize: 17, transition: "color .2s" }}>{!lista.length ? "Iniciar sesión" : puedeLocal ? "Añadir perfil" : "Añadir cuenta"}</div>
-            <div style={{ fontSize: 12, color: "#A3A3A3", marginTop: 3, fontWeight: 600 }}>{ocupado || (puedeLocal ? "Google o local" : "con Google")}</div>
+            <div style={{ fontSize: 12, color: "#A3A3A3", marginTop: 3, fontWeight: 600 }}>{ocupado || (puedeLocal ? "Google, contraseña o local" : "Google o contraseña")}</div>
           </div>
           {menu === "+" && (
             <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", top: size + 12, left: "50%", marginLeft: -140, zIndex: 5,   // (sin transform: la animación de entrada lo pisa)
@@ -548,10 +576,12 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
               display: "flex", flexDirection: "column", gap: 2, animation: "rsp-entra .18s ease both", textAlign: "left" }}>
               <button className="rsp-op" onClick={() => { setMenu(null); nuevaCuenta(); }}>
                 Cuenta de Google<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Con su canal de YouTube</div></button>
-              <button className="rsp-op" onClick={() => { setMenu(null); setCreando(c => c || { nombre: "", brutos: "" }); }}>
-                Perfil local<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Sin Google · solo en este equipo</div></button>
-              <button className="rsp-op" onClick={() => { setMenu(null); setCreandoEmpresa(""); }}>
-                Empresa<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Una cuenta de Google con varios negocios · en la nube</div></button>
+              <button className="rsp-op" onClick={() => { setMenu(null); setCreando(null); setCreandoEmpresa(null); setCred(c => c || { usuario: "", clave: "" }); }}>
+                Empresa con usuario y contraseña<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Sin Google · entra con todos sus negocios</div></button>
+              {puedeLocal && <button className="rsp-op" onClick={() => { setMenu(null); setCreando(c => c || { nombre: "", brutos: "" }); }}>
+                Perfil local<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Sin Google · solo en este equipo</div></button>}
+              {puedeLocal && <button className="rsp-op" onClick={() => { setMenu(null); setCreandoEmpresa(""); }}>
+                Empresa nueva<div style={{ fontSize: 11.5, color: "#8a8a8a", fontWeight: 500, marginTop: 2 }}>Una cuenta de Google con varios negocios · en la nube</div></button>}
             </div>)}
         </div>}
       </div>
@@ -588,6 +618,24 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
             <button className="rsp-op" onClick={nuevaEmpresa} style={{ background: "linear-gradient(135deg,#FFD700,#D4AF37)", color: "#000" }}>Iniciar sesión con Google</button>
           </div>
         </div>)}
+
+      {cred && (
+        <form onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); entrarConCredenciales(); }}
+          style={{ position: "relative", marginTop: 30, width: "min(460px, 100%)", background: "#141414", border: "1px solid #3a3119",
+          borderRadius: 14, padding: 18, display: "flex", flexDirection: "column", gap: 12, animation: "rsp-entra .25s ease both", textAlign: "left" }}>
+          <div style={{ fontFamily: "'Sora'", fontWeight: 700, fontSize: 16 }}>Entrar en una empresa</div>
+          <div style={{ fontSize: 12.5, color: "#A3A3A3", lineHeight: 1.5 }}>Con el usuario y la contraseña que se crean dentro de la empresa (Configuración → Negocios). Este equipo queda con permiso solo para esa empresa y sus negocios.</div>
+          <input autoFocus name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={cred.usuario}
+            onChange={(e) => setCred({ ...cred, usuario: e.target.value })} onKeyDown={(e) => e.stopPropagation()}
+            placeholder="Usuario" style={{ background: "#0b0b0b", border: "1px solid #2a2a2a", borderRadius: 9, padding: "10px 12px", color: "#F5F5F5", fontSize: 14 }} />
+          <input type="password" name="password" autoComplete="current-password" value={cred.clave}
+            onChange={(e) => setCred({ ...cred, clave: e.target.value })} onKeyDown={(e) => e.stopPropagation()}
+            placeholder="Contraseña" style={{ background: "#0b0b0b", border: "1px solid #2a2a2a", borderRadius: 9, padding: "10px 12px", color: "#F5F5F5", fontSize: 14 }} />
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+            <button type="button" className="rsp-op" onClick={() => { setCred(null); setError(""); }}>Cancelar</button>
+            <button type="submit" className="rsp-op" disabled={!!ocupado} style={{ background: "linear-gradient(135deg,#FFD700,#D4AF37)", color: "#000", opacity: ocupado ? .6 : 1 }}>{ocupado ? "Comprobando…" : "Entrar"}</button>
+          </div>
+        </form>)}
 
       {error && <div style={{ position: "relative", marginTop: 26, fontSize: 13, color: "#F87171", textAlign: "center", maxWidth: 480 }}>{error}</div>}
 
