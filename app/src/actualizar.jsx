@@ -35,6 +35,10 @@ let _mirada = 0;            // (10-11) última vez que se preguntó al servidor 
  * Un fallo de red no cuenta: se reintenta. */
 let _rechazo = "";
 const anotarVersion = (t) => { try { SF().registro && SF().registro("version", t); } catch (e) {} };
+/** (4.47.3) la carpeta de brutos que este PC está montando ahora (cola.cjs), o null. */
+async function montajeBrutos() {
+  try { const m = SF() && SF().colaOcupada ? await SF().colaOcupada() : null; return (m && m.montando) || null; } catch (e) { return null; }
+}
 export async function publicarSiToca() {
   if (_publicando || !SF() || !SF().actInfo) return;
   _publicando = true;
@@ -100,7 +104,7 @@ export function AvisoActualizacion() {
     if (!espera) return;
     const iv = setInterval(async () => {
       // (v3.48) también espera al render de fondo (Roblox Studio): reiniciar lo cortaría a medias
-      try { const t = await SF().historiasTareaEstado(); if (!t.activa && !t.fondo && !(t.ligeras || []).length) { clearInterval(iv); setEspera(null); aplicar(); } } catch (e) {}
+      try { const t = await SF().historiasTareaEstado(); if (!t.activa && !t.fondo && !(t.ligeras || []).length && !(await montajeBrutos())) { clearInterval(iv); setEspera(null); aplicar(); } } catch (e) {}
     }, 10000);
     return () => clearInterval(iv);
   }, [espera]);
@@ -137,16 +141,21 @@ export function AvisoActualizacion() {
     let t = null;
     try { t = SF().historiasTareaEstado ? await SF().historiasTareaEstado() : null; } catch (e) {}
     // (v3.50) y a las que van en paralelo (guion, voces, escribir la escena): reiniciar las cortaría
-    if (t && (t.activa || t.fondo || (t.ligeras || []).length)) {
+    // (5-12, 4.47.3) y al montaje de los brutos de un negocio (cola.cjs): antes la actualización lo cortaba a medias
+    const mb = await montajeBrutos();
+    if ((t && (t.activa || t.fondo || (t.ligeras || []).length)) || mb) {
       if (SF().historiasPausarEncadenado) SF().historiasPausarEncadenado(true);
       ponerDisponible(false);
-      setEspera({ id: t.id || (t.fondo && t.fondo.id) || ((t.ligeras || [])[0] || {}).id || "", etapa: t.etapa || (t.fondo && "render") || "la tarea" });
+      window.__rsActualizacionEsperando = true;
+      setEspera(t && (t.activa || t.fondo || (t.ligeras || []).length)
+        ? { id: t.id || (t.fondo && t.fondo.id) || ((t.ligeras || [])[0] || {}).id || "", etapa: t.etapa || (t.fondo && "render") || "la tarea" }
+        : { id: "", etapa: "el montaje de «" + (mb.nombre || "la carpeta") + "»" });
       return;
     }
     aplicar();
   };
   instalarRef.current = instalar;
-  const cancelarEspera = () => { setEspera(null); if (SF().historiasPausarEncadenado) SF().historiasPausarEncadenado(false); ponerDisponible(true); };
+  const cancelarEspera = () => { window.__rsActualizacionEsperando = false; setEspera(null); if (SF().historiasPausarEncadenado) SF().historiasPausarEncadenado(false); ponerDisponible(true); };
   const aplicar = async () => {
     setEstado(nueva.local ? "Guardando todo y reiniciando…" : "Bajando la versión " + nueva.version + " (unos segundos)… luego se reinicia sola");
     try { if (perfilActual()) localStorage.setItem("rs_perfil_volver", localStorage.getItem("rs_perfil") || ""); } catch (e) {}

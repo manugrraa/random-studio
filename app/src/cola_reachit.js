@@ -176,6 +176,8 @@ async function unaVuelta() {
     if (oc.montando) { anotar("cola: hay carpetas en cola de " + n.nombre + ": empiezan cuando acabe «" + oc.montando.nombre + "»"); continue; }
     // (5-12, 4.47.1) un equipo sin el programa de montaje no coge nada (antes la cogía y fallaba: «can't open file clon.py»);
     // se las quedan los demás equipos disponibles. El programa le llega solo del portátil (clonkit.cjs)
+    // (4.47.3) con una versión nueva esperando, no se empieza otra: se actualiza en el hueco y luego sigue la cola
+    if (window.__rsActualizacionEsperando) { avisarCola("Hay una versión nueva: se instala y luego sigue la cola"); continue; }
     if (oc.puede === false) { avisarCola("Este equipo aún no tiene el programa de montaje: le llega solo del portátil por Drive"); continue; }
     // (4-12, 4.44.0) ya no espera a Roblox Studio: monta a la vez que las historias
     const c = siguiente;

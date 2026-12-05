@@ -124,6 +124,10 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
   - **(4.47.2) Ojo:** en 4.47.1 el origen era «quien tenga clon.py». El Ordenador, al instalar el paquete en su `E:\A RdeRandom\RandomClon`, pasó a ser «origen» y resubió a Drive su versión (45 MB, incompleta: le faltaban canciones). Ahora el origen exige también `.origen_kit` (`origenClon()` en `historias.cjs`), y los demás bajan la subida más reciente (`clonVivo.fecha`).
   - Los demás equipos lo instalan en cuanto ven uno nuevo (`historias.cjs` → `base-estado/base-subir/base-instalar` con `cual: "clon"`; `src/remoto.js` → `igualarBase`). No esperan a que acabe una historia, pero sí a un montaje.
   - El servidor (`api/remoto.js`) pasa `clonVivo` entre equipos.
+- **(4.47.3) Las actualizaciones esperan al montaje.** Antes, la actualización automática (`src/actualizar.jsx`) solo esperaba a las tareas de RandomHistorias, y cortaba a medias el montaje de una carpeta de brutos.
+  - Ahora `instalar()` y su espera también miran `colaOcupada().montando` (`montajeBrutos()`).
+  - Mientras espera, `window.__rsActualizacionEsperando` hace que `cola_reachit.js` no empiece otra carpeta.
+  - Si algo se cortara de todos modos, la carpeta «montando» de este equipo vuelve sola a la cola al arrancar.
 - **Dónde se instala:** en `E:\A RdeRandom\RandomClon`. Si el equipo no tiene el disco E:, va en sus datos (`userData/RandomClon`).
 - **Al montar** (`electron/cola.cjs`):
   - Usa `clonkit.clonDir()`.
