@@ -254,6 +254,28 @@ export function BrutosView({ toast }) {
     setCargando(false);
   };
   useEffect(() => { if (!enPC && !negocio) return; leerEstado().then(r => listar(r && r.estado ? r.estado.drive || null : null)); }, []);
+  /* (6-12, 4.47.6, él: «¿y por qué no sale en el portátil? en el móvil sale bien») el estado de un negocio solo se leía al
+   * abrir Brutos: en el portátil la cola se quedaba como estaba (el Ordenador «apagado, visto hace 14 min», montadas que
+   * seguían «esperando turno»). Ahora se vuelve a leer de la nube cada 20 s mientras se ve, y al volver a la ventana.
+   * Solo se LEE (~14 KB): no se sube nada, para no gastar la cuota de Supabase. */
+  useEffect(() => {
+    if (!negocio) return;
+    let vivo = true;
+    const refrescar = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const nube = await nubeLeer();
+        if (!vivo || !nube) return;
+        const local = enPC ? await window.studioFS.brutosEstado().catch(() => null) : null;
+        const junto = juntar(nube, local && local.estado);
+        if (JSON.stringify(junto) !== JSON.stringify(estRef.current)) { estRef.current = junto; setEst(junto); }
+      } catch (e) {}
+    };
+    const t = setInterval(refrescar, 20000);
+    document.addEventListener("visibilitychange", refrescar);
+    window.addEventListener("focus", refrescar);
+    return () => { vivo = false; clearInterval(t); document.removeEventListener("visibilitychange", refrescar); window.removeEventListener("focus", refrescar); };
+  }, [negocio]);   // eslint-disable-line react-hooks/exhaustive-deps
   // elegir la carpeta de Drive del negocio (navegando por sus carpetas o pegando el enlace)
   const [eligiendoDrive, setEligiendoDrive] = useState(null);   // { ruta: [{id, nombre}], hijas: [...] | null, enlace, modo: "brutos" | "salida", nueva }
   const abrirCarpetaDrive = async (ruta, modo) => {
