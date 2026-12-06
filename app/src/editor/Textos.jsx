@@ -13,7 +13,8 @@ const { useState, useEffect, useLayoutEffect, useRef, useMemo } = React;
 const cargadas = new Set();
 let hoja = null;
 const hash = s => { let h = 0; for(let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return "rf" + (h >>> 0).toString(36); };
-const urlDe = p => "file:///" + p.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/").replace(/^([A-Za-z])%3A/, "$1:");
+import { urlMedio } from "./medios";
+const urlDe = p => urlMedio(p);         // (4.48.0) en el móvil, la fuente bajada de Drive
 export function familiaCss(archivo) {
   if(!archivo) return "'Segoe UI Black', 'Segoe UI', sans-serif";
   const f = hash(archivo);

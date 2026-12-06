@@ -1,0 +1,709 @@
+/* (6-12, 4.48.0) EL RANDOMEDITOR EN EL MÓVIL (fase 1: ver, cortar, guardar y exportar).
+ * Él: «directamente te mande a ti que montas los vídeos y luego los revise con el móvil y meta 2 cortes y ya está».
+ * Muy fácil y a pantalla completa, como el CapCut del móvil: arriba el vídeo, abajo la línea de tiempo con la vara fija en
+ * el centro (se arrastra el vídeo por debajo y se pellizca para acercar), y una barra de herramientas grande.
+ * El proyecto es el MISMO del PC (las mismas reglas de modelo.js: rejilla de fotogramas, principal magnética, clips
+ * conectados) y se ve con el MISMO visor; los archivos son las copias ligeras que el PC subió a Drive. Cada cambio se
+ * guarda solo en la nube; el PC lo aplica a su proyecto y, si se pide, lo exporta con el motor de siempre. */
+import React from "react";
+import * as N from "./nube";
+import * as M from "../editor/modelo";
+import { fin, largo, vel, tcLargo } from "../editor/modelo";
+import { Vista } from "../editor/Vista";
+import { crearReloj } from "../editor/reloj";
+import { crearMotorAudio } from "../editor/motorAudio";
+import { I } from "../editor/iconos";
+import { prepararMedios, ponerResolutor, quitarResolutor, proveedorAudio, urlDe, archivo, limpiarCache, guardarEnMovil } from "./medios_movil";
+
+const { useState, useEffect, useRef, useLayoutEffect, useMemo } = React;
+const VACIO = new Set();
+const nada = () => {};
+const idDe = (ruta) => { const m = /^m:([a-z0-9]+)/.exec(String(ruta || "")); return m ? m[1] : null; };
+const aplicadaV = (e) => (e && e.aplicado && e.aplicado.version) || 0;
+const uid = () => Math.random().toString(36).slice(2, 10);
+const hace = (iso) => {
+  const s = (Date.now() - Date.parse(iso || 0)) / 1000;
+  if (!(s >= 0)) return "";
+  if (s < 60) return "ahora";
+  if (s < 3600) return "hace " + Math.round(s / 60) + " min";
+  if (s < 86400) return "hace " + Math.round(s / 3600) + " h";
+  const d = Math.round(s / 86400); return d === 1 ? "ayer" : "hace " + d + " días";
+};
+const ultimaDe = (e) => new Date(Math.max(Date.parse(e.fecha || 0) || 0, Date.parse((e.movil || {}).fecha || 0) || 0)).toISOString();
+const durTxt = (s) => { s = Math.round(s || 0); return s < 60 ? s + " s" : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min"; };
+
+/** Las llamadas a la nube de un perfil (en las pruebas se cambian por unas de memoria). */
+export const apiNube = (perfil) => ({
+  leerIndice: () => N.leerIndice(perfil),
+  fechaIndice: () => N.fecha(perfil, N.codigoIndice(perfil)),
+  leerProyecto: (id) => N.leerProyecto(perfil, id),
+  cambiarEntrada: (id, f, timbre) => N.cambiarEntrada(perfil, id, f, timbre),
+  cambiarProyecto: (id, f, timbre) => N.cambiarProyecto(perfil, id, f, timbre),
+});
+
+/* ============================== la ventana entera ============================== */
+export function EditorMovil({ perfil, nombrePerfil, onCerrar, toast, api: apiDada }) {
+  const api = useMemo(() => apiDada || apiNube(perfil), [perfil, apiDada]);
+  const [abierto, setAbierto] = useState(null);
+  const abiertoRef = useRef(null); abiertoRef.current = abierto;
+  // el gesto de «atrás» del móvil: del editor a la lista, y de la lista fuera
+  useEffect(() => {
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    try { history.pushState({ editorMovil: 1 }, ""); } catch (e) {}
+    const atras = () => {
+      if (abiertoRef.current) { setAbierto(null); try { history.pushState({ editorMovil: 1 }, ""); } catch (e) {} }
+      else onCerrar();
+    };
+    window.addEventListener("popstate", atras);
+    return () => { window.removeEventListener("popstate", atras); document.body.style.overflow = prev; };
+  }, []);
+  const cerrar = () => { try { history.back(); } catch (e) { onCerrar(); } };
+  return (
+    <div className="em-raiz">
+      <style>{ESTILOS}</style>
+      {abierto
+        ? <Editor key={abierto.id} api={api} id={abierto.id} entrada0={abierto} onVolver={() => setAbierto(null)} toast={toast}/>
+        : <Lista api={api} perfil={perfil} nombrePerfil={nombrePerfil} onAbrir={setAbierto} onCerrar={cerrar}/>}
+    </div>);
+}
+
+/* ============================== la lista de proyectos ============================== */
+function Lista({ api, nombrePerfil, onAbrir, onCerrar }) {
+  const [ind, setInd] = useState(null), [err, setErr] = useState(""), [minis, setMinis] = useState({});
+  const fe = useRef(null);
+  const cargar = async () => { try { const i = await api.leerIndice(); setInd(i); setErr(""); } catch (e) { setErr(e.message || String(e)); } };
+  useEffect(() => {
+    cargar(); limpiarCache();
+    const iv = setInterval(async () => {
+      if (document.hidden) return;
+      try { const f = await api.fechaIndice(); if (f !== fe.current) { fe.current = f; cargar(); } } catch (e) {}
+    }, 15000);
+    return () => clearInterval(iv);
+  }, [api]);
+  useEffect(() => {
+    if (!ind) return;
+    for (const e of Object.values(ind.proyectos || {})) if (e.mini && !minis[e.mini])
+      urlDe(e.mini, "mini_" + e.mini + ".jpg").then(u => setMinis(m => ({ ...m, [e.mini]: u }))).catch(() => {});
+  }, [ind]);
+  const lista = ind ? Object.values(ind.proyectos || {}).filter(e => e && e.id && e.nombre)
+    .sort((a, b) => Date.parse(ultimaDe(b)) - Date.parse(ultimaDe(a))) : [];
+  const nuevos = ind ? Object.values(ind.nuevos || {}).filter(n => n && n.estado !== "listo" && Date.now() - Date.parse(n.act || n.fecha || 0) < 3 * 86400000) : [];
+  const pcs = ind ? Object.entries(ind.pcs || {}) : [];
+  return (
+    <div className="em-lista">
+      <div className="em-cab">
+        <button className="em-ico" onClick={onCerrar} aria-label="Cerrar">{I.cerrar}</button>
+        <div className="em-titulo">RandomEditor<span>{nombrePerfil || ""}</span></div>
+        <button className="em-ico" onClick={cargar} aria-label="Actualizar">{FLECHA_CIRCULO}</button>
+      </div>
+      {pcs.length > 0 && <div className="em-pcs">{pcs.map(([id, x]) => <span key={id} className={"em-pc" + (N.pcVivo(ind, id) ? " vivo" : "")}><i/>{x.nombre || "PC"} {N.pcVivo(ind, id) ? "encendido" : "apagado"}</span>)}</div>}
+      <div className="em-scroll">
+        {err && <div className="em-aviso mal">No se pudo leer la lista: {err}</div>}
+        {!ind && !err && <div className="em-vacio">Cargando…</div>}
+        {nuevos.map(n => <div key={n.id} className="em-aviso">{n.estado === "error" ? "No se pudo preparar «" + n.nombre + "»: " + (n.error || "") : "El PC está preparando «" + n.nombre + "» (" + (n.items || []).length + " clips)…"}</div>)}
+        {ind && !lista.length && <div className="em-vacio">
+          <b>Aún no hay proyectos</b>
+          Aparecen aquí solos cuando se guardan en el RandomEditor del PC o cuando la cola termina de montar un vídeo.
+          También puedes elegir clips en Brutos y tocar «Editar en el móvil».
+        </div>}
+        {lista.map(e => {
+          const pend = e.movil && e.movil.version > aplicadaV(e);
+          const ex = e.exp && e.pedido && e.exp.pedido === e.pedido.id ? e.exp : null;
+          const pedidoSinEmpezar = e.pedido && (!e.exp || e.exp.pedido !== e.pedido.id);
+          const chips = [];
+          if (pedidoSinEmpezar) chips.push(["Exportación pedida", "oro"]);
+          if (ex && /preparando|exportando|subiendo/.test(ex.estado)) chips.push(["Exportando " + Math.round((ex.frac || 0) * 100) + " %", "oro"]);
+          if (ex && ex.estado === "hecho") chips.push(["Exportado", "verde"]);
+          if (ex && ex.estado === "error") chips.push(["Error al exportar", "rojo"]);
+          if (pend) chips.push(["Cambios aún sin pasar al PC", ""]);
+          else if (e.movil) chips.push(["Editado en el móvil", ""]);
+          if (e.faltan) chips.push(["Faltan " + e.faltan + " archivos", "rojo"]);
+          if (e.error) chips.push([e.error, "rojo"]);
+          const vertical = e.formato !== "horizontal";
+          return (
+            <button key={e.id} className="em-tarjeta" onClick={() => onAbrir(e)}>
+              <div className={"em-mini" + (vertical ? "" : " ancha")} style={minis[e.mini] ? { backgroundImage: "url(" + minis[e.mini] + ")" } : null}/>
+              <div className="em-tdatos">
+                <div className="em-tnombre">{e.nombre}</div>
+                <div className="em-tsub">{durTxt(e.dur)} · {hace(ultimaDe(e))}{e.equipo && e.equipo.nombre ? " · " + e.equipo.nombre : ""}</div>
+                {chips.length > 0 && <div className="em-chips">{chips.map(([t, c], k) => <span key={k} className={"em-chip " + c}>{t}</span>)}</div>}
+              </div>
+            </button>);
+        })}
+      </div>
+    </div>);
+}
+
+/* ============================== el editor ============================== */
+function Editor({ api, id, entrada0, onVolver, toast }) {
+  const [fase, setFase] = useState({ paso: "Abriendo el proyecto", frac: 0 });
+  const [listo, setListo] = useState(false);
+  const doc = useRef({ version: 0, edV: 0, nombre: entrada0.nombre, subs: null, medios: {}, porId: {} });
+  const [ondas, setOndas] = useState({});
+  const motor = useRef(null);
+  const reloj = useRef(crearReloj()).current;
+  const vista = useRef(null);
+
+  // ---- el proyecto y su historial (igual que en el PC)
+  const pRef = useRef(null), pasado = useRef([]), futuro = useRef([]), gesto = useRef(null), sucio = useRef(false);
+  const [, setVer] = useState(0);
+  const repintar = () => setVer(v => v + 1);
+  const p = pRef.current;
+  const cerrarGesto = () => { const g = gesto.current; if (!g) return; gesto.current = null; if (g !== pRef.current) { pasado.current = [...pasado.current.slice(-100), g]; futuro.current = []; } };
+  const poner = (nuevo) => { if (nuevo === pRef.current) return; cerrarGesto(); nuevo = M.quitarVaciadas(pRef.current, nuevo); pasado.current = [...pasado.current.slice(-100), pRef.current]; futuro.current = []; pRef.current = nuevo; sucio.current = true; repintar(); };
+  const cambiar = (f) => poner(M.rejilla(M.conectar(pRef.current, M.ordenar(M.rejilla(f(pRef.current))))));
+  const deshacer = () => { cerrarGesto(); if (!pasado.current.length) return; futuro.current = [pRef.current, ...futuro.current]; pRef.current = pasado.current.pop(); sucio.current = true; repintar(); };
+  const rehacer = () => { cerrarGesto(); if (!futuro.current.length) return; pasado.current = [...pasado.current, pRef.current]; pRef.current = futuro.current.shift(); sucio.current = true; repintar(); };
+  const alGesto = (fase, nuevo) => {
+    if (fase === "inicio") gesto.current = pRef.current;
+    else if (fase === "durante") { const n = M.ordenar(M.rejilla(nuevo)); pRef.current = M.rejilla(gesto.current ? M.conectar(gesto.current, n) : n); repintar(); }
+    else { const g = gesto.current; gesto.current = null; if (g && g !== pRef.current) { pRef.current = M.quitarVaciadas(g, pRef.current); pasado.current = [...pasado.current.slice(-100), g]; futuro.current = []; sucio.current = true; repintar(); } }
+  };
+
+  // ---- abrir: el proyecto de la nube y sus archivos de Drive
+  const [aviso, setAviso] = useState("");
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const d = await api.leerProyecto(id);
+      if (!d || !d.paquete || !d.paquete.proyecto) throw new Error("El PC aún no ha terminado de mandar este proyecto. Prueba en un momento.");
+      const pq = d.paquete, ed = d.edicion;
+      const usarEd = !!(ed && ed.proyecto && ed.base === pq.version);
+      if (ed && ed.proyecto && ed.base !== pq.version && ed.version > aplicadaV(entrada0))
+        setAviso("El PC mandó una versión más nueva de este proyecto. Lo que editaste antes en el móvil se guarda aparte en el PC como «" + pq.nombre + " (móvil)».");
+      doc.current = { version: pq.version, edV: (ed && ed.version) || 0, nombre: pq.nombre || entrada0.nombre, subs: pq.subsInfo || null, medios: pq.medios || {}, porId: {}, faltan: pq.faltan || [] };
+      const p0 = usarEd ? ed.proyecto : pq.proyecto;
+      M.fijarFps(p0.fps || 30);
+      const r = await prepararMedios(pq, (x) => vivo && setFase({ paso: "Trayendo los vídeos", frac: x.total ? x.hechos / x.total : 0, mb: x.mb }));
+      if (!vivo) return;
+      doc.current.porId = r.porId;
+      ponerResolutor(r.porId);
+      motor.current = crearMotorAudio({ trozo: proveedorAudio(r.audio), sinTempo: true });
+      setOndas(r.ondas);
+      pRef.current = M.quitarVaciadas(null, M.ordenar(M.rejilla(M.normalizar({ ...M.nuevoProyecto(), ...p0 }))), true);
+      pasado.current = []; futuro.current = []; sucio.current = false;
+      if (r.faltan.length) toast && toast(r.faltan.length + " archivos no se pudieron traer de Drive: " + (r.faltan[0].error || ""));
+      setListo(true);
+      if (import.meta.env.DEV) window.__editorMovil = { motor: motor.current, p: () => pRef.current, reloj };
+      setTimeout(() => { reloj.poner(0); vista.current && vista.current.sincronizar(0, 0); }, 80);
+    })().catch(e => vivo && setFase({ error: e.message || String(e) }));
+    return () => { vivo = false; };
+  }, [id]);
+  useEffect(() => () => { quitarResolutor(); try { motor.current && motor.current.olvidar(); } catch (e) {} }, []);
+
+  // ---- guardar solo (en la nube; el PC lo aplica a su proyecto)
+  const [estG, setEstG] = useState("");
+  const guardando = useRef(null);
+  /** Guarda lo cambiado (si hay algo). timbre: que el PC se entere al momento (al salir del proyecto). */
+  const guardarYa = async (timbre) => {
+    if (!pRef.current) return true;
+    if (guardando.current) await guardando.current;
+    if (!sucio.current) return true;
+    const pr = pRef.current, fecha = new Date().toISOString();
+    const tam = JSON.stringify(pr).length;
+    if (tam > 2800000) { setEstG("error"); toast && toast("El proyecto es demasiado grande para guardarlo desde el móvil"); return false; }
+    sucio.current = false; setEstG("guardando");
+    const trabajo = (async () => {
+      try {
+        {
+          let v = 0, nuevaVersion = 0;
+          await api.cambiarProyecto(id, (d) => {
+            nuevaVersion = (d.paquete && d.paquete.version) || 0;
+            v = Math.max((d.edicion && d.edicion.version) || 0, doc.current.edV) + 1;
+            return { ...d, edicion: { version: v, base: doc.current.version, fecha, proyecto: pr, de: "móvil" } };
+          });
+          doc.current.edV = v;
+          if (nuevaVersion > doc.current.version) setAviso("El PC mandó una versión más nueva de este proyecto mientras editabas: lo de aquí se guardará aparte en el PC como «" + doc.current.nombre + " (móvil)».");
+          await api.cambiarEntrada(id, (e) => ({ ...e, movil: { fecha, version: v, base: doc.current.version } }), !!timbre);
+        }
+        setEstG("guardado");
+        return true;
+      } catch (e) { sucio.current = true; setEstG("error"); return false; }
+    })();
+    guardando.current = trabajo;
+    const ok = await trabajo;
+    guardando.current = null;
+    return ok;
+  };
+  useEffect(() => {
+    if (!listo || !sucio.current) return;
+    const t = setTimeout(() => guardarYa(false), 2000);
+    return () => clearTimeout(t);
+  });
+  // (si no hubo red, se vuelve a intentar)
+  useEffect(() => { if (estG !== "error") return; const t = setTimeout(() => guardarYa(false), 10000); return () => clearTimeout(t); }, [estG]);
+  const volver = async () => { setJugando(0); await guardarYa(true); onVolver(); };
+
+  // ---- reproducir (igual que en el PC: la vara la lleva el sonido)
+  const jugandoRef = useRef(0);
+  const [jugando, setJugandoE] = useState(0);
+  const setJugando = (v) => { jugandoRef.current = v; setJugandoE(v); };
+  const fps = (p && p.fps) || 30;
+  const ir = (t) => { if (!pRef.current) return; t = Math.max(0, Math.min(M.total(pRef.current), t)); if (!jugandoRef.current) t = M.cuantiza(t, fps); reloj.poner(t); vista.current && vista.current.sincronizar(t, 0); };
+  useEffect(() => { if (!listo) return; const t = setTimeout(() => motor.current && motor.current.precargar(pRef.current), 400); return () => clearTimeout(t); }, [p, listo]);
+  const pPrograma = useRef(null);
+  useEffect(() => {
+    if (!jugandoRef.current || !motor.current || !motor.current.disponible) { pPrograma.current = p; return; }
+    if (pPrograma.current === p) return; pPrograma.current = p;
+    const t = setTimeout(() => motor.current.reprogramar(pRef.current, ondas), 60); return () => clearTimeout(t);
+  }, [p]);
+  useEffect(() => {
+    if (!jugando || !listo) { if (listo && vista.current) vista.current.sincronizar(reloj.t, 0); return; }
+    let ant = null, raf;
+    if (reloj.t >= M.total(pRef.current) - 0.05) reloj.poner(0);
+    const mo = motor.current, conMotor = mo && mo.disponible;
+    if (conMotor) { mo.reproducir(pRef.current, reloj.t, 1, ondas); pPrograma.current = pRef.current; }
+    const paso = (ahora) => {
+      const dt = ant === null ? 0 : Math.max(0, Math.min(0.1, (ahora - ant) / 1000)); ant = ahora;
+      let t = conMotor ? (mo.tiempo() ?? reloj.t) : reloj.t + dt;
+      const tot = M.total(pRef.current);
+      if (t >= tot) { if (conMotor) mo.parar(); setJugando(0); ir(tot); return; }
+      const m = vista.current ? vista.current.sincronizar(t, 1) : null;
+      if (!conMotor && m != null && Math.abs(m - t) < 0.25 && m >= reloj.t - 0.02) t = m;
+      reloj.poner(t);
+      raf = requestAnimationFrame(paso);
+    };
+    raf = requestAnimationFrame(paso);
+    return () => { cancelAnimationFrame(raf); if (conMotor) mo.parar(); };
+  }, [jugando, listo]);
+  const detener = () => {
+    if (!jugandoRef.current) return reloj.t;
+    const ts = motor.current && motor.current.disponible ? motor.current.parar() : null;
+    const t = M.cuantiza(ts != null ? ts : reloj.t, fps);
+    setJugando(0); ir(t);
+    return t;
+  };
+  const jugar = () => {
+    if (jugandoRef.current) { detener(); return; }
+    try { motor.current && motor.current.desbloquear && motor.current.desbloquear(); } catch (e) {}   // (iPhone: el sonido solo arranca con un toque)
+    setJugando(1);
+  };
+
+  // ---- elegir y operar (sobre lo elegido; sin nada elegido, lo que pisa la vara en la principal)
+  const [sel, setSel] = useState(() => new Set());
+  const todosC = p ? M.todos(p) : [];
+  useEffect(() => { if (!p) return; const ids = new Set(todosC.map(c => c.id)); if ([...sel].some(x => !ids.has(x))) setSel(new Set([...sel].filter(x => ids.has(x)))); }, [p]);
+  const pistaDe = (c) => p.pistas.find(x => x.id === c.pista) || {};
+  const objetivos = () => {
+    const t = reloj.t, bajo = todosC.filter(c => t > c.en + 0.01 && t < fin(c) - 0.01 && !pistaDe(c).bloqueada);
+    const e = bajo.filter(c => sel.has(c.id));
+    return new Set((e.length ? e : bajo.filter(c => c.pista === "v1")).map(c => c.id));
+  };
+  const elegidos = todosC.filter(c => sel.has(c.id));
+  const hayBajo = p ? objetivos().size > 0 : false;
+  const op = {
+    dividir: () => { detener(); const ids = objetivos(); if (!ids.size) return toast && toast("La vara no está encima de ningún clip"); cambiar(q => M.dividir(q, ids, M.cuantiza(reloj.t, fps))); },
+    borrar: () => {
+      detener(); if (!sel.size) return toast && toast("Toca primero el clip que quieres borrar");
+      const enV1 = new Set(elegidos.filter(c => c.pista === "v1").map(c => c.id)), otros = new Set(elegidos.filter(c => c.pista !== "v1").map(c => c.id));
+      cambiar(q => M.eliminar(M.borrarCerrando(q, enV1), otros)); setSel(new Set());
+    },
+    lado: (izq) => {
+      detener(); const ids = objetivos(); if (!ids.size) return toast && toast("La vara no está encima de ningún clip");
+      const c0 = todosC.find(c => ids.has(c.id) && c.pista === "v1");
+      cambiar(q => M.borrarLado(q, ids, M.cuantiza(reloj.t, fps), izq));
+      if (izq && c0 && pRef.current.magnetica) setTimeout(() => ir(c0.en), 0);
+    },
+    duplicar: () => {
+      detener(); if (!sel.size) return toast && toast("Toca primero el clip que quieres duplicar");
+      let nuevos = []; cambiar(q => { const [r, n] = M.pegar(q, elegidos.slice().sort((a, b) => a.en - b.en), reloj.t, true); nuevos = n; return r; }); setSel(new Set(nuevos));
+    },
+    silenciar: () => {
+      if (!sel.size) return toast && toast("Toca primero el clip que quieres silenciar");
+      const m = elegidos.every(c => c.silencio);
+      cambiar(q => ({ ...q, pistas: q.pistas.map(pi => pi.bloqueada ? pi : ({ ...pi, clips: pi.clips.map(c => sel.has(c.id) ? { ...c, silencio: !m } : c) })) }));
+    },
+    mover: (d) => {
+      detener(); const c = elegidos.length === 1 && elegidos[0].pista === "v1" ? elegidos[0] : null;
+      if (!c) return toast && toast("Toca un clip de la pista principal para moverlo");
+      const v1 = p.pistas.find(x => x.id === "v1"), cs = [...v1.clips].sort((a, b) => a.en - b.en), k = cs.findIndex(x => x.id === c.id), o = cs[k + d];
+      if (!o) return;
+      // se intercambian de sitio (la principal se vuelve a encadenar; lo que va encima de cada uno se mueve con él)
+      cambiar(q => ({ ...q, pistas: q.pistas.map(pi => pi.id !== "v1" ? pi : { ...pi, clips: pi.clips.map(x => x.id === c.id ? { ...x, en: d < 0 ? o.en : o.en + largo(o) - largo(c) } : x.id === o.id ? { ...x, en: d < 0 ? o.en + largo(c) : c.en } : x) }) }));
+      setTimeout(() => { const n = M.todos(pRef.current).find(x => x.id === c.id); if (n) ir(n.en); }, 0);
+    },
+    portada: () => { const t = M.cuantiza(reloj.t, fps); cambiar(q => ({ ...q, portada: t })); toast && toast("Portada en " + tcLargo(t, fps)); },
+  };
+
+  const [exportar, setExportar] = useState(false);
+
+  if (fase.error) return (
+    <div className="em-centro">
+      <div className="em-aviso mal">{fase.error}</div>
+      <button className="em-btn" onClick={onVolver}>Volver a la lista</button>
+    </div>);
+  if (!listo || !p) return (
+    <div className="em-centro">
+      <div className="em-cargando-nombre">{entrada0.nombre}</div>
+      <div className="em-barra"><i style={{ width: Math.round((fase.frac || 0) * 100) + "%" }}/></div>
+      <div className="em-cargando-sub">{fase.paso}{fase.mb ? " · " + fase.mb + " MB" : ""}</div>
+      <div className="em-cargando-nota">La primera vez se bajan las copias ligeras de Drive; luego ya se abre al momento.</div>
+      <button className="em-btn suave" onClick={onVolver}>Cancelar</button>
+    </div>);
+
+  const dur = M.total(p);
+  const vist = <Vista ref={vista} sinAudio={!!(motor.current && motor.current.disponible)} proyecto={p} proxies={null} reloj={reloj} sel={VACIO}
+    onElegirTexto={nada} onGesto={nada} subs={doc.current.subs} ondas={ondas} maxPool={4}/>;
+  return (
+    <div className="em-editor">
+      <div className="em-cab">
+        <button className="em-ico" onClick={volver} aria-label="Volver">{FLECHA_IZQ}</button>
+        <div className="em-titulo pequeno">{doc.current.nombre}<span>{estG === "guardando" ? "Guardando…" : estG === "guardado" ? "Guardado" : estG === "error" ? "Sin conexión: se guardará al volver" : ""}</span></div>
+        <button className="em-ico" onClick={deshacer} disabled={!pasado.current.length} aria-label="Deshacer">{I.deshacer}</button>
+        <button className="em-ico" onClick={rehacer} disabled={!futuro.current.length} aria-label="Rehacer">{I.rehacer}</button>
+        <button className="em-exportar" onClick={() => { detener(); setExportar(true); }}>Exportar</button>
+      </div>
+      {aviso && <div className="em-aviso" onClick={() => setAviso("")}>{aviso}</div>}
+      <div className="em-visor" onClick={jugar}>{vist}</div>
+      <div className="em-transporte">
+        <Tiempo reloj={reloj} fps={fps}/><span className="em-total">/ {tcLargo(dur, fps)}</span>
+        <button className="em-play" onClick={jugar} aria-label={jugando ? "Pausa" : "Reproducir"}>{jugando ? I.pausa : I.play}</button>
+        <button className="em-ico" onClick={() => { detener(); ir(0); }} aria-label="Al principio">{I.inicio}</button>
+        <button className="em-ico" onClick={() => { detener(); ir(dur); }} aria-label="Al final">{I.final}</button>
+      </div>
+      <Linea p={p} reloj={reloj} sel={sel} setSel={setSel} ir={ir} detener={detener} jugandoRef={jugandoRef} porId={doc.current.porId} medios={doc.current.medios}
+        ondas={ondas} alGesto={alGesto} fps={fps}/>
+      <div className="em-herr">
+        <Boton icono={I.dividir} texto="Dividir" onClick={op.dividir} apagado={!hayBajo}/>
+        <Boton icono={I.borrar} texto="Borrar" onClick={op.borrar} apagado={!sel.size}/>
+        <Boton icono={I.izq} texto="Quitar antes" onClick={() => op.lado(true)} apagado={!hayBajo}/>
+        <Boton icono={I.der} texto="Quitar después" onClick={() => op.lado(false)} apagado={!hayBajo}/>
+        <Boton icono={I.duplicar} texto="Duplicar" onClick={op.duplicar} apagado={!sel.size}/>
+        <Boton icono={elegidos.length && elegidos.every(c => c.silencio) ? I.sonido : I.mudo} texto={elegidos.length && elegidos.every(c => c.silencio) ? "Con sonido" : "Silenciar"} onClick={op.silenciar} apagado={!sel.size}/>
+        <Boton icono={FLECHA_IZQ} texto="Mover antes" onClick={() => op.mover(-1)} apagado={!(elegidos.length === 1 && elegidos[0].pista === "v1")}/>
+        <Boton icono={FLECHA_DER} texto="Mover después" onClick={() => op.mover(1)} apagado={!(elegidos.length === 1 && elegidos[0].pista === "v1")}/>
+        <Boton icono={I.portada} texto="Portada aquí" onClick={op.portada}/>
+      </div>
+      {exportar && <HojaExportar api={api} id={id} nombre={doc.current.nombre} guardarYa={guardarYa} onCerrar={() => setExportar(false)} toast={toast}/>}
+    </div>);
+}
+
+function Boton({ icono, texto, onClick, apagado }) {
+  return <button className={"em-hb" + (apagado ? " apagado" : "")} onClick={onClick}>{icono}<span>{texto}</span></button>;
+}
+function Tiempo({ reloj, fps }) {
+  const el = useRef(null);
+  useEffect(() => reloj.oir(t => { if (el.current) el.current.textContent = tcLargo(t, fps); }), [reloj, fps]);
+  return <span ref={el} className="em-tiempo">{tcLargo(reloj.t, fps)}</span>;
+}
+
+/* ============================== la línea de tiempo táctil ============================== */
+const ALTO = { texto: 18, subtitulos: 20, video: 32, v1: 52, audio: 26 };
+const COLOR = { texto: "#6d4fc2", subtitulos: "#3d6fb8", video: "#2a2a31", v1: "#2a2a31", audio: "#1f4d3a" };
+const PASOS = [0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+
+function Linea({ p, reloj, sel, setSel, ir, detener, jugandoRef, porId, medios, ondas, alGesto, fps }) {
+  const caja = useRef(null);
+  const [W, setW] = useState(360);
+  useLayoutEffect(() => { const el = caja.current; if (!el) return; const ro = new ResizeObserver(() => setW(el.clientWidth || 360)); ro.observe(el); setW(el.clientWidth || 360); return () => ro.disconnect(); }, []);
+  const dur = Math.max(0.1, M.total(p));
+  const minK = Math.max(1, (W * 0.85) / dur), maxK = 400;
+  const [kUser, setK] = useState(null);
+  const k = Math.max(minK, Math.min(maxK, kUser || Math.max(minK, Math.min(120, W / 10))));
+  const kRef = useRef(k); kRef.current = k;
+  const pad = W / 2;
+  // lo que se ve (para pintar solo eso: fotogramas y ondas)
+  const [vis, setVis] = useState([0, 2000]);
+  const ponerVis = () => { const el = caja.current; if (!el) return; const a = Math.floor((el.scrollLeft - 200) / 150) * 150, b = a + W + 550; setVis(v => v[0] === a && v[1] === b ? v : [a, b]); };
+
+  // la vara sigue al reloj (al reproducir) y el arrastre mueve la vara
+  const prog = useRef(-1), tocando = useRef(false), quieto = useRef(null);
+  const colocar = (t) => { const el = caja.current; if (!el) return; const x = Math.round(t * kRef.current); if (Math.abs(el.scrollLeft - x) >= 1) { prog.current = x; el.scrollLeft = x; } };
+  useEffect(() => reloj.oir(t => { if (!tocando.current) colocar(t); }), [reloj]);
+  useLayoutEffect(() => { colocar(reloj.t); ponerVis(); }, [k, W]);
+  const alScroll = () => {
+    const el = caja.current; if (!el) return;
+    ponerVis();
+    clearTimeout(quieto.current); quieto.current = setTimeout(() => { tocando.current = false; }, 160);
+    if (!tocando.current && Math.abs(el.scrollLeft - prog.current) < 1.5) return;   // (lo movió la reproducción)
+    if (jugandoRef.current) detener();
+    ir(Math.min(dur, Math.max(0, el.scrollLeft / kRef.current)));
+  };
+  // pellizcar para acercar o alejar (con la vara quieta en su instante)
+  useEffect(() => {
+    const el = caja.current; if (!el) return;
+    let pin = null;
+    const dist = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const ini = (e) => { tocando.current = true; if (jugandoRef.current) detener(); if (e.touches.length === 2) pin = { d: dist(e), k: kRef.current }; };
+    const mov = (e) => { if (pin && e.touches.length === 2) { e.preventDefault(); const nk = Math.max(minKRef.current, Math.min(maxK, pin.k * dist(e) / pin.d)); setK(nk); } };
+    const fin_ = (e) => { if (e.touches.length < 2) pin = null; clearTimeout(quieto.current); quieto.current = setTimeout(() => { tocando.current = false; }, 400); };
+    el.addEventListener("touchstart", ini, { passive: true });
+    el.addEventListener("touchmove", mov, { passive: false });
+    el.addEventListener("touchend", fin_, { passive: true });
+    el.addEventListener("touchcancel", fin_, { passive: true });
+    return () => { el.removeEventListener("touchstart", ini); el.removeEventListener("touchmove", mov); el.removeEventListener("touchend", fin_); el.removeEventListener("touchcancel", fin_); };
+  }, []);
+  const minKRef = useRef(minK); minKRef.current = minK;
+
+  // las filas (como en CapCut: textos arriba, la principal en medio, el sonido abajo)
+  const filas = [
+    ...p.pistas.filter(pi => pi.tipo === "texto" || pi.tipo === "subtitulos"),
+    ...p.pistas.filter(pi => pi.tipo === "video" && pi.id !== "v1"),
+    ...p.pistas.filter(pi => pi.id === "v1"),
+    ...p.pistas.filter(pi => pi.tipo === "audio"),
+  ].filter(pi => pi.clips.length || pi.id === "v1");
+  const altoDe = (pi) => pi.id === "v1" ? ALTO.v1 : ALTO[pi.tipo] || 30;
+
+  // recortar arrastrando las asas del clip elegido
+  const maxHasta = (c) => { const m = medios[idDe(c.ruta)]; if (m && m.dur) return Math.min(m.dur, c.dur_src && c.dur_src < 1e8 ? c.dur_src : 1e9); return c.dur_src && c.dur_src < 1e8 ? c.dur_src : 1e9; };
+  const recortar = (p0, idc, lado, dt) => {
+    const pi = p0.pistas.find(x => x.clips.some(y => y.id === idc)); if (!pi) return p0;
+    const c = pi.clips.find(y => y.id === idc), v = vel(c), min = 2 / fps, magnet = pi.id === "v1" && p0.magnetica;
+    const otros = pi.clips.filter(x => x.id !== idc);
+    const sig = otros.filter(x => x.en >= fin(c) - 1e-6).sort((a, b) => a.en - b.en)[0];
+    const ant = otros.filter(x => fin(x) <= c.en + 1e-6).sort((a, b) => fin(b) - fin(a))[0];
+    let n;
+    if (lado === "der") {
+      let len = Math.max(min, largo(c) + dt);
+      if (!magnet && sig) len = Math.min(len, sig.en - c.en);
+      n = { ...c, hasta: Math.min(c.desde + len * v, maxHasta(c)) };
+    } else {
+      let desde = Math.max(0, Math.min(c.desde + dt * v, c.hasta - min * v));
+      let en = magnet ? c.en : c.en + (desde - c.desde) / v;
+      if (!magnet && ant && en < fin(ant)) { en = fin(ant); desde = c.desde + (en - c.en) * v; }
+      if (!magnet && en < 0) { en = 0; desde = c.desde - c.en * v; }
+      const d = (desde - c.desde) / v;
+      n = { ...c, desde, en, kf: d > 0 ? M.kfTramo(c, d, 1e9) : c.kf && Object.fromEntries(Object.entries(c.kf).map(([pr, l]) => [pr, (l || []).map(x => [+(x[0] - d).toFixed(4), x[1], x[2]])])) };
+    }
+    return { ...p0, pistas: p0.pistas.map(x => x !== pi ? x : { ...x, clips: x.clips.map(y => y.id === idc ? n : y) }) };
+  };
+  const asa = (e, c, lado) => {
+    e.stopPropagation(); e.preventDefault();
+    if (jugandoRef.current) detener();
+    const el = e.currentTarget, x0 = e.clientX, p0 = p;
+    try { el.setPointerCapture(e.pointerId); } catch (x) {}
+    alGesto("inicio");
+    const mover = (ev) => alGesto("durante", recortar(p0, c.id, lado, (ev.clientX - x0) / kRef.current));
+    const soltar = () => { el.removeEventListener("pointermove", mover); el.removeEventListener("pointerup", soltar); el.removeEventListener("pointercancel", soltar); alGesto("fin"); };
+    el.addEventListener("pointermove", mover); el.addEventListener("pointerup", soltar); el.addEventListener("pointercancel", soltar);
+  };
+
+  // la regla (marcas con la separación justa para el zoom)
+  const paso = PASOS.find(s => s * k >= 64) || 600;
+  const marcas = [];
+  for (let t = Math.max(0, Math.floor((vis[0] - pad) / k / paso) * paso); t <= Math.min(dur + paso, (vis[1] - pad) / k); t += paso) marcas.push(t);
+  const etiqueta = (t) => paso < 1 ? t.toFixed(2).replace(/0$/, "") + " s" : t >= 60 ? Math.floor(t / 60) + ":" + String(Math.round(t % 60)).padStart(2, "0") : Math.round(t) + " s";
+
+  const ancho = dur * k + W;
+  let y = 24;
+  const posFila = filas.map(pi => { const h = altoDe(pi), r = { pi, y, h }; y += h + 5; return r; });
+  return (
+    <div className="em-linea">
+      <div ref={caja} className="em-lcaja" onScroll={alScroll} onClick={() => setSel(new Set())}>
+        <div style={{ position: "relative", width: ancho, height: y + 6 }}>
+          <div className="em-regla" style={{ width: ancho }}>
+            {marcas.map(t => <span key={t} style={{ left: pad + t * k }}>{etiqueta(t)}</span>)}
+          </div>
+          {posFila.map(({ pi, y, h }) => pi.clips.map(c => {
+            const L = pad + c.en * k, w = Math.max(3, largo(c) * k - 2), elegido = sel.has(c.id);
+            const visible = L + w >= vis[0] && L <= vis[1];
+            return (
+              <React.Fragment key={c.id}>
+                <div className={"em-clip" + (elegido ? " sel" : "") + (c.silencio ? " mudo" : "")} style={{ left: L, width: w, top: y, height: h, background: COLOR[pi.id === "v1" ? "v1" : pi.tipo] || "#333" }}
+                  onClick={(e) => { e.stopPropagation(); if (pi.bloqueada) return; setSel(s => s.has(c.id) && s.size === 1 ? new Set() : new Set([c.id])); }}>
+                  {visible && <Contenido c={c} pi={pi} L={L} w={w} h={h} k={k} vis={vis} porId={porId} medios={medios} ondas={ondas}/>}
+                  {c.silencio && <span className="em-mudo">{I.mudo}</span>}
+                </div>
+                {elegido && (pi.tipo === "video" || pi.tipo === "audio") && <>
+                  <div className="em-asa izq" style={{ left: L - 16, top: y, height: h }} onPointerDown={e => asa(e, c, "izq")}><i/></div>
+                  <div className="em-asa der" style={{ left: L + w - 2, top: y, height: h }} onPointerDown={e => asa(e, c, "der")}><i/></div>
+                </>}
+              </React.Fragment>);
+          }))}
+        </div>
+      </div>
+      <div className="em-vara"/>
+    </div>);
+}
+
+/** Lo de dentro de un clip: fotogramas (vídeo e imagen), onda (sonido) o el texto. Solo el trozo que se ve. */
+function Contenido({ c, pi, L, w, h, k, vis, porId, medios, ondas }) {
+  if (pi.tipo === "texto" || pi.tipo === "subtitulos") return <span className="em-ctexto">{c.texto || c.nombre || ""}</span>;
+  const id = idDe(c.ruta), m = medios[id] || {}, f = porId[id] || {};
+  const a = Math.max(0, vis[0] - L), b = Math.min(w, vis[1] - L);
+  if (b <= a) return null;
+  if (pi.tipo === "video" && (f.tira || f.img)) {
+    const asp = m.ancho && m.alto ? m.ancho / m.alto : 9 / 16, fw = Math.max(h * 0.45, Math.min(h * 1.9, h * asp));
+    const i0 = Math.floor(a / fw), i1 = Math.ceil(b / fw), out = [];
+    for (let i = i0; i < i1; i++) {
+      const x = i * fw;
+      if (f.img) { out.push(<i key={i} className="em-cuadro" style={{ left: x, width: fw, backgroundImage: "url(" + f.img + ")", backgroundSize: "cover", backgroundPosition: "center" }}/>); continue; }
+      const n = m.tiraN || 1, tl = c.desde + ((x + fw / 2) / k) * vel(c), fi = Math.max(0, Math.min(n - 1, Math.floor(tl / ((m.dur || 1) / n))));
+      out.push(<i key={i} className="em-cuadro" style={{ left: x, width: fw, backgroundImage: "url(" + f.tira + ")", backgroundSize: (n * fw) + "px " + h + "px", backgroundPosition: (-fi * fw) + "px 0" }}/>);
+    }
+    return <>{out}{pi.id === "v1" && <span className="em-cnombre">{m.nombre || c.nombre || ""}</span>}</>;
+  }
+  const o = ondas[c.voz && c.voz.ruta ? c.voz.ruta : c.ruta];
+  if (o && o.p && o.p.length) {
+    let d = "";
+    for (let x = Math.floor(a / 3) * 3; x < b; x += 3) {
+      const t0 = c.desde + (x / k) * vel(c), t1 = c.desde + ((x + 3) / k) * vel(c);
+      let mx = 0; for (let j = Math.floor(t0 / o.dt); j <= Math.min(o.p.length - 1, Math.floor(t1 / o.dt)); j++) if (o.p[j] > mx) mx = o.p[j];
+      const bh = Math.max(1, Math.min(h - 6, mx * (h - 6) * Math.min(1.6, c.vol ?? 1)));
+      d += "M" + (x + 1) + " " + ((h - bh) / 2).toFixed(1) + "v" + bh.toFixed(1);
+    }
+    return <><svg className="em-onda" width={w} height={h}><path d={d} stroke="rgba(120,230,170,0.85)" strokeWidth="2"/></svg><span className="em-cnombre">{m.nombre || c.nombre || ""}</span></>;
+  }
+  return <span className="em-cnombre">{m.nombre || c.nombre || ""}</span>;
+}
+
+/* ============================== exportar ============================== */
+function HojaExportar({ api, id, nombre, guardarYa, onCerrar, toast }) {
+  const [ind, setInd] = useState(null), [err, setErr] = useState(""), [pidiendo, setPidiendo] = useState(false);
+  const [video, setVideo] = useState(null), [bajando, setBajando] = useState(null);
+  const fe = useRef(null);
+  const leer = async () => { try { setInd(await api.leerIndice()); setErr(""); } catch (e) { setErr(e.message || String(e)); } };
+  useEffect(() => {
+    leer();
+    const iv = setInterval(async () => { if (document.hidden) return; try { const f = await api.fechaIndice(); if (f !== fe.current) { fe.current = f; leer(); } } catch (e) {} }, 4000);
+    return () => clearInterval(iv);
+  }, []);
+  const e = ind && ind.proyectos && ind.proyectos[id];
+  const pc = e && e.equipo, vivo = pc && N.pcVivo(ind, pc.id);
+  const ex = e && e.exp && e.pedido && e.exp.pedido === e.pedido.id ? e.exp : null;
+  const esperando = e && e.pedido && !ex;
+  const enMarcha = ex && /preparando|exportando|subiendo/.test(ex.estado);
+  const pedir = async () => {
+    setPidiendo(true);
+    try {
+      const ok = await guardarYa(false);
+      if (!ok) throw new Error("No se pudo guardar lo último (¿sin conexión?)");
+      const pid = uid(), pedido = { id: pid, que: "exportar", fecha: new Date().toISOString(), de: "móvil" };
+      await api.cambiarEntrada(id, (x) => ({ ...x, pedido }), true);
+      // (por si otro equipo escribió a la vez y lo pisó: se comprueba y se vuelve a pedir)
+      setTimeout(async () => { try { const i = await api.leerIndice(); const x = i.proyectos[id]; if (x && (!x.pedido || x.pedido.id !== pid) && !(x.exp && x.exp.pedido === pid)) await api.cambiarEntrada(id, (y) => ({ ...y, pedido }), true); } catch (er) {} }, 4000);
+      setVideo(null);
+      await leer();
+    } catch (er) { toast && toast(er.message || String(er)); }
+    setPidiendo(false);
+  };
+  const ver = async () => {
+    if (!ex || !ex.video) return;
+    setBajando(0);
+    try { const b = await archivo(ex.video, "exp_" + ex.video + ".mp4", (n, t) => setBajando(t ? n / t : 0)); setVideo({ url: URL.createObjectURL(b), blob: b }); }
+    catch (er) { toast && toast("No se pudo traer el vídeo: " + (er.message || er)); }
+    setBajando(null);
+  };
+  const guardar = async () => { try { const r = await guardarEnMovil(video.blob, nombre); if (r === "descargado") toast && toast("Descargado"); } catch (er) { if (er && er.name !== "AbortError") toast && toast(er.message || String(er)); } };
+  return (
+    <div className="em-hoja-fondo" onClick={onCerrar}>
+      <div className="em-hoja" onClick={ev => ev.stopPropagation()}>
+        <div className="em-hoja-cab"><b>Exportar</b><button className="em-ico" onClick={onCerrar} aria-label="Cerrar">{I.cerrar}</button></div>
+        {err && <div className="em-aviso mal">{err}</div>}
+        {!ind && !err && <div className="em-vacio">Cargando…</div>}
+        {e && <>
+          <div className="em-hoja-pc"><span className={"em-pc" + (vivo ? " vivo" : "")}><i/>{(pc && pc.nombre) || "El PC"} {vivo ? "encendido" : "apagado"}</span></div>
+          <div className="em-hoja-txt">Se exporta en <b>{(pc && pc.nombre) || "el PC"}</b>, que tiene los vídeos originales, con la calidad de siempre. Aquí podrás verlo y guardarlo en el móvil.</div>
+          {!vivo && !enMarcha && <div className="em-aviso">Ese PC está apagado: lo exportará en cuanto se encienda el Studio.</div>}
+          {esperando && <div className="em-estado">Pedido. Esperando a que el PC empiece…</div>}
+          {enMarcha && <div className="em-estado">
+            <div>{ex.paso || "Exportando"} · {Math.round((ex.frac || 0) * 100)} %</div>
+            <div className="em-barra"><i style={{ width: Math.round((ex.frac || 0) * 100) + "%" }}/></div>
+          </div>}
+          {ex && ex.estado === "error" && <div className="em-aviso mal">{ex.error || "No se pudo exportar"}</div>}
+          {ex && ex.estado === "hecho" && <div className="em-estado">
+            <div className="em-ok">Exportado{ex.mb ? " · " + ex.mb + " MB" : ""}</div>
+            {ex.salida && <div className="em-hoja-txt">En el PC: {ex.salida}</div>}
+            {ex.error && <div className="em-aviso">{ex.error}</div>}
+            {video ? <>
+              <video className="em-video" src={video.url} controls playsInline/>
+              <button className="em-btn" onClick={guardar}>Guardar en el móvil</button>
+            </> : ex.video && <button className="em-btn" onClick={ver} disabled={bajando != null}>{bajando != null ? "Trayendo el vídeo… " + Math.round(bajando * 100) + " %" : "Ver el vídeo"}</button>}
+          </div>}
+          {!enMarcha && !esperando && <button className={"em-btn" + (ex && ex.estado === "hecho" ? " suave" : " oro")} onClick={pedir} disabled={pidiendo}>{pidiendo ? "Pidiendo…" : ex && ex.estado === "hecho" ? "Volver a exportar" : "Exportar en " + ((pc && pc.nombre) || "el PC")}</button>}
+        </>}
+      </div>
+    </div>);
+}
+
+/* ============================== iconos y estilos ============================== */
+const S = (d) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
+const FLECHA_IZQ = S(<path d="M15 18l-6-6 6-6"/>);
+const FLECHA_DER = S(<path d="M9 18l6-6-6-6"/>);
+const FLECHA_CIRCULO = S(<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>);
+
+const ESTILOS = `
+.em-raiz{position:fixed;inset:0;z-index:3000;background:var(--bg);color:var(--text);display:flex;flex-direction:column;overscroll-behavior:none;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);font-family:Inter,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+.em-raiz button{font:inherit;color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.em-lista,.em-editor{flex:1;display:flex;flex-direction:column;min-height:0}
+.em-cab{display:flex;align-items:center;gap:4px;height:52px;padding:0 6px;border-bottom:1px solid var(--border);flex:none;background:var(--bg-2)}
+.em-titulo{flex:1;min-width:0;font-weight:800;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.em-titulo span{display:block;font-weight:500;font-size:11.5px;color:var(--text-3)}
+.em-titulo.pequeno{font-size:14.5px}
+.em-ico{width:42px;height:42px;display:grid;place-items:center;border:none;background:none;border-radius:10px;flex:none}
+.em-ico:active{background:var(--card-2)}
+.em-ico:disabled{opacity:.3}
+.em-exportar{border:none;background:var(--gold);color:#111 !important;font-weight:800;font-size:14px;padding:9px 14px;border-radius:10px;margin-left:4px;flex:none}
+.em-pcs{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px 0}
+.em-pc{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);background:var(--card);border:1px solid var(--border);border-radius:20px;padding:4px 10px}
+.em-pc i{width:8px;height:8px;border-radius:50%;background:var(--text-3)}
+.em-pc.vivo i{background:var(--green)}
+.em-scroll{flex:1;overflow-y:auto;padding:10px 12px calc(20px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+.em-vacio{color:var(--text-3);font-size:14px;line-height:1.5;text-align:center;padding:40px 18px}
+.em-vacio b{display:block;color:var(--text);font-size:16px;margin-bottom:6px}
+.em-aviso{background:var(--gold-soft);border:1px solid var(--border-gold);color:var(--text);font-size:13px;line-height:1.4;border-radius:10px;padding:9px 12px;margin:8px 10px}
+.em-aviso.mal{background:rgba(248,113,113,.1);border-color:rgba(248,113,113,.4)}
+.em-tarjeta{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px;margin-bottom:10px}
+.em-tarjeta:active{background:var(--card-hover)}
+.em-mini{width:54px;height:96px;border-radius:8px;background:#000 center/cover no-repeat;flex:none}
+.em-mini.ancha{width:96px;height:54px}
+.em-tdatos{min-width:0;flex:1}
+.em-tnombre{font-weight:700;font-size:15px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.em-tsub{color:var(--text-3);font-size:12px;margin-top:3px}
+.em-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.em-chip{font-size:11px;font-weight:600;padding:2px 8px;border-radius:12px;background:var(--card-2);color:var(--text-2)}
+.em-chip.oro{background:var(--gold-soft);color:var(--gold)}
+.em-chip.verde{background:rgba(74,222,128,.12);color:var(--green)}
+.em-chip.rojo{background:rgba(248,113,113,.12);color:var(--red)}
+.em-centro{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}
+.em-cargando-nombre{font-weight:800;font-size:17px}
+.em-cargando-sub{color:var(--text-2);font-size:13px}
+.em-cargando-nota{color:var(--text-3);font-size:12px;max-width:300px;line-height:1.4}
+.em-barra{width:100%;max-width:320px;height:6px;border-radius:4px;background:var(--card-2);overflow:hidden}
+.em-barra i{display:block;height:100%;background:var(--gold);transition:width .3s}
+.em-btn{border:1px solid var(--border-2);background:var(--card);border-radius:12px;padding:12px 18px;font-weight:700;font-size:15px;width:100%;max-width:340px}
+.em-btn.oro{background:var(--gold);border-color:var(--gold);color:#111 !important}
+.em-btn.suave{border:none;background:none;color:var(--text-3) !important;font-weight:500}
+.em-btn:disabled{opacity:.5}
+.em-visor{flex:1 1 0;min-height:160px;display:flex;align-items:center;justify-content:center;background:#000;padding:6px 0;overflow:hidden}
+.em-transporte{display:flex;align-items:center;gap:2px;height:46px;padding:0 8px;flex:none;border-bottom:1px solid var(--border)}
+.em-tiempo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:var(--gold)}
+.em-total{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--text-3);margin-left:5px;flex:1}
+.em-play{width:46px;height:40px;border:none;border-radius:12px;background:var(--card-2);display:grid;place-items:center;margin-right:6px}
+.em-linea{position:relative;flex:none;height:clamp(190px,34dvh,330px);background:var(--track)}
+.em-lcaja{position:absolute;inset:0;overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.em-lcaja::-webkit-scrollbar{display:none}
+.em-regla{position:sticky;top:0;height:20px;z-index:3;background:var(--track)}
+.em-regla span{position:absolute;top:3px;font-size:10px;color:var(--text-3);transform:translateX(-50%);white-space:nowrap}
+.em-regla span::before{content:"";position:absolute;left:50%;top:13px;width:1px;height:4px;background:var(--text-3)}
+.em-vara{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4);pointer-events:none;z-index:5}
+.em-clip{position:absolute;border-radius:7px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.em-clip.sel{box-shadow:inset 0 0 0 2px var(--gold);z-index:2}
+.em-clip.mudo{opacity:.55}
+.em-cuadro{position:absolute;top:0;bottom:0;background-repeat:no-repeat;border-right:1px solid rgba(0,0,0,.35)}
+.em-cnombre{position:absolute;left:5px;bottom:2px;font-size:10px;color:rgba(255,255,255,.85);text-shadow:0 1px 2px #000;white-space:nowrap;pointer-events:none;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis}
+.em-ctexto{position:absolute;left:6px;right:4px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.em-onda{position:absolute;left:0;top:0;pointer-events:none}
+.em-mudo{position:absolute;right:4px;top:2px;color:#fff;opacity:.8;transform:scale(.7)}
+.em-asa{position:absolute;width:18px;z-index:4;touch-action:none;display:grid;place-items:center;background:var(--gold);border-radius:6px}
+.em-asa.izq{border-radius:7px 2px 2px 7px}
+.em-asa.der{border-radius:2px 7px 7px 2px}
+.em-asa i{width:3px;height:40%;border-radius:2px;background:#111}
+.em-herr{flex:none;display:flex;gap:2px;overflow-x:auto;padding:6px 6px calc(8px + env(safe-area-inset-bottom));background:var(--bg-2);border-top:1px solid var(--border);scrollbar-width:none}
+.em-herr::-webkit-scrollbar{display:none}
+.em-hb{flex:none;width:68px;display:flex;flex-direction:column;align-items:center;gap:4px;border:none;background:none;border-radius:12px;padding:7px 2px;font-size:10.5px !important;line-height:1.15;color:var(--text) !important}
+.em-hb svg{width:22px;height:22px}
+.em-hb:active{background:var(--card-2)}
+.em-hb.apagado{opacity:.35}
+.em-hb span{text-align:center;min-height:2.3em}
+.em-hoja-fondo{position:fixed;inset:0;z-index:3100;background:rgba(0,0,0,.55);display:flex;align-items:flex-end}
+.em-hoja{width:100%;max-height:88dvh;overflow-y:auto;background:var(--bg-2);border-radius:18px 18px 0 0;padding:6px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;align-items:center}
+.em-hoja-cab{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:17px}
+.em-hoja-pc{width:100%}
+.em-hoja-txt{font-size:13px;color:var(--text-2);line-height:1.45;width:100%}
+.em-estado{width:100%;display:flex;flex-direction:column;gap:8px;align-items:center;font-size:14px}
+.em-estado .em-barra{max-width:none}
+.em-ok{color:var(--green);font-weight:800;font-size:16px}
+.em-video{width:100%;max-height:46dvh;border-radius:12px;background:#000}
+`;

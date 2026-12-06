@@ -11,9 +11,13 @@ import { fin, largo, local, vel, volumenEn, IMAGEN } from "./modelo";
 
 const L = 30;                       // segundos por trozo
 
-export function crearMotorAudio() {
+/* (6-12, 4.48.0, el editor en el MÓVIL) `op.trozo(ctx, ruta, k, L)` da el trozo ya descodificado ({ buf } o { sin: true })
+   cuando no hay PC que lo saque con ffmpeg (el móvil lo corta del sonido bajado de Drive); `op.sinTempo`: la velocidad
+   se aplica acelerando el sonido (sin conservar el tono: solo es para previsualizar). */
+export function crearMotorAudio(op = {}) {
   const fs = typeof window !== "undefined" && window.studioFS;
-  const disponible = !!(fs && fs.redAudioTrozo && (window.AudioContext || window.webkitAudioContext));
+  const propio = typeof op.trozo === "function";
+  const disponible = !!((propio || (fs && fs.redAudioTrozo)) && typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext));
   let ac = null, salida = null;
   const trozos = new Map();          // clave → { estado: "cargando"|"listo"|"sin"|"error", buf, prom }
   let sesion = null;                 // la reproducción en marcha: { t0, vel, inicio, fuentes:[], id }
@@ -36,6 +40,11 @@ export function crearMotorAudio() {
     t = { estado: "cargando", buf: null };
     t.prom = (async () => {
       try {
+        if(propio){
+          const r = await op.trozo(ctx(), ruta, k, L);
+          if(!r || r.sin){ t.estado = "sin"; return t; }
+          t.buf = r.buf; t.estado = "listo"; return t;
+        }
         const r = await fs.redAudioTrozo(ruta, k, L, tempo);
         if(r && r.sin){ t.estado = "sin"; return t; }
         if(!r || !r.ok) throw new Error((r && r.error) || "sin respuesta");
@@ -66,7 +75,7 @@ export function crearMotorAudio() {
     return out;
   }
   // con el tono conservado y otra velocidad, el trozo viene ya estirado por ffmpeg (atempo); si no, se acelera al sonar
-  const tempoDe = c => (vel(c) !== 1 && !c.tono) ? vel(c) : 1;
+  const tempoDe = c => (vel(c) !== 1 && !c.tono && !op.sinTempo) ? vel(c) : 1;
 
   /* «bajar al hablar» (como el sidechain de la exportación): ¿se habla en la principal en el instante t? */
   function hablaEn(pr, ondas, t) {
@@ -187,8 +196,19 @@ export function crearMotorAudio() {
     reproducir(pr, t, v, ondas);
   }
 
+  /* (4.48.0) el iPhone solo deja sonar el audio que se arranca DENTRO del toque: se llama desde el botón de reproducir */
+  function desbloquear() {
+    if(!disponible) return;
+    try {
+      const ac_ = ctx();
+      if(ac_.state !== "running") ac_.resume().catch(()=>{});
+      const b = ac_.createBuffer(1, 1, ac_.sampleRate), s = ac_.createBufferSource();
+      s.buffer = b; s.connect(ac_.destination); s.start(0);
+    } catch(e){}
+  }
+
   return {
-    disponible, precargar, reproducir, parar, tiempo, reprogramar,
+    disponible, precargar, reproducir, parar, tiempo, reprogramar, desbloquear,
     sonando: () => !!sesion,
     volumen(v) { volGeneral = v; if(salida) salida.gain.value = v; },
     estado: () => { let listos = 0, cargando = 0; trozos.forEach(t => { if(t.estado === "listo") listos++; else if(t.estado === "cargando") cargando++; }); return { listos, cargando }; },

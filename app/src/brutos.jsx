@@ -394,6 +394,21 @@ export function BrutosView({ toast }) {
   const porRel = useMemo(() => { const m = {}; (dias || []).forEach(d => d.brutos.forEach(b => { m[b.rel] = b; })); return m; }, [dias]);
   const car = est.carpetas.find(c => c.id === abierta) || null;
   const elegir = (rel) => setSel(s => { const n = new Set(s); n.has(rel) ? n.delete(rel) : n.add(rel); return n; });
+  // (6-12, 4.48.0) EDITAR EN EL MÓVIL: el PC que monta este negocio baja estos clips (en el orden en que se eligieron),
+  // hace un proyecto con ellos seguidos y lo manda al RandomEditor del móvil
+  const [paraMovil, setParaMovil] = useState(null);       // nombre del proyecto nuevo que se está escribiendo
+  const editarEnMovil = async () => {
+    const items = [...sel].map(r => porRel[r]).filter(b => b && b.driveId).map(b => ({ id: b.driveId, rel: b.rel, bytes: b.bytes }));
+    if (!items.length) { toast("Esos clips no están en Drive"); return; }
+    const nombre = (paraMovil || "").trim() || "Desde el móvil " + new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" });
+    try {
+      const N = await import("./editor_movil/nube");
+      const id = Math.random().toString(36).slice(2, 12), fecha = new Date().toISOString();
+      await N.cambiarIndice(perfilActual(), (i) => { i.nuevos = i.nuevos || {}; i.nuevos[id] = { id, nombre, perfil: perfilActual(), items, estado: "pendiente", fecha, act: fecha }; }, true);
+      setParaMovil(null); setSel(new Set());
+      toast("El PC está preparando «" + nombre + "»: en unos minutos aparece en RandomEditor");
+    } catch (e) { toast("No se pudo pedir: " + (e.message || e)); }
+  };
 
   // v3.43.3: el nombre se escribe en la propia barra (window.prompt no existe en la app de escritorio: devolvía null
   // y la carpeta no se creaba nunca)
@@ -624,6 +639,15 @@ export function BrutosView({ toast }) {
                 : <button onClick={() => { const r = [...sel][0]; setRenombrando({ rel: r, nombre: (est.nombres || {})[r] || "" }); }} style={boton(false)}
                     title="Un nombre tuyo para este clip (el archivo no cambia: CapCut y los montajes siguen funcionando)">Renombrar</button>)}
               {est.carpetas.filter(c => c.estado !== "montando").slice(0, 6).map(c => <button key={c.id} onClick={() => anadirA(c)} style={boton(false)} title="Añadir a esta carpeta">+ {c.nombre}</button>)}
+              {!window.studioFS && enDrive && (paraMovil == null
+                ? <button onClick={() => setParaMovil("")} style={boton(false)} title="El PC hace un proyecto con estos clips seguidos y lo abres en el RandomEditor del móvil">Editar en el móvil</button>
+                : <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", maxWidth: "100%" }}>
+                    <input autoFocus value={paraMovil} onChange={e => setParaMovil(e.target.value)} placeholder="Nombre del vídeo"
+                      onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") editarEnMovil(); if (e.key === "Escape") setParaMovil(null); }}
+                      style={{ width: 200, maxWidth: "100%", background: "var(--bg)", border: "1px solid rgba(212,175,55,0.5)", borderRadius: 8, padding: "6px 9px", color: "var(--text)", fontSize: 12.5 }} />
+                    <button onClick={editarEnMovil} style={boton(true)}>Mandar al PC</button>
+                    <button onClick={() => setParaMovil(null)} style={boton(false)}>Cancelar</button>
+                  </span>)}
               <button onClick={async () => { await cambiar({ tipo: "descartar", rels: [...sel] }); setSel(new Set()); }} style={boton(false, true)}>Descartar</button>
               {enDrive && <button onClick={borrarClips} disabled={borrando} style={{ ...boton(false, true), opacity: borrando ? .6 : 1 }} title="A la papelera de Drive (se recuperan durante 30 días)">{borrando ? "Borrando…" : "🗑 Borrar de Drive"}</button>}
               {[...sel].some(r => desc.has(r)) && <button onClick={async () => { await cambiar({ tipo: "restaurar", rels: [...sel] }); setSel(new Set()); }} style={boton(false)}>Restaurar</button>}

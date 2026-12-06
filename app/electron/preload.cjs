@@ -212,6 +212,21 @@ contextBridge.exposeInMainWorld("studioFS", {
   brutosDriveBajar: (token, items) => ipcRenderer.invoke("brutos-drive-bajar", token, items),
   colaSubirProyecto: (perfil, perfilNombre, nombre, carpetaId, token) => ipcRenderer.invoke("cola-subir-proyecto", perfil, perfilNombre, nombre, carpetaId, token),   // (4.47.7) el proyecto montado, a Drive
   redTraerProyecto: (perfil, carpeta, token) => ipcRenderer.invoke("red-traer-proyecto", perfil, carpeta, token),   // (4.47.7) y traerlo al equipo que edita
+  // (6-12, 4.48.0) el RandomEditor en el móvil: el paquete de cada proyecto (copias ligeras), subirlo, aplicar lo editado
+  // en el móvil, exportar lo que pide y crear proyectos nuevos desde Brutos (electron/movil.cjs)
+  movilPreparar: (nombre, subsInfo) => ipcRenderer.invoke("movil-preparar", nombre, subsInfo),
+  movilSubir: (token, carpeta, archivos, perfil) => ipcRenderer.invoke("movil-subir", token, carpeta, archivos, perfil),
+  movilSubirUno: (token, carpeta, ruta, sub) => ipcRenderer.invoke("movil-subir-uno", token, carpeta, ruta, sub),
+  movilAplicar: (nombre, proyecto, fecha, copia) => ipcRenderer.invoke("movil-aplicar", nombre, proyecto, fecha, copia),
+  movilExportar: (perfil, nombre) => ipcRenderer.invoke("movil-exportar", perfil, nombre),
+  movilExportando: () => ipcRenderer.invoke("movil-exportando"),
+  movilNuevo: (nombre, rutas, perfil) => ipcRenderer.invoke("movil-nuevo", nombre, rutas, perfil),
+  movilBajar: (perfil, token, items) => ipcRenderer.invoke("movil-bajar", perfil, token, items),
+  movilInfo: (nombre) => ipcRenderer.invoke("movil-info", nombre),
+  movilPonerPerfil: (nombre, perfil) => ipcRenderer.invoke("movil-poner-perfil", nombre, perfil),
+  onMovilProgreso: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("movil-progreso", f); return () => ipcRenderer.removeListener("movil-progreso", f); },
+  onMovilGuardado: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("movil-guardado", f); return () => ipcRenderer.removeListener("movil-guardado", f); },
+  onEditorMovilCambio: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("editor-movil-cambio", f); return () => ipcRenderer.removeListener("editor-movil-cambio", f); },
   colaClipsPc: (perfil, rels) => ipcRenderer.invoke("cola-clips-pc", perfil, rels),              // (4.23.1) clips de una carpeta en este PC
   colaVistoBueno: (perfil, nombre, rels) => ipcRenderer.invoke("cola-visto-bueno", perfil, nombre, rels),   // (29-11) ReachIt: bajar los clips de una carpeta antes de montarla
   brutosDriveCarpeta: (token, perfil) => ipcRenderer.invoke("brutos-drive-carpeta", token, perfil),

@@ -1,0 +1,109 @@
+# RandomEditor en el móvil (y la barra adaptable del PC)
+
+**Qué hace (en sus palabras, 6-12):** «como el CapCut, que tiene la versión de PC y la de móvil». Es para casos extremos y,
+sobre todo, para Carental y los negocios que vengan: el clon monta el vídeo en el PC, él lo revisa en el móvil, mete 2 cortes
+y ya está. **El móvil no exporta: lo hace un PC de casa** (su respuesta). Se hace por fases, una versión cada una, y él
+prueba antes de la siguiente:
+
+| Fase | Versión | Qué |
+|---|---|---|
+| F1 | 4.48.0 | PC adaptable + móvil: ver, cortar, guardar y pedir el exportado |
+| F2 | — | textos y subtítulos |
+| F3 | — | audio |
+| F4 | — | color, encuadre, máscaras y efectos |
+
+## Qué proyectos salen en el móvil
+Él eligió los tres orígenes:
+1. **Los que monta la cola** (`cola_reachit.js`): al acabar un montaje → `movil_pc.publicarMontado`. Además publica una vez
+   por sesión los montados de este equipo de los últimos 14 días.
+2. **Los del PC:** cada vez que se guarda un proyecto en el RandomEditor del PC (`onMovilGuardado`, con 60 s de espera).
+3. **Nuevos desde Brutos:** en el móvil, en Brutos, «Editar en el móvil» con clips elegidos → `nuevos[id]` en el índice;
+   el PC que monta ese negocio (o el que tiene abierto ese perfil, si es un canal) baja los clips, crea el proyecto y lo
+   publica.
+
+Los perfiles locales (`local-…`) no tienen nube: el móvil avisa y no abre.
+
+## La nube (sin medios: Supabase tiene un tope de 5 GB/mes)
+- **Índice** `MAIN_SYNC_CODE-<perfil>-editor`: `proyectos[id]` (nombre, equipo, fecha, version, dur, formato, mini,
+  faltan, error, `movil`, `aplicado`, `pedido`, `exp`), `nuevos[id]` y `pcs[eq]` (latido cada 5 min; el móvil da un PC
+  por apagado a los 8 min).
+- **Cada proyecto** `…-editor-<id>` (id = 12 caracteres `[a-z0-9]`): `paquete` (lo que publica el PC, con los ids de Drive
+  de cada copia) y `edicion` (`{version, base, fecha, proyecto, de:"móvil"}`).
+- El backend (`rderandom-backend/lib/seguridad.js` y `api/datos.js`) solo deja esos códigos, con un tope de 3 MB, y con
+  `timbre` toca «editor» para despertar al PC. **Desplegado el 6-12** (wrangler).
+- **Los archivos van por Drive**, nunca por Supabase. El PC sube copias ligeras: vídeo 720 sin sonido, sonido mono a
+  32 kHz (m4a), tira de fotogramas, imágenes, fuentes y la miniatura.
+
+## Archivos
+- `electron/movil.cjs` (proceso principal):
+  - `movil-preparar`: hace las copias y el proyecto «del móvil». Las rutas pasan a `m:<id><.ext>`; la extensión hace
+    falta para que el regex `IMAGEN` reconozca las imágenes.
+  - `hacerAudio` (mono, 32 kHz, 96k) y `hacerOnda` (pico cada 50 ms en base64, `<id>.onda.txt`).
+  - `movil-subir` y `movil-subir-uno`.
+  - `movil-aplicar`: devuelve lo del móvil al proyecto del PC. Si el PC también lo había tocado (`base` distinta),
+    lo guarda aparte como «… (móvil)». Al acabar manda `editor-movil-cambio {nombre, copia}` a todas las ventanas.
+  - También `movil-exportar`, `movil-bajar` y `movil-nuevo`.
+- `src/movil_pc.js` (orquestador del PC, en `main.jsx › iniciarMovilPC`):
+  - Una sola cola (`enCola`).
+  - `publicar` se salta la subida si el md5 y los medios no han cambiado.
+  - `aplicar`, `exportar` y `nuevo`.
+  - `vuelta()` cada 60 s y al timbre «editor». Solo atiende entradas cuyo `equipo.id` es este PC, y aplica lo del móvil
+    cuando lleva 30 s quieto.
+  - Al exportar sube el mp4 ligero y la miniatura a «exportados» y manda el aviso «Vídeo exportado».
+- `src/editor_movil/`:
+  - `nube.js`: leer y escribir el índice y los proyectos.
+  - `medios_movil.js`:
+    - Baja de Drive (con el token de la nube y el de Drive) y guarda en la Cache API del móvil; lo que no se usa en
+      10 días se borra.
+    - Pasa al visor `m:<id>` → `blob:`.
+    - `proveedorAudio`: descodifica con OfflineAudioContext, como mucho unos 12 minutos a la vez, en trozos de 30 s
+      para `motorAudio`, con `sinTempo`.
+  - `EditorMovil.jsx`:
+    - **Lista:** se sondea cada 15 s mirando antes la fecha. Muestra los chips de cada PC y de cada estado.
+    - **Editor:** el MISMO visor (`Vista`) y el mismo modelo que el PC, con historial deshacer/rehacer.
+      - Operaciones: dividir, borrar, quitar antes/después, duplicar, silenciar, mover y portada.
+      - La línea de tiempo tiene el cabezal fijo en el centro, se desplaza con el scroll nativo, se pellizca para el
+        zoom y se recorta con asas. Solo pinta lo visible.
+    - **Guardado automático** a los 2 s, solo si hay cambios (tope de 2,8 MB). Al volver atrás, guarda ya.
+    - **HojaExportar:** pide al PC, enseña el progreso, «Ver el vídeo» y «Guardar en el móvil» (hoja de compartir).
+  - `prueba_dev.jsx`: solo en vite (`?editormovil=1`), con una nube de memoria y un PC de mentira; los archivos salen
+    de `http://localhost:5197/`.
+- `src/Principal.jsx`: en el móvil, la pestaña RandomEditor abre `EditorMovil` (en un perfil local, un aviso).
+- `src/brutos.jsx`: «Editar en el móvil» (solo fuera del PC y con los clips en Drive).
+- `src/editor/RandomEditor.jsx`: `onEditorMovilCambio`.
+  - Si el proyecto abierto es el que se editó en el móvil y no hay nada sin guardar, se recarga solo y se queda donde
+    estaba el cabezal.
+  - Si hay cambios sin guardar, avisa de que guardar pisaría lo del móvil.
+  - Si se guardó aparte («copia»), lo dice.
+
+## Barra adaptable del PC (4.48.0)
+Él: en el portátil, «Exportar vídeo» y «Programar en redes» se iban a una segunda fila.
+
+La barra ahora tiene dos partes:
+- `rd-barra-izq`: el logo, el nombre, el estado y las herramientas. Si no cabe, se desliza sin barra visible.
+- `rd-barra-der`: fija (`flex:none`). Lleva «Volver al original», «Exportar», «Programar» y «Guardar cambios».
+
+Según el ancho:
+- **≤1700 px:** se quitan los textos largos (`.rd-opc`: «en cortes», «Quitar el aire»).
+- **≤1450 px:** se quitan el logo, « vídeo» y « en redes» (`.rd-opc2`) y el alto, y el zoom queda en 90 px.
+- **≤1150 px:** se quita el estado y el nombre se estrecha.
+
+La barra de herramientas (`rd-herr`) se desliza si no cabe. Medido el 6-12: una fila de 49 px a 1920, 1600, 1366, 1280 y
+1024 px, incluso con los cuatro botones de la derecha a la vez.
+
+## Pruebas
+- **Móvil:** `node scratchpad/servir_movil.cjs` (puerto 5197, con el paquete BMW de Carental preparado por
+  `movil-preparar`), luego vite en `?editormovil=1` a 393×852. Ganchos: `window.__editorMovil` y `window.__pruebaMovil`.
+- **PC en el navegador:** con un `window.studioFS` de mentira (un Proxy con `redLista` y lo demás vacío), importar
+  `/src/editor/RandomEditor.jsx` con el React de `/node_modules/.vite/deps/react.js?v=<hash>` y montarlo en un div.
+- **Sin probar aún:**
+  - El pellizco en un móvil de verdad.
+  - El desbloqueo del sonido y la memoria en iOS.
+  - Que la cuenta de Google del móvil vea las copias que subió el PC (si no, sale «Esta cuenta de Google no ve las
+    copias…»).
+
+## Trampas
+- `brutos.jsx` y `RandomEditor.jsx` tienen finales CRLF: hay que parchearlos con Node, pasando a LF y volviendo a CRLF.
+  Con heredocs de Python las barras invertidas se rompen.
+- No guardar `edicion` sin cambios: el PC creería que hay algo que aplicar.
+- El móvil nunca escribe medios en Supabase; solo JSON.

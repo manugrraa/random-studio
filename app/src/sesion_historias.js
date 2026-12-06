@@ -48,3 +48,9 @@ export async function driveTokenTrabajo() {
   }
   return driveToken();
 }
+
+/** (4.48.0, el RandomEditor en el móvil) El Drive conectado en un perfil cualquiera (null si no tiene). */
+export async function driveTokenDe(perfil) {
+  if (perfil === perfilActual()) { try { return await driveToken(); } catch (e) { return null; } }
+  return tokenGuardado(perfil, DRIVE_TOKEN_KEY);
+}

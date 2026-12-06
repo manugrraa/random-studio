@@ -146,7 +146,7 @@ function subirProgreso(n, token, c, nClips, est) {
 }
 
 /** (4.47.7) El proyecto del RandomEditor de una carpeta montada aquí, a Drive. Devuelve { id, md5, fecha } o null. */
-const _subidoYa = {};
+const _subidoYa = {}, _alMovil = {};
 async function subirProyecto(n, token, carpetaId, nombre) {
   if (!window.studioFS || !window.studioFS.colaSubirProyecto) return null;
   try {
@@ -182,6 +182,13 @@ async function unaVuelta() {
       _subidoYa[x.id] = true;
       const pd = await subirProyecto(n, token, x.id, x.resultado.proyecto);
       if (pd) { try { est = await cambiarCarpeta(n.id, token, x.id, { resultado: { ...x.resultado, proyecto_drive: pd } }); anotar("cola: proyecto de «" + x.nombre + "» subido a Drive (para editarlo en otro equipo)"); } catch (e) {} }
+    }
+    // (4.48.0) los montados aquí en las últimas 2 semanas, al RandomEditor del móvil (una vez por sesión; si ya están, no cambia nada)
+    for (const x of est.carpetas || []) {
+      if (x.estado !== "montado" || !x.cola || x.cola.montador !== yo || !x.resultado || !x.resultado.proyecto || _alMovil[x.id]) continue;
+      if (Date.now() - Date.parse(x.cola.terminado || 0) > 14 * 86400000) continue;
+      _alMovil[x.id] = true;
+      try { (await import("./movil_pc")).publicarMontado(x.resultado.proyecto, n.id); } catch (e) {}
     }
     if (!montanDe(est).includes(yo)) continue;                 // este equipo no monta este negocio
     // (5-12) las que fallaron porque el equipo no tenía el montaje («can't open file … clon.py») vuelven solas a la cola
@@ -226,6 +233,8 @@ async function unaVuelta() {
     // (4.47.7) su proyecto del RandomEditor, a Drive: así se edita desde cualquier equipo (antes solo existía en este)
     let resultado = (fin && fin.resultado) || null;
     if (r && r.ok && resultado && resultado.proyecto) { const pd = await subirProyecto(n, token2, c.id, resultado.proyecto); if (pd) resultado = { ...resultado, proyecto_drive: pd }; }
+    // (4.48.0) y al RandomEditor del móvil: así se revisa y se le meten 2 cortes desde el móvil
+    if (r && r.ok && resultado && resultado.proyecto) { try { (await import("./movil_pc")).publicarMontado(resultado.proyecto, n.id); } catch (e) {} }
     await cambiarCarpeta(n.id, token2, c.id, r && r.ok
       ? { estado: "montado", resultado, error: null, cola }
       : { estado: "error", error: (r && r.error) || (fin && fin.error) || "El montaje no acabó", cola });
