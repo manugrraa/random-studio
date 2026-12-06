@@ -12,6 +12,7 @@ pruebas, trampas conocidas, historial corto de versiones.
 | Directos → clipear | [directos-clipear.md](directos-clipear.md) |
 | RandomEditor → subtítulos | [randomeditor-subtitulos.md](randomeditor-subtitulos.md) |
 | RandomEditor → copiar atributos, máscaras y predefinidas | [randomeditor-atributos-mascaras.md](randomeditor-atributos-mascaras.md) |
+| RandomEditor en el móvil (y la barra adaptable del PC) | [randomeditor-movil.md](randomeditor-movil.md) |
 | Cuentas de Claude (de cuál se gasta) | [claude-cuentas.md](claude-cuentas.md) |
 | RandomEditor (motor, visor, línea de tiempo) | (pendiente: ver memoria randomeditor-motor-nuevo) |
 | RandomChat y alertas | [randomchat-alertas.md](randomchat-alertas.md) |
@@ -68,7 +69,7 @@ La base de datos gratis se cayó 5 veces en un día. Causas y arreglos:
 - **Visor de vídeos de Brutos** (`.rs-visor`): va por encima de la barra, respeta la isla y el borde, y el vídeo deja sitio a «Elegir / Descartar / Cerrar», que son botones grandes.
 - **Más arreglos:**
   - **Brutos:** la barra de lo elegido (`.rs-barra-sel`) va abajo, encima de la barra; antes se pegaba DEBAJO de la cabecera y no se veía. El «⋯» ya no sale en el móvil, porque todo su contenido es del PC y el menú salía vacío. Los campos de nombre ya no se salen de la pantalla.
-  - **RandomEditor:** tocarlo en el móvil avisa de que se abre en el PC (antes no hacía nada), y la vista nunca se queda en «editor», que dejaba la página en blanco.
+  - **RandomEditor:** tocarlo en el móvil avisa de que se abre en el PC (antes no hacía nada), y la vista nunca se queda en «editor», que dejaba la página en blanco. (Desde la 4.48.0 abre el RandomEditor del móvil: ver randomeditor-movil.md.)
   - **Avisos flotantes:** salen encima de la barra.
   - **Menú lateral:** «Deshacer/Rehacer» y «Formatos» solo salen donde hay vídeos o tareas.
   - **Checklists:** los apartados van en una fila que se desliza.

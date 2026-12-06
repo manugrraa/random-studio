@@ -178,4 +178,4 @@ ipcMain.handle("cola-visto-bueno", async (e, perfil, nombre, rels) => {
   return { ok: true, ...r };
 });
 
-module.exports = { apuntarBajado, ocupadaCola: () => enMarcha };
+module.exports = { apuntarBajado, ocupadaCola: () => enMarcha, bajar };   // (4.48.0) bajar: también para «nuevo desde Brutos» del móvil

@@ -11,7 +11,9 @@ const { useEffect, useRef, useState, forwardRef, useImperativeHandle } = React;
 /* RandomEditor · la previsualización. Dos reproductores de vídeo que se pasan el relevo: mientras
    suena un clip, el siguiente ya está cargado en el otro y en su fotograma, así el corte no da tirón
    (antes, en cada corte había que cargar el vídeo de cero). Los audios, uno por pista. */
-export const fileUrl = p => p ? "file:///" + p.replace(/\\/g,"/").split("/").map(encodeURIComponent).join("/").replace(/^([A-Za-z])%3A/,"$1:") : null;
+// (6-12, 4.48.0) la url de cada archivo la da medios.js: el disco en el PC, la copia bajada de Drive en el móvil
+import { fileUrl, urlMedio } from "./medios";
+export { fileUrl };
 
 /* 8/11 (fase 3): el visor también suena por encima del 100 % (hasta +6 dB, como al exportar). Un reproductor solo pasa
    por el amplificador (WebAudio) la primera vez que hace falta; desde entonces su volumen lo lleva la ganancia. */
@@ -28,7 +30,7 @@ function ponerVolumen(el, v) {
 }
 
 // (8/11, optimización) memo: con el zoom o la selección de la línea de tiempo el visor no se recalcula entero
-export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, guias, proxies, reloj, sel, onElegirTexto, onGesto, subs, cambiarClip, editarMascara, ondas }, ref) {
+export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, guias, proxies, reloj, sel, onElegirTexto, onGesto, subs, cambiarClip, editarMascara, ondas, maxPool }, ref) {
   const ondasRef = useRef(ondas); ondasRef.current = ondas;
   /* (16/11, motor nuevo) con el motor de audio (sinAudio) el sonido no sale de aquí: los vídeos van MUDOS y siguen al reloj
      del sonido; las desviaciones pequeñas se corrigen variando un poco su velocidad (sin saltos) y solo saltan si se van
@@ -81,7 +83,7 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
   const fuente = c => xRef.current[c.ruta] || c.ruta;
   const cargar = (v, c, t) => {
     const f = fuente(c);
-    if(v.dataset.src !== f){ v.src = fileUrl(f); v.dataset.src = f; v.dataset.ruta = c.ruta; v._pend = null; }
+    if(v.dataset.src !== f){ v.src = urlMedio(f); v.dataset.src = f; v.dataset.ruta = c.ruta; v._pend = null; }
     v.dataset.clip = c.id;
     return local(c, t);
   };
@@ -90,7 +92,7 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
      fotogramas completos: instantáneo) en vez de cargar el vídeo de cero (~0,3-1 s con 2 reproductores). Hasta 10;
      se suelta el que lleve más tiempo sin usarse. */
   const contV = useRef(null), pool = useRef(new Map()), visible = useRef(null);
-  const MAX_POOL = 10;
+  const MAX_POOL = maxPool || 10;          // (4.48.0) en el móvil, menos (la memoria del iPhone)
   const vigilar = v => {            // el instante exacto de cada fotograma que se pinta (requestVideoFrameCallback)
     if(!v.requestVideoFrameCallback || v._rvfc) return;
     const cb = (ahora, md) => { v._visto = { t: md.mediaTime, at: performance.now(), clip: v.dataset.clip }; v._rvfc = v.requestVideoFrameCallback(cb); };
@@ -106,7 +108,7 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
     v.addEventListener("seeked", alBuscar);
     v.addEventListener("loadedmetadata", () => { if(visible.current === v || !visible.current) setNatural([v.videoWidth, v.videoHeight]); });
     v.addEventListener("loadeddata", () => { v._rvfc = null; vigilar(v); });
-    v.src = fileUrl(f); v.dataset.src = f;
+    v.src = urlMedio(f); v.dataset.src = f;
     if(contV.current) contV.current.appendChild(v);
     vigilar(v);
     pool.current.set(key, v);
@@ -196,7 +198,7 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
       const c2 = pi.muda ? null : clipEn(pi.clips, t);
       if(!c2){ el.style.visibility = "hidden"; if(el.pause && !el.paused) el.pause(); return; }
       const f = IMAGEN.test(c2.ruta) ? c2.ruta : fuente(c2);
-      if(el.dataset.src !== f){ el.src = fileUrl(f); el.dataset.src = f; }
+      if(el.dataset.src !== f){ el.src = urlMedio(f); el.dataset.src = f; }
       el.style.visibility = "visible";
       aplicar(el, c2, t);
       if(el.tagName === "VIDEO"){
@@ -232,7 +234,7 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
       if(esV && c2 && !(c2.voz && c2.voz.ruta)) c2 = null;
       if(!c2 || pi.muda){ if(!a.paused) a.pause(); return; }
       const ruta = esV ? c2.voz.ruta : ((c2.voz && c2.voz.ruta) || c2.ruta);
-      if(a.dataset.ruta !== ruta){ a.dataset.ruta = ruta; a.src = fileUrl(ruta); }
+      if(a.dataset.ruta !== ruta){ a.dataset.ruta = ruta; a.src = urlMedio(ruta); }
       const lc = local(c2, t);
       if(Math.abs(a.currentTime - lc) > (adelante ? 0.25 : 0.03)) { try { a.currentTime = lc; } catch(e){} }
       a.playbackRate = Math.max(0.0625, Math.min(16, (adelante ? vel : 1) * (c2.velocidad || 1)));

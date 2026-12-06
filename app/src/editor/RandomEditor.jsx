@@ -642,6 +642,22 @@ export function RandomEditor({ toast }) {
     const r = await window.studioFS.redAbrir(nombre); if(r.error){ toast(r.error); return; } cargarProyecto(r.proyecto);
   };
   const nuevo = () => { if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Empezar uno nuevo?")) return; cargarProyecto(M.nuevoProyecto()); };
+  /* (6-12, 4.48.0) LO EDITADO EN EL MÓVIL llega a un proyecto de este equipo (lo aplica la ventana principal). Si es el que
+     está abierto aquí y no hay nada sin guardar, se recarga solo; si hay cambios sin guardar, se avisa (guardar aquí
+     pisaría lo del móvil). Si el PC también lo había tocado, lo del móvil va aparte como «… (móvil)». */
+  useEffect(()=>{
+    const f = window.studioFS && window.studioFS.onEditorMovilCambio; if(!f) return;
+    return f(async d=>{
+      if(!d || !d.nombre) return;
+      window.studioFS.redLista().then(x=>setProyectos(x.lista||[])).catch(()=>{});
+      const actual = pRef.current.nombre;
+      if(d.copia){ if(actual && d.nombre.indexOf(actual) === 0) toast("Lo editado en el móvil está aparte, en «" + d.nombre + "» (este también se había tocado aquí)"); return; }
+      if(!actual || d.nombre !== actual) return;
+      if(sucio.current){ toast("Se ha editado «" + actual + "» en el móvil. Si guardas aquí, pisarás esos cambios: ábrelo de nuevo para verlos"); return; }
+      const t = reloj.t, r = await window.studioFS.redAbrir(d.nombre);
+      if(r && !r.error && r.proyecto){ cargarProyecto(r.proyecto); setTimeout(()=>ir(t), 120); toast("Cambios del móvil cargados en «" + actual + "»"); }
+    });
+  },[]);
   // (4.23.2, él: «dame la opción de montarlo sin IA… montar con IA o montar en RandomEditor») los clips de una carpeta de
   // Brutos, en su orden, en un proyecto nuevo con el nombre de la carpeta (y guardado). Si ya existe, se abre el suyo.
   const abrirArchivos = async (rutas, nombre) => {
@@ -826,12 +842,16 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
       onPointerUpCapture={e=>{ if(e.target.tagName==="INPUT" && e.target.type==="range") setTimeout(()=>e.target.blur(), 0); }}>
       <style>{CSS}</style>
       {/* barra de arriba */}
+      {/* (6-12, 4.48.0, él: «en la pantalla del portátil… exportar vídeo y programar en redes pasa abajo») la barra ya no se
+          parte en dos filas: a la izquierda lo de siempre (en pantallas estrechas sin los textos largos y, si aun así no cabe,
+          se desliza) y a la derecha, FIJO, exportar y programar */}
       <div className="rd-barra">
-        <span style={{fontFamily:"'Sora',sans-serif",fontWeight:800,fontSize:15,marginRight:6}}>Random<span style={{color:"var(--gold)"}}>Editor</span></span>
+       <div className="rd-barra-izq">
+        <span className="rd-logo" style={{fontFamily:"'Sora',sans-serif",fontWeight:800,fontSize:15,marginRight:6}}>Random<span style={{color:"var(--gold)"}}>Editor</span></span>
         {p.clip && <span className="rd-etiqueta">✂ Clip</span>}
         <input value={p.nombre} readOnly={!!p.clip} onChange={e=>{ pRef.current = {...pRef.current, nombre:e.target.value}; sucio.current = true; repintar(x=>x+1); }}
-          placeholder="Nombre del proyecto" className="rd-input" style={{width:260,fontWeight:650}}/>
-        <span style={{fontSize:11.5,color:sucio.current?"var(--gold)":"#777"}}>{sucio.current ? "sin guardar" : (p.nombre ? "guardado" : "")}</span>
+          placeholder="Nombre del proyecto" className="rd-input rd-nombre" style={{fontWeight:650}} title={p.nombre}/>
+        <span className="rd-estado" style={{fontSize:11.5,color:sucio.current?"var(--gold)":"#777"}}>{sucio.current ? "sin guardar" : (p.nombre ? "guardado" : "")}</span>
         <button onClick={nuevo} className="rd-btn">Nuevo</button>
         <select value="" onChange={e=>e.target.value && abrir(e.target.value)} className="rd-btn"><option value="">Abrir…</option>{proyectos.map(x=><option key={x.nombre} value={x.nombre}>{x.nombre}</option>)}</select>
         {!p.clip && <button onClick={()=>guardar()} className="rd-btn" title="Ctrl+S">Guardar</button>}
@@ -841,11 +861,11 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
         <button onClick={()=>setAjustesAb(x=>!x)} className={"rd-ico"+(ajustesAb?" on":"")} title="Rendimiento, proxies y contador de FPS">{I.ajustes}</button>
         <button onClick={()=>{ let n = 0; cambiar(q=>{ const [r, k] = M.zoomCortes(q); n = k; return r; });
             toast(n < 0 ? "Zoom de los cortes quitado" : n ? `Zoom en ${n} corte${n > 1 ? "s" : ""} de salto (×1,07, uno sí y otro no). Otra vez: quitarlo` : "No hay cortes de salto (dos trozos seguidos del mismo vídeo)"); }}
-          className="rd-btn" title="Cortes de salto: el trozo que sigue entra un poco más cerca y el siguiente vuelve (tapa el salto, sin zoom constante)">Zoom en cortes</button>
-        <button onClick={quitarAire} className="rd-btn" title="Quita los silencios largos de la pista principal (Ctrl+Z para deshacer)">{I.aire} Quitar el aire</button>
+          className="rd-btn" title="Zoom en cortes. Cortes de salto: el trozo que sigue entra un poco más cerca y el siguiente vuelve (tapa el salto, sin zoom constante)">Zoom<span className="rd-opc"> en cortes</span></button>
+        <button onClick={quitarAire} className="rd-btn" title="Quitar el aire: quita los silencios largos de la pista principal (Ctrl+Z para deshacer)">{I.aire}<span className="rd-opc"> Quitar el aire</span></button>
         {/* 31/10, él: "que se pueda seleccionar la miniatura del timeline, como en CapCut": la PORTADA */}
         <div style={{position:"relative"}}>
-          <button onClick={()=>setMenuPortada(x=>!x)} className={"rd-btn"+(p.portada != null ? " on" : "")} title={p.portada != null ? `Portada en ${tc(p.portada, fps)}: al exportar se guarda como «… - Miniatura.jpg»` : "Elegir la portada (la miniatura) del vídeo"}>{I.portada} Portada</button>
+          <button onClick={()=>setMenuPortada(x=>!x)} className={"rd-btn"+(p.portada != null ? " on" : "")} title={p.portada != null ? `Portada en ${tc(p.portada, fps)}: al exportar se guarda como «… - Miniatura.jpg»` : "Elegir la portada (la miniatura) del vídeo"}>{I.portada}<span className="rd-opc"> Portada</span></button>
           {menuPortada && createPortal(<div onMouseDown={()=>setMenuPortada(false)} style={{position:"fixed",inset:0,zIndex:2000}}>
             <div className="rd-menu" onMouseDown={e=>e.stopPropagation()} style={{right:220,top:44}}>
               <button onClick={()=>{ setMenuPortada(false); cambiar(q=>({...q, portada: M.cuantiza(reloj.t, fps)})); toast("Portada: el fotograma del cabezal (con sus textos). Sale al exportar como «… - Miniatura.jpg»"); }}><span>Usar el fotograma del cabezal</span><kbd>{tc(reloj.t, fps)}</kbd></button>
@@ -853,10 +873,12 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
               {p.portada != null && <button onClick={()=>{ setMenuPortada(false); cambiar(q=>({...q, portada:null})); }}><span>Quitar la portada</span><kbd></kbd></button>}
             </div></div>, document.body)}
         </div>
+       </div>
+       <div className="rd-barra-der">
         {p.clip && <button onClick={volverAlOriginal} disabled={ocupado} className="rd-btn">Volver al original</button>}
         <div style={{position:"relative",display:"flex"}}>
           <button onClick={()=>exportar(p.destino ? "destino" : "listos")} disabled={ocupado} className={"rd-btn"+(p.clip ? "" : " primario")} style={{borderTopRightRadius:0,borderBottomRightRadius:0}}
-            title={p.destino ? "Ctrl+E · rehace su vídeo en su sitio: " + p.destino : "Ctrl+E · elige la miniatura y exporta a su carpeta en Editados (el vídeo y su miniatura juntos)"}>{I.exportar} Exportar vídeo</button>
+            title={p.destino ? "Ctrl+E · rehace su vídeo en su sitio: " + p.destino : "Ctrl+E · elige la miniatura y exporta a su carpeta en Editados (el vídeo y su miniatura juntos)"}>{I.exportar} Exportar<span className="rd-opc2"> vídeo</span></button>
           <button onClick={()=>setMenuExp(x=>!x)} disabled={ocupado} className={"rd-btn"+(p.clip ? "" : " primario")} style={{borderTopLeftRadius:0,borderBottomLeftRadius:0,borderLeft:"1px solid rgba(0,0,0,0.25)",padding:"6px 7px"}} title="Más formas de exportar">▾</button>
           {menuExp && createPortal(<div onMouseDown={()=>setMenuExp(false)} style={{position:"fixed",inset:0,zIndex:2000}}>
             <div className="rd-menu" onMouseDown={e=>e.stopPropagation()} style={{right:p.clip ? 150 : 12,top:44}}>
@@ -869,8 +891,9 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             </div></div>, document.body)}
         </div>
         {exportado && !p.clip && <button className="rd-btn on" title={"Abre el programador de RandomStudio con «" + exportado.split(/[\\/]/).pop() + "» resaltado: arrástralo al día y la red"}
-          onClick={()=>{ window.studioFS.editorProgramar && window.studioFS.editorProgramar(exportado); }}>📅 Programar en redes</button>}
+          onClick={()=>{ window.studioFS.editorProgramar && window.studioFS.editorProgramar(exportado); }}>📅 Programar<span className="rd-opc2"> en redes</span></button>}
         {p.clip && <button onClick={guardarCambios} disabled={ocupado} className="rd-btn primario" title="Ctrl+S · rehace el clip con estos cambios, en su sitio">Guardar cambios</button>}
+       </div>
       </div>
       {tarea && <div style={{padding:"0 10px"}}><PanelTarea tarea={tarea} onCerrar={cerrarTarea}/></div>}
       {/* biblioteca · previsualización · propiedades */}
@@ -1071,11 +1094,11 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
         <span className="rd-sep"/>
         <button onClick={()=>{ if(skim) verEn(null); setSkim(x=>!x); }} className={"rd-btn"+(skim?" on":"")} style={{padding:"4px 8px",fontSize:11.5}} title="Previsualizar al pasar el ratón por la línea de tiempo, sin mover el cabezal (S)">Ver al pasar</button>
         <button onClick={()=>setConectados(x=>!x)} className={"rd-btn"+(conectadosOn?" on":"")} style={{padding:"4px 8px",fontSize:11.5}} title="Clips conectados: al mover o quitar un clip de la principal, los SFX, textos y subtítulos que tiene encima van con él">Conectados</button>
-        <span title="Alto de las pistas (H: bajas / normales)" style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:11,color:"#aaa"}}>Alto
+        <span className="rd-alto" title="Alto de las pistas (H: bajas / normales)" style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:11,color:"#aaa"}}>Alto
           <input type="range" min={0.3} max={1.2} step={0.05} value={altoPistas} onChange={e=>setAltoPistas(Number(e.target.value))} style={{width:70}}/></span>
         <span style={{flex:1}}/>
         <button onClick={()=>setZoom(z=>Math.max(0.5,z/1.4))} className="rd-ico" title="Alejar (Ctrl+-)">{I.menos}</button>
-        <input type="range" min={0} max={1} step={0.001} value={Math.log(zoom/0.5)/Math.log(4000)} onChange={e=>setZoom(0.5*Math.pow(4000, Number(e.target.value)))} style={{width:150}}/>
+        <input type="range" min={0} max={1} step={0.001} value={Math.log(zoom/0.5)/Math.log(4000)} onChange={e=>setZoom(0.5*Math.pow(4000, Number(e.target.value)))} className="rd-zoom" style={{width:150}}/>
         <button onClick={()=>setZoom(z=>Math.min(2000,z*1.4))} className="rd-ico" title="Acercar (Ctrl++)">{I.mas}</button>
         <button onClick={ajustar} className="rd-ico" title="Ver todo (Shift+Z)">{I.ajustar}</button>
       </div>
@@ -1116,7 +1139,18 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
 
 const CSS = `
 .rd-app { position:fixed; inset:0; display:flex; flex-direction:column; background:#0e0e0e; color:#eaeaea; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; user-select:none; }
-.rd-barra { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid #222; background:#141414; flex-wrap:wrap; }
+.rd-barra { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid #222; background:#141414; flex-wrap:nowrap; }
+.rd-barra-izq { display:flex; align-items:center; gap:8px; flex:1 1 auto; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+.rd-barra-izq::-webkit-scrollbar { display:none; }
+.rd-barra-izq > * { flex-shrink:0; }
+.rd-barra-izq .rd-nombre { flex:0 1 260px; width:260px; min-width:130px; }
+.rd-barra-der { display:flex; align-items:center; gap:8px; flex:none; }
+.rd-herr { overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+.rd-herr::-webkit-scrollbar { display:none; }
+.rd-herr > * { flex-shrink:0; }
+@media (max-width:1700px) { .rd-opc { display:none; } }
+@media (max-width:1450px) { .rd-logo { display:none !important; } .rd-opc2 { display:none; } .rd-herr .rd-alto { display:none !important; } .rd-herr .rd-zoom { width:90px !important; } }
+@media (max-width:1150px) { .rd-estado { display:none !important; } .rd-barra-izq .rd-nombre { flex-basis:170px; } }
 .rd-medio-fila { display:grid; grid-template-columns: minmax(250px, 22%) minmax(0,1fr) minmax(220px, 18%); gap:6px; padding:6px; height:52vh; min-height:300px; }
 .rd-panel { background:#151515; border:1px solid #232323; border-radius:8px; min-height:0; overflow:hidden; contain:layout paint; }
 .rd-herr { display:flex; align-items:center; gap:4px; padding:5px 10px; border-top:1px solid #222; border-bottom:1px solid #222; background:#141414; }

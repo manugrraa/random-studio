@@ -532,6 +532,7 @@ ipcMain.handle("red-guardar", async (e, proyecto) => {
     const f = path.join(RED_DIR(), n + ".json");
     try { redRegistrar(n, f, p); } catch (x) {}   // el registro nunca impide guardar
     fs.writeFileSync(f + ".tmp", JSON.stringify(p, null, 1), "utf8"); fs.renameSync(f + ".tmp", f);
+    try { movil.guardadoEnPC(n); } catch (x) {}      // (4.48.0) la ventana principal lo manda al móvil (si toca)
     return { ok: true, ruta: f, nombre: n };
   } catch (x) { return { error: x.message }; }
 });
@@ -1253,6 +1254,7 @@ if (process.env.STUDIO_CAPTURA) ipcMain.handle("prueba-perfil", async (e, accion
 });          // (16/11) RandomEditor: el sonido del visor en trozos para el reloj de Web Audio
 require("./cola.cjs");           // (29-11) ReachIt: el montador de la cola de los negocios
 require("./proyecto_viaje.cjs");  // (6-12, 4.47.7) el proyecto montado viaja por Drive al equipo que lo edita
+const movil = require("./movil.cjs");  // (6-12, 4.48.0) el RandomEditor en el móvil (copias ligeras, aplicar, exportar)
 require("./redes.cjs");          // (5/11) Instagram y TikTok: preparar y subir la copia del vídeo
 require("./vigilante.cjs");      // (5/11) vigilante de seguridad: Defender, TeamViewer, Tailscale y escritorio remoto
 require("./recopilaciones.cjs"); // (5/11) recopilaciones de 12 historias: grupo, ideas, intro/outro, miniatura y montaje

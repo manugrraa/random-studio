@@ -5,7 +5,7 @@ import { RankingView } from "./ranking";
 import { DirectosView, ClipsView } from "./clon";
 import { BrutosView } from "./brutos";
 import { esPerfilDeEmpresa, reconectarEmpresa, terminarReconexionEmpresa } from "./brutos_drive";
-import { esLocal, perfilActual as perfilDeAhora, esSegundaVentana } from "./perfiles";
+import { esLocal, perfilActual as perfilDeAhora, esSegundaVentana, PERFILES as PERFILES_TODOS } from "./perfiles";
 import { tipoPerfil } from "./perfil_estado";
 import { ConvertidorView } from "./convertidor";
 import { HistoriasView } from "./historias";
@@ -21,6 +21,8 @@ import { RandomChatView, useSesionChat } from "./randomchat";
 import { ConfigView, GlobalSearch } from "./ajustes";
 import { BarraLateral } from "./navegacion";
 import { abrirEnEditor } from "./random_editor";
+// (6-12, 4.48.0) en el móvil, el RandomEditor del móvil (revisar, cortar y exportar en el PC de casa)
+const EditorMovil = React.lazy(() => import("./editor_movil/EditorMovil").then(m => ({ default: m.EditorMovil })));
 import { APP_VERSION, DEFAULT_FORMATS, Icons, SEED, STATUSES, clone, dnd, makeVideo, setIdBase, uid, useToast } from "./base";
 import { DEFAULT_TASK_LISTS, StatStrip, bumpIdFrom, clasificarFormato, clearStore, cloudFecha, cloudLoad, cloudSave, cloudSaveUrgente, completarChecklist, ensureAuth, esFormatosV2, fireNotification, getClient, getSyncCode, loadStore, mergeById, mergeDailyArchive, mergeTaskLists, migrarFormatosV2, normalizarDatos, pruneTombs, registerNotifSW, saveStore, storeSyncCode, ytCaptureAuthFromHash, ytCheckVideos, driveConectado, driveConectar, ytExchangeCode, ytIsConnected, ytPostComment, ytSilentRefresh, ytEnsureToken, ytStartAuth, ytTokenValid, ytUpdateSchedule } from "./datos";
 import { ConfirmDialog, SyncModal } from "./dialogos";
@@ -88,7 +90,9 @@ export function App() {
   // v3.14: el RandomEditor es su propia ventana: «RandomEditor» la abre (o la trae delante) y no cambia de apartado
   // 2/11: el RandomChat igual (su ventana se mueve y se encoge donde él quiera)
   // (5-12, móvil) el RandomEditor solo existe en el PC: en el móvil antes no hacía nada al tocarlo
-  const setView = v => { if(v==="editor"){ if(window.studioFS) abrirEnEditor(); else toast("El RandomEditor se abre en el PC: los vídeos montados se revisan aquí en Brutos → Carpetas"); return; }
+  // (6-12, 4.48.0) en el móvil abre el RandomEditor del móvil, a pantalla completa
+  const [editorMovil, setEditorMovil] = useState(false);
+  const setView = v => { if(v==="editor"){ if(window.studioFS) abrirEnEditor(); else if(esLocal(perfilDeAhora())) toast("Los perfiles locales no tienen nube: el RandomEditor del móvil no puede ver sus proyectos"); else setEditorMovil(true); return; }
     // 30-11: RandomCash, en su ventana (PC) o en su página (móvil, con su propio icono)
     if(v==="cash"){ if(window.studioFS && window.studioFS.abrirCash) window.studioFS.abrirCash(); else location.href = "cash.html"; return; }
     // 1-12: RandomFit (su gimnasio), igual que RandomCash
@@ -854,7 +858,7 @@ export function App() {
     // v3.40 (Carental): los brutos del perfil, para cribarlos, juntarlos en carpetas y que el clon los monte (perfiles locales)
     // 29-11: también en los negocios de una empresa (ReachIt)
     ...(esLocal(perfilDeAhora()) || tipoPerfil(perfilDeAhora()) === "negocio" ? [{id:"brutos", desc:"Grabaciones en bruto", label:"Brutos", icon:Icons.camera, primary:true, grupo:"produccion", pc:!(tipoPerfil(perfilDeAhora()) === "negocio")}] : []),
-    {id:"editor", desc:"Edición en su propia ventana", label:"RandomEditor", icon:Icons.edit, grupo:"produccion", pc:true},
+    {id:"editor", desc: window.studioFS ? "Edición en su propia ventana" : "Revisar, cortar y exportar", label:"RandomEditor", icon:Icons.edit, grupo:"produccion"},
     {id:"ranking", desc:"Qué Short subir primero", label:"Ranking de Shorts", icon:Icons.chart, primary:true, grupo:"produccion", pc:true},
     {id:"historias", desc:"De la idea al Short, con Claude", label:"RandomHistorias", icon:Icons.camera, primary:true, grupo:"produccion", pc:true},
     {id:"convertidor", desc:"YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
@@ -1397,6 +1401,7 @@ export function App() {
       })()}
 
       {toastNode}
+      {editorMovil && <React.Suspense fallback={null}><EditorMovil perfil={perfilDeAhora()} nombrePerfil={(PERFILES_TODOS.find(x=>x.id===perfilDeAhora())||{}).nombre || ""} onCerrar={()=>setEditorMovil(false)} toast={toast}/></React.Suspense>}
 
       <style>{`
         /* La pista táctil solo se ve en pantallas pequeñas */
