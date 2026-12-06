@@ -23,6 +23,31 @@ prueba antes de la siguiente:
 
 Los perfiles locales (`local-…`) no tienen nube: el móvil avisa y no abre.
 
+### Abrir uno concreto y pedírselo al PC (4.48.1)
+Él: «si le doy a editar en el RandomEditor no hace absolutamente nada». En el móvil, ese botón de un vídeo montado en Brutos
+llamaba a `studioFS.abrirEditor`, que solo existe en el PC.
+
+Ahora funciona así:
+- **El botón:** lanza el evento `rs-editor-movil {nombre, equipo}`. `Principal.jsx` lo recoge y abre `EditorMovil` con
+  `abrir`. En el móvil ya no salen «Ver vídeo» ni «Abrir carpeta».
+- **La lista (`Lista`, `buscar`):**
+  - Si el proyecto está completo, se abre.
+  - Si no está, o le faltan vídeos, escribe `índice.piden[id] = {nombre, equipo, bajar:true, estado:"pendiente"}` con
+    timbre. Mientras espera, mira el índice cada 5 s y se abre solo cuando el pedido pasa a `hecho`.
+  - El aviso dice si ese PC está apagado. Lleva «Abrir ya (sin N vídeos)» y «Cerrar aviso».
+  - Tocar una tarjeta con «Faltan N» hace lo mismo.
+- **El PC (`movil_pc.atenderPedido`):**
+  - Lo atiende el PC `equipo`, o, si es null, el que tenga el proyecto. Se lo queda con `por` y lo vuelve a leer para
+    confirmarlo.
+  - Llama a `publicar(nombre, perfil, {bajar:true})`. Si es de un negocio y faltan clips, `cola_reachit.clipsEnDrive` los
+    busca en la carpeta de Brutos y `cola-bajar-clips` (en `cola.cjs › bajar`) los baja a los brutos de ese perfil. Se
+    apuntan para borrarse con el visto bueno. Después se prepara otra vez.
+  - Los pedidos de más de 2 días se borran.
+- **Por qué faltaban:** el 6-12 el Portátil publicó sus montados del 30-11 con «Faltan 1/3/5»: sus clips se habían borrado
+  con el visto bueno. Los del Ordenador salieron completos, pero tardaron unos minutos (prepara las copias de los 7 clips).
+- **Prueba:** `?editormovil=1&abrir=<nombre>` (`&faltan=1` para simular que faltan). El PC de mentira de `prueba_dev.jsx`
+  atiende `pedir`.
+
 ## La nube (sin medios: Supabase tiene un tope de 5 GB/mes)
 - **Índice** `MAIN_SYNC_CODE-<perfil>-editor`: `proyectos[id]` (nombre, equipo, fecha, version, dur, formato, mini,
   faltan, error, `movil`, `aplicado`, `pedido`, `exp`), `nuevos[id]` y `pcs[eq]` (latido cada 5 min; el móvil da un PC

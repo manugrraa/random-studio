@@ -10,7 +10,7 @@
 import * as N from "./editor_movil/nube";
 import { PERFILES, perfilActual } from "./perfiles";
 import { tipoPerfil, empresaDe, perfilEnUso } from "./perfil_estado";
-import { tokenDeEmpresa, miEquipoId, montaEsteNegocio } from "./cola_reachit";
+import { tokenDeEmpresa, miEquipoId, montaEsteNegocio, clipsEnDrive } from "./cola_reachit";
 import { driveTokenDe } from "./sesion_historias";
 import { alTimbre } from "./timbre";
 
@@ -56,8 +56,10 @@ async function tokenDrive(perfil) {
 const aplicadaV = (e) => (e && e.aplicado && e.aplicado.version) || 0;
 
 /* ---------------- 1. publicar un proyecto ---------------- */
-/** Prepara, sube y deja en la nube un proyecto del editor. Devuelve el id del móvil (o null). */
-async function publicar(nombre, perfilDado) {
+/** Prepara, sube y deja en la nube un proyecto del editor. Devuelve el id del móvil (o null).
+ *  opc.bajar (4.48.1): si a este PC le faltan los clips de un vídeo de un negocio (se borraron con el visto bueno), se
+ *  vuelven a bajar de Drive antes (lo pide el móvil al abrirlo). */
+async function publicar(nombre, perfilDado, opc = {}) {
   const f = fs();
   if (!f || !f.movilPreparar) return null;
   const inf = await f.movilInfo(nombre);
@@ -70,8 +72,17 @@ async function publicar(nombre, perfilDado) {
     try { const i0 = await N.leerIndice(perfil); const e0 = i0.proyectos[inf.id];
       if (e0 && e0.equipo && e0.equipo.id === (await miEquipo()).id && e0.movil && e0.movil.version > aplicadaV(e0)) await aplicar(perfil, e0); } catch (e) {}
   }
-  const prep = await f.movilPreparar(nombre);
+  let prep = await f.movilPreparar(nombre);
   if (!prep || !prep.ok) { if (prep && !prep.noEsta) anotar("no se pudo preparar «" + nombre + "»: " + (prep && prep.error)); return null; }
+  if (opc.bajar && (prep.faltan || []).length && tipoPerfil(perfil) === "negocio" && f.colaBajarClips) {
+    const x = await clipsEnDrive(perfil, nombre).catch(() => null);
+    if (x && x.items.length) {
+      anotar("bajando de Drive " + x.items.length + " clips de «" + nombre + "» para el móvil");
+      const r = await f.colaBajarClips(perfil, x.token, x.items).catch(e => ({ error: e.message }));
+      if (r && r.ok) { const p2 = await f.movilPreparar(nombre); if (p2 && p2.ok) prep = p2; }
+      else anotar("no se pudieron bajar los clips de «" + nombre + "»: " + (r && r.error));
+    }
+  }
   const eq = await miEquipo();
   const token = await tokenDrive(perfil).catch(() => null);
   if (!token) {
@@ -122,6 +133,25 @@ function alGuardarEnPC(nombre) {
 export function publicarMontado(nombre, perfil) { if (fs() && fs().movilPreparar && nombre) enCola(() => publicar(nombre, perfil)); }
 
 /* ---------------- 2 y 3. lo pedido desde el móvil ---------------- */
+
+/** (4.48.1) El móvil pide un proyecto que aún no está (o al que le faltan vídeos): «Editar en el RandomEditor» de un vídeo
+ *  montado en Brutos. Lo atiende el PC que lo montó (o, si no se sabe, el que lo tenga): lo publica bajando antes de Drive
+ *  los clips que falten. índice.piden[id] = { id, nombre, equipo, bajar, estado: pendiente|preparando|hecho|error, … } */
+async function atenderPedido(perfil, q, eq) {
+  const f = fs();
+  const marca = (patch) => N.cambiarIndice(perfil, (i) => {
+    i.piden = i.piden || {};
+    if (i.piden[q.id]) i.piden[q.id] = { ...i.piden[q.id], ...patch, act: ahora() };
+    for (const [k, x] of Object.entries(i.piden)) if (!x || Date.now() - Date.parse(x.act || x.fecha || 0) > 2 * 86400000) delete i.piden[k];
+  });
+  const i = await marca({ estado: "preparando", por: eq.id });
+  if (((i.piden || {})[q.id] || {}).por !== eq.id) return;
+  const inf = await f.movilInfo(q.nombre).catch(() => null);
+  if (!inf || !inf.existe) { await marca({ estado: "error", error: "El PC «" + eq.nombre + "» no tiene el proyecto «" + q.nombre + "»" }); return; }
+  const id = await publicar(q.nombre, perfil, { bajar: !!q.bajar });
+  if (id) await marca({ estado: "hecho", proyecto: id });
+  else await marca({ estado: "error", error: "El PC «" + eq.nombre + "» no pudo preparar «" + q.nombre + "»" });
+}
 
 /** Aplica aquí la última edición del móvil de un proyecto (si hay una nueva). Devuelve el nombre a exportar. */
 async function aplicar(perfil, e) {
@@ -219,6 +249,11 @@ async function vuelta(forzar) {
           if (e.movil && e.movil.version > aplicadaV(e) && Date.now() - Date.parse(e.movil.fecha || 0) > 30000)
             await enColaY(() => aplicar(perfil, e));
           else if (e.movil && e.movil.version > aplicadaV(e)) _pend[perfil] = true;
+        }
+        for (const q of Object.values(i.piden || {})) {
+          if (!q || q.estado !== "pendiente" || !q.nombre) continue;
+          if (q.equipo ? q.equipo !== eq.id : !((await f.movilInfo(q.nombre).catch(() => null)) || {}).existe) continue;
+          await enColaY(() => atenderPedido(perfil, q, eq));
         }
         for (const n of Object.values(i.nuevos || {})) {
           if (n.estado !== "pendiente") continue;

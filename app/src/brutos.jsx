@@ -785,6 +785,9 @@ function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, traerProyecto, 
   const mirarPc = () => { if (bajarClips && r && window.studioFS.colaClipsPc) window.studioFS.colaClipsPc(perfilActual(), c.clips).then(setEnPc).catch(() => {}); };
   useEffect(mirarPc, [c.id, !!r, c.clips.length]);
   const editar = async () => {
+    // (4.48.1) en el móvil: ese proyecto en el RandomEditor del móvil (lo prepara el PC que lo montó; si le faltan los
+    // clips, los vuelve a bajar de Drive). Antes llamaba a algo que solo existe en el PC y no hacía nada.
+    if (!window.studioFS) { window.dispatchEvent(new CustomEvent("rs-editor-movil", { detail: { nombre: r.proyecto, equipo: (c.cola && c.cola.montador) || null } })); return; }
     if (bajando) return;
     setBajando(true);
     try {
@@ -863,11 +866,11 @@ function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, traerProyecto, 
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <button onClick={() => window.studioFS.clonAbrir(r.mp4)} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Ver vídeo</button>
+            {window.studioFS && <button onClick={() => window.studioFS.clonAbrir(r.mp4)} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Ver vídeo</button>}
             <button onClick={editar} disabled={bajando} style={{ ...boton(true), padding: "6px 10px", fontSize: 12, opacity: bajando ? .6 : 1 }}
               title="Todo suelto en su línea de tiempo: cortes, planos, fichas, subtítulos, música y SFX. «Exportar vídeo» rehace este mismo archivo. Si faltan sus clips en este PC, los baja antes de Drive">
               {bajando ? (enPc && enPc.faltan > 0 ? "Bajando los clips…" : "Preparando el proyecto…") : enPc && enPc.faltan > 0 ? "Bajar los clips y editar" : "Editar en el RandomEditor"}</button>
-            <button onClick={() => window.studioFS.clonAbrir(r.mp4.replace(/[\\/][^\\/]+$/, ""))} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Abrir carpeta</button>
+            {window.studioFS && <button onClick={() => window.studioFS.clonAbrir(r.mp4.replace(/[\\/][^\\/]+$/, ""))} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Abrir carpeta</button>}
             {drive && <button onClick={() => subirDrive(c.id)} disabled={!!subiendo} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>
               {subiendo ? `Subiendo ${Math.round((subiendo.fraccion || 0) * 100)} %` : c.drive ? "Volver a subir a Drive" : "Subir a Drive"}</button>}
             {c.drive && c.drive.carpeta && <a href={c.drive.carpeta} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)", alignSelf: "center" }}>Ver en Drive</a>}

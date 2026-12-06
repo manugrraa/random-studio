@@ -39,10 +39,12 @@ export const apiNube = (perfil) => ({
   leerProyecto: (id) => N.leerProyecto(perfil, id),
   cambiarEntrada: (id, f, timbre) => N.cambiarEntrada(perfil, id, f, timbre),
   cambiarProyecto: (id, f, timbre) => N.cambiarProyecto(perfil, id, f, timbre),
+  /** (4.48.1) pedir al PC un proyecto (que lo publique, bajando antes de Drive los clips que le falten) */
+  pedir: (q) => N.cambiarIndice(perfil, (i) => { i.piden = { ...(i.piden || {}), [q.id]: q }; }, true),
 });
 
 /* ============================== la ventana entera ============================== */
-export function EditorMovil({ perfil, nombrePerfil, onCerrar, toast, api: apiDada }) {
+export function EditorMovil({ perfil, nombrePerfil, onCerrar, toast, api: apiDada, abrir: abrirDado }) {
   const api = useMemo(() => apiDada || apiNube(perfil), [perfil, apiDada]);
   const [abierto, setAbierto] = useState(null);
   const abiertoRef = useRef(null); abiertoRef.current = abierto;
@@ -63,23 +65,46 @@ export function EditorMovil({ perfil, nombrePerfil, onCerrar, toast, api: apiDad
       <style>{ESTILOS}</style>
       {abierto
         ? <Editor key={abierto.id} api={api} id={abierto.id} entrada0={abierto} onVolver={() => setAbierto(null)} toast={toast}/>
-        : <Lista api={api} perfil={perfil} nombrePerfil={nombrePerfil} onAbrir={setAbierto} onCerrar={cerrar}/>}
+        : <Lista api={api} perfil={perfil} nombrePerfil={nombrePerfil} onAbrir={setAbierto} onCerrar={cerrar} buscar0={abrirDado}/>}
     </div>);
 }
 
 /* ============================== la lista de proyectos ============================== */
-function Lista({ api, nombrePerfil, onAbrir, onCerrar }) {
+function Lista({ api, nombrePerfil, onAbrir, onCerrar, buscar0 }) {
   const [ind, setInd] = useState(null), [err, setErr] = useState(""), [minis, setMinis] = useState({});
   const fe = useRef(null);
   const cargar = async () => { try { const i = await api.leerIndice(); setInd(i); setErr(""); } catch (e) { setErr(e.message || String(e)); } };
+  // (4.48.1) un proyecto concreto: el de «Editar en el RandomEditor» de Brutos, o uno de la lista al que le faltan vídeos.
+  // Si está completo, se abre; si no está (o le faltan vídeos), se le pide al PC que lo montó y se abre solo al llegar.
+  const [buscar, setBuscar] = useState(buscar0 && buscar0.nombre ? { ...buscar0 } : null);
+  const buscarRef = useRef(buscar); buscarRef.current = buscar;
   useEffect(() => {
     cargar(); limpiarCache();
+    let n = 0;
     const iv = setInterval(async () => {
       if (document.hidden) return;
+      if (!buscarRef.current && (n++ % 3)) return;                 // (cada 15 s; esperando un proyecto, cada 5 s)
       try { const f = await api.fechaIndice(); if (f !== fe.current) { fe.current = f; cargar(); } } catch (e) {}
-    }, 15000);
+    }, 5000);
     return () => clearInterval(iv);
   }, [api]);
+  useEffect(() => {
+    if (!ind || !buscar || buscar.error) return;
+    const e = Object.values(ind.proyectos || {}).find(x => x && x.nombre === buscar.nombre);
+    const q = buscar.pedido && (ind.piden || {})[buscar.pedido];
+    if (e && !e.faltan && !buscar.pedido) { setBuscar(null); onAbrir(e); return; }
+    if (q && q.estado === "hecho") { const e2 = Object.values(ind.proyectos || {}).find(x => x && (x.id === q.proyecto || x.nombre === buscar.nombre)); setBuscar(null); if (e2) onAbrir(e2); return; }
+    if (q && q.estado === "error") { setBuscar(b => ({ ...b, error: q.error || "El PC no pudo prepararlo" })); return; }
+    if (!buscar.pedido) {
+      if (!api.pedir) { setBuscar(b => ({ ...b, error: "Aún no está en el móvil" })); return; }
+      const id = "q" + uid();
+      const eq = (e && e.equipo && e.equipo.id) || buscar.equipo || null;
+      setBuscar(b => ({ ...b, pedido: id, equipo: eq }));
+      api.pedir({ id, nombre: buscar.nombre, equipo: eq, bajar: true, estado: "pendiente", fecha: new Date().toISOString() })
+        .then(cargar).catch(x => setBuscar(b => ({ ...b, error: "No se pudo pedir al PC: " + (x.message || x) })));
+    }
+  }, [ind, buscar]);
+  const abrirTarjeta = (e) => { if (e.faltan) setBuscar({ nombre: e.nombre, equipo: e.equipo && e.equipo.id }); else onAbrir(e); };
   useEffect(() => {
     if (!ind) return;
     for (const e of Object.values(ind.proyectos || {})) if (e.mini && !minis[e.mini])
@@ -99,6 +124,24 @@ function Lista({ api, nombrePerfil, onAbrir, onCerrar }) {
       {pcs.length > 0 && <div className="em-pcs">{pcs.map(([id, x]) => <span key={id} className={"em-pc" + (N.pcVivo(ind, id) ? " vivo" : "")}><i/>{x.nombre || "PC"} {N.pcVivo(ind, id) ? "encendido" : "apagado"}</span>)}</div>}
       <div className="em-scroll">
         {err && <div className="em-aviso mal">No se pudo leer la lista: {err}</div>}
+        {buscar && (() => {
+          const e = ind && Object.values(ind.proyectos || {}).find(x => x && x.nombre === buscar.nombre);
+          const eqId = buscar.equipo || (e && e.equipo && e.equipo.id);
+          const pc = (ind && ind.pcs && eqId && ind.pcs[eqId]) || null, vivo = !!(ind && eqId && N.pcVivo(ind, eqId));
+          const q = ind && buscar.pedido && (ind.piden || {})[buscar.pedido];
+          const texto = buscar.error ? buscar.error
+            : !ind ? "Buscando «" + buscar.nombre + "»…"
+            : eqId && !vivo ? "«" + buscar.nombre + "» lo prepara el PC «" + ((pc && pc.nombre) || "que lo montó") + "», que ahora está apagado. Se abrirá aquí en cuanto se encienda."
+            : q && q.estado === "preparando" ? "El PC «" + ((pc && pc.nombre) || "") + "» está preparando «" + buscar.nombre + "»" + (e && e.faltan ? " (bajando de Drive los vídeos que le faltan)" : "") + "… Se abre solo al acabar."
+            : "Pidiendo «" + buscar.nombre + "» al PC" + (pc && pc.nombre ? " «" + pc.nombre + "»" : "") + "…";
+          return <div className={"em-aviso" + (buscar.error ? " mal" : "")}>
+            {texto}
+            <div className="em-aviso-bot">
+              {e && <button onClick={() => { setBuscar(null); onAbrir(e); }}>{e.faltan ? "Abrir ya (sin " + e.faltan + " vídeos)" : "Abrir"}</button>}
+              <button onClick={() => setBuscar(null)}>Cerrar aviso</button>
+            </div>
+          </div>;
+        })()}
         {!ind && !err && <div className="em-vacio">Cargando…</div>}
         {nuevos.map(n => <div key={n.id} className="em-aviso">{n.estado === "error" ? "No se pudo preparar «" + n.nombre + "»: " + (n.error || "") : "El PC está preparando «" + n.nombre + "» (" + (n.items || []).length + " clips)…"}</div>)}
         {ind && !lista.length && <div className="em-vacio">
@@ -121,7 +164,7 @@ function Lista({ api, nombrePerfil, onAbrir, onCerrar }) {
           if (e.error) chips.push([e.error, "rojo"]);
           const vertical = e.formato !== "horizontal";
           return (
-            <button key={e.id} className="em-tarjeta" onClick={() => onAbrir(e)}>
+            <button key={e.id} className="em-tarjeta" onClick={() => abrirTarjeta(e)}>
               <div className={"em-mini" + (vertical ? "" : " ancha")} style={minis[e.mini] ? { backgroundImage: "url(" + minis[e.mini] + ")" } : null}/>
               <div className="em-tdatos">
                 <div className="em-tnombre">{e.nombre}</div>
@@ -644,6 +687,8 @@ const ESTILOS = `
 .em-vacio b{display:block;color:var(--text);font-size:16px;margin-bottom:6px}
 .em-aviso{background:var(--gold-soft);border:1px solid var(--border-gold);color:var(--text);font-size:13px;line-height:1.4;border-radius:10px;padding:9px 12px;margin:8px 10px}
 .em-aviso.mal{background:rgba(248,113,113,.1);border-color:rgba(248,113,113,.4)}
+.em-aviso-bot{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.em-aviso-bot button{background:var(--bg-2);border:1px solid var(--border);color:var(--text);border-radius:9px;padding:8px 12px;font-size:13px;font-weight:650}
 .em-tarjeta{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px;margin-bottom:10px}
 .em-tarjeta:active{background:var(--card-hover)}
 .em-mini{width:54px;height:96px;border-radius:8px;background:#000 center/cover no-repeat;flex:none}

@@ -92,6 +92,17 @@ export function App() {
   // (5-12, móvil) el RandomEditor solo existe en el PC: en el móvil antes no hacía nada al tocarlo
   // (6-12, 4.48.0) en el móvil abre el RandomEditor del móvil, a pantalla completa
   const [editorMovil, setEditorMovil] = useState(false);
+  // (4.48.1, él: «si le doy a editar en el RandomEditor no hace absolutamente nada») en el móvil, «Editar en el
+  // RandomEditor» de un vídeo montado (Brutos) abre ESE proyecto en el RandomEditor del móvil
+  useEffect(()=>{
+    const f = ev => {
+      if(window.studioFS) return;
+      if(esLocal(perfilDeAhora())){ toast("Los perfiles locales no tienen nube: el RandomEditor del móvil no puede ver sus proyectos"); return; }
+      setEditorMovil({ abrir: ev.detail || null });
+    };
+    window.addEventListener("rs-editor-movil", f);
+    return () => window.removeEventListener("rs-editor-movil", f);
+  },[]);
   const setView = v => { if(v==="editor"){ if(window.studioFS) abrirEnEditor(); else if(esLocal(perfilDeAhora())) toast("Los perfiles locales no tienen nube: el RandomEditor del móvil no puede ver sus proyectos"); else setEditorMovil(true); return; }
     // 30-11: RandomCash, en su ventana (PC) o en su página (móvil, con su propio icono)
     if(v==="cash"){ if(window.studioFS && window.studioFS.abrirCash) window.studioFS.abrirCash(); else location.href = "cash.html"; return; }
@@ -1401,7 +1412,7 @@ export function App() {
       })()}
 
       {toastNode}
-      {editorMovil && <React.Suspense fallback={null}><EditorMovil perfil={perfilDeAhora()} nombrePerfil={(PERFILES_TODOS.find(x=>x.id===perfilDeAhora())||{}).nombre || ""} onCerrar={()=>setEditorMovil(false)} toast={toast}/></React.Suspense>}
+      {editorMovil && <React.Suspense fallback={null}><EditorMovil key={(editorMovil.abrir && editorMovil.abrir.nombre) || "lista"} abrir={editorMovil.abrir || null} perfil={perfilDeAhora()}nombrePerfil={(PERFILES_TODOS.find(x=>x.id===perfilDeAhora())||{}).nombre || ""} onCerrar={()=>setEditorMovil(false)} toast={toast}/></React.Suspense>}
 
       <style>{`
         /* La pista táctil solo se ve en pantallas pequeñas */
