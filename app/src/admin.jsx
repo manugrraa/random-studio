@@ -64,7 +64,7 @@ function Tile({ n, txt, color, onClick }) {
 
 const Seccion = React.forwardRef(({ titulo, extra, children }, ref) => (
   <div ref={ref} style={{ background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: 14, padding: 18 }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, rowGap: 8, flexWrap: "wrap", marginBottom: 12 }}>
       <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--gold)", textTransform: "uppercase", letterSpacing: ".07em" }}>{titulo}</div>
       <span style={{ flex: 1 }} />{extra}
     </div>

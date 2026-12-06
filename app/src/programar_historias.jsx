@@ -724,7 +724,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
             : x.libre
             ? <div key={"h" + x.t} onClick={x.recop ? () => setRecopAbierta({ t: x.t }) : undefined} onDragOver={e => { if (arrastro) { e.preventDefault(); setEncima(x.t); } }} onDragLeave={() => setEncima(y => y === x.t ? null : y)} onDrop={e => { e.preventDefault(); soltar(x.t); }}
                 style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 8px", borderRadius: 10, border: "1px dashed " + (encima === x.t ? "var(--gold)" : x.recop ? COLOR_RECOP : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", color: x.recop ? COLOR_RECOP : "var(--text-3)", fontSize: 12.5 }}>
-                <b style={{ width: 44 }}>{horaDe(x.t)}</b>{x.recop ? <span style={{ cursor: "pointer" }}><b>Recopilación</b> <span style={{ color: "var(--text-3)" }}>· {libresRecop(recops).length ? "toca para elegir cuál (" + libresRecop(recops).map(r => r.nn).join(", ") + ")" : "ninguna terminada: si no hay, arrastra aquí un Short"}</span></span> : "Hueco libre"}</div>
+                <b style={{ width: 44 }}>{horaDe(x.t)}</b>{x.recop ? <span style={{ cursor: "pointer" }}><b>Recopilación</b> <span style={{ color: "var(--text-3)" }}>· {libresRecop(recops).length ? "toca para elegir cuál (" + libresRecop(recops).map(r => r.nn).join(", ") + ")" : (window.studioFS ? "ninguna terminada: si no hay, arrastra aquí un Short" : "ninguna terminada todavía")}</span></span> : "Hueco libre"}</div>
             : fila(x.i, x.t))}
         </div>))}
       {grupos && !grupos.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>No hay nada en estos días.</div>}

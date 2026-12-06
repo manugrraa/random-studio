@@ -1,6 +1,6 @@
 import React from "react";
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
-import { DAYS, Icon, Icons, PALETTE, STATUSES, dnd, iso, sortedFormats } from "./base";
+import { DAYS, Icon, Icons, PALETTE, STATUSES, dnd, touchDrag, iso, sortedFormats } from "./base";
 import { VideoCard, inputStyle, labelStyle } from "./videos";
 import { AccionesDeVista } from "./base";
 import { CarrilesView } from "./redes";
@@ -170,7 +170,7 @@ export const CalDayCell = React.memo(function CalDayCell({d, di, big, minH, item
             <span style={{fontSize:9.5,fontWeight:700,color:"var(--text-3)",background:"var(--card)",border:"1px solid var(--border)",borderRadius:20,padding:"1px 6px",flexShrink:0}}>{items.length}</span>
           )}
         </div>
-        <button onClick={()=>onQuickAdd(di)} title="Añadir vídeo este día" style={{
+        <button onClick={()=>onQuickAdd(di)} title="Añadir vídeo este día" className="rs-toque" style={{
           width:20,height:20,borderRadius:6,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,
           color:"var(--text-3)", border:"1px solid var(--border)", transition:"all .15s"
         }} onMouseEnter={e=>{e.currentTarget.style.color="var(--gold)";e.currentTarget.style.borderColor="var(--border-gold)";}}
@@ -185,6 +185,7 @@ export const CalDayCell = React.memo(function CalDayCell({d, di, big, minH, item
             const f = formats[v.format]||{color:"#6B6B6B"};
             return (
               <div key={v.id} draggable onDragStart={e=>onDragStart(e,v)} onDragEnd={onDragEnd}
+                onTouchStart={e=>touchDrag.onStart(e, v, e.currentTarget)} onTouchMove={e=>touchDrag.onMovePre(e)} onTouchEnd={()=>touchDrag.onEndPre()}
                 onClick={e=>{e.stopPropagation(); if(Date.now() < dnd.suppressClickUntil) return; onOpen(v);}} title={v.title}
                 style={{display:"flex",alignItems:"center",gap:5,fontSize:10.5,cursor:"pointer",minWidth:0,
                   padding:"2px 5px",borderRadius:5,background:"var(--card)",border:"1px solid var(--border)",

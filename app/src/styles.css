@@ -243,6 +243,9 @@
     .app-titulo .ico { width:30px; height:30px; }
     .rs-acciones { flex-basis:100%; justify-content:flex-start; }
     .rs-acciones:empty { flex-basis:0; }
+    /* (4.49.0) las acciones de la vista bajan a su fila y caben (en Estadísticas «Refrescar» se salía de la pantalla) */
+    .app-derecha { flex-shrink:1; min-width:0; max-width:100%; flex-wrap:wrap; }
+    .rs-acciones > * { max-width:100%; }
     /* (29-11, Fase 4) en el móvil, navegación abajo como en una app; el menú lateral queda para «Más» */
     .nav-movil { display:flex !important; }
     .app-col { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
@@ -292,4 +295,24 @@
     .rs-dia-cab > span:nth-of-type(3) { display: none; }
     .rs-dia-cab > button:last-child { white-space: nowrap; margin-left: auto; }
     .rs-toasts { left: 12px !important; right: 12px !important; bottom: calc(80px + max(6px, calc(env(safe-area-inset-bottom, 0px) - 12px))) !important; align-items: center; }
+    /* (4.49.0, auditoría del móvil) */
+    /* el aviso de tareas vencidas tapaba la barra de apartados de abajo */
+    .overdue-banner { bottom: calc(80px + max(6px, calc(env(safe-area-inset-bottom, 0px) - 12px))) !important; }
+    /* Ideas y tablero: 5 columnas de lado no se alcanzaban arrastrando con el dedo (solo desplaza en vertical): una debajo de otra */
+    .kanban-grid { grid-template-columns: 1fr !important; overflow-x: visible !important; }
+    /* YouTube: formato, fecha y estado bajan a una segunda línea (antes dejaban el título a 0 px) */
+    .yt-fila-meta { flex-basis: 100%; order: 3; padding-left: 25px; flex-wrap: wrap; row-gap: 4px; }
+    /* Calendario → Redes: la bandeja encima, a todo el ancho, y los días se deslizan */
+    .redes-cuerpo { flex-direction: column; }
+    .redes-cuerpo > div { width: 100% !important; max-height: none !important; }
+    /* mantener pulsado para arrastrar: que el iPhone no seleccione el texto ni saque su menú */
+    [draggable="true"], [data-drop="card"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    /* botones pequeños (+ del día, urgente/editar/borrar, quitar punto): área de toque de 36 px */
+    .rs-toque { min-width: 36px !important; min-height: 36px !important; display: inline-flex !important; align-items: center; justify-content: center; }
+    /* lo que solo tiene sentido con teclado */
+    .solo-teclado { display: none !important; }
+  }
+  /* (4.49.0) en pantallas táctiles no hay «pasar el ratón»: lo que solo salía con hover, siempre visible */
+  @media (hover: none) {
+    .rsp-lapiz { opacity: 1 !important; }
   }

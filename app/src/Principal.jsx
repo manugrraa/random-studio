@@ -32,6 +32,7 @@ import { ExpandCtx, VideoModal, YouTubeUploadModal, inputStyle } from "./videos"
 import { ScheduledView, StatsView, TrashView } from "./youtube";
 import { RedStats, RED } from "./redes";
 import { CifrasHistorias, esPerfilHistorias } from "./programar_historias";
+import { ProtegerVista } from "./proteger_vista";
 // (5/11, él: "en estadísticas haz un apartado para cada red social"): YouTube, Instagram y TikTok
 function EstadisticasRedes({ videos, goals, onConnect, toast }) {
   const [red, setRed] = React.useState(() => { try { return localStorage.getItem("rds_stats_red") || "youtube"; } catch(e){ return "youtube"; } });
@@ -558,11 +559,20 @@ export function App() {
   const exportData = () => {
     const payload = { app:"RandomStudio", version:2, exportedAt:new Date().toISOString(), videos, formats, trash, taskLists, tombstones };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
+    const d = new Date();
+    const nombreArchivo = `RDeRandom_datos_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.json`;
+    // (4.49.0) En el móvil (sobre todo iPhone), «descargar» abría el JSON en la pestaña o no hacía nada: se comparte el archivo
+    try {
+      const file = new File([blob], nombreArchivo, {type:"application/json"});
+      if(!window.studioFS && navigator.canShare && navigator.canShare({files:[file]})){
+        navigator.share({files:[file], title:nombreArchivo}).then(()=>toast("Datos exportados")).catch(()=>{});
+        return;
+      }
+    } catch(e) {}
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    const d = new Date();
     a.href = url;
-    a.download = `RDeRandom_datos_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.json`;
+    a.download = nombreArchivo;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(url), 2000);
     toast("Datos exportados · revisa tus descargas");
@@ -714,7 +724,7 @@ export function App() {
 
   // Reordenar: inserta el vídeo arrastrado justo antes del vídeo objetivo.
   // Si el objetivo está en otro día o estado, además lo adopta.
-  const moveBefore = (id, targetId) => {
+  const moveBefore = (id, targetId, ctx) => {
     if(!id || !targetId || id===targetId) return;
     setVideos(vs=>{
       const dragged = vs.find(v=>v.id===id);
@@ -722,6 +732,8 @@ export function App() {
       if(!dragged || !target) return vs;
       const rest = vs.filter(v=>v.id!==id);
       const idx = rest.findIndex(v=>v.id===targetId);
+      // (4.49.0) En el tablero (ctx.status): adopta la columna y NO toca la fecha (antes copiaba la de la otra tarjeta o la borraba)
+      if(ctx && ctx.status) return [...rest.slice(0,idx), {...dragged, status: ctx.status, updatedAt: Date.now()}, ...rest.slice(idx)];
       const adopted = {...dragged, date: target.date, updatedAt: Date.now()};
       // Cambia de día y era una idea → pasa a programado
       if(dragged.date !== target.date && target.date && adopted.status==="idea") adopted.status = "programado";
@@ -864,16 +876,16 @@ export function App() {
     },0)},
     {id:"scheduled", desc:"Subidos y programados en el canal", label:"YouTube", icon:Icons.youtube, primary:true, grupo:"canal"},
     {id:"stats", desc:"Rendimiento del canal", label:"Estadísticas", icon:Icons.chart, grupo:"canal"},
-    {id:"directos", desc:"VODs para clipear", label:"Directos", icon:Icons.live, primary:true, grupo:"produccion", pc:true},
-    {id:"clips", desc:"Cribar y montar los clips", label:"Clips", icon:Icons.scissors, primary:true, grupo:"produccion", pc:true},
+    {id:"directos", soloPC:true, desc:"VODs para clipear", label:"Directos", icon:Icons.live, primary:true, grupo:"produccion", pc:true},
+    {id:"clips", soloPC:true, desc:"Cribar y montar los clips", label:"Clips", icon:Icons.scissors, primary:true, grupo:"produccion", pc:true},
     // v3.40 (Carental): los brutos del perfil, para cribarlos, juntarlos en carpetas y que el clon los monte (perfiles locales)
     // 29-11: también en los negocios de una empresa (ReachIt)
     ...(esLocal(perfilDeAhora()) || tipoPerfil(perfilDeAhora()) === "negocio" ? [{id:"brutos", desc:"Grabaciones en bruto", label:"Brutos", icon:Icons.camera, primary:true, grupo:"produccion", pc:!(tipoPerfil(perfilDeAhora()) === "negocio")}] : []),
     {id:"editor", desc: window.studioFS ? "Edición en su propia ventana" : "Revisar, cortar y exportar", label:"RandomEditor", icon:Icons.edit, grupo:"produccion"},
-    {id:"ranking", desc:"Qué Short subir primero", label:"Ranking de Shorts", icon:Icons.chart, primary:true, grupo:"produccion", pc:true},
-    {id:"historias", desc:"De la idea al Short, con Claude", label:"RandomHistorias", icon:Icons.camera, primary:true, grupo:"produccion", pc:true},
-    {id:"convertidor", desc:"YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
-    {id:"randomchat", desc:"El chat de los directos, en su propia ventana", label:"RandomChat", icon:Icons.chat, grupo:"produccion", pc:true},
+    {id:"ranking", soloPC:true, desc:"Qué Short subir primero", label:"Ranking de Shorts", icon:Icons.chart, primary:true, grupo:"produccion", pc:true},
+    {id:"historias", desc:"De la idea al Short, con Claude", label:"RandomHistorias", icon:Icons.camera, primary:true, grupo:"produccion"},
+    {id:"convertidor", soloPC:true, desc:"YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
+    {id:"randomchat", soloPC:true, desc:"El chat de los directos, en su propia ventana", label:"RandomChat", icon:Icons.chat, grupo:"produccion", pc:true},
     {id:"agent", desc:"Plantillas para Claude", label:"Agente", icon:Icons.sparkles, grupo:"asistente"},
     // (30-11, 4.22.0) una checklist por apartado (RandomHistorias, RandomCash, RandomStudio…), la misma en todos los perfiles y el móvil
     {id:"checklists", desc:"Lo pendiente de cada apartado", label:"Checklists", icon:Icons.tasks, grupo:"asistente"},
@@ -886,9 +898,10 @@ export function App() {
   // v3.33: y su orden (arrastrando en Configuración → Apartados)
   const todasTabs = ordenarTabs(todasTabsBase, ordenMods);
   // v3.29: cada perfil elige sus apartados (Ajustes → Apartados); por defecto, todos
-  const tabs = todasTabs.filter(t=>t.grupo==="abajo" || !modulosOff.has(t.id));
+  // (4.49.0) en el móvil no salen los apartados que solo funcionan en el PC (allí eran solo un aviso «se hace en el PC»)
+  const tabs = todasTabs.filter(t=>t.grupo==="abajo" || !modulosOff.has(t.id)).filter(t=>window.studioFS || !t.soloPC);
   // (5-12) nunca a «editor» (es una ventana del PC, no una vista: la página se quedaba en blanco)
-  useEffect(()=>{ if(modulosOff.has(view) || view==="editor") setView0((tabs.find(t=>t.id!=="editor")||{}).id || "config"); },[modulosOff, view]);
+  useEffect(()=>{ if(modulosOff.has(view) || view==="editor" || (!window.studioFS && !tabs.some(t=>t.id===view))) setView0((tabs.find(t=>t.id!=="editor")||{}).id || "config"); },[modulosOff, view]);
   // v3.11: Ctrl+1…9 salta a cada apartado (en el orden de la barra)
   tabs.filter(t=>t.grupo!=="abajo").forEach((t,i)=>{ if(i<9) t.atajo = i+1; });
   const vistaActual = tabs.find(t=>t.id===view) || tabs[0];
@@ -1340,6 +1353,8 @@ export function App() {
             <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar vídeo por título..." style={{...inputStyle,paddingLeft:38}}/>
           </div>
         )}
+        {/* (4.49.0) si un apartado falla al pintarse, solo ese enseña el fallo (antes la app entera en blanco) */}
+        <ProtegerVista key={view} nombre={view}>
         {view==="calendar" && <CalendarView videos={videos} onOpen={setEditing} onDrop={dropOnDate} onDragStart={onDragStart} onDragEnd={onDragEnd} weekOffset={weekOffset} setWeekOffset={setWeekOffset} calView={calView} setCalView={setCalView} onQuickAdd={quickAdd} onUnassign={unassignVideo} formats={formats} toast={toast}/>}
         {view==="kanban" && <KanbanView videos={videos} onOpen={setEditing} onDrop={dropOnStatus} onDragStart={onDragStart} onDragEnd={onDragEnd} onQuickAdd={quickAdd} formats={formats} search={search}/>}
         {view==="tasks" && <TasksView taskLists={taskLists} setTaskLists={setTaskLists} dailyArchive={dailyArchive} toast={toast} onTaskDeleted={(id)=>addTomb(id,"task")} onListDeleted={(id)=>addTomb(id,"list")} askConfirm={(cfg)=>setConfirm({...cfg, onConfirm:()=>{ cfg.onConfirm(); setConfirm(null); }})}/>}
@@ -1357,12 +1372,13 @@ export function App() {
         {view==="randomchat" && <RandomChatView toast={toast}/>}
         {view==="trash" && <TrashView trash={trash} onRestore={restoreVideo} onDeleteForever={deleteForever} onEmpty={emptyTrash} formats={formats}/>}
         {view==="config" && <ConfigView modulos={todasTabs} goals={goals} setGoals={setGoals} theme={theme} setTheme={setTheme} cardsExpanded={cardsExpanded} setCardsExpanded={setCardsExpanded} onConnect={connectGoogle} onExport={exportData} onImport={importData} onReset={resetAll} toast={toast}/>}
+        </ProtegerVista>
 
         </ExpandCtx.Provider>
       </main>
       </div>
 
-      {editing && <VideoModal v={editing} allVideos={videos} goals={goals} onClose={()=>setEditing(null)} onSave={saveVideo} onDelete={deleteVideo} onDuplicate={duplicateVideo} onUploadYouTube={(draft)=>{ setEditing(null); setYtUpload(draft); }} promptTemplates={promptTemplates} toast={toast} formats={formats}/>}
+      {editing && <ProtegerVista nombre="ficha" flotante onCerrar={()=>setEditing(null)}><VideoModal v={editing} allVideos={videos} goals={goals} onClose={()=>setEditing(null)} onSave={saveVideo} onDelete={deleteVideo} onDuplicate={duplicateVideo} onUploadYouTube={(draft)=>{ setEditing(null); setYtUpload(draft); }} promptTemplates={promptTemplates} toast={toast} formats={formats}/></ProtegerVista>}
       {ytUpload && <YouTubeUploadModal video={ytUpload} allVideos={videos} tagTemplates={tagTemplates} setTagTemplates={setTagTemplates} onClose={()=>setYtUpload(null)} onDone={(yt)=>{ setVideos(vs=>vs.map(v=>v.id===ytUpload.id?completarChecklist({...v, ...yt, updatedAt:Date.now()}):v)); }} toast={toast}/>}
       {showFormats && <FormatsModal formats={formats} setFormats={setFormats} videos={videos} onClose={()=>setShowFormats(false)} toast={toast} askConfirm={(cfg)=>setConfirm({...cfg, onConfirm:()=>{ cfg.onConfirm(); setConfirm(null); }})}/>}
       {showSync && <SyncModal syncCode={syncCode} status={syncStatus} syncMode={syncMode} setSyncMode={setSyncMode} pendingChanges={pendingChanges} onClose={()=>setShowSync(false)} onLink={linkToCode} onExport={exportData} onImport={importData} onSyncNow={syncNow} syncing={manualSyncing} toast={toast}/>}
@@ -1424,8 +1440,15 @@ export function App() {
         .modal-overlay > div, .yt-modal-panel { animation: modalIn .16s ease; }
         @keyframes modalIn { from { opacity:0; transform: translateY(8px) scale(.985); } to { opacity:1; transform:none; } }
 
+        .global-search-lupa { display:none !important; }
         @media (max-width: 760px) {
-          .global-search { display:none; }
+          /* (4.49.0) escondido pero enfocable: así la lupa lo enfoca en el mismo toque y el iPhone saca el teclado */
+          .global-search:not(.abierta) { position:fixed !important; top:-300px; left:0; opacity:0; pointer-events:none; }
+          /* (4.49.0) en el móvil, la lupa abre el mismo buscador arriba, a todo el ancho */
+          .global-search-lupa { display:inline-flex !important; }
+          .global-search.abierta { display:block; position:fixed !important; top:calc(env(safe-area-inset-top, 0px) + 8px); left:10px; right:10px; z-index:1200; }
+          .global-search.abierta input { width:100% !important; font-size:16px !important; box-shadow:0 10px 40px rgba(0,0,0,.6); }
+          .global-search.abierta > div { width:auto !important; left:0; right:0 !important; max-width:none !important; }
         }
 
         /* Editor de vídeo: ancho y a dos columnas en escritorio */

@@ -903,7 +903,7 @@ export function ScheduledView({ videos, trashYtIds, onOpen, onUpdateVideo, onAdd
               transition:"padding .15s"
             }}>
               {/* Fila contraída: icono + título + formato + fecha + estado + flecha */}
-              <div style={{display:"flex",alignItems:"center",gap:9,minWidth:0}}>
+              <div className="yt-fila" style={{display:"flex",alignItems:"center",gap:9,minWidth:0,flexWrap:"wrap",rowGap:5}}>
                 <span style={{color:f.color,display:"flex",flexShrink:0}}>{iconoTipo(v)}</span>
                 <span style={{fontSize:13,fontWeight:600,color:"var(--text)",overflow:abierto?"visible":"hidden",textOverflow:"ellipsis",whiteSpace:abierto?"normal":"nowrap",flex:1,minWidth:0,overflowWrap:"anywhere"}}>{v.title}</span>
                 <span className="yt-fila-meta" style={{display:"flex",alignItems:"center",gap:9,flexShrink:0}}>

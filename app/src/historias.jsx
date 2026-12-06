@@ -319,7 +319,7 @@ function ElegirMiniaturaShort({ nombre, toast, plegado, onHecha }) {
   const [haciendo, setHaciendo] = useState(false);
   const vid = useRef(null);
   useEffect(() => {
-    if (!abierto || !nombre) return;
+    if (!abierto || !nombre || !SF() || !SF().historiasEntregaVideo) return;   // (4.49.0) en el móvil no hay vídeo local
     let vivo = true;
     SF().historiasEntregaVideo(nombre).then(r => vivo && setD(r)).catch(() => vivo && setD({ video: null }));
     return () => { vivo = false; };
@@ -1676,7 +1676,8 @@ export function HistoriasRemoto({ toast, incrustado }) {
                 {(h.drive.archivos || []).map(a => <a key={a.nombre} href={a.ver} target="_blank" rel="noopener" style={{ ...botonSec, textDecoration: "none" }}>⬇ {/\.mp4$/i.test(a.nombre) ? "Short" : /\.png$/i.test(a.nombre) ? "Miniatura" : a.nombre}</a>)}
                 <a href={h.drive.carpeta} target="_blank" rel="noopener" style={{ ...botonSec, textDecoration: "none" }}>Carpeta</a>
               </div>)}
-            {h.drive && h.drive.nombreCarpeta && <ElegirMiniaturaShort nombre={h.drive.nombreCarpeta} plegado />}
+            {/* (4.49.0) en el móvil dejaba la app en blanco: elegir el fotograma necesita el vídeo del PC */}
+            {window.studioFS && h.drive && h.drive.nombreCarpeta && <ElegirMiniaturaShort nombre={h.drive.nombreCarpeta} plegado />}
             {h.entregada && !h.drive && <button onClick={() => ordenA(e, "drive_subir", { id: h.id, que: "short" }, "☁️ Subiendo a Drive")} style={{ ...botonSec, alignSelf: "flex-start" }}>☁️ Subir a Drive</button>}
             {h.entregada && <NotaRemota h={h} onOrden={(q, a, ok) => ordenA(e, q, a, ok)} />}
             {!it.t && (
