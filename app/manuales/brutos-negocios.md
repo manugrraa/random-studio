@@ -142,3 +142,20 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
   - El paquete se prepara bien: 93 archivos, 72 MB.
   - Desde una copia del paquete, el clon importa `concesionario`, `random_editor`, `subtitulos`, `cara`, `agente` y `color`, con la fuente, los SFX y las 11 canciones en su sitio.
   - Sin probar: la instalación en el Ordenador y un montaje allí. Necesitan que el Ordenador tenga la 4.47.1.
+
+## Claude en el montaje y la sesión de Google de la empresa (6-12, 4.47.4)
+**Las 4 carpetas fallaron en el Ordenador con «[WinError 2] El sistema no puede encontrar el archivo especificado».**
+- Pasaba en el paso de Claude («Claude decide el montaje»): `clon/agente.py` buscaba `claude` en el PATH, y en el Ordenador Claude Code no está ahí (viene con la app de escritorio de Claude).
+- Ahora `cola.cjs` le pasa `CLAUDE_EXE` = `claude.cjs` `exeClaude()` (el mismo que usa RandomHistorias) y `agente.py` lo usa primero.
+- Si aun así falta, el error lo dice claro («No encuentro Claude Code en este equipo»).
+- El error de la cola lleva delante el paso en que falló (`enMarcha.paso`).
+- El cambio de `agente.py` viaja en el paquete «clon»: el portátil lo sube solo y el Ordenador lo instala.
+
+**Desde el móvil, MDM y Carental pedían «volver a entrar con Google», y con su cuenta daba error.**
+- El botón del aviso (`Principal.jsx` `connectGoogle`) pedía los permisos de YouTube (`ytStartAuth`). El servidor lo tomaba como el CANAL de esa cuenta: el perfil «manugrraa», rechazado el 5-12.
+- Ahora, en una empresa o un negocio (`brutos_drive.js` `reconectarEmpresa`):
+  1. Sin pasar por Google: `/api/acceso` `empresa_sesion` da la sesión que la empresa guardó con sus credenciales. Hace falta un equipo aprobado con permiso para la empresa o el negocio. Se intenta SOLA una vez cuando la sincronización dice que la sesión caducó.
+  2. Si esa también caducó: Google con Drive (`EMPRESA_SCOPES`, `state=rs_empresa_rec`). `empresa_reconectar` comprueba que la cuenta elegida es la de la empresa (`perfiles.cuenta`); si no lo es, dice qué cuenta eligió.
+     - Si lo es y la empresa tiene credenciales, esa sesión nueva sustituye a la guardada y vuelve a valer para todos los equipos.
+  - La sesión se guarda en la empresa y en el negocio.
+- En la web, la vuelta de Google la termina `terminarReconexionEmpresa()` al cargar `Principal`.

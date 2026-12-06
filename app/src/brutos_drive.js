@@ -5,7 +5,8 @@
  *  - El estado (descartes, carpetas de montaje, nombres y la carpeta de Drive) vive en la nube, igual en todos los equipos.
  *    En el PC además se escribe en estado.json, que es donde el clon apunta el montaje (estado y resultado de cada carpeta).
  *  - Al montar, el PC baja SOLO los clips de esa carpeta a su carpeta de brutos (los que ya estén con el mismo tamaño, no). */
-import { cloudLoad, cloudSave, cloudToken, getSyncCode, EMPRESA_SCOPES, YT_CLIENT_ID, YT_REDIRECT, ytCanjear } from "./datos";
+import { cloudLoad, cloudSave, cloudToken, getSyncCode, EMPRESA_SCOPES, YT_BACKEND, YT_CLIENT_ID, YT_REDIRECT, ytCanjear } from "./datos";
+import { accesoApi } from "./seguridad";
 import { almacenDe } from "./perfiles";
 import { empresaDe, perfilEnUso } from "./perfil_estado";
 
@@ -199,4 +200,59 @@ export function juntar(nube, local) {
   return { ...nube, carpetas: nube.carpetas.map(c => { const l = porId[c.id]; if (!l) return c;
     if (c.cola) return { ...c, resultado: c.resultado || l.resultado, drive: l.drive || c.drive };
     return { ...c, estado: l.estado || c.estado, resultado: l.resultado || c.resultado, error: l.error ?? c.error, drive: l.drive || c.drive }; }) };
+}
+
+/* (6-12, 4.47.4, él: «desde el móvil inicio sesión en MDM y Carental, pero pone que me vuelva a conectar con Google…
+ * inicio sesión con la cuenta de manugrraa y sigue dando error») VOLVER A ENTRAR CON GOOGLE EN UNA EMPRESA O UN NEGOCIO.
+ * Antes el botón pedía los permisos de YouTube (ytStartAuth) y el servidor lo tomaba como el canal de esa cuenta.
+ *  1) Sin Google: el servidor da la sesión que la empresa guardó con sus credenciales (/api/acceso «empresa_sesion»).
+ *  2) Si caducó (o se pide con Google): Google con Drive (EMPRESA_SCOPES) y el servidor comprueba que es la cuenta de la
+ *     empresa («empresa_reconectar»); si lo es, esa sesión nueva sustituye a la guardada y vale para todos los equipos.
+ * En la web Google vuelve con ?code=…&state=rs_empresa_rec y lo termina terminarReconexionEmpresa() (Principal.jsx). */
+const guardarSesionEmpresa = (yo, t) => {
+  const txt = JSON.stringify(t), emp = empresaDe(yo);
+  for (const id of new Set([yo, emp].filter(Boolean))) almacenDe(id).set("rds_yt_tokens", txt);
+  _completo = null;
+};
+export const esPerfilDeEmpresa = (id) => !!empresaDe(id || perfilEnUso());
+async function conGoogleEmpresa(yo, code) {
+  const t = await ytCanjear(code);
+  if (!t || !t.access_token) throw new Error("No se pudo completar el inicio de sesión con Google");
+  await accesoApi(YT_BACKEND, "empresa_reconectar", t.access_token, { perfil: yo, refresh_token: t.refresh_token || "" });
+  guardarSesionEmpresa(yo, t);
+  return { ok: true, conGoogle: true };
+}
+export async function reconectarEmpresa({ conGoogle = false, soloGuardada = false } = {}) {
+  const yo = perfilEnUso();
+  if (!empresaDe(yo)) throw new Error("Este perfil no es de una empresa");
+  if (!conGoogle) {
+    try {
+      const j = await accesoApi(YT_BACKEND, "empresa_sesion", null, { perfil: yo });
+      const g = j.google || {};
+      guardarSesionEmpresa(yo, { access_token: g.access_token, refresh_token: g.refresh_token || null, expires_at: Date.now() + (g.expires_in || 3600) * 1000 });
+      return { ok: true };
+    } catch (e) { if (soloGuardada) throw e; /* caducada o sin guardar: con Google */ }
+  }
+  const params = new URLSearchParams({ client_id: YT_CLIENT_ID, redirect_uri: YT_REDIRECT, response_type: "code", access_type: "offline",
+    scope: EMPRESA_SCOPES, include_granted_scopes: "false", prompt: "select_account consent", state: "rs_empresa_rec" });
+  const url = "https://accounts.google.com/o/oauth2/v2/auth?" + params.toString();
+  if (window.studioFS && window.studioFS.oauth) {
+    const ret = String(await window.studioFS.oauth(url, YT_REDIRECT, {}) || "");
+    const code = new URLSearchParams(ret.replace(/^[?#]/, "")).get("code");
+    if (!code) throw new Error("No se completó el inicio de sesión con Google");
+    return conGoogleEmpresa(yo, code);
+  }
+  try { sessionStorage.setItem("rs_empresa_rec", yo); } catch (e) {}
+  window.location.href = url;
+  return { ok: false, redirigiendo: true };
+}
+/** En la web, a la vuelta de Google (?state=rs_empresa_rec). null si la URL no es de esto. */
+export async function terminarReconexionEmpresa() {
+  const q = new URLSearchParams(window.location.search);
+  if (q.get("state") !== "rs_empresa_rec") return null;
+  const code = q.get("code");
+  let yo = null; try { yo = sessionStorage.getItem("rs_empresa_rec"); sessionStorage.removeItem("rs_empresa_rec"); } catch (e) {}
+  history.replaceState(null, "", window.location.pathname);
+  if (!code) throw new Error(q.get("error") ? "Google: " + q.get("error") : "No se completó el inicio de sesión con Google");
+  return conGoogleEmpresa(yo || perfilEnUso(), code);
 }
