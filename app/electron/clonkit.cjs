@@ -58,7 +58,10 @@ function lista() {
       for (const n of fs.readdirSync(abs).sort()) { if (n === "__pycache__" || n.endsWith(".pyc")) continue; ver(path.join(abs, n), rel + "/" + n); }
     } else out.push({ abs, rel, contenido: /\.(py|json|txt|md|cube)$/i.test(abs) && st.size < 2e6, tam: st.size });
   };
-  for (const f of ["clon.py", "config_clon.py", "perfil_carpetas.py", "clon", "Biblioteca/Fuentes", "Biblioteca/SFX/Carental"]) ver(path.join(CLON_ORIGEN, f), f);
+  for (const f of ["clon.py", "config_clon.py", "perfil_carpetas.py", "glosario.txt", "clon", "Biblioteca/Fuentes", "Biblioteca/SFX/Carental"]) ver(path.join(CLON_ORIGEN, f), f);
+  // (6-12, 4.47.5) y TODOS los scripts sueltos de la raíz (42_renderizar_sin_capcut.py, recortar.py…: el clon los carga con
+  // rutas.modulo / rutas.script). Sin ellos el Ordenador fallaba al exportar: «No such file … 42_renderizar_sin_capcut.py»
+  try { for (const n of fs.readdirSync(CLON_ORIGEN).sort()) if (/\.py$/i.test(n) && !["clon.py", "config_clon.py", "perfil_carpetas.py"].includes(n)) ver(path.join(CLON_ORIGEN, n), n); } catch (e) {}
   for (const c of cancionesCarental()) ver(path.join(CLON_ORIGEN, c), c.replace(/\\/g, "/"));
   // los logos de cada negocio: junto a su carpeta de brutos (Carental: «E:\A Trabajos\Carental La Carlota\Recursos\Logos»)
   const carpetas = require("./carpetas.cjs");

@@ -159,3 +159,5 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
      - Si lo es y la empresa tiene credenciales, esa sesión nueva sustituye a la guardada y vuelve a valer para todos los equipos.
   - La sesión se guarda en la empresa y en el negocio.
 - En la web, la vuelta de Google la termina `terminarReconexionEmpresa()` al cargar `Principal`.
+- **(4.47.5) El paquete lleva también todos los scripts sueltos de la raíz del clon** (`42_renderizar_sin_capcut.py`, `recortar.py`… unos 880 KB) y `glosario.txt`. El clon los carga con `rutas.modulo` / `rutas.script`. Sin ellos, «Coches a la carta BMW GT» falló en el Ordenador al preparar el vídeo («No such file … 42_renderizar_sin_capcut.py»).
+  - Comprobado en el portátil con una copia que solo tenía lo del paquete: cargan concesionario, random_editor, montaje, subtitulos, agente, brutos, cara y los scripts 42, recortar, 39 y 41.
