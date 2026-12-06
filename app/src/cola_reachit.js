@@ -145,6 +145,18 @@ function subirProgreso(n, token, c, nClips, est) {
   return () => clearInterval(t);
 }
 
+/** (4.47.7) El proyecto del RandomEditor de una carpeta montada aquí, a Drive. Devuelve { id, md5, fecha } o null. */
+const _subidoYa = {};
+async function subirProyecto(n, token, carpetaId, nombre) {
+  if (!window.studioFS || !window.studioFS.colaSubirProyecto) return null;
+  try {
+    const x = await window.studioFS.colaSubirProyecto(n.id, n.nombre, nombre, carpetaId, token);
+    if (x && x.ok) return { id: x.id, md5: x.md5, fecha: x.fecha };
+    if (x && x.error && !x.noEsta) anotar("cola: no se pudo subir a Drive el proyecto «" + nombre + "»: " + x.error);
+  } catch (e) {}
+  return null;
+}
+
 async function unaVuelta() {
   if (!window.studioFS || !window.studioFS.colaMontar) return;
   const yo = await miEquipoId();
@@ -163,6 +175,13 @@ async function unaVuelta() {
       const mia = x.cola.montador === yo && !(oc.montando && oc.montando.id === x.id);
       const vieja = x.cola.empezado && Date.now() - Date.parse(x.cola.empezado) > 3 * 3600000;
       if (mia || vieja) { try { est = await cambiarCarpeta(n.id, token, x.id, { estado: "en cola", error: null, cola: { ...x.cola, montador: null, progreso: null } }); anotar("cola: «" + x.nombre + "» se había quedado a medias: vuelve a la cola"); } catch (e) {} }
+    }
+    // (4.47.7) los que montó este equipo antes de que el proyecto viajase por Drive (las 4 de Carental del 6-12)
+    for (const x of est.carpetas || []) {
+      if (x.estado !== "montado" || !x.cola || x.cola.montador !== yo || !x.resultado || !x.resultado.proyecto || x.resultado.proyecto_drive || _subidoYa[x.id]) continue;
+      _subidoYa[x.id] = true;
+      const pd = await subirProyecto(n, token, x.id, x.resultado.proyecto);
+      if (pd) { try { est = await cambiarCarpeta(n.id, token, x.id, { resultado: { ...x.resultado, proyecto_drive: pd } }); anotar("cola: proyecto de «" + x.nombre + "» subido a Drive (para editarlo en otro equipo)"); } catch (e) {} }
     }
     if (!montanDe(est).includes(yo)) continue;                 // este equipo no monta este negocio
     // (5-12) las que fallaron porque el equipo no tenía el montaje («can't open file … clon.py») vuelven solas a la cola
@@ -204,8 +223,11 @@ async function unaVuelta() {
     if (r && (r.esperar || r.sinClon)) { await cambiarCarpeta(n.id, token2, c.id, { estado: "en cola", cola: { ...(otra.cola || {}), montador: null, progreso: null } }); return; }
     const fin = r && r.carpeta;
     const cola = { ...(otra.cola || {}), progreso: null, terminado: new Date().toISOString() };
+    // (4.47.7) su proyecto del RandomEditor, a Drive: así se edita desde cualquier equipo (antes solo existía en este)
+    let resultado = (fin && fin.resultado) || null;
+    if (r && r.ok && resultado && resultado.proyecto) { const pd = await subirProyecto(n, token2, c.id, resultado.proyecto); if (pd) resultado = { ...resultado, proyecto_drive: pd }; }
     await cambiarCarpeta(n.id, token2, c.id, r && r.ok
-      ? { estado: "montado", resultado: fin.resultado || null, error: null, cola }
+      ? { estado: "montado", resultado, error: null, cola }
       : { estado: "error", error: (r && r.error) || (fin && fin.error) || "El montaje no acabó", cola });
     if (r && r.ok) { try { await cambiarEst(n.id, token2, { tipo: "tiempo", tiempo: { seg: Math.round((Date.now() - inicio) / 1000), clips: c.clips.length, equipo: yo } }); } catch (e) {} }
     anotar("cola: «" + c.nombre + "» " + (r && r.ok ? "montado" : "con error: " + ((r && r.error) || (fin && fin.error) || "el montaje no acabó")));

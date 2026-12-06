@@ -8,7 +8,7 @@ import { aplicarCambio, conDriveCompleto, driveBrutos, driveCarpetas, driveCrear
 import { salidaGuardar, salidaLeer, subirNuevos } from "./salida_drive";
 import { cloudToken } from "./datos";
 import VideoDrive from "./ver_drive";
-import { mirarColaYa } from "./cola_reachit";
+import { mirarColaYa, miEquipoId } from "./cola_reachit";
 import { ColaMontaje } from "./cola_montaje";
 const { useState, useEffect, useMemo, useRef } = React;
 
@@ -437,6 +437,24 @@ export function BrutosView({ toast }) {
     if (!r || r.error) { toast("Drive: " + ((r && r.error) || "no se pudo bajar")); return false; }
     return true;
   };
+  // (6-12, 4.47.7, él: «los vídeos montados de Carental en el ordenador al darle a bajar clips y editar, no salen bien en el
+  // RandomEditor») el proyecto de un vídeo que montó OTRO equipo se trae de Drive, con las rutas de este; antes se abría
+  // por nombre uno de este PC (otro vídeo viejo con el mismo título) y salía en negro. Devuelve el nombre a abrir o null.
+  const traerProyecto = async (c) => {
+    const r = c.resultado || {};
+    const yo = await miEquipoId();
+    const deOtro = c.cola && c.cola.montador && yo && c.cola.montador !== yo;
+    if (!deOtro) return r.proyecto;
+    if (!r.proyecto_drive || !r.proyecto_drive.id) {
+      toast("El proyecto de «" + c.nombre + "» está en el equipo que lo montó: lo sube a Drive solo en cuanto esté encendido (en un par de minutos)");
+      return null;
+    }
+    const x = await window.studioFS.redTraerProyecto(perfilActual(), { id: c.id, clips: c.clips, resultado: r }, await cloudToken());
+    if (!x || x.error) { toast("No se pudo traer el proyecto: " + ((x && x.error) || "error")); return null; }
+    if (x.sinSitio && x.sinSitio.length) toast("Ojo: " + x.sinSitio.length + " archivo(s) del proyecto no están en este PC");
+    else if (x.voces && x.voces.quitadas) toast(x.voces.quitadas + " clip(s) van sin la voz mejorada (no se pudo rehacer aquí)");
+    return x.nombre;
+  };
   // (4.23.2) montarla a mano en el RandomEditor, sin IA: sus clips en orden en un proyecto nuevo (o el suyo, si ya existe)
   const montarEnEditor = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
@@ -561,6 +579,7 @@ export function BrutosView({ toast }) {
             : "Cada subcarpeta (una grabación) sale como un grupo. Nada se descarga hasta que mandas a montar una carpeta: entonces el PC baja solo sus clips."} 🗑 manda una carpeta a la papelera de Drive (se recupera durante 30 días).</div>
         </div>)}
       {subiendo && subiendo.id === "bajando" && <div style={{ fontSize: 12.5, color: "var(--gold)" }}>Bajando de Drive para montar… {Math.round((subiendo.fraccion || 0) * 100)} %</div>}
+      {subiendo && subiendo.id === "proyecto" && <div style={{ fontSize: 12.5, color: "var(--gold)" }}>{subiendo.texto || "Preparando el proyecto"}…</div>}
 
       {tarea && tarea.args[0] === "brutosmontar" && <PanelTarea tarea={tarea} onCerrar={cerrarTarea} />}
 
@@ -698,7 +717,7 @@ export function BrutosView({ toast }) {
                     </span>); })}
                   {c.clips.length > 8 && <span style={{ fontSize: 11, color: "var(--text-3)", alignSelf: "center" }}>+{c.clips.length - 8}</span>}
                 </div>}
-                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} bajarClips={negocio && enPC ? bajarClips : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
+                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}
               </div>);
@@ -727,7 +746,7 @@ export function BrutosView({ toast }) {
 }
 
 // (30-11) «preparando» le llega por props: en la 4.19.0 se usaba sin pasarlo y al abrir una carpeta la app se quedaba en negro
-function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
+function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, traerProyecto, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
   const [nota, setNota] = useState(c.nota || "");
   const [tit, setTit] = useState({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" });
   const [nomC, setNomC] = useState(c.nombre || "");   // (30-11) antes se guardaba en la nube con cada letra
@@ -742,8 +761,14 @@ function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, toast, ponerCar
   const mirarPc = () => { if (bajarClips && r && window.studioFS.colaClipsPc) window.studioFS.colaClipsPc(perfilActual(), c.clips).then(setEnPc).catch(() => {}); };
   useEffect(mirarPc, [c.id, !!r, c.clips.length]);
   const editar = async () => {
-    if (enPc && enPc.faltan > 0 && bajarClips) { setBajando(true); const ok = await bajarClips(c); setBajando(false); mirarPc(); if (!ok) return; }
-    window.studioFS.abrirEditor({ proyecto: r.proyecto });
+    if (bajando) return;
+    setBajando(true);
+    try {
+      if (enPc && enPc.faltan > 0 && bajarClips) { const ok = await bajarClips(c); mirarPc(); if (!ok) return; }
+      const nombre = traerProyecto ? await traerProyecto(c) : r.proyecto;   // (4.47.7) el del equipo que lo montó
+      if (!nombre) return;
+      window.studioFS.abrirEditor({ proyecto: nombre });
+    } finally { setBajando(false); }
   };
   const vistoBueno = async () => {
     if (!confirm("¿Visto bueno a «" + c.nombre + "»?\n\nSe borran de este PC sus " + enPc.bajados + " clips bajados de Drive (" + enPc.mb + " MB). En Drive siguen. Si luego quieres retocarlo, «Editar en el RandomEditor» los vuelve a bajar.")) return;
@@ -817,7 +842,7 @@ function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, toast, ponerCar
             <button onClick={() => window.studioFS.clonAbrir(r.mp4)} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Ver vídeo</button>
             <button onClick={editar} disabled={bajando} style={{ ...boton(true), padding: "6px 10px", fontSize: 12, opacity: bajando ? .6 : 1 }}
               title="Todo suelto en su línea de tiempo: cortes, planos, fichas, subtítulos, música y SFX. «Exportar vídeo» rehace este mismo archivo. Si faltan sus clips en este PC, los baja antes de Drive">
-              {bajando ? "Bajando los clips…" : enPc && enPc.faltan > 0 ? "Bajar los clips y editar" : "Editar en el RandomEditor"}</button>
+              {bajando ? (enPc && enPc.faltan > 0 ? "Bajando los clips…" : "Preparando el proyecto…") : enPc && enPc.faltan > 0 ? "Bajar los clips y editar" : "Editar en el RandomEditor"}</button>
             <button onClick={() => window.studioFS.clonAbrir(r.mp4.replace(/[\\/][^\\/]+$/, ""))} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Abrir carpeta</button>
             {drive && <button onClick={() => subirDrive(c.id)} disabled={!!subiendo} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>
               {subiendo ? `Subiendo ${Math.round((subiendo.fraccion || 0) * 100)} %` : c.drive ? "Volver a subir a Drive" : "Subir a Drive"}</button>}

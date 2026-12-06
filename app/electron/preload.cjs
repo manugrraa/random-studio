@@ -210,6 +210,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   brutosCambiar: (cambio) => ipcRenderer.invoke("brutos-cambiar", cambio),
   brutosDriveSubir: (id, token, perfil) => ipcRenderer.invoke("brutos-drive-subir", id, token, perfil),
   brutosDriveBajar: (token, items) => ipcRenderer.invoke("brutos-drive-bajar", token, items),
+  colaSubirProyecto: (perfil, perfilNombre, nombre, carpetaId, token) => ipcRenderer.invoke("cola-subir-proyecto", perfil, perfilNombre, nombre, carpetaId, token),   // (4.47.7) el proyecto montado, a Drive
+  redTraerProyecto: (perfil, carpeta, token) => ipcRenderer.invoke("red-traer-proyecto", perfil, carpeta, token),   // (4.47.7) y traerlo al equipo que edita
   colaClipsPc: (perfil, rels) => ipcRenderer.invoke("cola-clips-pc", perfil, rels),              // (4.23.1) clips de una carpeta en este PC
   colaVistoBueno: (perfil, nombre, rels) => ipcRenderer.invoke("cola-visto-bueno", perfil, nombre, rels),   // (29-11) ReachIt: bajar los clips de una carpeta antes de montarla
   brutosDriveCarpeta: (token, perfil) => ipcRenderer.invoke("brutos-drive-carpeta", token, perfil),

@@ -165,3 +165,16 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
   - `brutos.jsx` leía el estado del negocio solo al abrir Brutos. En el portátil la cola se quedaba congelada: el Ordenador salía «apagado, visto hace 14 min» y había montadas que seguían «esperando turno».
   - Ahora se vuelve a leer de la nube cada 20 s mientras se ve, y al volver a la ventana o a la pestaña.
   - Solo lee (~14 KB) y no sube nada, para no gastar la cuota de Supabase.
+- **(4.47.7) El proyecto montado viaja por Drive al equipo que lo edita** (`electron/proyecto_viaje.cjs`). Él: «los vídeos montados de Carental en el ordenador al darle a bajar clips y editar, no salen bien en el RandomEditor».
+  - Causa: el proyecto (JSON del RandomEditor) solo existía en el equipo que montó. «Editar» abría por nombre uno de ESTE PC: en el portátil, un «Carental - Black Friday» viejo del 29-11, con otros clips ya borrados, así que salía en negro.
+  - El montador, al acabar, sube el proyecto a Drive en `RandomStudio/<negocio> - .Proyectos/<id carpeta>.json`, con `_origen` (sus carpetas, clon y recursos). La cola apunta `resultado.proyecto_drive {id, md5, fecha}`.
+    - Los ya montados antes de la 4.47.7 los sube el montador en la siguiente vuelta de la cola.
+  - Al dar a «Editar» en un equipo que NO es `cola.montador`, `red-traer-proyecto` hace esto:
+    1. Baja el proyecto.
+    2. Cambia cada raíz del otro equipo por la de este (bruto, biblioteca, trabajo, listos, clon, recursos). Si un clip no casa, lo busca por su ruta relativa.
+    3. Rehace la voz mejorada (`redvozproc`, mismos ajustes). Si no puede, quita la voz mejorada de ese clip y suena con su audio original, nunca mudo.
+    4. Lo guarda sin pisar ninguno de aquí: «Nombre (2)» si ya existe.
+  - El registro está en `<datos del perfil>/proyectos_traidos.json`. La siguiente vez abre la copia de aquí, con sus retoques. Un montaje nuevo solo la pisa si no la había tocado.
+  - Si el proyecto aún no está en Drive (el montador apagado o sin la 4.47.7), avisa en vez de abrir otro.
+  - Probado en el portátil con dos proyectos reales disfrazados con rutas de otro equipo: vuelven idénticos. La voz se rehace y, sin el clip, se quita.
+  - Falta aún: «Ver vídeo» y «Abrir carpeta» de un vídeo montado en otro equipo apuntan al mp4 de ESE equipo.
