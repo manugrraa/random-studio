@@ -1252,6 +1252,7 @@ if (process.env.STUDIO_CAPTURA) ipcMain.handle("prueba-perfil", async (e, accion
   return [...propio.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, ms]) => [k, Math.round(ms)]);
 });          // (16/11) RandomEditor: el sonido del visor en trozos para el reloj de Web Audio
 require("./cola.cjs");           // (29-11) ReachIt: el montador de la cola de los negocios
+require("./proyecto_viaje.cjs");  // (6-12, 4.47.7) el proyecto montado viaja por Drive al equipo que lo edita
 require("./redes.cjs");          // (5/11) Instagram y TikTok: preparar y subir la copia del vídeo
 require("./vigilante.cjs");      // (5/11) vigilante de seguridad: Defender, TeamViewer, Tailscale y escritorio remoto
 require("./recopilaciones.cjs"); // (5/11) recopilaciones de 12 historias: grupo, ideas, intro/outro, miniatura y montaje
