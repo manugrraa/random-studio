@@ -228,7 +228,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   onMovilGuardado: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("movil-guardado", f); return () => ipcRenderer.removeListener("movil-guardado", f); },
   onEditorMovilCambio: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("editor-movil-cambio", f); return () => ipcRenderer.removeListener("editor-movil-cambio", f); },
   colaClipsPc: (perfil, rels) => ipcRenderer.invoke("cola-clips-pc", perfil, rels),              // (4.23.1) clips de una carpeta en este PC
-  colaVistoBueno: (perfil, nombre, rels) => ipcRenderer.invoke("cola-visto-bueno", perfil, nombre, rels),   // (29-11) ReachIt: bajar los clips de una carpeta antes de montarla
+  colaVistoBueno: (perfil, nombre, rels) => ipcRenderer.invoke("cola-visto-bueno", perfil, nombre, rels),
+  colaBajarClips: (perfil, token, items) => ipcRenderer.invoke("cola-bajar-clips", perfil, token, items),   // (4.48.1) para el RandomEditor del móvil   // (29-11) ReachIt: bajar los clips de una carpeta antes de montarla
   brutosDriveCarpeta: (token, perfil) => ipcRenderer.invoke("brutos-drive-carpeta", token, perfil),
   terminadosLista: () => ipcRenderer.invoke("terminados-lista"),
   // (4-12, 4.44.0) lo mismo, con OTRO perfil (la subida de fondo de un negocio aunque la ventana esté en otro perfil)

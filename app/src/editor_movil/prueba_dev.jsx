@@ -15,6 +15,7 @@ function crearApi(paquete) {
   const doc = { paquete: { version: 1, fecha: ahora(), equipo: eq, nombre: paquete.nombre, proyecto: paquete.proyecto, medios, subsInfo: paquete.subsInfo, faltan: [], formato: paquete.formato, dur: paquete.dur }, edicion: null };
   const ind = { v: 1, proyectos: { [paquete.id]: { id: paquete.id, nombre: paquete.nombre, equipo: eq, fecha: ahora(), version: 1, dur: paquete.dur, formato: paquete.formato, mini: paquete.mini } },
     nuevos: {}, pcs: { pc1: { nombre: "Portátil", visto: ahora() } } };
+  if (new URLSearchParams(location.search).get("faltan")) ind.proyectos[paquete.id].faltan = 2;   // (?faltan=1: como los del Portátil)
   let fechaI = Date.now();
   const tocado = () => { fechaI = Date.now(); };
   window.__pruebaMovil = { doc, ind };
@@ -38,6 +39,17 @@ function crearApi(paquete) {
     leerProyecto: async () => copia(doc),
     cambiarEntrada: async (id, f) => { const e = ind.proyectos[id] || { id }; ind.proyectos[id] = typeof f === "function" ? (f(copia(e)) || e) : { ...e, ...f }; tocado(); },
     cambiarProyecto: async (id, f) => { const n = f(copia(doc)); Object.assign(doc, n); },
+    // el PC de mentira atiende lo pedido: si tiene ese proyecto, lo «prepara» en 3 s; si no, error
+    pedir: async (q) => {
+      ind.piden = { ...(ind.piden || {}), [q.id]: q }; tocado();
+      setTimeout(() => { ind.piden[q.id] = { ...q, estado: "preparando", por: "pc1" }; tocado(); }, 1000);
+      setTimeout(() => {
+        const e = Object.values(ind.proyectos).find(x => x.nombre === q.nombre);
+        ind.piden[q.id] = e ? { ...ind.piden[q.id], estado: "hecho", proyecto: e.id } : { ...ind.piden[q.id], estado: "error", error: "El PC «Portátil» no tiene el proyecto «" + q.nombre + "»" };
+        if (e) e.faltan = 0;
+        tocado();
+      }, 4000);
+    },
   };
 }
 
@@ -51,7 +63,7 @@ export default function PruebaMovil() {
   if (!api) return null;
   return <>
     {!abierto && <button style={{ margin: 30 }} onClick={() => setAbierto(true)}>Abrir el RandomEditor</button>}
-    {abierto && <EditorMovil perfil="prueba" nombrePerfil="Carental" api={api} onCerrar={() => setAbierto(false)} toast={(t) => { setAviso(t); setTimeout(() => setAviso(""), 2500); }}/>}
+    {abierto && <EditorMovil perfil="prueba" abrir={new URLSearchParams(location.search).get("abrir") ? { nombre: new URLSearchParams(location.search).get("abrir"), equipo: "pc1" } : null}nombrePerfil="Carental" api={api} onCerrar={() => setAbierto(false)} toast={(t) => { setAviso(t); setTimeout(() => setAviso(""), 2500); }}/>}
     {aviso && <div style={{ position: "fixed", left: 12, right: 12, bottom: 90, zIndex: 5000, background: "#222", color: "#fff", padding: 10, borderRadius: 10, fontSize: 13 }}>{aviso}</div>}
   </>;
 }

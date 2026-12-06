@@ -254,6 +254,22 @@ async function darVuelta() {
   ocupadoVuelta = false;
 }
 /** Mirar la cola ya (al activar un equipo o mandar algo a montar), sin esperar al minuto. */
+/** (4.48.1) Los clips en Drive de la carpeta de un negocio que dio ese proyecto, para volver a bajarlos a este PC (el
+ *  RandomEditor del móvil pide un vídeo cuyos clips ya se borraron de aquí con el visto bueno). { token, items } o null. */
+export async function clipsEnDrive(perfilId, nombreProyecto) {
+  const n = PERFILES.find(p => p.id === perfilId && p.tipo === "negocio");
+  if (!n) return null;
+  const token = await tokenDeEmpresa(n.padre);
+  if (!token) return null;
+  const est = await leer(n.id, token);
+  if (!est || !est.drive || !est.drive.id) return null;
+  const c = (est.carpetas || []).find(x => x.resultado && x.resultado.proyecto === nombreProyecto);
+  if (!c) return null;
+  const { driveBrutos } = await import("./brutos_drive");
+  const porRel = {}; (await driveBrutos(est.drive.id, token)).forEach(d => d.brutos.forEach(b => { porRel[b.rel] = b; }));
+  return { token, items: (c.clips || []).map(r => porRel[r]).filter(Boolean).map(b => ({ id: b.driveId, rel: b.rel, bytes: b.bytes })) };
+}
+
 export function mirarColaYa() { if (window.studioFS && window.studioFS.colaMontar) { for (const k in _visto) delete _visto[k]; setTimeout(darVuelta, 300); } }
 /** Arranca la vuelta de cada minuto (en todos los PCs; solo monta si el negocio tiene este equipo en su lista). */
 export function iniciarCola() {

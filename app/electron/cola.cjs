@@ -157,6 +157,13 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
   } finally { enMarcha = null; }
 });
 
+/** (4.48.1) Vuelve a bajar de Drive los clips de un vídeo ya montado (para el RandomEditor del móvil): a la carpeta de
+ *  brutos de ese perfil, con su misma ruta; los que ya están no se bajan, y se apuntan para borrarse con el visto bueno. */
+ipcMain.handle("cola-bajar-clips", async (e, perfil, token, items) => {
+  try { await bajar(perfil, token, Array.isArray(items) ? items : [], () => {}); return { ok: true }; }
+  catch (x) { return { error: x.message }; }
+});
+
 /** Los clips de una carpeta en ESTE PC: cuántos faltan y cuántos bajó de Drive (y se pueden borrar con el visto bueno). */
 ipcMain.handle("cola-clips-pc", async (e, perfil, rels) => {
   const raiz = carpetas.carpetasDe(perfil).bruto;
