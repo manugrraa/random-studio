@@ -144,7 +144,7 @@ export function ChecklistsView({ toast }) {
         <div style={{ fontSize: 13.5, lineHeight: 1.45, color: i.hecho ? "var(--text-3)" : "var(--text)", textDecoration: i.hecho ? "line-through" : "none", wordBreak: "break-word" }}>{i.texto}</div>
         <div style={{ fontSize: 11, color: "var(--text-3)" }}>{[i.de && i.de !== "manu" ? "de " + i.de.charAt(0).toUpperCase() + i.de.slice(1) : "", new Date(i.hecho ? (i.hechoEn || i.cambio) : i.creado).toLocaleDateString("es-ES", { day: "numeric", month: "short" })].filter(Boolean).join(" · ")}</div>
       </div>
-      <button onClick={() => hacer([{ op: "quitar", apartado: ap, id: i.id }], "Punto quitado")} title="Quitar" style={{ fontSize: 14, color: "var(--text-3)", flex: "none", padding: "0 4px" }}>✕</button>
+      <button onClick={() => hacer([{ op: "quitar", apartado: ap, id: i.id }], "Punto quitado")} title="Quitar" className="rs-toque" style={{ fontSize: 14, color: "var(--text-3)", flex: "none", padding: "0 4px" }}>✕</button>
     </div>);
   return (
     <div style={{ display: "flex", gap: 14, alignItems: "flex-start", flexWrap: "wrap" }}>

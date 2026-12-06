@@ -35,7 +35,7 @@ const SECCIONES = [
   { id: "almacen", icono: Icons.cloud, titulo: "Almacenamiento", ayuda: "Qué ocupa cada cosa, archivar en Drive y borrar", escritorio: true },
   { id: "seguridad", icono: Icons.shield, titulo: "Seguridad", ayuda: "Este equipo y sus permisos" },
   { id: "datos", icono: Icons.download, titulo: "Datos y copias", ayuda: "Exportar, importar y restablecer" },
-  { id: "atajos", icono: Icons.tasks, titulo: "Atajos de teclado", ayuda: "Todas las teclas rápidas" },
+  { id: "atajos", teclado: true, icono: Icons.tasks, titulo: "Atajos de teclado", ayuda: "Todas las teclas rápidas" },
 ];
 
 const Interruptor = ({ on, onClick }) => (
@@ -102,7 +102,8 @@ export function ConfigView({ modulos, goals, setGoals, theme, setTheme, cardsExp
   const [colorMes, setColorMesCfg] = useState(()=>{ try { return localStorage.getItem("rds_obj_color_mes")!=="0"; } catch(e){ return true; } });
   const [carpeta, setCarpeta] = useState(()=>{ try { return localStorage.getItem("rds_video_folder")||""; } catch(e){ return ""; } });
   const esEscritorio = !!(typeof window!=="undefined" && window.studioFS);
-  const secciones = SECCIONES.filter(x => (!x.escritorio || esEscritorio) && (!x.empresa || tipoPerfil() === "empresa"));
+  const tactil = !esEscritorio && typeof window!=="undefined" && window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches;   // (4.49.0) móvil/tablet: sin teclado, «Atajos» no pinta nada
+  const secciones = SECCIONES.filter(x => (!x.escritorio || esEscritorio) && (!x.teclado || !tactil) && (!x.empresa || tipoPerfil() === "empresa"));
   const [sec, setSec0] = useState(()=>{ try { const v = localStorage.getItem("rds_config_seccion"); return secciones.some(x=>x.id===v) ? v : "cuenta"; } catch(e){ return "cuenta"; } });
   const setSec = (v) => { setSec0(v); try { localStorage.setItem("rds_config_seccion", v); } catch(e){} };
   const fileRef = useRef(null);
@@ -258,6 +259,7 @@ const normal = t => (t||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""
 export function GlobalSearch({videos, formats, onOpen, secciones=[], onIr}) {
   const [q, setQ] = useState("");
   const [focus, setFocus] = useState(false);
+  const [movil, setMovil] = useState(false);   // (4.49.0) en el móvil: una lupa en la cabecera que abre el buscador a todo el ancho
   const boxRef = useRef(null);
   const inputRef = useRef(null);
   useEffect(()=>{
@@ -271,7 +273,7 @@ export function GlobalSearch({videos, formats, onOpen, secciones=[], onIr}) {
     return secciones.filter(x=>normal(x.label).includes(t)).slice(0,4);
   },[q, secciones]);
   useEffect(()=>{
-    const fn = (e)=>{ if(boxRef.current && !boxRef.current.contains(e.target)) setFocus(false); };
+    const fn = (e)=>{ if(boxRef.current && !boxRef.current.contains(e.target)){ setFocus(false); setMovil(false); } };
     document.addEventListener("mousedown", fn);
     return ()=>document.removeEventListener("mousedown", fn);
   },[]);
@@ -280,18 +282,19 @@ export function GlobalSearch({videos, formats, onOpen, secciones=[], onIr}) {
     if(t.length<2) return [];
     return videos.filter(v=>(v.title||"").toLowerCase().includes(t)).slice(0,8);
   },[q, videos]);
-  const abrir = (v)=>{ onOpen(v); setQ(""); setFocus(false); };
-  const ir = (x)=>{ onIr(x.id); setQ(""); setFocus(false); inputRef.current && inputRef.current.blur(); };
-  return (
-    <div ref={boxRef} className="global-search" style={{position:"relative"}}>
+  const abrir = (v)=>{ onOpen(v); setQ(""); setFocus(false); setMovil(false); };
+  const ir = (x)=>{ onIr(x.id); setQ(""); setFocus(false); setMovil(false); inputRef.current && inputRef.current.blur(); };
+  return (<>
+    <button className="rs-icon-btn global-search-lupa" title="Buscar" onClick={()=>{ setMovil(true); inputRef.current && inputRef.current.focus(); }}>{Icons.search}</button>
+    <div ref={boxRef} className={"global-search"+(movil?" abierta":"")} style={{position:"relative"}}>
       <span style={{position:"absolute",left:11,top:"50%",transform:"translateY(-50%)",color:"var(--text-3)",display:"flex",pointerEvents:"none"}}>{Icons.search}</span>
       <input ref={inputRef} value={q} onChange={e=>setQ(e.target.value)} onFocus={()=>setFocus(true)}
         onKeyDown={e=>{
           if(e.key==="Enter" && secs[0]) ir(secs[0]);
           else if(e.key==="Enter" && res[0]) abrir(res[0]);
-          if(e.key==="Escape"){ setQ(""); setFocus(false); e.currentTarget.blur(); }
+          if(e.key==="Escape"){ setQ(""); setFocus(false); setMovil(false); e.currentTarget.blur(); }
         }}
-        placeholder="Buscar… (Ctrl+K)"
+        placeholder={movil ? "Buscar vídeos o apartados…" : "Buscar… (Ctrl+K)"}
         style={{
           width: focus?250:170, transition:"width .18s ease, border-color .15s",
           background:"var(--bg-2)", border:"1px solid "+(focus?"var(--border-gold)":"var(--border)"),
@@ -332,6 +335,6 @@ export function GlobalSearch({videos, formats, onOpen, secciones=[], onIr}) {
         </div>
       )}
     </div>
-  );
+  </>);
 }
 

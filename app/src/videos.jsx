@@ -37,7 +37,7 @@ export function VideoCardBase({v, onOpen, onDragStart, onDragEnd, compact, forma
       data-drop="card" data-dropval={v.id}
       onDragStart={e=>onDragStart(e,v)} onDragEnd={onDragEnd}
       onDragOver={e=>{e.preventDefault(); e.stopPropagation();}}
-      onDrop={e=>{e.preventDefault(); e.stopPropagation(); if(dnd.moveBefore && dnd.dragId && dnd.dragId!==v.id) dnd.moveBefore(dnd.dragId, v.id);}}
+      onDrop={e=>{e.preventDefault(); e.stopPropagation(); if(dnd.moveBefore && dnd.dragId && dnd.dragId!==v.id){ const col = e.currentTarget.parentElement && e.currentTarget.parentElement.closest('[data-drop="status"]'); dnd.moveBefore(dnd.dragId, v.id, col ? { status: col.getAttribute("data-dropval") } : null); }}}
       onTouchStart={e=>touchDrag.onStart(e, v, ref.current)}
       onTouchMove={e=>touchDrag.onMovePre(e)}
       onTouchEnd={()=>touchDrag.onEndPre()}

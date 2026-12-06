@@ -603,7 +603,8 @@ export function BrutosView({ toast }) {
 
       {dias && !dias.length && !cargando && (
         <div style={{ padding: "18px 20px", border: "1px dashed var(--border)", borderRadius: 14, color: "var(--text-2)", fontSize: 13.5, lineHeight: 1.6 }}>
-          No hay brutos en <b>{raiz}</b>. Elige la carpeta de tus brutos: cada subcarpeta (una grabación) sale aquí con sus vídeos.
+          {enPC ? <>No hay brutos en <b>{raiz}</b>. Elige la carpeta de tus brutos: cada subcarpeta (una grabación) sale aquí con sus vídeos.</>
+            : <>No hay brutos todavía. Cuando se elija la carpeta de Drive de los brutos (arriba, o desde el PC), cada grabación saldrá aquí con sus vídeos.</>}
           {enPC && <div style={{ marginTop: 10 }}><button onClick={elegirRaiz} style={boton(true)}>Elegir carpeta de brutos</button></div>}</div>)}
 
       {estrecho && <div style={{ display: "flex", gap: 6 }}>
@@ -721,7 +722,7 @@ export function BrutosView({ toast }) {
             return (
               <div key={c.id} style={{ border: "1px solid " + (abiertaEsta ? "rgba(212,175,55,0.6)" : "var(--border)"), borderRadius: 12, background: "var(--card-2)" }}>
                 <div onClick={() => setAbierta(a => a === c.id ? null : c.id)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", cursor: "pointer" }}>
-                  {c.resultado && c.resultado.miniatura
+                  {c.resultado && c.resultado.miniatura && window.studioFS   /* (4.49.0) la miniatura está en el disco del PC: en el móvil, el recuadro */
                     ? <img src={fileUrl(c.resultado.miniatura)} alt="" style={{ width: 34, height: 60, objectFit: "cover", borderRadius: 6 }} />
                     : <div style={{ width: 34, height: 60, borderRadius: 6, background: "var(--bg-2)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)" }}>▤</div>}
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -857,7 +858,7 @@ function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, traerProyecto, 
       {r && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
           <div style={{ display: "flex", gap: 10 }}>
-            {r.miniatura && <img src={fileUrl(r.miniatura)} alt="" style={{ width: 70, aspectRatio: "9/16", objectFit: "cover", borderRadius: 8 }} />}
+            {r.miniatura && window.studioFS && <img src={fileUrl(r.miniatura)} alt="" style={{ width: 70, aspectRatio: "9/16", objectFit: "cover", borderRadius: 8 }} />}
             <div style={{ fontSize: 12.5, lineHeight: 1.5, minWidth: 0 }}>
               <b>{r.titulo}</b> · {mmss(r.dur)}<div style={{ color: "var(--text-3)", fontSize: 11.5 }}>{r.fecha}</div>
               {r.notas && <div style={{ color: "var(--text-2)", marginTop: 4 }}>{r.notas}</div>}
@@ -871,7 +872,7 @@ function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, traerProyecto, 
               title="Todo suelto en su línea de tiempo: cortes, planos, fichas, subtítulos, música y SFX. «Exportar vídeo» rehace este mismo archivo. Si faltan sus clips en este PC, los baja antes de Drive">
               {bajando ? (enPc && enPc.faltan > 0 ? "Bajando los clips…" : "Preparando el proyecto…") : enPc && enPc.faltan > 0 ? "Bajar los clips y editar" : "Editar en el RandomEditor"}</button>
             {window.studioFS && <button onClick={() => window.studioFS.clonAbrir(r.mp4.replace(/[\\/][^\\/]+$/, ""))} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Abrir carpeta</button>}
-            {drive && <button onClick={() => subirDrive(c.id)} disabled={!!subiendo} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>
+            {drive && window.studioFS && <button onClick={() => subirDrive(c.id)} disabled={!!subiendo} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>
               {subiendo ? `Subiendo ${Math.round((subiendo.fraccion || 0) * 100)} %` : c.drive ? "Volver a subir a Drive" : "Subir a Drive"}</button>}
             {c.drive && c.drive.carpeta && <a href={c.drive.carpeta} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)", alignSelf: "center" }}>Ver en Drive</a>}
           </div>

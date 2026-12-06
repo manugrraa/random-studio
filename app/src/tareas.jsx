@@ -36,7 +36,7 @@ export function TaskRow({ t, onToggle, onDelete, onSetDue, onEditTitle, onToggle
   const tend = () => {
     if(swipe.current.horiz){
       if(swipeX <= -70) onToggle(t.id);        // izquierda → completar / desmarcar
-      else if(swipeX >= 70) onDelete(t.id);    // derecha → eliminar
+      else if(swipeX >= 95 && window.confirm("¿Eliminar la tarea «"+(t.title||"")+"»?")) onDelete(t.id);    // derecha → eliminar (4.49.0: más recorrido y pregunta; con el dedo se hacía sin querer)
     }
     setSwipeX(0); swipe.current={x0:0,y0:0,active:false,horiz:false};
   };
@@ -77,20 +77,20 @@ export function TaskRow({ t, onToggle, onDelete, onSetDue, onEditTitle, onToggle
             )}
           </div>
           {!isDone && (
-            <button onClick={()=>onToggleUrgent(t.id)} title={t.urgent?"Quitar urgente":"Marcar como urgente"} style={{
+            <button onClick={()=>onToggleUrgent(t.id)} title={t.urgent?"Quitar urgente":"Marcar como urgente"} className="rs-toque" style={{
               color: t.urgent?"var(--gold)":"var(--text-3)", display:"flex",padding:4,borderRadius:6,flexShrink:0,transition:"color .15s"
             }} onMouseEnter={e=>e.currentTarget.style.color="var(--gold)"} onMouseLeave={e=>e.currentTarget.style.color=t.urgent?"var(--gold)":"var(--text-3)"}>
               {Icons.flag}
             </button>
           )}
           {!isDone && (
-            <button onClick={openEditor} title="Editar tarea (nombre y hora)" style={{
+            <button onClick={openEditor} title="Editar tarea (nombre y hora)" className="rs-toque" style={{
               color: editing?"var(--gold)":"var(--text-3)", display:"flex",padding:4,borderRadius:6,flexShrink:0,transition:"color .15s"
             }} onMouseEnter={e=>e.currentTarget.style.color="var(--gold)"} onMouseLeave={e=>e.currentTarget.style.color=editing?"var(--gold)":"var(--text-3)"}>
               {Icons.edit}
             </button>
           )}
-          <button onClick={()=>onDelete(t.id)} title="Eliminar tarea" style={{color:"var(--text-3)",display:"flex",padding:4,borderRadius:6,flexShrink:0,transition:"color .15s"}}
+          <button onClick={()=>onDelete(t.id)} title="Eliminar tarea" className="rs-toque" style={{color:"var(--text-3)",display:"flex",padding:4,borderRadius:6,flexShrink:0,transition:"color .15s"}}
             onMouseEnter={e=>e.currentTarget.style.color="var(--red)"} onMouseLeave={e=>e.currentTarget.style.color="var(--text-3)"}>
             {Icons.trash}
           </button>
@@ -306,10 +306,10 @@ export function DailyRow({ t, isDone, overdue, late, onToggle, onDelete, onEdit 
           )}
         </div>
         {!isDone && (
-          <button onClick={open} title="Editar tarea diaria" style={{color:editing?"var(--gold)":"var(--text-3)",display:"flex",padding:4,borderRadius:6,flexShrink:0}}
+          <button onClick={open} title="Editar tarea diaria" className="rs-toque" style={{color:editing?"var(--gold)":"var(--text-3)",display:"flex",padding:4,borderRadius:6,flexShrink:0}}
             onMouseEnter={e=>e.currentTarget.style.color="var(--gold)"} onMouseLeave={e=>e.currentTarget.style.color=editing?"var(--gold)":"var(--text-3)"}>{Icons.edit}</button>
         )}
-        <button onClick={()=>onDelete(t.id)} title="Eliminar tarea diaria" style={{color:"var(--text-3)",display:"flex",padding:4,borderRadius:6,flexShrink:0}}
+        <button onClick={()=>onDelete(t.id)} title="Eliminar tarea diaria" className="rs-toque" style={{color:"var(--text-3)",display:"flex",padding:4,borderRadius:6,flexShrink:0}}
           onMouseEnter={e=>e.currentTarget.style.color="var(--red)"} onMouseLeave={e=>e.currentTarget.style.color="var(--text-3)"}>{Icons.trash}</button>
       </div>
       {editing && !isDone && (

@@ -10,6 +10,8 @@ import { EntradaApp } from "./entrada_app";
 import { FitEntrada } from "./fit/entrada";   // (2-12) RandomFit compartido: Manu como siempre; los demás, con su Google   // (1-12) RandomCash y RandomFit, aparte: sin pantalla de perfiles
 import { PERFILES, PantallaBloqueo, PantallaPerfiles, comprobarAcceso, entrarEnPerfil, usarPerfilPuesto, esSegundaVentana, perfilPrincipal, perfilSegundaGuardado, olvidarPerfilSegunda, fotoPerfil } from "./perfiles";
 import { AvisoActualizacion, publicarSiToca } from "./actualizar";
+import { ponerRedMovil } from "./red_movil";   // (4.49.0) en el móvil, lo del PC que se escape avisa en vez de no hacer nada
+ponerRedMovil();
 import { iniciarActualizarWeb } from "./actualizar_web";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
 import { iniciarCola } from "./cola_reachit";
@@ -32,9 +34,10 @@ try {
 // v3.14: la misma página sirve a las dos ventanas; la del RandomEditor se abre con #editor
 // v3.21: antes de la app, la pantalla para elegir perfil (canal)
 // v3.30: el servidor decide qué cuentas puede abrir este equipo (las pendientes salen con candado)
-const esEditor = location.hash === "#editor";
+// (4.49.0) las ventanas propias del escritorio (#editor, #randomchat) en el móvil se quedaban en blanco: allí, la app normal
+const esEditor = location.hash === "#editor" && !!window.studioFS;
 // 2/11: el RandomChat también en su propia ventana (#randomchat)
-const esChat = location.hash === "#randomchat";
+const esChat = location.hash === "#randomchat" && !!window.studioFS;
 // 30-11: RandomCash (sus cuentas). En el PC, su ventana (#cash); en el móvil, cash.html (su propio icono). Tras volver de
 // Google (que siempre vuelve a la raíz), sessionStorage recuerda que se estaba entrando en RandomCash.
 let esCash = location.hash === "#cash" || /cash\.html$/i.test(location.pathname);

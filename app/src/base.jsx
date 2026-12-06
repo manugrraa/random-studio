@@ -307,7 +307,11 @@ export const touchDrag = {
       if(kind==="date" && dnd.moveToDate) dnd.moveToDate(id, val);
       else if(kind==="status" && dnd.moveToStatus) dnd.moveToStatus(id, val);
       else if(kind==="unassign" && dnd.moveToUnassign) dnd.moveToUnassign(id);
-      else if(kind==="card" && dnd.moveBefore) dnd.moveBefore(id, val);
+      else if(kind==="card" && dnd.moveBefore){
+        // (4.49.0) En el tablero, soltar encima de una tarjeta = esa columna (no copiar ni borrar la fecha de la otra)
+        const col = zone.parentElement && zone.parentElement.closest('[data-drop="status"]');
+        dnd.moveBefore(id, val, col ? { status: col.getAttribute("data-dropval") } : null);
+      }
       dnd.suppressClickUntil = Date.now()+500; // evita que se abra el editor tras soltar
     }
     touchDrag.cleanup();

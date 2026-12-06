@@ -13,6 +13,7 @@ pruebas, trampas conocidas, historial corto de versiones.
 | RandomEditor → subtítulos | [randomeditor-subtitulos.md](randomeditor-subtitulos.md) |
 | RandomEditor → copiar atributos, máscaras y predefinidas | [randomeditor-atributos-mascaras.md](randomeditor-atributos-mascaras.md) |
 | RandomEditor en el móvil (y la barra adaptable del PC) | [randomeditor-movil.md](randomeditor-movil.md) |
+| **Compatibilidad con el móvil: reglas para TODO código nuevo** | [compatibilidad-movil.md](compatibilidad-movil.md) |
 | Cuentas de Claude (de cuál se gasta) | [claude-cuentas.md](claude-cuentas.md) |
 | RandomEditor (motor, visor, línea de tiempo) | (pendiente: ver memoria randomeditor-motor-nuevo) |
 | RandomChat y alertas | [randomchat-alertas.md](randomchat-alertas.md) |

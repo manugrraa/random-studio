@@ -132,7 +132,7 @@ export function ModulosPanel({ modulos, toast, Fila }) {
           {(() => { const pe = perfilYEmpresa(); return pe ? (pe.p === pe.e
             ? <>Los apartados de <b style={{ color: "var(--text)" }}>todos los negocios de {nombre}</b> (cada negocio puede cambiar alguno en su propia Configuración). Se guardan en la nube.</>
             : <>Los apartados de <b style={{ color: "var(--text)" }}>{nombre}</b>: de partida, los de {pe.e.nombre}; lo que cambies aquí vale solo para este negocio. Se guardan en la nube.</>)
-            : <>Arrastra para cambiar el orden y apaga lo que no uses en <b style={{ color: "var(--text)" }}>{nombre}</b>. No se borra nada.</>; })()}
+            : <>Cambia el orden (arrastrando o con las flechas) y apaga lo que no uses en <b style={{ color: "var(--text)" }}>{nombre}</b>. No se borra nada.</>; })()}
           <span style={{ color: "var(--gold)", fontWeight: 700 }}> {encendidos} de {lista.length} activados.</span>
         </div>
         <span style={{ flex: 1 }} />

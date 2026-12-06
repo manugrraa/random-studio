@@ -42,10 +42,15 @@ function useSocial() {
 }
 
 function Cuentas({ est, leer, toast }) {
+  // (4.49.0) la ventana se abre ANTES de esperar al servidor: el iPhone bloquea las que se abren después (el botón
+  // parecía no hacer nada); si aun así no se abre, se va en esta misma pestaña
   const conectar = async red => {
-    try { const r = await socialApi("conectar", { red }); window.open(r.url); toast && toast("Se ha abierto " + RED[red].nombre + ": acepta los permisos y vuelve aquí");
+    let w = null; try { w = window.open("", "_blank"); } catch (e) {}
+    try { const r = await socialApi("conectar", { red });
+      if (w && !w.closed) w.location.href = r.url; else window.location.href = r.url;
+      toast && toast("Se ha abierto " + RED[red].nombre + ": acepta los permisos y vuelve aquí");
       setTimeout(leer, 20000); }
-    catch (e) { toast && toast("✕ " + e.message); }
+    catch (e) { try { w && w.close(); } catch (x) {} toast && toast("✕ " + e.message); }
   };
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -68,13 +73,45 @@ function Cuentas({ est, leer, toast }) {
    Sale sola la «<TÍTULO> - miniatura.png» que está junto al vídeo (la de las historias); si no, se elige un fotograma
    del vídeo o una imagen del PC. */
 const urlLocal = (f) => "file:///" + encodeURI(String(f || "").replace(/\\/g, "/"));
+/** (4.49.0) En el móvil (sin el PC ni ffmpeg): la imagen elegida se deja lista aquí mismo, como la deja el PC: JPG de
+ *  1080 de ancho como mucho y de menos de 1,9 MB. Devuelve { blob, tam, vista }. */
+async function portadaEnNavegador(archivo) {
+  const url = URL.createObjectURL(archivo);
+  try {
+    const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => mal(new Error("Imagen no válida")); i.src = url; });
+    const k = Math.min(1, 1080 / (img.naturalWidth || 1080));
+    const c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    let blob = null;
+    for (const q of [0.9, 0.8, 0.65, 0.5]) { blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", q)); if (blob && blob.size < 1.9 * 1024 * 1024) break; }
+    if (!blob) throw new Error("No se pudo preparar la imagen");
+    return { blob, tam: blob.size, vista: URL.createObjectURL(blob) };
+  } finally { URL.revokeObjectURL(url); }
+}
+/** Sube la portada ya preparada (del PC: su ruta; del móvil: el blob) a la dirección firmada del servidor. */
+async function subirPortada(portada, url) {
+  if (portada.blob) {
+    const r = await fetch(url, { method: "PUT", headers: { "Content-Type": "image/jpeg", "x-upsert": "true" }, body: portada.blob });
+    if (!r.ok) throw new Error("El servidor no aceptó la miniatura (" + r.status + ")");
+    return;
+  }
+  const up = await window.studioFS.redesSubir(portada.ruta, url, false);
+  if (up.error) throw new Error(up.error);
+}
 function Portada({ video, valor, onCambio, toast }) {
   const [viendo, setViendo] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const ref = React.useRef(null);
   const sf = window.studioFS || {};
+  const enPC = !!sf.redesPortada;
   const poner = async (o, origen) => {
-    if (!sf.redesPortada) return;
+    if (!enPC) {   // (4.49.0) en el móvil: antes no hacía nada
+      if (!o.archivo) return;
+      setOcupado(true);
+      try { onCambio({ ...(await portadaEnNavegador(o.archivo)), origen, segundo: null }); }
+      catch (e) { toast && toast("✕ " + e.message); } finally { setOcupado(false); }
+      return;
+    }
     setOcupado(true);
     try { const r = await sf.redesPortada(o); if (r.error) throw new Error(r.error); onCambio({ ...r, origen, segundo: o.segundo != null ? o.segundo : null }); setViendo(false); }
     catch (e) { toast && toast("✕ " + e.message); } finally { setOcupado(false); }
@@ -82,6 +119,7 @@ function Portada({ video, valor, onCambio, toast }) {
   const elegir = (e) => {
     const f = e.target.files && e.target.files[0]; e.target.value = "";
     if (!f) return;
+    if (!enPC) { poner({ archivo: f }, "archivo"); return; }
     const rd = new FileReader(); rd.onload = () => poner({ dataUrl: rd.result }, "archivo"); rd.readAsDataURL(f);
   };
   const boton = { fontSize: 12, padding: "5px 9px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--card-2)" };
@@ -94,14 +132,15 @@ function Portada({ video, valor, onCambio, toast }) {
         <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1 }}>
           {valor && <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{valor.origen === "junto" ? "La de la carpeta del vídeo" : valor.origen === "fotograma" ? "Fotograma del segundo " + (valor.segundo || 0).toFixed(1) : "Imagen elegida"}</span>}
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <button disabled={ocupado} onClick={() => setViendo(v => !v)} style={boton}>🎞 Fotograma del vídeo</button>
+            {enPC && <button disabled={ocupado} onClick={() => setViendo(v => !v)} style={boton}>🎞 Fotograma del vídeo</button>}
             <label style={{ ...boton, cursor: "pointer" }}>🖼 Elegir imagen…<input type="file" accept="image/png,image/jpeg" onChange={elegir} style={{ display: "none" }} /></label>
             {valor && <button onClick={() => onCambio(null)} style={{ ...boton, color: "var(--text-3)" }}>Quitar</button>}
           </div>
           {ocupado && <span style={{ fontSize: 11.5, color: "var(--gold)" }}>Preparando la imagen…</span>}
         </div>
       </div>
-      {viendo && (
+      {!enPC && <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>Un fotograma del vídeo se elige desde el PC.</span>}
+      {viendo && enPC && (
         <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
           <video ref={ref} src={urlLocal(video)} controls style={{ width: 160, borderRadius: 8, background: "#000" }} />
           <button disabled={ocupado} className="grad-gold" onClick={() => poner({ video, segundo: ref.current ? ref.current.currentTime : 0 }, "fotograma")}
@@ -197,6 +236,8 @@ function Programar({ video, dia, red, cuentas, onCerrar, onHecho, toast }) {
     } catch (e) { toast && toast("✕ " + e.message); setPaso(""); }
   };
   const hecho = async () => {
+    // (4.49.0) el vídeo está en el disco del PC: se sube desde allí
+    if (!window.studioFS || !window.studioFS.redesPreparar) { toast && toast("Este vídeo está en el PC: prográmalo desde RandomStudio de escritorio"); return; }
     if (esYt) return hechoYt();
     try {
       lsSet("rds_redes_hora_" + red, hora); lsSet("rds_redes_tambien", tambien ? "1" : "0"); if (tambien) lsSet("rds_redes_hora_" + otra, horaOtra);
@@ -208,11 +249,10 @@ function Programar({ video, dia, red, cuentas, onCerrar, onHecho, toast }) {
       const up = await window.studioFS.redesSubir(pr.ruta, sb.url, !!pr.temporal);
       if (up.error) throw new Error(up.error);
       let portadaArchivo = null;
-      if (portada && portada.ruta) {
+      if (portada && (portada.ruta || portada.blob)) {
         setPaso("Subiendo la portada…");
         const sp = await socialApi("subida", { nombre: "portada.jpg", tam: portada.tam });
-        const upP = await window.studioFS.redesSubir(portada.ruta, sp.url, false);
-        if (upP.error) throw new Error(upP.error);
+        await subirPortada(portada, sp.url);
         portadaArchivo = sp.archivo;
       }
       const portadaMs = portada && portada.origen === "fotograma" ? Math.round((portada.segundo || 0) * 1000) : null;
@@ -351,7 +391,7 @@ export function CarrilesView({ videos, weekOffset, setWeekOffset, setCalView, on
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
         <div>
           <h2 style={{ fontSize: 20, fontWeight: 700 }}>Redes · {dias[0].toLocaleDateString("es-ES", { day: "numeric", month: "short" })} – {dias[6].toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</h2>
-          <p style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 2 }}>Arrastra un vídeo de la bandeja a un día de YouTube, Instagram o TikTok · cada red con su hora</p>
+          <p style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 2 }}>{window.studioFS ? "Arrastra un vídeo de la bandeja a un día de YouTube, Instagram o TikTok · cada red con su hora" : "Toca un vídeo programado para verlo o cambiarle la hora · desliza los días hacia los lados"}</p>
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <Cuentas est={est} leer={leer} toast={toast} />
@@ -367,11 +407,11 @@ export function CarrilesView({ videos, weekOffset, setWeekOffset, setCalView, on
         </div>
       </div>
       {error && <div style={{ fontSize: 12.5, color: "var(--red)" }}>No se pudo leer lo programado: {error}</div>}
-      <div style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
-        {/* bandeja */}
-        <div style={{ width: 210, flex: "none", display: "flex", flexDirection: "column", gap: 6, maxHeight: "70vh", overflow: "auto" }}>
+      <div className="redes-cuerpo" style={{ display: "flex", gap: 14, alignItems: "flex-start" }}>
+        {/* bandeja (en el móvil va encima, a todo el ancho: ver .redes-cuerpo en styles.css) */}
+        <div className="redes-bandeja" style={{ width: 210, flex: "none", display: "flex", flexDirection: "column", gap: 6, maxHeight: "70vh", overflow: "auto" }}>
           <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".06em" }}>Bandeja · exportados</div>
-          {bandeja === null && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Buscando…</div>}
+          {bandeja === null && <div style={{ fontSize: 12, color: "var(--text-3)" }}>{window.studioFS ? "Buscando…" : "Los vídeos exportados están en el PC: se programan desde RandomStudio de escritorio. Aquí puedes ver, mover de hora y editar lo ya programado."}</div>}
           {bandeja && !bandeja.length && <div style={{ fontSize: 12, color: "var(--text-3)" }}>No hay vídeos exportados en este perfil.</div>}
           {(bandeja || []).map(v => {
             const ya = redesDe(v);
@@ -430,11 +470,10 @@ function MenuProgramado({ p, toast, onCerrar, onCambio }) {
   const guardar = async (quitar) => {
     try {
       const datos = { caption: texto };
-      if (portada && portada.ruta) {
+      if (portada && (portada.ruta || portada.blob)) {
         setGuardando("Subiendo la miniatura…");
         const sp = await socialApi("subida", { nombre: "portada.jpg", tam: portada.tam });
-        const up = await window.studioFS.redesSubir(portada.ruta, sp.url, false);
-        if (up.error) throw new Error(up.error);
+        await subirPortada(portada, sp.url);
         datos.portada = sp.archivo;
         if (portada.origen === "fotograma") datos.portada_ms = Math.round((portada.segundo || 0) * 1000);
       } else if (quitar) datos.quitar_portada = true;
