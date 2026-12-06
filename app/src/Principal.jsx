@@ -4,6 +4,7 @@ import { AgentView } from "./agente";
 import { RankingView } from "./ranking";
 import { DirectosView, ClipsView } from "./clon";
 import { BrutosView } from "./brutos";
+import { esPerfilDeEmpresa, reconectarEmpresa, terminarReconexionEmpresa } from "./brutos_drive";
 import { esLocal, perfilActual as perfilDeAhora, esSegundaVentana } from "./perfiles";
 import { tipoPerfil } from "./perfil_estado";
 import { ConvertidorView } from "./convertidor";
@@ -893,10 +894,27 @@ export function App() {
 
   // Registro del Service Worker + permiso al arrancar
   // Inicia la conexión con Google desde la vista de YouTube
-  const connectGoogle = () => {
+  const connectGoogle = async (opts) => {
+    // (6-12, 4.47.4) en una empresa o un negocio (MDM, Carental): su sesión de Google, no la de un canal de YouTube
+    if(esPerfilDeEmpresa()){
+      try {
+        toast("Recuperando la sesión de Google de la empresa…");
+        const r = await reconectarEmpresa(opts);
+        if(r && r.ok){ toast("✅ Sesión de Google de la empresa recuperada"); setTimeout(()=>window.location.reload(), 600); }
+      } catch(e){ toast("❌ " + (e.message || e)); }
+      return;
+    }
     try { sessionStorage.setItem("rds_yt_return", "scheduled"); } catch(e){}
     ytStartAuth();
   };
+
+  // (4.47.4) en una empresa o un negocio, si la sesión de Google caducó se recupera SOLA la que guardó la empresa (una vez)
+  const _autoEmpresa = React.useRef(false);
+  useEffect(()=>{
+    if(_autoEmpresa.current || !/caduc|Conecta Google/i.test(syncErr || "") || !esPerfilDeEmpresa()) return;
+    _autoEmpresa.current = true;
+    reconectarEmpresa({ soloGuardada: true }).then(r=>{ if(r && r.ok){ toast("✅ Sesión de Google de la empresa recuperada"); setTimeout(()=>window.location.reload(), 600); } }).catch(()=>{});
+  },[syncErr]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Registra una lectura de suscriptores en el historial (máx. una cada 30 min)
   const recordSubs = (subs) => {
@@ -992,6 +1010,11 @@ export function App() {
   // y reabrir el modal de subida del vídeo que estábamos subiendo.
   useEffect(()=>{
     (async ()=>{
+      // (4.47.4) vuelta de Google al reconectar una empresa en la web (?state=rs_empresa_rec)
+      try {
+        const r = await terminarReconexionEmpresa();
+        if(r){ toast("✅ Sesión de Google de la empresa recuperada"); setTimeout(()=>window.location.reload(), 600); return; }
+      } catch(e){ toast("❌ " + (e.message || e)); return; }
       let captured = ytCaptureAuthFromHash();
       // Flujo nuevo (?code=...): canjear en el backend por tokens permanentes
       if(!captured){
@@ -1216,10 +1239,10 @@ export function App() {
               ? "El servidor no responde ahora mismo. Tus cambios están guardados aquí y se suben solos en cuanto vuelva (se reintenta cada pocos minutos" + (syncFalloA ? "; último intento " + new Date(syncFalloA).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}) : "") + ")."
               : "No se pudo sincronizar: " + syncErr + ". Tus cambios están guardados aquí."}</span>
           {ytIsConnected() && /caduc|Conecta Google/i.test(syncErr)
-            ? <button onClick={connectGoogle} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Volver a entrar con Google</button>
+            ? <button onClick={()=>connectGoogle()} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Volver a entrar con Google</button>
             : ytIsConnected()
             ? <button onClick={syncNow} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Reintentar ahora</button>
-            : <button onClick={connectGoogle} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Conectar Google</button>}
+            : <button onClick={()=>connectGoogle()} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Conectar Google</button>}
         </div>
       )}
 

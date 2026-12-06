@@ -114,7 +114,9 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
     if (!libs.ok) throw new Error(libs.error);
     avance("transcribir", 0, 1); paso("montando con el clon");
     const CLON_DIR = clonkit.clonDir();
-    const env = require("./claude.cjs").entornoClaude({ PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1", RS_CARPETAS: clonkit.carpetasParaMontar(perfil, carpetas.archivoCarpetas(perfil)) }, undefined, perfil);
+    const env = require("./claude.cjs").entornoClaude({ PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1", RS_CARPETAS: clonkit.carpetasParaMontar(perfil, carpetas.archivoCarpetas(perfil)),
+      // (6-12, 4.47.4) dónde está Claude Code en ESTE equipo (en el Ordenador no está en el PATH: «[WinError 2]»)
+      CLAUDE_EXE: require("./claude.cjs").exeClaude() || "" }, undefined, perfil);
     const recursos = clonkit.recursosPara(perfil);
     const args = [path.join(CLON_DIR, "clon.py"), "brutosmontar", carpeta.id, "--perfil", String(perfilNombre || "Carental"), ...(modelo ? ["--modelo", String(modelo)] : []), ...(recursos ? ["--recursos", recursos] : [])];
     let errClon = "", colaErr = "";
@@ -143,7 +145,9 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
     const ok = codigo === 0 && final && final.estado === "montado";
     if (!ok) {
       const ult = colaErr.trim().split(/\r?\n/).filter(Boolean).pop() || "";
-      const motivo = errClon || (final && final.error) || ult || ("el clon acabó con el código " + codigo);
+      // (4.47.4) con el paso en que falló («[WinError 2]» a secas no decía qué faltaba)
+      const enPaso = enMarcha && enMarcha.paso ? enMarcha.paso + ": " : "";
+      const motivo = enPaso + (errClon || (final && final.error) || ult || ("el clon acabó con el código " + codigo));
       try { require("./registro.cjs").anotar("cola", "«" + carpeta.nombre + "» falló: " + motivo, { codigo, stderr: colaErr.slice(-600) }); } catch (x) {}
       return { ok: false, codigo, carpeta: final, error: motivo };
     }
