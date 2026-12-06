@@ -161,3 +161,7 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
 - En la web, la vuelta de Google la termina `terminarReconexionEmpresa()` al cargar `Principal`.
 - **(4.47.5) El paquete lleva también todos los scripts sueltos de la raíz del clon** (`42_renderizar_sin_capcut.py`, `recortar.py`… unos 880 KB) y `glosario.txt`. El clon los carga con `rutas.modulo` / `rutas.script`. Sin ellos, «Coches a la carta BMW GT» falló en el Ordenador al preparar el vídeo («No such file … 42_renderizar_sin_capcut.py»).
   - Comprobado en el portátil con una copia que solo tenía lo del paquete: cargan concesionario, random_editor, montaje, subtitulos, agente, brutos, cara y los scripts 42, recortar, 39 y 41.
+- **(4.47.6) La cola se refresca sola.** Él: «¿y por qué no sale en el portátil? En el móvil sale bien».
+  - `brutos.jsx` leía el estado del negocio solo al abrir Brutos. En el portátil la cola se quedaba congelada: el Ordenador salía «apagado, visto hace 14 min» y había montadas que seguían «esperando turno».
+  - Ahora se vuelve a leer de la nube cada 20 s mientras se ve, y al volver a la ventana o a la pestaña.
+  - Solo lee (~14 KB) y no sube nada, para no gastar la cuota de Supabase.
