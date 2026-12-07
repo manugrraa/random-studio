@@ -16,9 +16,9 @@ import ReactDOM from "react-dom";
 const { useState, useEffect, useMemo, useRef } = React;
 import { Icons } from "./base";
 import { getSyncCode, ytAuthHeader, ytEnsureToken, ytGetChannelStats, ytGetTokens, ytIsConnected, ytSetThumbnail, ytStartAuth, ytUpdateSchedule, ytUpdateVideoMeta } from "./datos";
-import { ponerYtTerminada, sincronizarTerminadas, terminadasEstado } from "./remoto";
+import { bajarTerminada, ponerYtTerminada, sincronizarTerminadas, terminadasEstado } from "./remoto";
 import { avisar } from "./avisos";
-import { HORAS_DEF, PLANTILLA_DEF, RECOP_DEF, esHuecoRecop, guardarHorasYt, guardarPlantillaYt, guardarRecopYt, horasYt, lecturaCanalYt, plantillaYt, recopYt } from "./yt_horario";
+import { AUTO_ANTES, AVISO_ANTES, HORAS_DEF, PLANTILLA_DEF, RECOP_DEF, autoYt, esHuecoRecop, guardarAutoYt, guardarHorasYt, guardarPlantillaYt, guardarRecopYt, horasYt, lecturaCanalYt, plantillaYt, recopYt } from "./yt_horario";
 import { CATS_YT, categoriaShort, refrescarCategoriasYt, repartirPorCategoria } from "./yt_categorias";
 
 const SF = () => window.studioFS || {};
@@ -29,7 +29,9 @@ const pad = (n) => String(n).padStart(2, "0");
 const isoDia = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 const horaDe = (t) => { const d = new Date(t); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
 const enMinuto = (t) => Math.round(t / 60000);
-const MARGEN = 45 * 60000;                // un hueco necesita al menos 45 min por delante (subida + proceso de YouTube)
+// (7-12) 20 min (antes 45): el anti-olvidos programa solo a los 30 min del hueco, así que el hueco tiene que seguir siendo
+// suyo hasta entonces. Una subida de un Short tarda 1-3 min y publishAt solo necesita ser futuro.
+const MARGEN = 20 * 60000;
 
 export const ESTADOS = {
   propuesto: { txt: "Propuesto", color: "var(--text-3)" },
@@ -152,7 +154,7 @@ export async function subirYt(nombre, datos) {
   const titulo = String(datos.titulo || nombre).replace(/[<>]/g, "").trim().slice(0, 100) || nombre.slice(0, 100);
   const descripcion = String(datos.descripcion || "").replace(/[<>]/g, "").slice(0, 4900);
   _enCurso.set(nombre, { pct: 0, paso: "Subiendo" }); avisarProgreso();
-  await ponerYtTerminada(nombre, { estado: "subiendo", cuando: new Date(cuando).toISOString(), titulo, descripcion, mini: datos.mini || null, error: null }).catch(() => {});
+  await ponerYtTerminada(nombre, { estado: "subiendo", cuando: new Date(cuando).toISOString(), titulo, descripcion, mini: datos.mini || null, error: null, auto: datos.auto ? true : null }).catch(() => {});
   const off = sf.onUploadProgress && sf.onUploadProgress(d => { _enCurso.set(nombre, { pct: d.pct, paso: "Subiendo" }); avisarProgreso(); });
   let videoId;
   try {
@@ -171,7 +173,9 @@ export async function subirYt(nombre, datos) {
   }
   if (off) off();
   await ponerYtTerminada(nombre, { estado: "programado", videoId, subido: new Date().toISOString(), error: null }).catch(() => {});
-  avisar("Short programado", "«" + titulo + "» sale el " + fechaLarga(cuando), "yt-" + nombre);
+  // (7-12) el anti-olvidos lo dice distinto: así se sabe que se programó solo
+  if (datos.auto) avisar("Programado solo (anti-olvidos)", "No se había programado: «" + titulo + "» sale el " + fechaLarga(cuando), "yt-" + nombre);
+  else avisar("Short programado", "«" + titulo + "» sale el " + fechaLarga(cuando), "yt-" + nombre);
   // la miniatura, cuando YouTube termine de procesarlo (de fondo: la subida ya está hecha)
   _enCurso.set(nombre, { pct: 100, paso: "Poniendo la miniatura" }); avisarProgreso();
   (async () => {
@@ -495,6 +499,63 @@ const guardarFondo = (x) => { try { localStorage.setItem(K_FONDO, JSON.stringify
 const normal = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "");
 let _fondo = null, _origen = null, _origenCuando = 0, _vuelta = false;
 
+/* (7-12, Manu: «que me avisen una hora antes y, si media hora antes no está programado, que se autoprograme solo… como el
+ * ordenador siempre va a estar encendido, que lo haga desde ahí») ANTI-OLVIDOS. Lo hace cualquier PC con el perfil
+ * RandomHistorias abierto:
+ *  - 60 min antes de su hueco, un Short propuesto (sin programar) avisa al móvil. Cada PC lo avisa una vez, y todos con
+ *    la misma etiqueta, así que en el móvil sale un solo aviso.
+ *  - 30 min antes, si sigue sin programar, se programa solo para esa hora con su título y su miniatura. Primero lo
+ *    intenta el portátil (el que tiene los vídeos); los demás esperan 4 min, miran la lista otra vez y, si sigue
+ *    propuesto, lo bajan de Drive si no lo tienen y lo suben ellos.
+ *  - A menos de 20 min (MARGEN), planYt lo pasa al siguiente hueco libre: así se recolocan solos en otros días los que
+ *    no se pudieron programar.
+ * Un intento cada 4 min como mucho por Short y hueco. Si la subida falla, queda en «error» con su aviso y no se
+ * reintenta solo. */
+const OTROS_ESPERAN = 4 * 60000;
+async function antiOlvidos(items, ahora, fondo) {
+  if (!autoYt()) return false;
+  const marcas = fondo.auto && typeof fondo.auto === "object" ? fondo.auto : {};
+  for (const k of Object.keys(marcas)) if (!marcas[k] || !(marcas[k].cuando > ahora)) delete marcas[k];
+  fondo.auto = marcas;
+  const sinProgramar = items.filter(i => i.estado === "propuesto" && i.cuando && i.cuando - ahora > MARGEN && !_enCurso.has(i.nombre)).sort((a, b) => a.cuando - b.cuando);
+  // 1) el aviso de una hora antes
+  for (const i of sinProgramar) {
+    if (i.cuando - ahora > AVISO_ANTES || i.cuando - ahora <= AUTO_ANTES) continue;
+    const m = marcas[i.nombre] || {};
+    if (m.avisado === i.cuando) continue;
+    marcas[i.nombre] = { ...m, cuando: i.cuando, avisado: i.cuando }; guardarFondo(fondo);
+    avisar("Short sin programar", "«" + tituloDe(i) + "» sale a las " + horaDe(i.cuando) + " y no está programado. Si no lo programas, se programa solo a las " + horaDe(i.cuando - AUTO_ANTES) + ".", "yt-olvido-" + i.nombre);
+  }
+  // 2) media hora antes: se programa solo
+  const espera = _origen ? 0 : OTROS_ESPERAN;
+  let i = sinProgramar.find(x => x.cuando - ahora <= AUTO_ANTES - espera && !((marcas[x.nombre] || {}).cuando === x.cuando && ahora - ((marcas[x.nombre] || {}).t || 0) < 4 * 60000));
+  if (!i) return false;
+  marcas[i.nombre] = { ...(marcas[i.nombre] || {}), cuando: i.cuando, t: ahora }; guardarFondo(fondo);
+  if (!_origen) {
+    // ¿lo programó ya el portátil (o él, desde el móvil)? se mira la lista al momento
+    await sincronizarTerminadas(true).catch(() => {});
+    const otra = planYt(terminadasEstado().filas, horasYt(), Date.now()).find(x => x.nombre === i.nombre);
+    if (!otra || otra.estado !== "propuesto" || otra.cuando !== i.cuando) return false;
+    i = otra;
+  }
+  const quien = _origen ? "el portátil" : "este equipo";
+  const fallo = (msg) => {
+    anotar("youtube", "anti-olvidos: no pude programar «" + i.nombre + "»: " + msg);
+    if ((marcas[i.nombre] || {}).fallo !== i.cuando) { marcas[i.nombre] = { ...(marcas[i.nombre] || {}), fallo: i.cuando }; guardarFondo(fondo); avisar("No se pudo programar solo", "«" + tituloDe(i) + "» (" + horaDe(i.cuando) + "): " + msg + ". Prográmalo tú o pasará al siguiente hueco.", "yt-olvido-" + i.nombre); }
+  };
+  if (!ytIsConnected()) { fallo("YouTube no está conectado en " + quien + " (perfil RandomHistorias → Configuración → Cuentas)"); return false; }
+  anotar("youtube", "anti-olvidos: «" + i.nombre + "» no estaba programado y sale a las " + horaDe(i.cuando) + "; lo programo solo");
+  try {
+    const arch = await SF().rhYtArchivos(i.nombre).catch(() => null);
+    if (!arch || !arch.aqui) {
+      const b = await bajarTerminada(i.nombre).catch(e => ({ ok: false, error: e.message || String(e) }));
+      if (!b || !b.ok) { fallo("el vídeo no está en " + quien + " y no se pudo bajar de Drive (" + ((b && b.error) || "?") + ")"); return true; }
+    }
+    await subirYt(i.nombre, { cuando: i.cuando, titulo: tituloDe(i), descripcion: descripcionDe(i), mini: i.yt.mini, auto: true });
+  } catch (e) { fallo(String(e.message || e)); }
+  return true;
+}
+
 async function vueltaFondo() {
   if (_vuelta || !esPerfilHistorias() || !navigator.onLine) return;
   const sf = SF();
@@ -505,10 +566,12 @@ async function vueltaFondo() {
       const l = await sf.terminadasLocales().catch(() => null);
       _origen = !!(l && l.origen); _origenCuando = Date.now();
     }
-    if (!_origen) return;                                  // los pedidos y las comprobaciones, solo en el portátil
     const est = terminadasEstado(), horas = horasYt(), ahora = Date.now();
     const items = planYt(est.filas, horas, ahora);
     const fondo = leerFondo();
+    // 0) (7-12) ANTI-OLVIDOS, en CUALQUIER PC con el perfil (él: «el ordenador siempre va a estar encendido»)
+    if (await antiOlvidos(items, ahora, fondo)) return;
+    if (!_origen) return;                                  // los pedidos y las comprobaciones, solo en el portátil
     // 1) lo pedido desde el móvil u otro equipo: de uno en uno
     const pedido = items.find(i => i.estado === "pedido" && !_enCurso.has(i.nombre));
     if (pedido && ytIsConnected()) {
@@ -582,11 +645,11 @@ function useHorario(equipos) {
   const [v, setV] = useState(0);
   useEffect(() => { const h = () => setV(x => x + 1); window.addEventListener("rs-yt-horario", h); return () => window.removeEventListener("rs-yt-horario", h); }, []);
   return useMemo(() => {
-    if (SF().terminadasLocales) return { horas: horasYt(), plantilla: plantillaYt(), de: "este equipo", lectura: lecturaCanalYt(), recop: recopYt() };
+    if (SF().terminadasLocales) return { horas: horasYt(), plantilla: plantillaYt(), de: "este equipo", lectura: lecturaCanalYt(), recop: recopYt(), auto: autoYt() };
     const conYt = (equipos || []).filter(e => e.datos && e.datos.ytHistorias && Array.isArray(e.datos.ytHistorias.horas));
     const e = conYt.find(x => /port[aá]til/i.test(x.nombre || "")) || conYt[0];
     const yh = e && e.datos.ytHistorias;
-    return e ? { horas: yh.horas, plantilla: yh.plantilla || PLANTILLA_DEF, de: e.nombre, lectura: yh.lectura || null, recop: "recop" in yh ? yh.recop : RECOP_DEF } : { horas: HORAS_DEF, plantilla: PLANTILLA_DEF, de: null, lectura: null, recop: RECOP_DEF };
+    return e ? { horas: yh.horas, plantilla: yh.plantilla || PLANTILLA_DEF, de: e.nombre, lectura: yh.lectura || null, recop: "recop" in yh ? yh.recop : RECOP_DEF, auto: yh.auto !== false } : { horas: HORAS_DEF, plantilla: PLANTILLA_DEF, de: null, lectura: null, recop: RECOP_DEF, auto: true };
   }, [equipos, v]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
@@ -602,7 +665,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
   const [encima, setEncima] = useState(null);
   const [ajustes, setAjustes] = useState(false);
   const pc = !!SF().terminadasLocales;
-  const { horas, plantilla, de, lectura, recop } = useHorario(equipos);
+  const { horas, plantilla, de, lectura, recop, auto } = useHorario(equipos);
   const recops = useRecops(equipos);
   const [recopAbierta, setRecopAbierta] = useState(null);   // { t } (un hueco del domingo) o { nn } (una ya programada)
   useEffect(() => {
@@ -700,6 +763,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
             {porProgramar ? (porProgramar === 1 ? "1 Short por programar" : porProgramar + " Shorts por programar") : "Todo programado"}
             {" · horario " + horas.join(", ")}{recop ? " · recopilación los " + DIAS_LARGOS[recop.dia] + " a las " + recop.hora : ""}{!pc && de ? " (del " + de + ")" : ""}
             {porProgramar ? " · los sin programar se reparten por categorías" : ""}
+            {porProgramar && auto ? " · anti-olvidos: aviso una hora antes y, si no los programas, se programan solos media hora antes" : ""}
             {pc && <span className="hint-desktop"> · arrastra un Short a otro hueco para moverlo</span>}
           </p>
           <LecturaCanal l={lectura} />
@@ -1218,6 +1282,8 @@ export function AjustesYoutube({ toast }) {
   const [horas, setHoras] = useState(() => horasYt());
   const [nueva, setNueva] = useState("12:10");
   const [recop, setRecop] = useState(() => recopYt());
+  const [auto, setAuto] = useState(() => autoYt());
+  const cambiarAuto = (v) => { const x = guardarAutoYt(v); setAuto(x); try { window.dispatchEvent(new Event("rs-yt-horario")); } catch (e) {} toast && toast(x ? "Anti-olvidos encendido" : "Anti-olvidos apagado"); };
   const cambiarRecop = (r) => { const v = guardarRecopYt(r); setRecop(v); try { window.dispatchEvent(new Event("rs-yt-horario")); } catch (e) {} toast && toast(v ? "Recopilación: los " + DIAS_LARGOS[v.dia] + " a las " + v.hora : "Sin hueco para la recopilación"); };
   const cambiarHoras = (l) => { const v = guardarHorasYt(l); setHoras(v); try { window.dispatchEvent(new Event("rs-yt-horario")); } catch (e) {} toast && toast("Horario: " + v.join(", ")); };
   return (
@@ -1248,6 +1314,10 @@ export function AjustesYoutube({ toast }) {
         </div>
         <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Si esa semana no hay recopilación, arrastra un Short a su hueco en el calendario.</div>
       </div>
+      <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, cursor: "pointer" }}>
+        <input type="checkbox" checked={auto} onChange={e => cambiarAuto(e.target.checked)} style={{ marginTop: 2 }} />
+        <span><b>Anti-olvidos:</b> una hora antes de su hueco, si un Short propuesto no está programado, te llega un aviso al móvil. Si media hora antes sigue sin programar, lo programa solo el equipo que esté encendido (primero el portátil; si no, el ordenador, que lo baja de Drive), con su título y su miniatura. Ese equipo necesita YouTube conectado al canal RandomHistorias. Si ninguno puede, el Short pasa al siguiente hueco libre. Se activa o desactiva en cada equipo.</span>
+      </label>
       <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>Los Shorts se suben solo con su título y su miniatura, sin descripción. La descripción solo la llevan las recopilaciones (la que se hace al montarlas).</div>
       <details style={{ fontSize: 12.5, color: "var(--text-2)" }}>
         <summary style={{ cursor: "pointer", fontWeight: 700, color: "var(--text)" }}>Lo que hay que hacer una vez en Google (lo haces tú)</summary>
