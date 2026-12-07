@@ -158,13 +158,13 @@ async function atenderPedido(perfil, q, eq) {
 async function aplicar(perfil, e) {
   const doc = await N.leerProyecto(perfil, e.id);
   const ed = doc.edicion, pq = doc.paquete;
-  if (!ed || !ed.proyecto || !(ed.version > aplicadaV(e))) return { nombre: (e.aplicado && e.aplicado.nombre) || e.nombre };
+  if (!ed || !ed.proyecto || !(ed.version > aplicadaV(e))) return { nombre: (e.aplicado && e.aplicado.nombre) || e.nombre, copia: !!(e.aplicado && e.aplicado.copia) };
   const otraBase = !pq || ed.base !== pq.version;          // (se editó sobre un paquete viejo: el PC publicó otro entretanto)
   const r = await fs().movilAplicar(e.nombre, ed.proyecto, ed.fecha, otraBase);
   if (!r || !r.ok) throw new Error((r && r.error) || "no se pudo aplicar");
   await N.cambiarEntrada(perfil, e.id, (x) => ({ ...x, aplicado: { version: ed.version, fecha: ahora(), nombre: r.nombre, copia: !!r.copia } }));
   anotar("cambios del móvil aplicados en «" + r.nombre + "»" + (r.copia ? " (copia: aquí también se había tocado)" : ""));
-  return { nombre: r.nombre };
+  return { nombre: r.nombre, copia: !!r.copia };
 }
 
 async function exportar(perfil, e) {
@@ -194,6 +194,128 @@ async function exportar(perfil, e) {
     anotar("exportado desde el móvil: " + r.salida);
     try { const { avisar } = await import("./avisos"); avisar("Vídeo exportado · " + nombrePerfil(perfil), "«" + nombre + "» ya está exportado en el PC", "movil" + e.id); } catch (x) {}
   } finally { off && off(); }
+}
+
+/* ---------------- (7-12, M4) lo que solo hace el PC, pedido desde el móvil ----------------
+   El móvil guarda, deja en su entrada del índice `pide = { id, que, … }` y espera (sin editar) a `tarea`. Aquí: se aplica
+   lo editado en el móvil, se lanza el clon, se cambia el proyecto con la lógica del editor del PC (editor_movil/tareas_pc.js),
+   se escribe y se vuelve a publicar (las copias nuevas a Drive). El móvil recarga el paquete nuevo.
+   tarea = { pedido, que, estado: preparando|haciendo|subiendo|hecho|error, paso, frac, resumen, error, version } */
+const hechoDe = (ev) => (ev || []).find(x => x && x.evento === "hecho") || {};
+const lsJ = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+async function clon(perfil, args, nombre) {
+  const r = await fs().movilClon(perfil, args, nombre);
+  if (!r || !r.ok) throw new Error((r && r.error) || "El clon no pudo hacerlo");
+  return r.eventos || [];
+}
+const PASO_TAREA = { subtitulos: "Escuchando y escribiendo los subtítulos", aire: "Buscando los silencios", voz: "Mejorando la voz",
+  tts: "Generando la voz", biblio: "Metiendo el sonido", efecto: "Preparando el efecto", cara: "Buscando la cara" };
+async function hacerTarea(perfil, e) {
+  const q = e.pide, f = fs();
+  const T = await import("./editor_movil/tareas_pc");
+  const M = await import("./editor/modelo");
+  const poner = (t) => N.cambiarEntrada(perfil, e.id, (x) => ({ ...x, tarea: { ...(x.tarea && x.tarea.pedido === q.id ? x.tarea : {}), pedido: q.id, que: q.que, ...t, act: ahora() } }));
+  await poner({ estado: "preparando", frac: 0, paso: "Aplicando lo editado en el móvil", error: null, resumen: null });
+  let ultimo = 0;
+  const off = f.onMovilProgreso((d) => {
+    if (!d || !d.tarea || Date.now() - ultimo < 10000) return; ultimo = Date.now();
+    poner({ estado: "haciendo", ...(d.frac != null ? { frac: Math.round(d.frac * 90) / 100 } : {}), ...(d.paso ? { paso: String(d.paso).slice(0, 80) } : {}) }).catch(() => {});
+  });
+  try {
+    const ap = await aplicar(perfil, e);
+    if (ap.copia) throw new Error("En el PC también se cambió este proyecto: lo del móvil quedó aparte como «" + ap.nombre + "». Hazlo desde el PC o abre esa copia.");
+    const nombre = ap.nombre;
+    const lp = await f.movilLeer(nombre);
+    if (!lp || !lp.ok) throw new Error((lp && lp.error) || "No se pudo leer el proyecto");
+    let p = lp.proyecto;
+    M.fijarFps(p.fps || 30);
+    const W = p.ancho || 1080, H = p.alto || 1920;
+    const clip = () => { const c = M.todos(p).find(x => x.id === q.clip); if (!c || !c.ruta) throw new Error("Ese clip ya no está en el proyecto"); return c; };
+    let resumen = "";
+    await poner({ estado: "haciendo", frac: 0.05, paso: PASO_TAREA[q.que] || "Haciéndolo" });
+    if (q.que === "subtitulos") {
+      const pistaS = p.pistas.find(x => x.tipo === "subtitulos");
+      const oida = p.pistas.find(x => x.id === p.subs_pista && (x.tipo === "video" || x.tipo === "audio")) || p.pistas.find(x => x.id === "v1");
+      if (!oida || !oida.clips.some(c => c.ruta)) throw new Error("La pista que escuchan los subtítulos está vacía");
+      const plant = String(q.plantilla || (pistaS && pistaS.plantilla) || lsJ("red_subs_plantilla", "shorts"));
+      const max = String(q.palabras || lsJ("red_subs_palabras", 3));
+      const ia = q.ia !== false, ctx = String(q.contexto || "").trim();
+      const ev = await clon(perfil, ["redsubs", "@proyecto", plant, max, ...(ia ? ["--ia", ...(ctx ? ["--contexto", ctx] : [])] : [])], nombre);
+      const fin = ev.find(x => x.evento === "fin");
+      if (!fin || !fin.clips) throw new Error("No salieron subtítulos");
+      p = T.normal(p, M.ponerSubtitulos(p, fin.clips, fin.plantilla));
+      resumen = fin.clips.length + " tarjetas de subtítulos (" + fin.palabras + " palabras)" + (fin.corregidas != null ? " · la IA corrigió " + fin.corregidas + " tramo(s)" : "");
+    } else if (q.que === "aire") {
+      const v1 = p.pistas.find(x => x.id === "v1"), aires = {};
+      for (const r of [...new Set(((v1 && v1.clips) || []).map(c => c.ruta).filter(Boolean))]) aires[r] = hechoDe(await clon(perfil, ["redaire", r])).aire || [];
+      const [r2, k] = M.quitarAire(p, aires);
+      p = T.normal(p, r2);
+      resumen = k ? "Aire quitado en " + k + " sitio" + (k !== 1 ? "s" : "") : "No había silencios largos que quitar";
+    } else if (q.que === "voz") {
+      const c = clip(), mejorar = Math.max(0, Math.min(100, Number(q.mejorar) || 0)), aislar = !!q.aislar;
+      let voz = null;
+      if (mejorar || aislar) { const r = hechoDe(await clon(perfil, ["redvozproc", c.ruta, String(mejorar), aislar ? "si" : "no"])); if (!r.ruta) throw new Error("No salió la voz procesada"); voz = { mejorar, aislar, ruta: r.ruta }; }
+      p = T.cambiarClipEn(p, c.id, (x) => ({ ...x, voz }));
+      resumen = !voz ? "Sonido original" : aislar ? "Voz aislada" + (mejorar ? " y mejorada" : "") : "Voz mejorada";
+    } else if (q.que === "tts") {
+      const texto = String(q.texto || "").trim().slice(0, 1500);
+      if (!texto) throw new Error("No hay texto que decir");
+      const r = hechoDe(await clon(perfil, ["redtts", String(q.voz || "alex"), texto]));
+      if (!r.ruta) throw new Error("No salió la voz");
+      const vel = Math.max(0.5, Math.min(2, Number(q.velocidad) || 1));
+      p = T.meterAudio(p, { ruta: r.ruta, dur: r.dur, nombre: "Voz " + (q.nombreVoz || q.voz) + ": " + texto.slice(0, 40) }, q.en,
+        { ...(Math.abs(vel - 1) > 0.001 ? { velocidad: vel } : {}), ...(q.tono ? { tono: true } : {}) });
+      resumen = r.aviso || "Voz añadida en la vara";
+    } else if (q.que === "biblio") {
+      const b = hechoDe(await clon(perfil, ["redbiblio"]));
+      const l = [...(b.musica || []).map(m => ["musica", m]), ...(b.sfx || []).map(m => ["sfx", m])];
+      const x = l.find(([t, m]) => T.claveSonido(t, m) === q.clave);
+      if (!x) throw new Error("Ese sonido ya no está en la biblioteca del PC");
+      p = T.meterAudio(p, x[1], q.en);
+      resumen = "«" + x[1].nombre + "» en la vara";
+    } else if (q.que === "efecto") {
+      const ef = (hechoDe(await clon(perfil, ["redefectos"])).efectos || []).find(x => x.id === q.efecto);
+      if (!ef) throw new Error("Ese efecto ya no está en el PC");
+      const r = hechoDe(await clon(perfil, ["redefecto", ef.id, String(W), String(H)]));
+      if (!r.ruta) throw new Error("No se pudo preparar el efecto");
+      p = T.meterEfecto(p, ef, r, !!q.conSonido, q.en);
+      resumen = "Efecto «" + ef.nombre + "» en la vara";
+    } else if (q.que === "cara") {
+      const c = clip();
+      const r = hechoDe(await clon(perfil, ["redcara", c.ruta, String(c.desde), String(c.hasta)]));
+      const o = T.caraEnClip(c, r, W, H, { px: Number(q.px), py: Number(q.py), modo: q.modo === "fijo" ? "fijo" : "seguir", escala: q.escala ? Number(q.escala) : null });
+      p = T.cambiarClipEn(p, c.id, () => { const { pista, ...x } = o.clip; return x; });
+      resumen = o.resumen;
+    } else throw new Error("No sé hacer «" + q.que + "»");
+    const w = await f.movilEscribir(nombre, p);
+    if (!w || !w.ok) throw new Error((w && w.error) || "No se pudo guardar el proyecto");
+    await poner({ estado: "subiendo", frac: 0.95, paso: "Mandándolo al móvil" });
+    const id = await publicar(nombre, perfil);
+    if (!id) throw new Error("Hecho en el PC, pero no se pudo volver a mandar al móvil");
+    const d = await N.leerProyecto(perfil, id).catch(() => ({}));
+    await poner({ estado: "hecho", frac: 1, paso: "Hecho", resumen, version: (d.paquete && d.paquete.version) || 0 });
+    anotar("hecho desde el móvil (" + q.que + ") en «" + nombre + "»: " + resumen);
+  } catch (x) {
+    await poner({ estado: "error", error: String((x && x.message) || x).slice(0, 300) }).catch(() => {});
+    anotar("lo pedido desde el móvil (" + q.que + ") falló: " + ((x && x.message) || x));
+  } finally { off && off(); }
+}
+
+/** El catálogo de la biblioteca para el móvil (voces, música, efectos): solo si cambió o lo pide el móvil. */
+async function publicarCatalogo(perfil, forzar) {
+  const K = "rs_movil_cat_" + perfil, ya = lsJ(K, null);
+  if (!forzar && ya && Date.now() - ya.t < 12 * 3600000) return;
+  let b, v, ef;
+  try { [b, v, ef] = await Promise.all([clon(perfil, ["redbiblio"]), clon(perfil, ["redvoces"]).catch(() => []), clon(perfil, ["redefectos"]).catch(() => [])]); }
+  catch (x) { try { localStorage.setItem(K, JSON.stringify({ t: Date.now(), firma: ya && ya.firma })); } catch (y) {} return; }   // (sin el clon: a las 12 h)
+  const T = await import("./editor_movil/tareas_pc");
+  const cat = T.catalogo(hechoDe(b), hechoDe(v), hechoDe(ef));
+  const firma = T.claveSonido("cat", { nombre: JSON.stringify(cat) });
+  if (forzar || !ya || ya.firma !== firma) {
+    await N.guardar(perfil, N.codigoCatalogo(perfil), { ...cat, fecha: ahora(), equipo: await miEquipo() });
+    anotar("biblioteca mandada al móvil (" + cat.musica.length + " temas, " + cat.sfx.length + " sonidos)");
+  }
+  try { localStorage.setItem(K, JSON.stringify({ t: Date.now(), firma })); } catch (e) {}
 }
 
 /** Un «nuevo desde Brutos»: bajar sus clips, crear el proyecto y publicarlo. */
@@ -246,6 +368,11 @@ async function vuelta(forzar) {
             await enColaY(() => exportar(perfil, e));
             continue;
           }
+          // (M4) lo pedido desde el móvil que solo hace el PC (subtítulos, aire, voces, cara…)
+          if (e.pide && e.pide.id && (!e.tarea || e.tarea.pedido !== e.pide.id) && !exporta) {
+            await enColaY(() => hacerTarea(perfil, e));
+            continue;
+          }
           // una edición del móvil sin aplicar, con el móvil quieto 30 s (mientras edita guarda a menudo)
           if (e.movil && e.movil.version > aplicadaV(e) && Date.now() - Date.parse(e.movil.fecha || 0) > 30000)
             await enColaY(() => aplicar(perfil, e));
@@ -256,6 +383,10 @@ async function vuelta(forzar) {
           if (q.equipo ? q.equipo !== eq.id : !((await f.movilInfo(q.nombre).catch(() => null)) || {}).existe) continue;
           await enColaY(() => atenderPedido(perfil, q, eq));
         }
+        // (M4) la biblioteca para el móvil: cada 12 h si cambió, o al momento si la pide
+        const pideCat = i.pideCatalogo && i.pideCatalogo !== lsJ("rs_movil_catpide_" + perfil, null);
+        if (pideCat) { try { localStorage.setItem("rs_movil_catpide_" + perfil, JSON.stringify(i.pideCatalogo)); } catch (x) {} }
+        await enColaY(() => publicarCatalogo(perfil, pideCat));
         for (const n of Object.values(i.nuevos || {})) {
           if (n.estado !== "pendiente") continue;
           if (tipoPerfil(perfil) === "negocio" ? !montaEsteNegocio(perfil) : perfil !== (perfilActual() || perfilEnUso())) continue;

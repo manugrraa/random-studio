@@ -32,8 +32,35 @@ function crearApi(paquete) {
         tocado();
       }, 1200);
     }
+    // (M4) lo pedido que solo hace el PC: aplica lo del móvil, lo «hace» en unos segundos y manda el proyecto otra vez
+    if (e.pide && (!e.tarea || e.tarea.pedido !== e.pide.id) && !e._haciendo) {
+      const q = e.pide; e._haciendo = true;
+      e.tarea = { pedido: q.id, que: q.que, estado: "preparando", frac: 0, paso: "Aplicando lo editado en el móvil" }; tocado();
+      let f = 0;
+      const t = setInterval(() => {
+        f += 0.34;
+        if (f < 1) { e.tarea = { ...e.tarea, estado: "haciendo", frac: f, paso: "Haciéndolo (prueba)" }; tocado(); return; }
+        clearInterval(t); e._haciendo = false;
+        const ed = doc.edicion, base = ed && ed.proyecto && ed.base === doc.paquete.version ? ed.proyecto : doc.paquete.proyecto;
+        const p = copia(base);
+        if (q.que === "cara") p.pistas.forEach(pi => pi.clips.forEach(c => { if (c.id === q.clip) c.transform = { ...(c.transform || {}), escala: 1.3 }; }));
+        if (q.que === "error") { e.tarea = { ...e.tarea, estado: "error", error: "Fallo de prueba" }; tocado(); return; }
+        doc.paquete = { ...doc.paquete, version: doc.paquete.version + 1, proyecto: p };
+        e.aplicado = { version: (ed && ed.version) || 0 };
+        e.tarea = { ...e.tarea, estado: "hecho", frac: 1, paso: "Hecho", resumen: "(prueba) «" + q.que + "» hecho", version: doc.paquete.version }; tocado();
+      }, 1200);
+    }
   }, 1000);
+  let catalogo = null;
+  window.__pruebaMovil.catalogo = () => catalogo;
   return {
+    leerCatalogo: async () => catalogo && copia(catalogo),
+    pedirCatalogo: async () => { setTimeout(() => { catalogo = {
+      v: 1, voces: [{ id: "alex", nombre: "Alex", que: "Hombre, natural", rapida: true }, { id: "dora_animada", nombre: "Dora animada", que: "Mujer, con energía", rapida: false }],
+      musica: [["m1", "Phonk de prueba", "Phonk", 132.4, 1], ["m2", "Lo-fi tranquilo", "Lo-fi", 95, 0]],
+      sfx: Array.from({ length: 40 }, (_, k) => ["s" + k, "Efecto de sonido " + k, k % 2 ? "Golpes" : "Whoosh", 1.2]),
+      generos: ["Phonk", "Lo-fi"], categorias_sfx: ["Golpes", "Whoosh"],
+      efectos: [{ id: "flash", nombre: "Flash blanco", dur: 0.4, desc: "Destello", sfx: true }, { id: "humo", nombre: "Humo", dur: 2, desc: "", sfx: false }] }; }, 2500); },
     leerIndice: async () => copia(ind),
     fechaIndice: async () => fechaI,
     leerProyecto: async () => copia(doc),

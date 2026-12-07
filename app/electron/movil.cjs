@@ -538,6 +538,54 @@ ipcMain.handle("movil-poner-perfil", async (e, nombre, perfil) => {
   } catch (x) { return { error: x.message }; }
 });
 
+/* ---------------- (7-12, fase M4) LO QUE SOLO HACE EL PC, PEDIDO DESDE EL MÓVIL ----------------
+   La ventana (src/movil_pc.js) aplica lo editado en el móvil, lee el proyecto de aquí, lanza el clon (subtítulos, aire,
+   voces, mejorar voz, cara, biblioteca, efectos), cambia el proyecto con la misma lógica del editor del PC y lo escribe;
+   luego lo vuelve a publicar. Estas son sus tres piezas. */
+ipcMain.handle("movil-leer", async (e, nombre) => {
+  const f = path.join(proyectosDir(), nombreSeguro(nombre) + ".json"), p = leerJson(f, null);
+  return p ? { ok: true, proyecto: p } : { error: "No está el proyecto «" + nombre + "» en este equipo" };
+});
+ipcMain.handle("movil-escribir", async (e, nombre, proyecto) => {
+  try {
+    const n = nombreSeguro(nombre), f = path.join(proyectosDir(), n + ".json");
+    if (!existe(f) || !proyecto || !Array.isArray(proyecto.pistas)) return { error: "Proyecto no válido" };
+    escribirJson(f, { ...proyecto, nombre: n, guardado: new Date().toISOString() }, true);
+    // (lo escribe el móvil a través del PC: no cuenta como «tocado en el PC» al aplicar lo siguiente)
+    const mt = fs.statSync(f).mtimeMs;
+    if (leerReg()[n]) ponerReg(n, { aplicado: mt, mtime: mt });
+    BrowserWindow.getAllWindows().forEach(w => { try { w.webContents.send("editor-movil-cambio", { nombre: n, copia: false }); } catch (x) {} });
+    return { ok: true };
+  } catch (x) { return { error: x.message || String(x) }; }
+});
+const CLON_MOVIL = new Set(["redsubs", "redaire", "redtts", "redvozproc", "redcara", "redbiblio", "redvoces", "redefectos", "redefecto", "redsubsplant"]);
+/** El clon con unos argumentos (solo los de esa lista); «@proyecto» se cambia por el archivo del proyecto. Devuelve sus eventos. */
+ipcMain.handle("movil-clon", async (e, perfil, args, nombre) => {
+  if (!Array.isArray(args) || !CLON_MOVIL.has(args[0]) || !args.every(a => typeof a === "string")) return { error: "Orden no válida" };
+  const CLON = clonkit.clonDir();
+  if (!existe(path.join(CLON, "clon.py"))) return { error: "Este equipo no tiene el programa de montaje" };
+  const a = args.map(x => x === "@proyecto" ? path.join(proyectosDir(), nombreSeguro(nombre) + ".json") : x);
+  const per = /^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil || "")) ? String(perfil) : undefined;
+  let env;
+  try { env = require("./claude.cjs").entornoClaude({ PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1", RS_CARPETAS: carpetas.archivoCarpetas(per) }, undefined, per); }
+  catch (x) { env = { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1" }; }
+  return await new Promise(ok => {
+    const pr = spawn("python", [path.join(CLON, "clon.py"), ...a], { cwd: CLON, env, windowsHide: true });
+    const tope = setTimeout(() => { try { spawn("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { windowsHide: true }); } catch (x) {} }, 60 * 60000);
+    const eventos = []; let resto = "", err = "";
+    const leer = (ls) => { for (const l of ls) { const s = l.trim(); if (!s.startsWith("{")) continue; try { const j = JSON.parse(s); eventos.push(j);
+      if (j.evento === "progreso") avisar(e, { tarea: true, frac: Number(j.total) > 0 ? Math.min(0.99, (Number(j.hechos) || 0) / Number(j.total)) : null, paso: j.paso || j.mensaje || null }); } catch (x) {} } };
+    pr.stdout.on("data", d => { resto += d; const ls = resto.split("\n"); resto = ls.pop(); leer(ls); });
+    pr.stderr.on("data", d => { err = (err + String(d)).slice(-1500); });
+    pr.on("error", x => { clearTimeout(tope); ok({ error: x.message }); });
+    pr.on("close", code => {
+      clearTimeout(tope); leer([resto]);
+      const fallo = eventos.find(x => x.evento === "error");
+      ok(code === 0 && !fallo ? { ok: true, eventos } : { eventos, error: ((fallo && (fallo.mensaje || fallo.error)) || err.split(/\r?\n/).filter(Boolean).pop() || ("código " + code)).slice(0, 300) });
+    });
+  });
+});
+
 /** (para main.cjs) el editor del PC acaba de guardar un proyecto: la ventana principal decide si lo manda al móvil */
 function guardadoEnPC(nombre) {
   BrowserWindow.getAllWindows().forEach(w => { try { w.webContents.send("movil-guardado", { nombre }); } catch (x) {} });

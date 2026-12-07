@@ -42,7 +42,7 @@ function useT(reloj) {
 /* ---------------- ENCUADRE (escala, posición, giro, opacidad con ◆ y curvas) + EFECTO DE ENTRADA ---------------- */
 const ENTRADAS = [["", "Ninguno"], ["golpe", "Golpe con estela"], ["desenfoque", "Desenfoque"]];
 const PASO_BOTON = { escala: 0.01, x: 10, y: 10, rot: 1, opacidad: 0.05 };
-export function HojaEncuadre({ c, reloj, W, H, natural, cambiarClip, alGesto, ir, onCerrar }) {
+export function HojaEncuadre({ c, reloj, W, H, natural, cambiarClip, alGesto, ir, onCerrar, cara }) {
   const t = useT(reloj);
   const [pest, setPest] = useState("encuadre");
   const tRel = tope(t - c.en, 0, largo(c)), dentro = t >= c.en - 1e-3 && t <= fin(c) + 1e-3;
@@ -59,6 +59,7 @@ export function HojaEncuadre({ c, reloj, W, H, natural, cambiarClip, alGesto, ir
       <div className="hm-chips tm-pest">
         <button className={"hm-chip" + (pest === "encuadre" ? " on" : "")} onClick={() => setPest("encuadre")}>Encuadre</button>
         <button className={"hm-chip" + (pest === "entrada" ? " on" : "")} onClick={() => setPest("entrada")}>Efecto de entrada{tipoE ? " ·" : ""}</button>
+        {cara && <button className={"hm-chip" + (pest === "cara" ? " on" : "")} onClick={() => setPest("cara")}>Seguir la cara</button>}
       </div>
       {pest === "encuadre" && <>
         <div className="hm-nota">En el vídeo: un dedo lo mueve; dos lo amplían y lo giran. Se pega al centro y a los bordes.</div>
@@ -88,6 +89,7 @@ export function HojaEncuadre({ c, reloj, W, H, natural, cambiarClip, alGesto, ir
           : "◆ pone un punto en la vara: mueve la vara, cambia el valor y se anima (como en CapCut)."}</div>
         <button className="hm-boton" onClick={() => { const kf = { ...(c.kf || {}) }; PROPS.forEach(([pr]) => delete kf[pr]); cambiarClip({ ...c, transform: { ...TRANS0 }, kf }); }}>Restablecer el encuadre</button>
       </>}
+      {pest === "cara" && cara}
       {pest === "entrada" && <>
         <div className="hm-chips">{ENTRADAS.map(([k, n]) => <button key={k} className={"hm-chip" + (tipoE === k ? " on" : "")} onClick={() => ponerE({ tipo: k })}>{n}</button>)}</div>
         {tipoE && <Regulador nombre="Dura" texto={Math.round((e.dur || 0.12) * 1000) + " ms"} valor={e.dur || 0.12} min={0.04} max={0.6} paso={0.01} alGesto={alGesto}
