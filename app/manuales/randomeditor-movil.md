@@ -86,10 +86,13 @@ Ahora funciona así:
   - `EditorMovil.jsx`:
     - **Lista:** se sondea cada 15 s mirando antes la fecha. Muestra los chips de cada PC y de cada estado.
     - **Editor:** el MISMO visor (`Vista`) y el mismo modelo que el PC, con historial deshacer/rehacer.
-      - Operaciones: dividir, borrar, quitar antes/después, duplicar, silenciar, mover y portada.
+      - Operaciones: dividir, borrar, quitar antes/después, duplicar, silenciar y portada; desde la 4.50.0 (M1), lo de
+        «Fase M1 hecha» (abajo).
       - La línea de tiempo tiene el cabezal fijo en el centro, se desplaza con el scroll nativo, se pellizca para el
         zoom y se recorta con asas. Solo pinta lo visible.
     - **Guardado automático** a los 2 s, solo si hay cambios (tope de 2,8 MB). Al volver atrás, guarda ya.
+    - `hojas_movil.jsx` (4.50.0): las hojas de parámetros (`Regulador`, `Hoja`, `HojaVolumen`, `HojaVelocidad`,
+      `HojaPistas`, `HojaMarcadores`) y su CSS `.hm-*`.
     - **HojaExportar:** pide al PC, enseña el progreso, «Ver el vídeo» y «Guardar en el móvil» (hoja de compartir).
   - `prueba_dev.jsx`: solo en vite (`?editormovil=1`), con una nube de memoria y un PC de mentira; los archivos salen
     de `http://localhost:5197/`.
@@ -192,5 +195,39 @@ adaptándolo a su formato», tomando como referencia CapCut y otros editores con
 | M3 | Encuadre con gestos (escala, posición, giro, opacidad) con ◆ y curvas + zoom en cortes + formato 9:16/16:9 + máscaras con gestos + color (filtros y ajustes) + efecto de entrada + copiar/pegar atributos |
 | M4 | Lo del PC, pedido desde el móvil como la exportación (el PC lo hace y lo sube): generar subtítulos, mejorar voz, quitar el aire, voces, música y efectos de la biblioteca, seguir la cara |
 
-**Límite actual:** las copias del móvil son solo el trozo usado de cada vídeo, así que no se puede alargar un corte más allá.
-Hace falta que el PC suba un margen.
+**Margen de las copias:** ya existía. `movil.cjs › tramos` copia lo usado ±30 s (`MARGEN`), y entero un archivo de hasta 10 min (`ENTERO`). Un corte se puede alargar hasta ahí.
+
+**Sus respuestas (7-12):**
+- Orden: M1 → M2 → M3 → M4.
+- Lo que solo hace el PC se pide desde el móvil (como la exportación).
+- Pidió 5 s de margen en las copias, pero ya había 30 s (y el archivo entero si dura menos de 10 min): no hizo falta tocarlo.
+- Edita con un **iPhone**: probar el sonido también con el interruptor de silencio puesto.
+
+## Fase M1 hecha (4.50.0)
+- **Barra de dos niveles:**
+  - raíz (nada elegido): Editar, Dividir, Quitar antes/después, Pegar en la vara (si hay algo copiado), Pistas,
+    Marcadores, Imán, Guías Shorts y Portada aquí;
+  - contextual (con un clip): «‹ Clip», Dividir, Volumen, Velocidad, Borrar, Quitar antes/después, Duplicar, Copiar,
+    Cortar, Pegar, Extraer sonido y Silenciar. Mientras hay una hoja abierta, la hoja ocupa el sitio de la barra.
+- **Hojas** (`hojas_movil.jsx`), con regulador, −/+, el número y «Listo»; cada arrastre es un solo paso de deshacer:
+  - Volumen (0-200 %, en dB y %) con ◆ en la vara (la misma lógica que `alternarKfVol` del PC) y fundidos de entrada y
+    salida (hasta 5 s o medio clip). Con varios clips elegidos se aplica a todos.
+  - Velocidad (0,25-3x, regulador logarítmico y botones), «cambiar el tono» y «flujo óptico» (este lo hace el PC al
+    exportar).
+  - Pistas: principal magnética; por pista silenciar, «bajar al hablar» (solo sonido), bloquear y cerrar huecos.
+  - Marcadores: poner o quitar en la vara, lista con saltar, nombre y color. Se ven como rombos en la regla y se tocan
+    para ir.
+- **Mantener pulsado un clip (0,35 s)** lo levanta (vibra si el móvil deja); se arrastra en horizontal y a otra pista
+  del mismo tipo que no esté bloqueada. En la principal magnética se reordena cuando su centro pasa el del vecino (como
+  CapCut). Cerca de los bordes la línea corre sola. Todo el arrastre es un paso de deshacer.
+  - Trampa: el touchmove/touchend se escucha en el **elemento tocado**, no en la línea: al cambiar de pista React lo
+    vuelve a crear y el toque sigue llegando al viejo, ya fuera de la página (si no, el clip se quedaba «levantado»).
+  - En una pista bloqueada no se levanta.
+- **Imán** (se recuerda en `localStorage.em_iman`, puesto por defecto): al mover y al recortar con las asas se engancha a
+  menos de 12 px a la vara, a los marcadores y a los bordes de los demás clips.
+- **Transporte:** tiempo/total, ⟨ corte anterior, ▶, corte siguiente ⟩ (`M.puntosDeCorte`) y pantalla completa (el visor
+  a toda la pantalla con una ✕).
+- `data-clip` también lo usa el `Vista` en sus capas: para buscar un clip de la línea usar `.em-clip[data-clip="…"]`.
+- **Queda fuera de M1:** plegar pistas por categoría (con pocas pistas no hacía falta).
+- Probado en vite a 393×852 con toques simulados (`TouchEvent`): todo lo de arriba, sin desbordar. **Sin probar en un
+  iPhone de verdad.**

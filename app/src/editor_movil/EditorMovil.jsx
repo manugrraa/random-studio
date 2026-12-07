@@ -14,6 +14,7 @@ import { crearReloj } from "../editor/reloj";
 import { crearMotorAudio } from "../editor/motorAudio";
 import { I } from "../editor/iconos";
 import { prepararMedios, ponerResolutor, quitarResolutor, proveedorAudio, urlDe, archivo, limpiarCache, guardarEnMovil } from "./medios_movil";
+import { HojaVolumen, HojaVelocidad, HojaPistas, HojaMarcadores, ESTILOS_HOJAS } from "./hojas_movil";
 
 const { useState, useEffect, useRef, useLayoutEffect, useMemo } = React;
 const VACIO = new Set();
@@ -62,7 +63,7 @@ export function EditorMovil({ perfil, nombrePerfil, onCerrar, toast, api: apiDad
   const cerrar = () => { try { history.back(); } catch (e) { onCerrar(); } };
   return (
     <div className="em-raiz">
-      <style>{ESTILOS}</style>
+      <style>{ESTILOS + ESTILOS_HOJAS}</style>
       {abierto
         ? <Editor key={abierto.id} api={api} id={abierto.id} entrada0={abierto} onVolver={() => setAbierto(null)} toast={toast}/>
         : <Lista api={api} perfil={perfil} nombrePerfil={nombrePerfil} onAbrir={setAbierto} onCerrar={cerrar} buscar0={abrirDado}/>}
@@ -374,7 +375,69 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
       setTimeout(() => { const n = M.todos(pRef.current).find(x => x.id === c.id); if (n) ir(n.en); }, 0);
     },
     portada: () => { const t = M.cuantiza(reloj.t, fps); cambiar(q => ({ ...q, portada: t })); toast && toast("Portada en " + tcLargo(t, fps)); },
+    // (7-12, M1) lo que faltaba del PC, con su misma lógica
+    copiar: (cortar) => {
+      if (!sel.size) return toast && toast("Toca primero el clip");
+      porta.current = elegidos.slice().sort((a, b) => a.en - b.en); setHayPorta(true);
+      if (cortar) { detener(); const enV1 = new Set(elegidos.filter(c => c.pista === "v1").map(c => c.id)), otros = new Set(elegidos.filter(c => c.pista !== "v1").map(c => c.id)); cambiar(q => M.eliminar(M.borrarCerrando(q, enV1), otros)); setSel(new Set()); }
+      toast && toast(cortar ? "Cortado: pégalo donde pongas la vara" : "Copiado: pégalo donde pongas la vara");
+    },
+    pegar: () => {
+      if (!porta.current || !porta.current.length) return;
+      detener(); let nuevos = []; cambiar(q => { const [r, n] = M.pegar(q, porta.current, M.cuantiza(reloj.t, fps)); nuevos = n; return r; }); setSel(new Set(nuevos));
+    },
+    extraer: () => {
+      const ids = new Set(elegidos.filter(c => pistaDe(c).tipo === "video" && !M.IMAGEN.test(c.ruta || "") && !c.silencio).map(c => c.id));
+      if (!ids.size) return toast && toast("Toca un clip de vídeo con sonido");
+      cambiar(q => M.extraerAudio(q, ids)); toast && toast("El sonido está ahora en su propia pista");
+    },
+    saltar: (d) => {
+      detener(); const t = reloj.t, ps = M.puntosDeCorte(pRef.current);
+      const x = d > 0 ? ps.find(q => q > t + 1e-3) : [...ps].reverse().find(q => q < t - 1e-3);
+      ir(x != null ? x : d > 0 ? M.total(pRef.current) : 0);
+    },
+    elegirBajo: () => {
+      const t = reloj.t, bajo = todosC.filter(c => t >= c.en - 1e-6 && t < fin(c) - 1e-6 && !pistaDe(c).bloqueada);
+      const c = bajo.find(x => x.pista === "v1") || bajo[0];
+      if (!c) return toast && toast("La vara no está encima de ningún clip");
+      setSel(new Set([c.id]));
+    },
   };
+
+  // ---- cambiar clips con la misma lógica del PC (volumen con ◆, fundidos, velocidad); enGesto: mientras se arrastra una barra
+  const porta = useRef(null);
+  const [hayPorta, setHayPorta] = useState(false);
+  const aplicar = (f, enGesto) => { if (enGesto && gesto.current) alGesto("durante", f(pRef.current)); else cambiar(f); };
+  const cambiarClip = (n, enGesto) => { const { pista: _x, ...limpio } = n; aplicar(q => ({ ...q, pistas: q.pistas.map(pi => pi.bloqueada ? pi : ({ ...pi, clips: pi.clips.map(c => c.id === n.id ? limpio : c) })) }), enGesto); };
+  const ponerEnElegidos = (campo, v, enGesto) => { const s = sel; aplicar(q => ({ ...q, pistas: q.pistas.map(pi => pi.bloqueada ? pi : ({ ...pi, clips: pi.clips.map(c => s.has(c.id) ? { ...c, [campo]: v } : c) })) }), enGesto); };
+  const tRelDe = (c) => Math.max(0, Math.min(largo(c), reloj.t - c.en));
+  const ponerVol = (c, v, enGesto) => {
+    const kf = (c.kf || {}).vol;
+    if (kf && kf.length) {
+      const t = +tRelDe(c).toFixed(4), i = kf.findIndex(x => Math.abs(x[0] - t) < 0.02);
+      const n = i >= 0 ? kf.map((x, j) => j === i ? [x[0], v, x[2]] : x) : [...kf, [t, v, "lineal"]].sort((a, b) => a[0] - b[0]);
+      cambiarClip({ ...c, kf: { ...(c.kf || {}), vol: n } }, enGesto);
+    } else cambiarClip({ ...c, vol: v }, enGesto);
+  };
+  const alternarKfVol = (c) => {
+    const kf = (c.kf || {}).vol || [], t = +tRelDe(c).toFixed(4), ya = kf.find(x => Math.abs(x[0] - t) < 0.02);
+    const n = ya ? kf.filter(x => x !== ya) : [...kf, [t, M.volEn(c, t), "lineal"]].sort((a, b) => a[0] - b[0]);
+    cambiarClip({ ...c, kf: { ...(c.kf || {}), vol: n }, ...(n.length ? {} : { vol: M.volEn(c, t) }) });
+  };
+  const accionPista = (que, idp) => cambiar(q => ({ ...q, pistas: q.pistas.map(x => x.id === idp ? { ...x, [que]: !x[que] } : x) }));
+  const cerrarHuecos = (idp) => { cambiar(q => M.cerrarHuecos(q, [idp])); toast && toast("Huecos cerrados"); };
+  const ponerMagnetica = (si) => cambiar(q => ({ ...q, magnetica: si }));
+  const ponerMarcadores = (ls) => poner({ ...pRef.current, marcadores: ls });
+  const uno = elegidos.length === 1 ? elegidos[0] : null;
+  const sonoro = (c) => { const t = pistaDe(c).tipo; return (t === "audio" || t === "video") && c.ruta && !M.IMAGEN.test(c.ruta) && !c.efecto; };
+
+  // ---- la barra de abajo en dos niveles (como CapCut): sin nada elegido, la raíz; con un clip, la suya; y las hojas
+  const [hoja, setHoja] = useState(null);
+  useEffect(() => { if (hoja && ["volumen", "velocidad"].includes(hoja) && !sel.size) setHoja(null); }, [sel]);
+  const [iman, setIman0] = useState(() => { try { return localStorage.getItem("em_iman") !== "0"; } catch (e) { return true; } });
+  const setIman = (v) => { setIman0(v); try { localStorage.setItem("em_iman", v ? "1" : "0"); } catch (e) {} toast && toast(v ? "Imán puesto: al mover y recortar se engancha a los cortes y a la vara" : "Imán quitado"); };
+  const [guias, setGuias] = useState(false);
+  const [completa, setCompleta] = useState(false);
 
   const [exportar, setExportar] = useState(false);
 
@@ -393,8 +456,45 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     </div>);
 
   const dur = M.total(p);
-  const vist = <Vista ref={vista} sinAudio={!!(motor.current && motor.current.disponible)} proyecto={p} proxies={null} reloj={reloj} sel={VACIO}
+  const vist = <Vista ref={vista} sinAudio={!!(motor.current && motor.current.disponible)} proyecto={p} guias={guias} proxies={null} reloj={reloj} sel={VACIO}
     onElegirTexto={nada} onGesto={nada} subs={doc.current.subs} ondas={ondas} maxPool={4}/>;
+  const filasP = filasDe(p);
+  const cerrarHoja = () => setHoja(null);
+  const todosMudos = elegidos.length && elegidos.every(c => c.silencio);
+  // la barra: raíz (nada elegido) o la del clip elegido (con «‹» para volver)
+  const barra = hoja === "volumen" ? <HojaVolumen elegidos={elegidos.filter(sonoro)} uno={uno && sonoro(uno) ? uno : null} tRel={tRelDe} ponerVol={ponerVol} alternarKfVol={alternarKfVol} ponerEnElegidos={ponerEnElegidos} alGesto={alGesto} onCerrar={cerrarHoja}/>
+    : hoja === "velocidad" ? <HojaVelocidad uno={uno && sonoro(uno) || (uno && pistaDe(uno).tipo === "video") ? uno : null} cambiarClip={cambiarClip} alGesto={alGesto} onCerrar={cerrarHoja}/>
+    : hoja === "pistas" ? <HojaPistas p={p} filas={filasP} accionPista={accionPista} cerrarHuecos={cerrarHuecos} ponerMagnetica={ponerMagnetica} onCerrar={cerrarHoja}/>
+    : hoja === "marcadores" ? <HojaMarcadores p={p} t={reloj.t} fps={fps} ir={(t) => { detener(); ir(t); }} ponerMarcadores={ponerMarcadores} onCerrar={cerrarHoja}/>
+    : sel.size ? (
+      <div className="em-herr">
+        <button className="em-hb em-volver" onClick={() => setSel(new Set())} aria-label="Volver a la barra">{FLECHA_IZQ}<span>{elegidos.length > 1 ? elegidos.length + " clips" : "Clip"}</span></button>
+        <Boton icono={I.dividir} texto="Dividir" onClick={op.dividir} apagado={!hayBajo}/>
+        {elegidos.some(sonoro) && <Boton icono={I.sonido} texto="Volumen" onClick={() => setHoja("volumen")}/>}
+        {uno && (sonoro(uno) || pistaDe(uno).tipo === "video") && !M.IMAGEN.test(uno.ruta || "") && <Boton icono={I.adelante} texto="Velocidad" onClick={() => setHoja("velocidad")}/>}
+        <Boton icono={I.borrar} texto="Borrar" onClick={op.borrar}/>
+        <Boton icono={I.izq} texto="Quitar antes" onClick={() => op.lado(true)} apagado={!hayBajo}/>
+        <Boton icono={I.der} texto="Quitar después" onClick={() => op.lado(false)} apagado={!hayBajo}/>
+        <Boton icono={I.duplicar} texto="Duplicar" onClick={op.duplicar}/>
+        <Boton icono={I.copiar} texto="Copiar" onClick={() => op.copiar(false)}/>
+        <Boton icono={I.cuchilla} texto="Cortar" onClick={() => op.copiar(true)}/>
+        {hayPorta && <Boton icono={I.pegar} texto="Pegar en la vara" onClick={op.pegar}/>}
+        {elegidos.some(c => pistaDe(c).tipo === "video" && sonoro(c) && !c.silencio) && <Boton icono={I.extraer} texto="Extraer sonido" onClick={op.extraer}/>}
+        {elegidos.some(sonoro) && <Boton icono={todosMudos ? I.sonido : I.mudo} texto={todosMudos ? "Con sonido" : "Silenciar"} onClick={op.silenciar}/>}
+      </div>
+    ) : (
+      <div className="em-herr">
+        <Boton icono={I.seleccion} texto="Editar" onClick={op.elegirBajo} apagado={!hayBajo}/>
+        <Boton icono={I.dividir} texto="Dividir" onClick={op.dividir} apagado={!hayBajo}/>
+        <Boton icono={I.izq} texto="Quitar antes" onClick={() => op.lado(true)} apagado={!hayBajo}/>
+        <Boton icono={I.der} texto="Quitar después" onClick={() => op.lado(false)} apagado={!hayBajo}/>
+        {hayPorta && <Boton icono={I.pegar} texto="Pegar en la vara" onClick={op.pegar}/>}
+        <Boton icono={I.pista} texto="Pistas" onClick={() => setHoja("pistas")}/>
+        <Boton icono={I.marcador} texto="Marcadores" onClick={() => setHoja("marcadores")}/>
+        <Boton icono={I.iman} texto={iman ? "Imán: sí" : "Imán: no"} onClick={() => setIman(!iman)} on={iman}/>
+        <Boton icono={I.guias} texto="Guías Shorts" onClick={() => setGuias(g => !g)} on={guias}/>
+        <Boton icono={I.portada} texto="Portada aquí" onClick={op.portada}/>
+      </div>);
   return (
     <div className="em-editor">
       <div className="em-cab">
@@ -405,33 +505,32 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
         <button className="em-exportar" onClick={() => { detener(); setExportar(true); }}>Exportar</button>
       </div>
       {aviso && <div className="em-aviso" onClick={() => setAviso("")}>{aviso}</div>}
-      <div className="em-visor" onClick={jugar}>{vist}</div>
+      <div className={"em-visor" + (completa ? " completa" : "")} onClick={jugar}>{vist}
+        {completa && <button className="em-salir-completa" onClick={(e) => { e.stopPropagation(); setCompleta(false); }} aria-label="Salir de pantalla completa">{I.cerrar}</button>}</div>
       <div className="em-transporte">
         <Tiempo reloj={reloj} fps={fps}/><span className="em-total">/ {tcLargo(dur, fps)}</span>
+        <button className="em-ico" onClick={() => op.saltar(-1)} aria-label="Corte anterior">{I.atras}</button>
         <button className="em-play" onClick={jugar} aria-label={jugando ? "Pausa" : "Reproducir"}>{jugando ? I.pausa : I.play}</button>
-        <button className="em-ico" onClick={() => { detener(); ir(0); }} aria-label="Al principio">{I.inicio}</button>
-        <button className="em-ico" onClick={() => { detener(); ir(dur); }} aria-label="Al final">{I.final}</button>
+        <button className="em-ico" onClick={() => op.saltar(1)} aria-label="Corte siguiente">{I.adelante}</button>
+        <button className="em-ico" onClick={() => setCompleta(true)} aria-label="Pantalla completa">{I.completa}</button>
       </div>
-      <Linea p={p} reloj={reloj} sel={sel} setSel={setSel} ir={ir} detener={detener} jugandoRef={jugandoRef} porId={doc.current.porId} medios={doc.current.medios}
-        ondas={ondas} alGesto={alGesto} fps={fps}/>
-      <div className="em-herr">
-        <Boton icono={I.dividir} texto="Dividir" onClick={op.dividir} apagado={!hayBajo}/>
-        <Boton icono={I.borrar} texto="Borrar" onClick={op.borrar} apagado={!sel.size}/>
-        <Boton icono={I.izq} texto="Quitar antes" onClick={() => op.lado(true)} apagado={!hayBajo}/>
-        <Boton icono={I.der} texto="Quitar después" onClick={() => op.lado(false)} apagado={!hayBajo}/>
-        <Boton icono={I.duplicar} texto="Duplicar" onClick={op.duplicar} apagado={!sel.size}/>
-        <Boton icono={elegidos.length && elegidos.every(c => c.silencio) ? I.sonido : I.mudo} texto={elegidos.length && elegidos.every(c => c.silencio) ? "Con sonido" : "Silenciar"} onClick={op.silenciar} apagado={!sel.size}/>
-        <Boton icono={FLECHA_IZQ} texto="Mover antes" onClick={() => op.mover(-1)} apagado={!(elegidos.length === 1 && elegidos[0].pista === "v1")}/>
-        <Boton icono={FLECHA_DER} texto="Mover después" onClick={() => op.mover(1)} apagado={!(elegidos.length === 1 && elegidos[0].pista === "v1")}/>
-        <Boton icono={I.portada} texto="Portada aquí" onClick={op.portada}/>
-      </div>
+      <Linea p={p} filas={filasP} reloj={reloj} sel={sel} setSel={setSel} ir={ir} detener={detener} jugandoRef={jugandoRef} porId={doc.current.porId} medios={doc.current.medios}
+        ondas={ondas} alGesto={alGesto} fps={fps} iman={iman} toast={toast}/>
+      {barra}
       {exportar && <HojaExportar api={api} id={id} nombre={doc.current.nombre} guardarYa={guardarYa} onCerrar={() => setExportar(false)} toast={toast}/>}
     </div>);
 }
 
-function Boton({ icono, texto, onClick, apagado }) {
-  return <button className={"em-hb" + (apagado ? " apagado" : "")} onClick={onClick}>{icono}<span>{texto}</span></button>;
+function Boton({ icono, texto, onClick, apagado, on }) {
+  return <button className={"em-hb" + (apagado ? " apagado" : "") + (on ? " on" : "")} onClick={onClick}>{icono}<span>{texto}</span></button>;
 }
+/** Las filas de la línea de tiempo (como en CapCut: textos arriba, la principal en medio, el sonido abajo). */
+const filasDe = (p) => !p ? [] : [
+  ...p.pistas.filter(pi => pi.tipo === "texto" || pi.tipo === "subtitulos"),
+  ...p.pistas.filter(pi => pi.tipo === "video" && pi.id !== "v1"),
+  ...p.pistas.filter(pi => pi.id === "v1"),
+  ...p.pistas.filter(pi => pi.tipo === "audio"),
+].filter(pi => pi.clips.length || pi.id === "v1");
 function Tiempo({ reloj, fps }) {
   const el = useRef(null);
   useEffect(() => reloj.oir(t => { if (el.current) el.current.textContent = tcLargo(t, fps); }), [reloj, fps]);
@@ -443,7 +542,7 @@ const ALTO = { texto: 18, subtitulos: 20, video: 32, v1: 52, audio: 26 };
 const COLOR = { texto: "#6d4fc2", subtitulos: "#3d6fb8", video: "#2a2a31", v1: "#2a2a31", audio: "#1f4d3a" };
 const PASOS = [0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
 
-function Linea({ p, reloj, sel, setSel, ir, detener, jugandoRef, porId, medios, ondas, alGesto, fps }) {
+function Linea({ p, filas, reloj, sel, setSel, ir, detener, jugandoRef, porId, medios, ondas, alGesto, fps, iman, toast }) {
   const caja = useRef(null);
   const [W, setW] = useState(360);
   useLayoutEffect(() => { const el = caja.current; if (!el) return; const ro = new ResizeObserver(() => setW(el.clientWidth || 360)); ro.observe(el); setW(el.clientWidth || 360); return () => ro.disconnect(); }, []);
@@ -475,25 +574,93 @@ function Linea({ p, reloj, sel, setSel, ir, detener, jugandoRef, porId, medios, 
     const el = caja.current; if (!el) return;
     let pin = null;
     const dist = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-    const ini = (e) => { tocando.current = true; if (jugandoRef.current) detener(); if (e.touches.length === 2) pin = { d: dist(e), k: kRef.current }; };
+    let lp = null;   // (M1) mantener pulsado un clip ≈0,35 s lo levanta; luego se arrastra a otro sitio u otra pista
+    // (los movimientos se escuchan en el propio clip tocado: al pasar a otra pista React lo vuelve a crear y el
+    //  toque sigue llegando al de antes, ya fuera de la página, sin subir a la línea)
+    const soltarLp = () => {
+      if (!lp) return; const l = lp; lp = null; clearTimeout(l.timer);
+      l.tgt.removeEventListener("touchmove", movLp); l.tgt.removeEventListener("touchend", finLp); l.tgt.removeEventListener("touchcancel", finLp);
+      if (l.alzado) { yo.current.alGesto("fin"); yo.current.setArr(null); tragar.current = Date.now(); }
+    };
+    const ini = (e) => {
+      tocando.current = true; if (jugandoRef.current) detener();
+      if (e.touches.length === 2) { soltarLp(); pin = { d: dist(e), k: kRef.current }; return; }
+      const cl = e.target.closest && e.target.closest("[data-clip]");
+      if (!cl || e.touches.length !== 1) return;
+      const t0 = e.touches[0], id = cl.getAttribute("data-clip");
+      soltarLp();
+      const tgt = e.target;
+      tgt.addEventListener("touchmove", movLp, { passive: false }); tgt.addEventListener("touchend", finLp); tgt.addEventListener("touchcancel", finLp);
+      lp = { id, tgt, x0: t0.clientX, y0: t0.clientY, sl0: el.scrollLeft, alzado: false, timer: setTimeout(() => {
+        if (!lp) return;
+        const r = yo.current, pi = r.p.pistas.find(x => x.clips.some(c => c.id === id));
+        if (!pi || pi.bloqueada) { soltarLp(); return; }
+        lp.alzado = true; lp.p0 = r.p; lp.ultimo = null;
+        try { navigator.vibrate && navigator.vibrate(12); } catch (x) {}
+        r.alGesto("inicio"); r.setArr(id); r.setSel(new Set([id]));
+      }, 350) };
+    };
     const mov = (e) => { if (pin && e.touches.length === 2) { e.preventDefault(); const nk = Math.max(minKRef.current, Math.min(maxK, pin.k * dist(e) / pin.d)); setK(nk); } };
+    const finLp = (e) => { if (!e.touches.length) soltarLp(); };
+    function movLp(e) {
+      if (!lp || e.touches.length !== 1) return;
+      const t0 = e.touches[0];
+      if (!lp.alzado) { if (Math.hypot(t0.clientX - lp.x0, t0.clientY - lp.y0) > 8) soltarLp(); return; }
+      e.preventDefault();
+      // cerca de los bordes, la línea corre sola para llegar más lejos
+      const rc = el.getBoundingClientRect();
+      if (t0.clientX < rc.left + 36) el.scrollLeft -= 10; else if (t0.clientX > rc.right - 36) el.scrollLeft += 10;
+      const r = yo.current, dt = (t0.clientX - lp.x0 + el.scrollLeft - lp.sl0) / kRef.current;
+      const yy = t0.clientY - rc.top + el.scrollTop, fila = r.posFila.find(f => yy >= f.y - 3 && yy <= f.y + f.h + 3);
+      const n = r.moverClip(lp.p0, lp.id, dt, fila && fila.pi.id);
+      if (n) { lp.ultimo = n; r.alGesto("durante", n); }
+    }
     const fin_ = (e) => { if (e.touches.length < 2) pin = null; clearTimeout(quieto.current); quieto.current = setTimeout(() => { tocando.current = false; }, 400); };
     el.addEventListener("touchstart", ini, { passive: true });
     el.addEventListener("touchmove", mov, { passive: false });
     el.addEventListener("touchend", fin_, { passive: true });
     el.addEventListener("touchcancel", fin_, { passive: true });
-    return () => { el.removeEventListener("touchstart", ini); el.removeEventListener("touchmove", mov); el.removeEventListener("touchend", fin_); el.removeEventListener("touchcancel", fin_); };
+    return () => { soltarLp(); el.removeEventListener("touchstart", ini); el.removeEventListener("touchmove", mov); el.removeEventListener("touchend", fin_); el.removeEventListener("touchcancel", fin_); };
   }, []);
   const minKRef = useRef(minK); minKRef.current = minK;
+  const [arr, setArr] = useState(null);           // el clip levantado
+  const tragar = useRef(0);                         // (el toque que suelta el clip no lo vuelve a elegir/quitar)
 
-  // las filas (como en CapCut: textos arriba, la principal en medio, el sonido abajo)
-  const filas = [
-    ...p.pistas.filter(pi => pi.tipo === "texto" || pi.tipo === "subtitulos"),
-    ...p.pistas.filter(pi => pi.tipo === "video" && pi.id !== "v1"),
-    ...p.pistas.filter(pi => pi.id === "v1"),
-    ...p.pistas.filter(pi => pi.tipo === "audio"),
-  ].filter(pi => pi.clips.length || pi.id === "v1");
   const altoDe = (pi) => pi.id === "v1" ? ALTO.v1 : ALTO[pi.tipo] || 30;
+  // (M1) el imán: engancha a la vara, a los marcadores y a los bordes de los demás clips (a menos de 12 px)
+  const encaje = (t, ignorar) => {
+    if (!iman) return t;
+    const u = 12 / kRef.current;
+    const ps = [reloj.t, ...(p.marcadores || []).map(M.mt), ...p.pistas.flatMap(pi => pi.clips.filter(c => c.id !== ignorar).flatMap(c => [c.en, fin(c)]))];
+    let mejor = t, d = u;
+    for (const q of ps) if (Math.abs(q - t) < d) { d = Math.abs(q - t); mejor = q; }
+    return mejor;
+  };
+
+  const tipoDe = (pi) => pi.tipo === "subtitulos" || pi.tipo === "texto" ? pi.tipo : pi.tipo === "audio" ? "audio" : "video";
+  const moverClip = (p0, idc, dt, idDestino) => {
+    const pi = p0.pistas.find(x => x.clips.some(y => y.id === idc)); if (!pi) return null;
+    const c = pi.clips.find(y => y.id === idc), len = largo(c);
+    let dest = idDestino ? p0.pistas.find(x => x.id === idDestino) : pi;
+    if (!dest || dest.bloqueada || tipoDe(dest) !== tipoDe(pi)) dest = pi;
+    let en;
+    if (dest.id === "v1" && p0.magnetica) {
+      // la principal se reordena sola: pasa al otro lado de un clip cuando su centro cruza el centro de ese clip (como CapCut)
+      const otros = dest.clips.filter(x => x.id !== idc).sort((x, y) => x.en - y.en), centro = c.en + dt + len / 2;
+      const i = otros.filter(o => o.en + largo(o) / 2 < centro).length;
+      en = i === 0 ? -1 : otros[i - 1].en + 1e-4;
+    }
+    else {
+      const raw = Math.max(0, c.en + dt), a = encaje(raw, idc), b = encaje(raw + len, idc) - len;
+      const da = Math.abs(a - raw), db = Math.abs(b - raw);
+      en = Math.max(0, db > 1e-9 && (da < 1e-9 || db < da) ? b : a);
+      en = M.cuantiza(en, fps);
+      if (M.solapa(dest, en, len, idc)) return null;
+    }
+    const nc = { ...c, en };
+    if (dest === pi) return { ...p0, pistas: p0.pistas.map(x => x !== pi ? x : { ...x, clips: x.clips.map(y => y.id === idc ? nc : y) }) };
+    return { ...p0, pistas: p0.pistas.map(x => x === pi ? { ...x, clips: x.clips.filter(y => y.id !== idc) } : x === dest ? { ...x, clips: [...x.clips, nc] } : x) };
+  };
 
   // recortar arrastrando las asas del clip elegido
   const maxHasta = (c) => { const m = medios[idDe(c.ruta)]; if (m && m.dur) return Math.min(m.dur, c.dur_src && c.dur_src < 1e8 ? c.dur_src : 1e9); return c.dur_src && c.dur_src < 1e8 ? c.dur_src : 1e9; };
@@ -524,7 +691,8 @@ function Linea({ p, reloj, sel, setSel, ir, detener, jugandoRef, porId, medios, 
     const el = e.currentTarget, x0 = e.clientX, p0 = p;
     try { el.setPointerCapture(e.pointerId); } catch (x) {}
     alGesto("inicio");
-    const mover = (ev) => alGesto("durante", recortar(p0, c.id, lado, (ev.clientX - x0) / kRef.current));
+    const borde = lado === "der" ? fin(c) : c.en;
+    const mover = (ev) => { const dt = (ev.clientX - x0) / kRef.current; alGesto("durante", recortar(p0, c.id, lado, encaje(borde + dt, c.id) - borde)); };
     const soltar = () => { el.removeEventListener("pointermove", mover); el.removeEventListener("pointerup", soltar); el.removeEventListener("pointercancel", soltar); alGesto("fin"); };
     el.addEventListener("pointermove", mover); el.addEventListener("pointerup", soltar); el.addEventListener("pointercancel", soltar);
   };
@@ -538,20 +706,24 @@ function Linea({ p, reloj, sel, setSel, ir, detener, jugandoRef, porId, medios, 
   const ancho = dur * k + W;
   let y = 24;
   const posFila = filas.map(pi => { const h = altoDe(pi), r = { pi, y, h }; y += h + 5; return r; });
+  const yo = useRef(null);
+  yo.current = { p, posFila, moverClip, alGesto, setArr, setSel };
   return (
     <div className="em-linea">
-      <div ref={caja} className="em-lcaja" onScroll={alScroll} onClick={() => setSel(new Set())}>
+      <div ref={caja} className="em-lcaja" onScroll={alScroll} onClick={() => { if (Date.now() - tragar.current < 400) return; setSel(new Set()); }} onContextMenu={e => e.preventDefault()}>
         <div style={{ position: "relative", width: ancho, height: y + 6 }}>
           <div className="em-regla" style={{ width: ancho }}>
             {marcas.map(t => <span key={t} style={{ left: pad + t * k }}>{etiqueta(t)}</span>)}
+            {(p.marcadores || []).map((m, i) => <button key={"m" + i} className="em-marca" style={{ left: pad + M.mt(m) * k, color: (m && m.color) || "#D4AF37" }} aria-label="Ir al marcador"
+              onClick={(e) => { e.stopPropagation(); if (jugandoRef.current) detener(); ir(M.mt(m)); }}><i/></button>)}
           </div>
           {posFila.map(({ pi, y, h }) => pi.clips.map(c => {
             const L = pad + c.en * k, w = Math.max(3, largo(c) * k - 2), elegido = sel.has(c.id);
             const visible = L + w >= vis[0] && L <= vis[1];
             return (
               <React.Fragment key={c.id}>
-                <div className={"em-clip" + (elegido ? " sel" : "") + (c.silencio ? " mudo" : "")} style={{ left: L, width: w, top: y, height: h, background: COLOR[pi.id === "v1" ? "v1" : pi.tipo] || "#333" }}
-                  onClick={(e) => { e.stopPropagation(); if (pi.bloqueada) return; setSel(s => s.has(c.id) && s.size === 1 ? new Set() : new Set([c.id])); }}>
+                <div data-clip={c.id} className={"em-clip" + (elegido ? " sel" : "") + (c.silencio ? " mudo" : "") + (arr === c.id ? " alzado" : "")} style={{ left: L, width: w, top: y, height: h, background: COLOR[pi.id === "v1" ? "v1" : pi.tipo] || "#333" }}
+                  onClick={(e) => { e.stopPropagation(); if (pi.bloqueada || Date.now() - tragar.current < 400) return; setSel(s => s.has(c.id) && s.size === 1 ? new Set() : new Set([c.id])); }}>
                   {visible && <Contenido c={c} pi={pi} L={L} w={w} h={h} k={k} vis={vis} porId={porId} medios={medios} ondas={ondas}/>}
                   {c.silencio && <span className="em-mudo">{I.mudo}</span>}
                 </div>
@@ -734,6 +906,16 @@ const ESTILOS = `
 .em-clip{position:absolute;border-radius:7px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .em-clip.sel{box-shadow:inset 0 0 0 2px var(--gold);z-index:2}
 .em-clip.mudo{opacity:.55}
+.em-clip.alzado{z-index:6;box-shadow:inset 0 0 0 2px #fff,0 6px 18px rgba(0,0,0,.6);transform:scale(1.04);opacity:.92}
+.em-lcaja{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.em-marca{position:absolute;top:0;width:22px;height:20px;margin-left:-11px;border:none;background:none;padding:0;z-index:2}
+.em-marca i{position:absolute;left:50%;top:2px;width:9px;height:9px;margin-left:-4.5px;background:currentColor;transform:rotate(45deg);border-radius:1px}
+.em-hb.on{color:#111 !important;background:var(--gold)}
+.em-hb.on:active{background:var(--gold)}
+.em-volver{width:auto;min-width:62px;flex-direction:row;gap:4px;padding:7px 8px 7px 4px;border-right:1px solid var(--border);border-radius:12px 0 0 12px;margin-right:4px}
+.em-volver span{min-height:0;font-weight:700}
+.em-visor.completa{position:fixed;inset:0;z-index:3050;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.em-salir-completa{position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border:none;border-radius:22px;background:rgba(0,0,0,.55);color:#fff !important;display:grid;place-items:center;z-index:2}
 .em-cuadro{position:absolute;top:0;bottom:0;background-repeat:no-repeat;border-right:1px solid rgba(0,0,0,.35)}
 .em-cnombre{position:absolute;left:5px;bottom:2px;font-size:10px;color:rgba(255,255,255,.85);text-shadow:0 1px 2px #000;white-space:nowrap;pointer-events:none;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis}
 .em-ctexto{position:absolute;left:6px;right:4px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
