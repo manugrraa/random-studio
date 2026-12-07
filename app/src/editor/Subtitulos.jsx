@@ -57,7 +57,7 @@ const pop = s => s < 0.0333 ? 0.62 + 0.27 * s / 0.0333 : s < 0.0667 ? 0.89 + 0.0
 // estilo de la pista. Arrastrar el subtítulo en el visor mueve esa tarjeta (o todas las elegidas si es una de ellas).
 export const estiloTarjeta = (pl, c) => c && c.pos ? { ...pl.estilo, ...c.pos } : pl.estilo;
 export function CapaSubtitulos({ proyecto, reloj, info, sel, onElegir, onGesto }) {
-  const caja = useRef(null), el = useRef(null), guia = useRef(null);
+  const caja = useRef(null), el = useRef(null), guia = useRef(null), tocado = useRef(0);
   const [esc, setEsc] = useState(0.3);
   const W = proyecto.ancho || 1080, H = proyecto.alto || 1920;
   useEffect(()=>{ const c = caja.current; if(!c) return; const ro = new ResizeObserver(()=>setEsc(c.clientWidth / W)); ro.observe(c); setEsc(c.clientWidth / W); return ()=>ro.disconnect(); },[W]);
@@ -114,14 +114,17 @@ export function CapaSubtitulos({ proyecto, reloj, info, sel, onElegir, onGesto }
       onGesto("durante", {...pr, pistas: pr.pistas.map(pi=>pi.id !== pista.id ? pi : {...pi, clips: pi.clips.map(c=>!ids.has(c.id) ? c :
         {...c, pos: { ...(c.pos || {}), x: r(base[c.id].x + ux), y: r(base[c.id].y + uy), ...(c.pos && c.pos.tam != null ? {} : base[c.id].tam != null ? { tam: base[c.id].tam } : {}) }})})});
     };
-    const soltar = () => { window.removeEventListener("mousemove", mover); window.removeEventListener("mouseup", soltar);
-      if(guia.current) guia.current.style.display = "none"; if(movido) onGesto("fin"); };
-    window.addEventListener("mousemove", mover); window.addEventListener("mouseup", soltar);
+    // (7-12, M2: con eventos de puntero, para el dedo del móvil; allí tocarlo sin moverlo elige esa tarjeta)
+    const tactil = ev.pointerType === "touch";
+    if(tactil) tocado.current = Date.now();
+    const soltar = () => { window.removeEventListener("pointermove", mover); window.removeEventListener("pointerup", soltar); window.removeEventListener("pointercancel", soltar);
+      if(guia.current) guia.current.style.display = "none"; if(movido) onGesto("fin"); else if(tactil && onElegir) onElegir(it.id); };
+    window.addEventListener("pointermove", mover); window.addEventListener("pointerup", soltar); window.addEventListener("pointercancel", soltar);
   };
   return (
     <div ref={caja} style={{position:"absolute",inset:0,pointerEvents:"none",overflow:"hidden"}}>
       <div ref={guia} style={{display:"none",position:"absolute",left:"50%",top:0,bottom:0,borderLeft:"1px solid #f472b6"}}/>
-      <div ref={el} onMouseDown={arrastrar} title="Arrástralo para moverlos todos (si lo eliges en la línea de tiempo, solo ese)" style={{pointerEvents: onGesto ? "auto" : "none",cursor:"move",position:"absolute",left:p.cx * esc,top:p.cy * esc,transform:"translate(-50%,-50%)",whiteSpace:pl.modo === "palabra" ? "nowrap" : "normal",
+      <div ref={el} onPointerDown={arrastrar} onClick={ev=>{ if(Date.now() - tocado.current < 800) ev.stopPropagation(); }} title="Arrástralo para moverlos todos (si lo eliges en la línea de tiempo, solo ese)" style={{pointerEvents: onGesto ? "auto" : "none",cursor:"move",touchAction:"none",position:"absolute",left:p.cx * esc,top:p.cy * esc,transform:"translate(-50%,-50%)",whiteSpace:pl.modo === "palabra" ? "nowrap" : "normal",
         width:pl.modo === "palabra" ? undefined : W * 0.82 * esc,textAlign:"center",visibility:"hidden",textShadow:sombrasCss(pl.estilo, info, p.px, esc),
         fontFamily:familiaCss(pl.estilo.fuente),fontSize:p.px * esc,lineHeight:1.15,color:pl.estilo.color,
         WebkitTextStroke: p.borde ? `${p.borde * 2 * esc}px ${pl.estilo.color_contorno || "#000"}` : undefined, paintOrder:"stroke fill",
