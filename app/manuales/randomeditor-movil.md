@@ -95,6 +95,8 @@ Ahora funciona así:
       `HojaPistas`, `HojaMarcadores`) y su CSS `.hm-*`.
     - `textos_movil.jsx` (4.51.0): `Teclado` (escribir encima del teclado), `HojaMeterTexto`, `HojaEstiloTexto`,
       `HojaSubtitulos`, `HojaTarjeta`, `HojaGuion`, `PRESETS_BASE` y su CSS `.tm-*`.
+    - `encuadre_movil.jsx` (4.52.0): `HojaEncuadre` (con el efecto de entrada), `HojaColor`, `HojaMascara`, `HojaFormato`,
+      `HojaAtributos`, `CapaGestos` (los gestos en el visor) y su CSS `.em3-*`.
     - **HojaExportar:** pide al PC, enseña el progreso, «Ver el vídeo» y «Guardar en el móvil» (hoja de compartir).
   - `prueba_dev.jsx`: solo en vite (`?editormovil=1`), con una nube de memoria y un PC de mentira; los archivos salen
     de `http://localhost:5197/`.
@@ -261,3 +263,31 @@ adaptándolo a su formato», tomando como referencia CapCut y otros editores con
   una versión de antes), el móvil usa `PRESETS_BASE` y la letra se ve con la de reserva (se exporta bien).
 - Probado en vite a 393×852: meter, escribir, deshacer, estilo, arrastrar en el vídeo con toques simulados, plantillas,
   tarjetas, guion. **Sin probar en un iPhone de verdad** (sobre todo el teclado).
+
+## Fase M3 hecha (4.52.0): encuadre con gestos, máscaras, color y atributos
+- **Con un clip de vídeo (o imagen) elegido:** «Encuadre», «Máscara» y «Color» en su barra, y su recuadro en el visor (el
+  `Transformador` del PC; con la hoja «Máscara», el `EditorMascara`). Para eso `selVista` lleva también el clip visual
+  elegido y Vista recibe `cambiarClip` y `editarMascara`.
+- **Gestos en el visor (`CapaGestos`):** una capa transparente encima del vídeo (`z-index:20`, `touch-action:none`) con
+  eventos de puntero. Un dedo mueve; dos amplían, giran y mueven con su punto medio. Mismo imán que el PC: centro y bordes
+  a 8 px de pantalla (líneas rosas), escala a «encajado» y «llenar», giro a 0/±90/180. Cada gesto es un paso de deshacer;
+  se para la reproducción al empezar. Un toque sin mover sigue siendo reproducir/pausa (el clic de después de un gesto se
+  traga). Si la vara no está sobre el clip, la capa no hace nada. Con la hoja «Máscara» abierta, los gestos mueven, amplían
+  (w y h, o los puntos de la libre) y giran la MÁSCARA, pasando el movimiento al lienzo del clip como `EditorMascara`.
+- **Encuadre:** Encajar, Llenar, Centrar, saltar entre ◆, y Escala/X/Y/Giro/Opacidad con su ◆ (`alternarKf`) y, en un ◆
+  que no es el primero, la curva hasta él (`curvaKf`). «Restablecer» quita solo los ◆ de encuadre (no los de volumen).
+  Pestaña «Efecto de entrada»: Ninguno/Golpe con estela/Desenfoque, su duración y «Quitar también el salto de zoom».
+- **Color:** Filtros (los 13 del PC) con su intensidad, y los 13 ajustes con −/+. «Restablecer el color».
+- **Máscara:** «Tus máscaras» (las predefinidas del PC, con `ponerMascara`), las 8 formas, Centrar/Todo el ancho/Todo el
+  alto, Ancho, Alto (o Grosor), Giro, Redondeo, Difuminado e Invertir. Los puntos de la libre uno a uno siguen en el PC.
+- **Barra raíz:** «Formato 9:16/16:9» (`M.LIENZOS`, como `formato` del PC) y «Zoom en cortes» (`M.zoomCortes`; otra vez lo
+  quita).
+- **Atributos:** «Copiar atributos» con un clip, texto o tarjeta elegido (`copiarDe`); con otros de su clase elegidos sale
+  «Pegar atributos» → hoja con los apartados (Todos / Solo los cambiados / Ninguno), «Pegar en N elegidos» y «En toda su
+  pista» (`pegarEn`, igual que el PC).
+- **El PC manda las máscaras predefinidas:** `textosInfo()` añade `mascaras` (`predefinidos.json › mascaras`) a
+  `subsInfo.textos`; `movil_pc.js` vuelve a mandar una vez los paquetes sin ellas.
+- Probado en vite a 393×852 con toques simulados (PointerEvent touch): mover (50 px → 391 px de lienzo), pellizcar ×2 y
+  girar 17°, deshacer cada gesto, ◆ y curva, entrada, filtros y ajustes, máscara movida y ampliada con los dedos, pegar
+  atributos en otro clip, formato y zoom en cortes; toque = reproducir, arrastre no. **Sin probar en un iPhone de
+  verdad**: los gestos con dos dedos y si Safari pinta el color (filtro SVG sobre vídeo).
