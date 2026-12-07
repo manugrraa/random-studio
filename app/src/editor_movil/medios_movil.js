@@ -146,7 +146,7 @@ export function proveedorAudio(audio) {
     const l = [...buf.entries()].filter(([, x]) => x.b).sort((a, b) => a[1].uso - b[1].uso);
     for (const [id, x] of l) { if (total <= TOPE) break; total -= x.b.length; buf.delete(id); }
   };
-  const descodificar = (id) => {
+  const descodificar = (id, ctx) => {
     let x = buf.get(id);
     if (x) { x.uso = Date.now(); return x.prom; }
     x = { uso: Date.now(), b: null };
@@ -154,19 +154,26 @@ export function proveedorAudio(audio) {
       const bl = audio[id];
       if (!bl) return null;
       const ab = await bl.arrayBuffer();
-      const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      const oc = new OAC(1, 32000, 32000);
-      const b = await new Promise((ok, mal) => { const r = oc.decodeAudioData(ab, ok, mal); if (r && r.then) r.then(ok, mal); });
+      const dec = (c, datos) => new Promise((ok, mal) => { const r = c.decodeAudioData(datos, ok, mal); if (r && r.then) r.then(ok, mal); });
+      let b;
+      try {
+        const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        b = await dec(new OAC(1, 32000, 32000), ab.slice(0));
+      } catch (e) {
+        // (4.49.1) si este móvil no descodifica a 32 kHz, con el contexto de verdad (a su frecuencia)
+        if (!ctx) throw e;
+        b = await dec(ctx, ab);
+      }
       x.b = b; soltar();
       return b;
-    })().catch(() => null);
+    })().catch((e) => { try { const l = JSON.parse(localStorage.getItem("rs_movil_audio") || "[]"); l.unshift({ id, error: String((e && e.message) || e).slice(0, 200), fecha: new Date().toISOString() }); localStorage.setItem("rs_movil_audio", JSON.stringify(l.slice(0, 20))); } catch (x2) {} return null; });
     buf.set(id, x);
     return x.prom;
   };
   return async (ctx, ruta, k, L) => {
     const m = /^m:([a-z0-9]+)/.exec(String(ruta || ""));
     if (!m || !audio[m[1]]) return { sin: true };
-    const b = await descodificar(m[1]);
+    const b = await descodificar(m[1], ctx);
     if (!b) return { sin: true };
     const sr = b.sampleRate, a = Math.floor(k * L * sr), n = Math.min(Math.floor(L * sr), b.length - a);
     if (n <= 0) return { sin: true };

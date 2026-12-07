@@ -307,7 +307,15 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
       raf = requestAnimationFrame(paso);
     };
     raf = requestAnimationFrame(paso);
-    return () => { cancelAnimationFrame(raf); if (conMotor) mo.parar(); };
+    // (4.49.1) si a los 3 s no suena nada, decirlo (antes era mudo y no se sabía por qué)
+    const chequeo = conMotor && setTimeout(() => {
+      const e = mo.estado ? mo.estado() : null;
+      if (!e || !jugandoRef.current) return;
+      if (e.contexto && e.contexto !== "running") toast && toast("El móvil no ha dejado arrancar el sonido: pausa y vuelve a tocar Reproducir");
+      else if (e.errores) toast && toast("No se pudo cargar el sonido: " + (e.error || "error"));
+      else if (!e.listos && !e.cargando) toast && toast("Este proyecto no tiene el sonido en el móvil: pide al PC que lo vuelva a preparar");
+    }, 3000);
+    return () => { cancelAnimationFrame(raf); clearTimeout(chequeo); if (conMotor) mo.parar(); };
   }, [jugando, listo]);
   const detener = () => {
     if (!jugandoRef.current) return reloj.t;
