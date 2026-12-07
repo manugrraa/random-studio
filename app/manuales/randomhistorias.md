@@ -378,6 +378,45 @@ Lo que pidió Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anim
 - En vite con datos falsos: la vista Próximos y la Semana con sus etiquetas, y «Reorganizar» suelta el Short movido a mano.
 - No se ha probado en la app instalada.
 
+## Anti-olvidos: aviso una hora antes y autoprogramado a la media hora (7-12, 4.56.0)
+Él: «si las historias que están puestas para que yo le dé a programar no las he programado… que se programen automáticamente para la hora que están puestas… hoy se me ha pasado y había 3 preparadas para hoy». Luego lo ajustó: «que me avisen una hora antes y, si media hora antes no está programado, que se autoprograme solo… como el ordenador siempre va a estar encendido, que lo haga desde ahí».
+
+**`antiOlvidos(items, ahora, fondo)` en `programar_historias.jsx`:**
+- Lo llama `vueltaFondo` en cualquier PC con el perfil RandomHistorias abierto, no solo en el portátil (`_origen`), y antes que todo lo demás.
+- **60 min antes** (`AVISO_ANTES`): un propuesto sin programar manda «Short sin programar · sale a las HH:MM… se programa solo a las HH:MM-30».
+  - Cada PC lo manda una vez (`rh_yt_fondo.auto[nombre].avisado`).
+  - Todos usan la misma etiqueta (`yt-olvido-<nombre>`), así que en el móvil sale un solo aviso.
+- **30 min antes** (`AUTO_ANTES`): si sigue sin programar, se programa solo con `subirYt(…, { auto: true })`, a la hora de su hueco y con su título y su miniatura.
+  - Primero lo intenta el portátil.
+  - Los demás esperan 4 min (`OTROS_ESPERAN`), vuelven a leer la lista (`sincronizarTerminadas(true)`) y solo siguen si sigue propuesto en el mismo hueco.
+  - Si el vídeo no está en ese equipo, lo baja de Drive (`bajarTerminada`).
+  - El equipo necesita YouTube conectado al canal RandomHistorias en ese perfil. Si no lo tiene, o si falla la bajada o la subida, avisa una vez «No se pudo programar solo».
+- **A menos de 20 min** (`MARGEN`, antes 45): `planYt` lo pasa al siguiente hueco libre, así que los que nadie pudo programar se recolocan solos en otros días.
+  - Por eso el hueco se propone hasta 20 min antes.
+  - `subirYt` sigue exigiendo al menos 15 min.
+- Hace un intento cada 4 min como mucho por Short y hueco. Si la subida falla, el Short queda en «error» y no se reintenta solo.
+- `terminadas.yt.auto = true`, y el aviso de la subida dice «Programado solo (anti-olvidos)».
+
+**Interruptor y estado:**
+- El interruptor está en Ajustes → YouTube, uno por equipo y encendido de partida (`rh_yt_auto`; `autoYt`/`guardarAutoYt` en `yt_horario.js`).
+- Se publica `datos.ytHistorias.auto` y, desde ahora, `datos.ytHistorias.conectado` (si ese PC tiene YouTube conectado en el perfil). Así se puede mirar por Supabase si el Ordenador puede subir.
+- La cabecera de la pestaña YouTube lo explica, en el PC y en el móvil.
+
+**El 7-12:**
+- Los 3 de ese día eran propuestos sin hora fija, así que `planYt` ya los había recolocado en los días siguientes.
+- Quedaban 7 sin programar.
+
+## La pregunta de los avisos en el móvil (7-12, 4.56.0)
+Él: «te debería salir un mensaje de ¿quieres activar las notificaciones? cuando te metes desde el móvil».
+
+**`PreguntaAvisos` (`src/pregunta_avisos.jsx`, montada en `Principal.jsx`, solo en la web):**
+- A los 3 s de entrar, si no hay avisos y el navegador no los tiene bloqueados, sale una tarjeta abajo con «Activar avisos» y «Ahora no». El permiso solo se puede pedir al tocar un botón.
+- En iPhone fuera de la pantalla de inicio explica cómo añadirla: allí Safari no tiene avisos.
+- Con el permiso ya dado, se vuelve a apuntar en el servidor sin preguntar: al momento si falta la suscripción y, si no, una vez al día. Si el servidor la borró por caducada, el móvil creía tenerlos activos y no llegaba nada.
+- «Ahora no» la esconde 3 días.
+- Lo de siempre sigue en Configuración → Conexiones → «Avisos en este móvil».
+- Ojo: en el servidor cada suscripción es de UN perfil (`avisos_subs`, `on_conflict=endpoint`). El 7-12 solo había una, la del «Móvil (web)» del 15-11, en randomhistorias.
+
 ## Historias de 3 cifras y voces sin clave (7-12, 4.54.0)
 - **Qué pasó:** el 7-12 el Ordenador cogió 10 pedidos. Las 89-93 hicieron el guion y se quedaron quietas. Las 100-104 ni lo empezaron.
 - **Números de 3 cifras:** el contador del servidor (`contador_historias`) pasó de 93 a 99 y las siguientes salieron 100-104. La causa: `reclamar_pedido` (función de la base de datos) sumaba 1 al contador CADA vez que se cogía un pedido de historia, también al volver a cogerlo después de un «reintentar» (el pedido no llegó a crear la historia). Así se perdieron 6 números. Desde el 7-12 (migración `reclamar_pedido_conserva_numero`), un pedido que ya tiene número lo conserva. Toda la app daba por hecho 2 cifras: `/^\d{2}_/` rechazaba «100_crecer» («historia no válida») y `id.slice(0, 2)` daba «10», el guion y el vídeo de la historia 10. Desde la 4.54.0:

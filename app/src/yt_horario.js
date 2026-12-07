@@ -42,4 +42,12 @@ export function lecturaCanalYt() { try { const l = (JSON.parse(localStorage.getI
 /** (4-12) las recopilaciones montadas y lo que pasó con ellas en YouTube, en corto (lo apunta programar_historias.jsx en el
  * PC que las tiene; así el móvil ve en el calendario la del domingo) */
 export function recopsYt() { try { const l = JSON.parse(localStorage.getItem("rh_yt_recops") || "[]"); return Array.isArray(l) ? l.slice(0, 40) : []; } catch (e) { return []; } }
-export const ytPublicable = () => ({ horas: horasYt(), plantilla: "", lectura: lecturaCanalYt(), recop: recopYt(), recops: recopsYt() });
+/* (7-12, Manu: «hoy se me ha pasado programarlas y había 3 preparadas: un sistema de seguridad anti-olvidos») un Short
+ * propuesto sin programar avisa al móvil una hora antes de su hueco y, si media hora antes sigue sin programar, lo
+ * programa solo cualquier PC encendido. Encendido de partida. */
+export const AVISO_ANTES = 60 * 60000;
+export const AUTO_ANTES = 30 * 60000;
+const K_AUTO = "rh_yt_auto";
+export function autoYt() { try { return localStorage.getItem(K_AUTO) !== "0"; } catch (e) { return true; } }
+export function guardarAutoYt(v) { try { localStorage.setItem(K_AUTO, v ? "1" : "0"); } catch (e) {} return autoYt(); }
+export const ytPublicable = () => ({ horas: horasYt(), plantilla: "", lectura: lecturaCanalYt(), recop: recopYt(), recops: recopsYt(), auto: autoYt() });

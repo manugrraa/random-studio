@@ -7,7 +7,7 @@
  * En la WEB/móvil: remotoApi() lee ese estado y manda órdenes (lo usa la vista de Historias).
  */
 import { APP_VERSION } from "./base";
-import { YT_BACKEND } from "./datos";
+import { YT_BACKEND, ytIsConnected } from "./datos";
 import { driveConectadoTrabajo, driveHistorias, driveTokenTrabajo, tokenTrabajo } from "./sesion_historias";
 import { alTimbre, fijarTimbre, timbreConectado } from "./timbre";
 import { cabecerasEquipo, idEquipo } from "./seguridad";
@@ -227,7 +227,7 @@ export function iniciarRemotoEscritorio(t) {
       fondo: t && t.fondo ? { id: t.fondo.id, titulo: ((l.historias || []).find(h => h.id === t.fondo.id) || {}).titulo || "", etapa: t.fondo.etapa, inicio: t.fondo.inicio, render: t.fondo.render } : null,
       tarea: t && t.activa ? { id: t.id, titulo: ((l.historias || []).find(h => h.id === t.id) || {}).titulo || "", tipo: t.tipo, etapa: t.etapa, inicio: t.inicio, paso: t.paso, render: t.render, accion: t.accion, acciones: (t.acciones || []).slice(-8), ultimas: (t.lineas || []).slice(-8).map(x => String(x).slice(0, 220)) } : null,
       ajustes: aj.ajustes,
-      ytHistorias: ytPublicable(),   // (3-12) horario y plantilla de YouTube (el móvil propone los mismos huecos)
+      ytHistorias: { ...ytPublicable(), conectado: (() => { try { return ytIsConnected(); } catch (e) { return null; } })() },   // (3-12) horario y plantilla de YouTube (el móvil propone los mismos huecos)
       ideas: (id.ideas || []).filter(i => i.estado !== "descartada").slice(0, 30).map(i => ({ id: i.id, tipo: i.tipo, anime: i.anime, titulo: i.titulo, regla: i.regla, resumen: i.resumen, estado: i.estado, temporada: i.temporada, historia: i.historia, de: i.de, comentario: i.comentario })),
       generandoIdeas: !!id.generando,
       colaIdeas: (id.cola || []).length + (id.actual ? 1 : 0),     // (4-12) tandas de ideas pensándose o esperando aquí

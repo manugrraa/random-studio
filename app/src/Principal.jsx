@@ -33,6 +33,7 @@ import { ScheduledView, StatsView, TrashView } from "./youtube";
 import { RedStats, RED } from "./redes";
 import { CifrasHistorias, esPerfilHistorias } from "./programar_historias";
 import { ProtegerVista } from "./proteger_vista";
+import { PreguntaAvisos } from "./pregunta_avisos";   // (7-12) «¿activar los avisos?» al entrar desde el móvil
 // (5/11, él: "en estadísticas haz un apartado para cada red social"): YouTube, Instagram y TikTok
 function EstadisticasRedes({ videos, goals, onConnect, toast }) {
   const [red, setRed] = React.useState(() => { try { return localStorage.getItem("rds_stats_red") || "youtube"; } catch(e){ return "youtube"; } });
@@ -1428,6 +1429,7 @@ export function App() {
       })()}
 
       {toastNode}
+      <PreguntaAvisos toast={toast}/>
       {editorMovil && <React.Suspense fallback={null}><EditorMovil key={(editorMovil.abrir && editorMovil.abrir.nombre) || "lista"} abrir={editorMovil.abrir || null} perfil={perfilDeAhora()}nombrePerfil={(PERFILES_TODOS.find(x=>x.id===perfilDeAhora())||{}).nombre || ""} onCerrar={()=>setEditorMovil(false)} toast={toast}/></React.Suspense>}
 
       <style>{`
