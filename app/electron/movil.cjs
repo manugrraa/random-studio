@@ -198,14 +198,17 @@ async function subsPlantillas() {
 }
 
 /* (7-12, fase M2) los TEXTOS para el móvil: los estilos de título y normal (los de clon/textos.py TITULO y NORMAL) y sus
-   textos predefinidos (predefinidos.json). Van dentro de subsInfo.textos: así sus fuentes se copian y se suben igual. */
+   textos predefinidos (predefinidos.json). Van dentro de subsInfo.textos: así sus fuentes se copian y se suben igual.
+   (M3) Y las máscaras predefinidas («Tus máscaras»), en subsInfo.textos.mascaras. */
 const SEGOE_BLACK = path.join(process.env.WINDIR || "C:\\Windows", "Fonts", "seguibl.ttf");
 const TEXTO_TITULO = { fuente: SEGOE_BLACK, tam: 96, color: "#ffffff", borde: 10, color_borde: "#000000", sombra: true, x: 540, y: 738, max_ancho: 880, una_linea: true };
 const TEXTO_NORMAL = { fuente: SEGOE_BLACK, tam: 72, color: "#ffffff", borde: 8, color_borde: "#000000", sombra: false, x: 540, y: 960, max_ancho: 960, una_linea: false };
 function textosInfo() {
-  let estilos = [];
-  try { const d = leerJson(path.join(clonkit.clonDir(), "_trabajo", "random_editor", "predefinidos.json"), {}) || {}; if (Array.isArray(d.textos)) estilos = d.textos.slice(0, 60); } catch (x) {}
-  return { titulo: TEXTO_TITULO, normal: TEXTO_NORMAL, estilos };
+  let estilos = [], mascaras = [];
+  try { const d = leerJson(path.join(clonkit.clonDir(), "_trabajo", "random_editor", "predefinidos.json"), {}) || {};
+    if (Array.isArray(d.textos)) estilos = d.textos.slice(0, 60);
+    if (Array.isArray(d.mascaras)) mascaras = d.mascaras.slice(0, 60); } catch (x) {}
+  return { titulo: TEXTO_TITULO, normal: TEXTO_NORMAL, estilos, mascaras };
 }
 
 /* ---------------- el proyecto, para el móvil y de vuelta ---------------- */
