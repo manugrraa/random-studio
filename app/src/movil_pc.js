@@ -100,7 +100,8 @@ async function publicar(nombre, perfilDado, opc = {}) {
   }
   const doc = await N.leerProyecto(perfil, prep.id).catch(() => ({}));
   // (igual que lo ya publicado y sigue en la lista: nada que hacer; así no cambia la versión sobre la que edita el móvil)
-  if (doc.paquete && doc.paquete.md5 === prep.md5 && Object.keys(prep.medios).every(id => doc.paquete.medios && doc.paquete.medios[id])) {
+  // (7-12, M2: un paquete de antes, sin los estilos de texto en subsInfo.textos, se vuelve a mandar una vez)
+  if (doc.paquete && doc.paquete.md5 === prep.md5 && doc.paquete.subsInfo && doc.paquete.subsInfo.textos && Object.keys(prep.medios).every(id => doc.paquete.medios && doc.paquete.medios[id])) {
     const i0 = await N.leerIndice(perfil).catch(() => null);
     if (i0 && i0.proyectos[prep.id] && i0.proyectos[prep.id].version === doc.paquete.version) { apuntarPerfil(perfil); return prep.id; }
   }

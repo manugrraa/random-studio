@@ -197,6 +197,17 @@ async function subsPlantillas() {
   return v;
 }
 
+/* (7-12, fase M2) los TEXTOS para el móvil: los estilos de título y normal (los de clon/textos.py TITULO y NORMAL) y sus
+   textos predefinidos (predefinidos.json). Van dentro de subsInfo.textos: así sus fuentes se copian y se suben igual. */
+const SEGOE_BLACK = path.join(process.env.WINDIR || "C:\\Windows", "Fonts", "seguibl.ttf");
+const TEXTO_TITULO = { fuente: SEGOE_BLACK, tam: 96, color: "#ffffff", borde: 10, color_borde: "#000000", sombra: true, x: 540, y: 738, max_ancho: 880, una_linea: true };
+const TEXTO_NORMAL = { fuente: SEGOE_BLACK, tam: 72, color: "#ffffff", borde: 8, color_borde: "#000000", sombra: false, x: 540, y: 960, max_ancho: 960, una_linea: false };
+function textosInfo() {
+  let estilos = [];
+  try { const d = leerJson(path.join(clonkit.clonDir(), "_trabajo", "random_editor", "predefinidos.json"), {}) || {}; if (Array.isArray(d.textos)) estilos = d.textos.slice(0, 60); } catch (x) {}
+  return { titulo: TEXTO_TITULO, normal: TEXTO_NORMAL, estilos };
+}
+
 /* ---------------- el proyecto, para el móvil y de vuelta ---------------- */
 const idMedio = (h, a, b) => "m" + sha(h + "|" + a + "|" + b).slice(0, 12);
 // el medio de un clip: el tramo de ese archivo que cubre lo que usa
@@ -268,7 +279,7 @@ const md5Txt = s => crypto.createHash("md5").update(s).digest("hex");
 /** Prepara el paquete de un proyecto (las copias, en la caché de este equipo). */
 ipcMain.handle("movil-preparar", async (e, nombre, subsDados) => {
   try {
-    const subsInfo = subsDados || await subsPlantillas();
+    const subsInfo = { ...((subsDados || await subsPlantillas()) || {}), textos: textosInfo() };
     const n = nombreSeguro(nombre);
     const f = path.join(proyectosDir(), n + ".json");
     const p = leerJson(f, null);

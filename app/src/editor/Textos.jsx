@@ -118,9 +118,10 @@ export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
       const p = pRef.current;
       onGesto("durante", {...p, pistas: p.pistas.map(pi=>pi.tipo!=="texto" ? pi : {...pi, clips: pi.clips.map(y2=>y2.id!==c.id ? y2 : {...y2, estilo:{...y2.estilo, x, y}})})});
     };
-    const soltar = () => { window.removeEventListener("mousemove", mover); window.removeEventListener("mouseup", soltar);
+    // (7-12, M2: con eventos de puntero, para que también se arrastre con el dedo en el editor del móvil)
+    const soltar = () => { window.removeEventListener("pointermove", mover); window.removeEventListener("pointerup", soltar); window.removeEventListener("pointercancel", soltar);
       if(guiaV.current) guiaV.current.style.display = "none"; if(guiaH.current) guiaH.current.style.display = "none"; if(movido) onGesto("fin"); };
-    window.addEventListener("mousemove", mover); window.addEventListener("mouseup", soltar);
+    window.addEventListener("pointermove", mover); window.addEventListener("pointerup", soltar); window.addEventListener("pointercancel", soltar);
   };
   return (
     <div ref={caja} style={{position:"absolute",inset:0,pointerEvents:"none",overflow:"hidden"}}>
@@ -130,9 +131,9 @@ export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
         const e = c.estilo || {};
         const borde = (e.borde || 0) * esc, k = (e.tam || 72) / 96;
         return (
-          <div key={c.id} ref={el=>{ els.current[c.id] = el; }} onMouseDown={ev=>arrastrar(ev, c)} onClick={ev=>ev.stopPropagation()} onDoubleClick={ev=>ev.stopPropagation()}
+          <div key={c.id} ref={el=>{ els.current[c.id] = el; }} onPointerDown={ev=>arrastrar(ev, c)} onClick={ev=>ev.stopPropagation()} onDoubleClick={ev=>ev.stopPropagation()}
             title="Arrástralo para moverlo · se edita a la derecha"
-            style={{position:"absolute",left:e.x * esc,top:e.y * esc,transform:"translate(-50%,-50%)",pointerEvents:"auto",cursor:"move",
+            style={{position:"absolute",left:e.x * esc,top:e.y * esc,transform:"translate(-50%,-50%)",pointerEvents:"auto",cursor:"move",touchAction:"none",
               fontFamily:familiaCss(e.fuente),color:e.color || "#fff",whiteSpace:"pre",textAlign:"center",lineHeight:1.08,
               WebkitTextStroke: borde ? `${borde * 2}px ${e.color_borde || "#000"}` : undefined, paintOrder:"stroke fill",
               filter: e.sombra ? `drop-shadow(${4 * k * esc}px ${6 * k * esc}px 0 rgba(0,0,0,0.59))` : undefined, textShadow: sombrasTexto(e, esc),

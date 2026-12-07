@@ -93,6 +93,8 @@ Ahora funciona así:
     - **Guardado automático** a los 2 s, solo si hay cambios (tope de 2,8 MB). Al volver atrás, guarda ya.
     - `hojas_movil.jsx` (4.50.0): las hojas de parámetros (`Regulador`, `Hoja`, `HojaVolumen`, `HojaVelocidad`,
       `HojaPistas`, `HojaMarcadores`) y su CSS `.hm-*`.
+    - `textos_movil.jsx` (4.51.0): `Teclado` (escribir encima del teclado), `HojaMeterTexto`, `HojaEstiloTexto`,
+      `HojaSubtitulos`, `HojaTarjeta`, `HojaGuion`, `PRESETS_BASE` y su CSS `.tm-*`.
     - **HojaExportar:** pide al PC, enseña el progreso, «Ver el vídeo» y «Guardar en el móvil» (hoja de compartir).
   - `prueba_dev.jsx`: solo en vite (`?editormovil=1`), con una nube de memoria y un PC de mentira; los archivos salen
     de `http://localhost:5197/`.
@@ -231,3 +233,31 @@ adaptándolo a su formato», tomando como referencia CapCut y otros editores con
 - **Queda fuera de M1:** plegar pistas por categoría (con pocas pistas no hacía falta).
 - Probado en vite a 393×852 con toques simulados (`TouchEvent`): todo lo de arriba, sin desbordar. **Sin probar en un
   iPhone de verdad.**
+
+## Fase M2 hecha (4.51.0): textos, subtítulos y guion
+- **Barra raíz:** «Texto», «Subtítulos» y «Guion». Con un texto elegido: «Escribir» y «Estilo». Con una tarjeta de
+  subtítulos: «Corregir» y «Palabras y sitio».
+- **Meter un texto** (en la vara): Título (en la línea del título, todo lo que queda de vídeo), Texto (centro, 3 s) o uno
+  de sus predefinidos. Misma lógica que `meterTexto` del PC. Se abre el teclado al momento.
+- **Escribir:** `Teclado` es una capa fija que sigue a `visualViewport` (top/height): el cuadro queda justo encima del
+  teclado del iPhone. Todo lo escrito es un paso de deshacer (`alGesto` inicio al abrir, fin con «Listo»). En una tarjeta
+  usa `M.retextoTarjeta` (mismas palabras = mismos tiempos y colores).
+- **Estilo del texto** en pestañas: Estilo (tamaño, color, contorno, sombra, halo, acento), Sitio (centrar, línea del
+  título, X/Y, una línea, ancho máximo), Animación (entrada y salida con su duración) y Predefinidos.
+- **Subtítulos:** Plantilla (con muestra), Estilo (color, tamaño, contorno, sombra, cursiva, restablecer, quitar) y Sitio
+  (X/Y, «Todas a este sitio»). Generarlos sigue siendo del PC (M4).
+- **Tarjeta:** corregir, color por palabra (normal, verde, rojo, amarillo) y sitio propio (X, altura, tamaño, «Como
+  todos»).
+- **Guion:** tocar una palabra va ahí; «Elegir varias» + primera y última palabra; «Quitar lo elegido»
+  (`M.quitarTramos`), «Quitar muletillas» y «Destacar palabras».
+- **En el vídeo, con el dedo:** `CapaTextos` y `CapaSubtitulos` (Textos.jsx/Subtitulos.jsx) pasan de eventos de ratón a
+  eventos de puntero (`touch-action:none`), igual en el PC. En el móvil, tocar un subtítulo sin moverlo elige su tarjeta
+  (solo con `pointerType` touch: el PC no cambia). El visor solo recibe en `sel` los textos y subtítulos elegidos (sin el
+  `Transformador` de los vídeos, que llega en M3).
+- **Con una hoja abierta la línea de tiempo encoge** (`.em-linea.baja`) para que el vídeo se vea más grande.
+- **El PC manda los estilos de texto:** `movil.cjs › textosInfo()` mete en `subsInfo.textos` los estilos de título y
+  normal (los de `clon/textos.py`) y sus predefinidos (`predefinidos.json › textos`); así sus fuentes se copian y suben
+  como las de los subtítulos. `movil_pc.js` vuelve a mandar una vez los paquetes que aún no lo llevan. Sin eso (un PC con
+  una versión de antes), el móvil usa `PRESETS_BASE` y la letra se ve con la de reserva (se exporta bien).
+- Probado en vite a 393×852: meter, escribir, deshacer, estilo, arrastrar en el vídeo con toques simulados, plantillas,
+  tarjetas, guion. **Sin probar en un iPhone de verdad** (sobre todo el teclado).
