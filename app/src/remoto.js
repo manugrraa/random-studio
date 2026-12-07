@@ -830,8 +830,18 @@ async function equipoStudioLibre() {
       && !e.datos.tarea && !e.datos.fondo && !(Number(e.datos.limiteHasta) > Date.now())) || null;
   } catch (x) { return null; }
 }
+/** (7-12, él: «que las voces se hagan con el portátil y luego se reparta el 3D entre los dos») otro equipo en línea y
+ * disponible con la clave de fish.audio funcionando, Claude, Drive y el proyecto: el que hace las voces que aquí no se pueden. */
+async function equipoConVoces() {
+  try {
+    const r = await remotoApi("GET");
+    return (r.equipos || []).find(e => e.id !== r.yo && e.en_linea && e.datos && e.datos.tipo === "escritorio" && e.datos.disponible !== false
+      && e.datos.capacidad && e.datos.capacidad.fish && !e.datos.capacidad.fishError && e.datos.capacidad.proyecto && e.datos.capacidad.claude
+      && e.datos.capacidad.drive && !(Number(e.datos.limiteHasta) > Date.now())) || null;
+  } catch (x) { return null; }
+}
 
-async function pasarAlPortatil(pid, id, para) {
+async function pasarAlPortatil(pid, id, para, voces) {
   const s = SF();
   // v3.45.11: cada paso queda escrito en el pedido (se ve en la cola y desde el otro equipo): antes, si algo fallaba, la
   // historia se quedaba «esperando» sin que nadie supiera por qué
@@ -839,8 +849,8 @@ async function pasarAlPortatil(pid, id, para) {
   let motivo = "", rvPrev = null;
   const nota = (det) => { motivo = det; return pedidosApi("POST", { accion: "estado", id: Number(pid), estado: "trabajando", detalle: "➡️ pasar al otro equipo: " + det }).catch(() => {}); };
   const no = () => ({ traspasado: false, error: motivo ? "No se pudo pasar: " + motivo : undefined });
-  const c = await pedidosApi("POST", { accion: "fase_blender", id: Number(pid), consulta: true, ...(para ? { para } : {}) });
-  if (!c.pasar) { if (para) await nota("el otro equipo no está en línea o no tiene Roblox Studio/Drive"); return no(); }
+  const c = await pedidosApi("POST", { accion: "fase_blender", id: Number(pid), consulta: true, ...(para ? { para } : {}), ...(voces ? { voces: true } : {}) });
+  if (!c.pasar) { if (para) await nota(voces ? "el otro equipo no está en línea o no tiene la clave de fish.audio" : "el otro equipo no está en línea o no tiene Roblox Studio/Drive"); return no(); }
   if (!s.estudioRelevoPreparar || !driveConectadoTrabajo()) { await nota("este equipo no tiene Drive conectado"); return no(); }
   // v3.45.10: la copia que ya está en Drive (se sube tras cada etapa) sirve si la historia no ha cambiado desde entonces:
   // el otro equipo la coge AL MOMENTO, sin volver a empaquetar y subir ~120 MB (él: "¿por qué no detectan los dos equipos
@@ -866,7 +876,7 @@ async function pasarAlPortatil(pid, id, para) {
   // md5 de la anterior y el equipo que la recibía la rechazaba («no es idéntica»)
   await pedidosApi("POST", { accion: "relevo", id: Number(pid), relevo: { archivo: up.archivo, md5: up.md5, tam: up.tam, etapa: (rvPrev && rvPrev.etapa) || "" } })
     .catch(e => anotar("relevo", "la copia nueva de " + id + " no quedó apuntada en el pedido: " + ((e && e.message) || e)));
-  const f = await pedidosApi("POST", { accion: "fase_blender", id: Number(pid), relevo: { archivo: up.archivo, md5: up.md5, tam: up.tam }, ...(para ? { para } : {}) });
+  const f = await pedidosApi("POST", { accion: "fase_blender", id: Number(pid), relevo: { archivo: up.archivo, md5: up.md5, tam: up.tam }, ...(para ? { para } : {}), ...(voces ? { voces: true } : {}) });
   if (!f || !f.traspasado) { await nota("el servidor no la dejó pasar: " + ((f && (f.error || (f.pasar === false ? "el otro equipo ya no está disponible" : ""))) || "?")); return no(); }
   return f;
 }
@@ -1132,6 +1142,7 @@ export function iniciarTrabajador(t) {
     // (6-11, Manu: «3 historias paradas cuando el ordenador podría estar haciéndolas») las del portátil que esperan a Roblox
     // Studio mientras el suyo está ocupado (render de fondo u otra etapa): se pasan a otro equipo con Studio LIBRE
     const esperaStudio = [];
+    const sinVoces = [];            // (7-12) les tocan las voces y aquí no hay clave de fish.audio
     const ordenadas = Object.entries(m).sort((a, b) => String(a[1].historia || "").localeCompare(String(b[1].historia || "")));
     for (const [pid, x] of ordenadas) {
       if (!x.fin && _perdidos.has(String(pid))) x.fin = true;       // (30-11) el servidor ya no lo tiene
@@ -1160,7 +1171,9 @@ export function iniciarTrabajador(t) {
         // v3.41.6: sin una clave de ElevenLabs que funcione, las voces ni se intentan (antes fallaban cada 2 min, en bucle)
         // (7-12, él: «creo que no están en marcha»): el pedido se quedaba en «guion (en paralelo)» horas después de acabar
         // el guion, sin decir que las voces esperaban la clave; ahora lo dice (se ve en la cola y en el móvil)
-        if (sig && sig.id === "voces" && aj.fishError) { avisarDetalle(pid, "en espera: " + (/no se puede leer/.test(aj.fishError) ? "la clave de fish.audio de este equipo no se puede leer" : "falta la clave de fish.audio en este equipo") + " (RandomHistorias → Ajustes)"); continue; }   // (1-12) las voces son de fish.audio, no de ElevenLabs
+        // (7-12) y se pasa al equipo que sí tiene la clave (más abajo, de una en una): allí se hacen las voces y luego el 3D
+        // se reparte entre los dos como siempre
+        if (sig && sig.id === "voces" && aj.fishError) { sinVoces.push({ pid, x, h, sig }); avisarDetalle(pid, "en espera: " + (/no se puede leer/.test(aj.fishError) ? "la clave de fish.audio de este equipo no se puede leer" : "falta la clave de fish.audio en este equipo") + " (RandomHistorias → Ajustes)"); continue; }   // (1-12) las voces son de fish.audio, no de ElevenLabs
         // v3.48: con Studio grabando de fondo, las que necesitan Studio esperan y este equipo sigue con guiones y voces
         // (19-11, Manu: «solo lo hacen en el ordenador, no se pasan al portátil») en el ordenador también se OFRECEN al
         // portátil: antes se quedaban «preparada · espera» todo el rato que el ordenador grababa otra de fondo
@@ -1205,6 +1218,21 @@ export function iniciarTrabajador(t) {
         if (r && r.traspasado) { of.x.traspasada = true; guardarMios(m); toast("➡️ Historia " + of.h.id.split("_")[0] + " preparada: pasa al portátil para animarla"); return; }
       }
     }
+    // (7-12) UNA de las que esperan las voces pasa al equipo con la clave de fish.audio (cada 5 min como mucho cada una)
+    if (sinVoces.length && _disponible && revisadoRelevo && !enLimite) {
+      const of = sinVoces.find(b => Date.now() - (b.x.ofrecida || 0) > 5 * 60000);
+      const otro = of ? await equipoConVoces() : null;
+      if (of && otro) {
+        of.x.ofrecida = Date.now(); guardarMios(m);
+        const r = await pasarAlPortatil(of.pid, of.h.id, otro.id, true).catch((e) => { pedidosApi("POST", { accion: "estado", id: Number(of.pid), estado: "trabajando", detalle: "➡️ pasar al otro equipo: error " + (e && e.message || e) }).catch(() => {}); return null; });
+        if (r && r.traspasado) {
+          of.x.traspasada = true; guardarMios(m);
+          anotar("equipo", "la historia " + of.h.id + " pasa a " + (otro.nombre || "otro equipo") + " para las voces: aquí no hay clave de fish.audio");
+          toast("➡️ Historia " + of.h.id.split("_")[0] + ": las voces se hacen en " + (otro.nombre || "el otro equipo"));
+          return;
+        }
+      }
+    }
     // (6-11) el portátil pasa UNA de las que esperan a Studio a otro equipo con Studio libre (cada 5 min como mucho cada una)
     if (_soyDueno && esperaStudio.length && _disponible && revisadoRelevo && !enLimite) {
       const of = esperaStudio.find(b => Date.now() - (b.x.ofrecida || 0) > 5 * 60000);
@@ -1244,12 +1272,15 @@ export function iniciarTrabajador(t) {
     let tipos = porDelante && (!puedeRodar || !_soyDueno) ? ["ideas"] : ["historia", "ideas"];
     // (4-12) con ideas pensándose aquí, las de la cola compartida se dejan para otro equipo libre (al acabar, se vuelve a mirar)
     if (s.estudioIdeasCola) { const ci = await s.estudioIdeasCola().catch(() => null); if (ci && (ci.actual || (ci.cola || []).length)) tipos = tipos.filter(x => x !== "ideas"); }
-    if (!tipos.length) return;
+    // (7-12) las que otro equipo sin clave de fish.audio pasa aquí para las voces: se cogen aunque Studio esté ocupado (las
+    // voces van en paralelo) y aunque este equipo vaya por delante
+    const puedeVoces = !!(aj.fish && !aj.fishError && s.estudioRelevoRecibir && driveConectadoTrabajo()) && !pasaDe("guion");
+    if (!tipos.length && !puedeVoces) return;
     ocupadoCogiendo = true;
     try {
       // v3.41: solo se ofrece a seguir relevos si puede bajar la copia de Drive
       // (v3.49.2) con Studio grabando de fondo, no coge historias para animar (esperarían a Studio): que las coja el otro
-      const r = await pedidosApi("POST", { accion: "reclamar", tipos, rodar: puedeRodar, relevo: !!(s.estudioRelevoRecibir && driveConectadoTrabajo()) && !ocupadoAqui && Date.now() - relevoFalloA > 3600000 });
+      const r = await pedidosApi("POST", { accion: "reclamar", tipos, rodar: puedeRodar, voces: puedeVoces, relevo: !!(s.estudioRelevoRecibir && driveConectadoTrabajo()) && !ocupadoAqui && Date.now() - relevoFalloA > 3600000 });
       const p = r.pedido;
       // (9-11) una nueva aunque vaya por delante (solo el dueño): se hace aquí; devolverla la dejaba atada sin empezar
       if (!p) {
@@ -1274,9 +1305,11 @@ export function iniciarTrabajador(t) {
           }
           if (!ok) { await pedidosApi("POST", { accion: "estado", id: p.id, estado: "fallido", detalle: "no se pudo bajar la copia: " + err }).catch(() => {}); toast("❌ No pude bajar «" + (p.titulo || p.historia_id) + "»: " + err); return; }
         }
-        m[p.id] = { tipo: "historia", historia: p.historia_id, faseOk: true }; guardarMios(m);
-        await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: p.historia_id, detalle: "escena 3D" });
-        toast("🎬 Animo aquí la historia " + p.historia_id.split("_")[0] + " «" + (p.titulo || "") + "»");
+        // (7-12) si viene para las voces, no se marca para animar aquí: tras las voces, el 3D se reparte como cualquier otra
+        const paraVoces = !!(p.args || {}).voces;
+        m[p.id] = paraVoces ? { tipo: "historia", historia: p.historia_id } : { tipo: "historia", historia: p.historia_id, faseOk: true }; guardarMios(m);
+        await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: p.historia_id, detalle: paraVoces ? "voces y efectos" : "escena 3D" });
+        toast((paraVoces ? "🎙 Hago aquí las voces de la historia " : "🎬 Animo aquí la historia ") + p.historia_id.split("_")[0] + " «" + (p.titulo || "") + "»");
         await s.estudioAvanzar(p.historia_id);
         return;
       }
