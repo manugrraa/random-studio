@@ -19,12 +19,20 @@ import { Teclado, HojaMeterTexto, HojaEstiloTexto, HojaSubtitulos, HojaTarjeta, 
 import { plantillaDe } from "../editor/Subtitulos";
 import { HojaEncuadre, HojaColor, HojaMascara, HojaFormato, HojaAtributos, CapaGestos, ICONOS3, ESTILOS_ENCUADRE } from "./encuadre_movil";
 import { copiarDe, pegarEn, claseDe } from "../editor/Atributos";
+import { GenerarSubs, HojaVozIA, HojaBiblioteca, HojaMejorarVoz, SeguirCaraMovil, EsperaPC, ESTILOS_PC } from "./pc_movil";
 
 const { useState, useEffect, useRef, useLayoutEffect, useMemo } = React;
 const VACIO = new Set();
 const nada = () => {};
 const idDe = (ruta) => { const m = /^m:([a-z0-9]+)/.exec(String(ruta || "")); return m ? m[1] : null; };
 const aplicadaV = (e) => (e && e.aplicado && e.aplicado.version) || 0;
+/** Lo pedido al PC que aún no ha terminado (para seguir esperándolo al volver a entrar). */
+const tareaPendiente = (e) => {
+  const q = e && e.pide;
+  if (!q || !q.id || (e.tarea && e.tarea.pedido === q.id && ["hecho", "error"].includes(e.tarea.estado))) return null;
+  return { id: q.id, titulo: TITULO_TAREA[q.que] || "Lo pedido al PC", estado: "pendiente", paso: "Esperando al PC", pedido: true };
+};
+const TITULO_TAREA = { subtitulos: "Generando los subtítulos", aire: "Quitando el aire", voz: "Mejorando la voz", tts: "Generando la voz", biblio: "Metiendo el sonido", efecto: "Metiendo el efecto", cara: "Siguiendo la cara" };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const hace = (iso) => {
   const s = (Date.now() - Date.parse(iso || 0)) / 1000;
@@ -46,6 +54,9 @@ export const apiNube = (perfil) => ({
   cambiarProyecto: (id, f, timbre) => N.cambiarProyecto(perfil, id, f, timbre),
   /** (4.48.1) pedir al PC un proyecto (que lo publique, bajando antes de Drive los clips que le falten) */
   pedir: (q) => N.cambiarIndice(perfil, (i) => { i.piden = { ...(i.piden || {}), [q.id]: q }; }, true),
+  /** (M4) la biblioteca del PC (voces, música, efectos) sin rutas, y pedírsela si aún no está */
+  leerCatalogo: () => N.leer(perfil, N.codigoCatalogo(perfil)),
+  pedirCatalogo: () => N.cambiarIndice(perfil, (i) => { i.pideCatalogo = new Date().toISOString(); }, true),
 });
 
 /* ============================== la ventana entera ============================== */
@@ -67,7 +78,7 @@ export function EditorMovil({ perfil, nombrePerfil, onCerrar, toast, api: apiDad
   const cerrar = () => { try { history.back(); } catch (e) { onCerrar(); } };
   return (
     <div className="em-raiz">
-      <style>{ESTILOS + ESTILOS_HOJAS + ESTILOS_TEXTOS + ESTILOS_ENCUADRE}</style>
+      <style>{ESTILOS + ESTILOS_HOJAS + ESTILOS_TEXTOS + ESTILOS_ENCUADRE + ESTILOS_PC}</style>
       {abierto
         ? <Editor key={abierto.id} api={api} id={abierto.id} entrada0={abierto} onVolver={() => setAbierto(null)} toast={toast}/>
         : <Lista api={api} perfil={perfil} nombrePerfil={nombrePerfil} onAbrir={setAbierto} onCerrar={cerrar} buscar0={abrirDado}/>}
@@ -210,14 +221,18 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
 
   // ---- abrir: el proyecto de la nube y sus archivos de Drive
   const [aviso, setAviso] = useState("");
+  // (M4) recarga = el PC hizo algo pedido desde aquí y mandó el proyecto otra vez: se vuelve a abrir, en el mismo instante
+  const [recarga, setRecarga] = useState(null);
   useEffect(() => {
     let vivo = true;
+    const re = recarga, t0 = re ? reloj.t : 0;
+    if (re) { setListo(false); setFase({ paso: "Trayendo lo nuevo del PC", frac: 0 }); try { motor.current && motor.current.olvidar(); } catch (e) {} }
     (async () => {
       const d = await api.leerProyecto(id);
       if (!d || !d.paquete || !d.paquete.proyecto) throw new Error("El PC aún no ha terminado de mandar este proyecto. Prueba en un momento.");
       const pq = d.paquete, ed = d.edicion;
       const usarEd = !!(ed && ed.proyecto && ed.base === pq.version);
-      if (ed && ed.proyecto && ed.base !== pq.version && ed.version > aplicadaV(entrada0))
+      if (!re && ed && ed.proyecto && ed.base !== pq.version && ed.version > aplicadaV(entrada0))
         setAviso("El PC mandó una versión más nueva de este proyecto. Lo que editaste antes en el móvil se guarda aparte en el PC como «" + pq.nombre + " (móvil)».");
       doc.current = { version: pq.version, edV: (ed && ed.version) || 0, nombre: pq.nombre || entrada0.nombre, subs: pq.subsInfo || null, medios: pq.medios || {}, porId: {}, faltan: pq.faltan || [] };
       const p0 = usarEd ? ed.proyecto : pq.proyecto;
@@ -233,10 +248,11 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
       if (r.faltan.length) toast && toast(r.faltan.length + " archivos no se pudieron traer de Drive: " + (r.faltan[0].error || ""));
       setListo(true);
       if (import.meta.env.DEV) window.__editorMovil = { motor: motor.current, p: () => pRef.current, reloj };
-      setTimeout(() => { reloj.poner(0); vista.current && vista.current.sincronizar(0, 0); }, 80);
+      if (re && re.resumen) toast && toast(re.resumen);
+      setTimeout(() => { const t = Math.min(t0, M.total(pRef.current)); reloj.poner(t); vista.current && vista.current.sincronizar(t, 0); }, 80);
     })().catch(e => vivo && setFase({ error: e.message || String(e) }));
     return () => { vivo = false; };
-  }, [id]);
+  }, [id, recarga]);
   useEffect(() => () => { quitarResolutor(); try { motor.current && motor.current.olvidar(); } catch (e) {} }, []);
 
   // ---- guardar solo (en la nube; el PC lo aplica a su proyecto)
@@ -518,6 +534,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
   const [hoja, setHoja] = useState(null);
   useEffect(() => {
     if (hoja && ["volumen", "velocidad"].includes(hoja) && !sel.size) setHoja(null);
+    if (hoja === "mejorar-voz" && !(uno && sonoro(uno))) setHoja(null);
     if (hoja === "texto" && !(uno && esTexto(uno))) setHoja(null);
     if (hoja === "tarjeta" && !(uno && esSub(uno))) setHoja(null);
     if (["encuadre", "color", "mascara"].includes(hoja) && !(uno && visual(uno))) setHoja(null);
@@ -529,6 +546,77 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
   const [completa, setCompleta] = useState(false);
 
   const [exportar, setExportar] = useState(false);
+
+  // ---- (M4) lo que solo hace el PC, pedido desde aquí (como la exportación): se guarda, se deja `pide` en la entrada del
+  // índice y se espera sin editar (lo de aquí se mezclaría); al terminar, el PC manda el proyecto otra vez y se recarga.
+  const [tareaPC, setTareaPC] = useState(() => tareaPendiente(entrada0));
+  // (se salió de aquí esperando: al volver a entrar se sigue esperando; el índice de la lista puede ser viejo, se mira otra vez)
+  useEffect(() => { api.leerIndice().then(i => { const t = tareaPendiente(i.proyectos[id]); if (t) setTareaPC(x => x || t); }).catch(() => {}); }, [id]);
+  const pedirAlPC = async (q, titulo) => {
+    detener(); setHoja(null);
+    const pid = Date.now().toString(36) + uid().slice(0, 3);
+    setTareaPC({ id: pid, titulo, estado: "pendiente", paso: "Guardando lo editado", frac: 0 });
+    if (!(await guardarYa(false))) { setTareaPC({ id: pid, titulo, estado: "error", error: "No se pudo guardar lo editado (¿sin conexión?). Prueba otra vez." }); return; }
+    try {
+      const en = +Math.max(0, reloj.t).toFixed(3);
+      await api.cambiarEntrada(id, (e) => ({ ...e, pide: { en, ...q, id: pid, fecha: new Date().toISOString() } }), true);
+      setTareaPC(t => t && t.id === pid ? { ...t, paso: "Esperando al PC", pedido: true } : t);
+    } catch (e) { setTareaPC({ id: pid, titulo, estado: "error", error: "No se pudo pedir al PC: " + (e.message || e) }); }
+  };
+  const tareaViva = tareaPC && tareaPC.pedido && !["error", "recargando"].includes(tareaPC.estado) ? tareaPC.id : null;
+  useEffect(() => {
+    if (!tareaViva) return;
+    let vivo = true;
+    const yo = (f) => setTareaPC(x => x && x.id === tareaViva ? f(x) : x);
+    const mirar = async () => {
+      try {
+        const i = await api.leerIndice(); if (!vivo) return;
+        const e = i.proyectos[id] || {}, t = e.tarea, eq = e.equipo && e.equipo.id;
+        if (!t || t.pedido !== tareaViva) { yo(x => ({ ...x, sinPC: !(eq && N.pcVivo(i, eq)) })); return; }
+        if (t.estado === "hecho") { yo(x => ({ ...x, estado: "recargando" })); setRecarga({ n: Date.now(), resumen: t.resumen }); return; }
+        yo(x => ({ ...x, estado: t.estado === "error" ? "error" : "haciendo", paso: t.paso || x.paso, frac: t.frac, error: t.error, sinPC: false }));
+      } catch (er) { /* (sin red: a la próxima) */ }
+    };
+    mirar();
+    const h = setInterval(mirar, 4000);
+    return () => { vivo = false; clearInterval(h); };
+  }, [tareaViva]);
+  useEffect(() => { if (listo && tareaPC && tareaPC.estado === "recargando") setTareaPC(null); }, [listo]);
+  /** Cancelar lo pedido, solo si el PC aún no lo ha empezado. */
+  const cancelarTarea = async () => {
+    const pid = tareaPC && tareaPC.id;
+    let empezado = false;
+    try {
+      await api.cambiarEntrada(id, (e) => {
+        if (e.tarea && e.tarea.pedido === pid) { empezado = true; return e; }
+        if (e.pide && e.pide.id === pid) { const { pide, ...r } = e; return r; }
+        return e;
+      }, false);
+    } catch (e) { toast && toast("Sin conexión: no se pudo cancelar"); return; }
+    if (empezado) { toast && toast("El PC ya lo ha empezado: espera a que termine"); setTareaPC(t => t && { ...t, estado: "haciendo" }); return; }
+    setTareaPC(null);
+  };
+  // la biblioteca del PC (voces, música, efectos): se lee al abrir sus hojas; si no está, se le pide y se mira cada 8 s
+  const [cat, setCat] = useState(undefined);
+  useEffect(() => {
+    if (!["vozia", "biblio", "efectos"].includes(hoja) || cat) return;
+    let vivo = true, pedida = false;
+    const mirar = async () => {
+      try {
+        const d = api.leerCatalogo ? await api.leerCatalogo() : null; if (!vivo) return;
+        if (d && (d.musica || d.voces)) { setCat(d); return; }
+        setCat(null);
+        if (!pedida && api.pedirCatalogo) { pedida = true; api.pedirCatalogo().catch(() => {}); }
+      } catch (e) { vivo && setCat(null); }
+    };
+    mirar();
+    const h = setInterval(mirar, 8000);
+    return () => { vivo = false; clearInterval(h); };
+  }, [hoja, !!cat]);
+  const quitarAire = () => {
+    if (!window.confirm("¿Quitar el aire (los silencios largos) de la pista principal? Lo hace el PC escuchando el audio; se puede deshacer después.")) return;
+    pedirAlPC({ que: "aire" }, "Quitando el aire");
+  };
 
   if (fase.error) return (
     <div className="em-centro">
@@ -556,16 +644,21 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     : hoja === "pistas" ? <HojaPistas p={p} filas={filasP} accionPista={accionPista} cerrarHuecos={cerrarHuecos} ponerMagnetica={ponerMagnetica} onCerrar={cerrarHoja}/>
     : hoja === "meter-texto" ? <HojaMeterTexto info={info} onMeter={meterTexto} onCerrar={cerrarHoja}/>
     : hoja === "texto" && uno && esTexto(uno) ? <HojaEstiloTexto c={uno} info={info} W={W} H={H} cambiarEstilo={cambiarEstilo} alGesto={alGesto} onEscribir={() => setEscribiendo(uno.id)} onCerrar={cerrarHoja}/>
-    : hoja === "subtitulos" ? <HojaSubtitulos info={info} pista={pistaSubsP} cambiarPistaSubs={cambiarPistaSubs} alGesto={alGesto} onPosTodas={posTodas} onQuitar={quitarSubs} onCerrar={cerrarHoja}/>
+    : hoja === "subtitulos" ? <HojaSubtitulos info={info} pista={pistaSubsP} cambiarPistaSubs={cambiarPistaSubs} alGesto={alGesto} onPosTodas={posTodas} onQuitar={quitarSubs} onCerrar={cerrarHoja}
+        generar={<GenerarSubs info={info} hay={!!pistaSubsP} plantillaActual={pistaSubsP && pistaSubsP.plantilla} onGenerar={(q) => pedirAlPC(q, "Generando los subtítulos")}/>}/>
     : hoja === "tarjeta" && uno && esSub(uno) ? <HojaTarjeta c={uno} base={(plantillaDe(info, pistaSubsP) || {}).estilo} alGesto={alGesto} onPos={(pos, g) => posTarjeta(uno.id, pos, g)}
         onColor={(k, col) => colorPalabra(uno.id, k, col)} onEscribir={() => setEscribiendo(uno.id)} onCerrar={cerrarHoja}/>
     : hoja === "guion" ? <HojaGuion p={p} reloj={reloj} ir={(t) => { detener(); ir(t); }} onQuitar={guionQuitar} onDestacar={destacar} onCerrar={cerrarHoja}/>
-    : hoja === "encuadre" && unoVisual ? <HojaEncuadre c={unoVisual} reloj={reloj} W={W} H={H} natural={natural} cambiarClip={cambiarClip} alGesto={alGesto} ir={(t) => { detener(); ir(t); }} onCerrar={cerrarHoja}/>
+    : hoja === "encuadre" && unoVisual ? <HojaEncuadre c={unoVisual} reloj={reloj} W={W} H={H} natural={natural} cambiarClip={cambiarClip} alGesto={alGesto} ir={(t) => { detener(); ir(t); }} onCerrar={cerrarHoja}
+        cara={unoVisual.ruta && !M.IMAGEN.test(unoVisual.ruta) && !unoVisual.efecto ? <SeguirCaraMovil c={unoVisual} onPedir={pedirAlPC}/> : null}/>
     : hoja === "color" && unoVisual ? <HojaColor c={unoVisual} cambiarClip={cambiarClip} alGesto={alGesto} onCerrar={cerrarHoja}/>
     : hoja === "mascara" && unoVisual ? <HojaMascara c={unoVisual} W={W} H={H} predef={info && info.textos && info.textos.mascaras} cambiarClip={cambiarClip} alGesto={alGesto} onCerrar={cerrarHoja}/>
     : hoja === "formato" ? <HojaFormato p={p} ponerFormato={ponerFormato} onCerrar={cerrarHoja}/>
     : hoja === "atributos" && portaAtrib.current ? <HojaAtributos pa={portaAtrib.current} marcados={marcadosAtrib} setMarcados={setMarcadosAtrib} nElegidos={destinosAtrib(false)} nPista={destinosAtrib(true)}
         onPegar={pegarAtributos} onOlvidar={() => { portaAtrib.current = null; setHoja(null); }} onCerrar={cerrarHoja}/>
+    : hoja === "vozia" ? <HojaVozIA cat={cat} onPedir={pedirAlPC} onCerrar={cerrarHoja}/>
+    : hoja === "biblio" || hoja === "efectos" ? <HojaBiblioteca key={hoja} cat={cat} inicial={hoja === "efectos" ? "vfx" : "musica"} onPedir={pedirAlPC} onCerrar={cerrarHoja}/>
+    : hoja === "mejorar-voz" && uno && sonoro(uno) ? <HojaMejorarVoz key={uno.id} c={uno} onPedir={pedirAlPC} onQuitar={() => { cambiarClip({ ...uno, voz: null }); toast && toast("Vuelve a sonar el original"); }} onCerrar={cerrarHoja}/>
     : hoja === "marcadores" ? <HojaMarcadores p={p} t={reloj.t} fps={fps} ir={(t) => { detener(); ir(t); }} ponerMarcadores={ponerMarcadores} onCerrar={cerrarHoja}/>
     : sel.size ? (
       <div className="em-herr">
@@ -579,6 +672,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
         {unoVisual && <Boton icono={ICONOS3.color} texto="Color" onClick={() => setHoja("color")}/>}
         <Boton icono={I.dividir} texto="Dividir" onClick={op.dividir} apagado={!hayBajo}/>
         {elegidos.some(sonoro) && <Boton icono={I.sonido} texto="Volumen" onClick={() => setHoja("volumen")}/>}
+        {uno && sonoro(uno) && <Boton icono={I.voz} texto="Mejorar voz" onClick={() => setHoja("mejorar-voz")} on={!!(uno.voz && uno.voz.ruta)}/>}
         {uno && (sonoro(uno) || pistaDe(uno).tipo === "video") && !M.IMAGEN.test(uno.ruta || "") && <Boton icono={I.adelante} texto="Velocidad" onClick={() => setHoja("velocidad")}/>}
         <Boton icono={I.borrar} texto="Borrar" onClick={op.borrar}/>
         <Boton icono={I.izq} texto="Quitar antes" onClick={() => op.lado(true)} apagado={!hayBajo}/>
@@ -601,6 +695,10 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
         {hayPorta && <Boton icono={I.pegar} texto="Pegar en la vara" onClick={op.pegar}/>}
         <Boton icono={I.texto} texto="Texto" onClick={() => { detener(); setHoja("meter-texto"); }}/>
         <Boton icono={I.subs} texto="Subtítulos" onClick={() => setHoja("subtitulos")}/>
+        <Boton icono={I.oir} texto="Música y sonidos" onClick={() => { detener(); setHoja("biblio"); }}/>
+        <Boton icono={I.efecto} texto="Efectos" onClick={() => { detener(); setHoja("efectos"); }}/>
+        <Boton icono={I.voz} texto="Voz IA" onClick={() => { detener(); setHoja("vozia"); }}/>
+        <Boton icono={I.aire} texto="Quitar el aire" onClick={quitarAire}/>
         <Boton icono={I.archivo} texto="Guion" onClick={() => setHoja("guion")}/>
         <Boton icono={ICONOS3.formato} texto={"Formato " + (H > W ? "9:16" : "16:9")} onClick={() => setHoja("formato")}/>
         <Boton icono={ICONOS3.zoom} texto="Zoom en cortes" onClick={zoomCortes}/>
@@ -637,6 +735,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
       {escrito && <Teclado titulo={esSub(escrito) ? "Corregir el subtítulo" : "Texto"} valor={escrito.texto || ""} onCambio={escribir} onListo={dejarDeEscribir}
         varias={!esSub(escrito)} nota={esSub(escrito) ? "Con las mismas palabras, cada una conserva su momento." : "Entre *asteriscos*, en el color de acento (si lo tiene)."}/>}
       {exportar && <HojaExportar api={api} id={id} nombre={doc.current.nombre} guardarYa={guardarYa} onCerrar={() => setExportar(false)} toast={toast}/>}
+      {tareaPC && <EsperaPC t={tareaPC} onCancelar={cancelarTarea} onCerrar={() => setTareaPC(null)} onLista={onVolver}/>}
     </div>);
 }
 

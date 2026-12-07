@@ -167,11 +167,13 @@ function Muestra({ pl, info }) {
     WebkitTextStroke: p.borde ? `${Math.max(1.5, p.borde * 2 * k)}px ${e.color_contorno || "#000"}` : undefined, paintOrder: "stroke fill",
     transform: e.cursiva ? `skewX(${-e.cursiva}deg)` : undefined }}>{pl.modo === "palabra" ? "palabra" : "una frase"}</span>;
 }
-export function HojaSubtitulos({ info, pista, cambiarPistaSubs, alGesto, onPosTodas, onQuitar, onCerrar }) {
+export function HojaSubtitulos({ info, pista, cambiarPistaSubs, alGesto, onPosTodas, onQuitar, onCerrar, generar }) {
   const [pest, setPest] = useState("plantillas");
+  // (M4) generarlos (o volver a generarlos) se le pide al PC: `generar` es esa parte (pc_movil.jsx › GenerarSubs)
   if (!pista) return (
     <Hoja titulo="Subtítulos" onCerrar={onCerrar}>
-      <div className="hm-nota">Este proyecto aún no tiene subtítulos. Se generan en el PC (Whisper): en la fase M4 se podrán pedir desde aquí, como la exportación.</div>
+      <div className="hm-nota">Este proyecto aún no tiene subtítulos.</div>
+      {generar}
     </Hoja>);
   const pls = (info && info.plantillas) || [];
   const actual = plantillaDe(info, pista);
@@ -185,9 +187,10 @@ export function HojaSubtitulos({ info, pista, cambiarPistaSubs, alGesto, onPosTo
   return (
     <Hoja titulo="Subtítulos" sub={pista.clips.length + " tarjetas"} onCerrar={onCerrar}>
       <div className="hm-chips tm-pest">
-        {[["plantillas", "Plantilla"], ["estilo", "Estilo"], ["sitio", "Sitio"]].map(([k, n]) =>
+        {[["plantillas", "Plantilla"], ["estilo", "Estilo"], ["sitio", "Sitio"], ...(generar ? [["generar", "Generar"]] : [])].map(([k, n]) =>
           <button key={k} className={"hm-chip" + (pest === k ? " on" : "")} onClick={() => setPest(k)}>{n}</button>)}
       </div>
+      {pest === "generar" && generar}
       {pest === "plantillas" && <>
         {!pls.length && <div className="hm-nota">El PC no mandó las plantillas con este proyecto.</div>}
         <div className="tm-plantillas">

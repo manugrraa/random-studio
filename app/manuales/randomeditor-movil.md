@@ -97,6 +97,9 @@ Ahora funciona así:
       `HojaSubtitulos`, `HojaTarjeta`, `HojaGuion`, `PRESETS_BASE` y su CSS `.tm-*`.
     - `encuadre_movil.jsx` (4.52.0): `HojaEncuadre` (con el efecto de entrada), `HojaColor`, `HojaMascara`, `HojaFormato`,
       `HojaAtributos`, `CapaGestos` (los gestos en el visor) y su CSS `.em3-*`.
+    - `pc_movil.jsx` (4.53.0): lo que se pide al PC: `GenerarSubs`, `HojaVozIA`, `HojaBiblioteca`, `HojaMejorarVoz`,
+      `SeguirCaraMovil`, `EsperaPC` (la espera que bloquea) y su CSS `.pc-*`.
+    - `tareas_pc.js` (4.53.0): las cuentas que hace el PC con lo pedido (copias de las del editor del PC) y el catálogo.
     - **HojaExportar:** pide al PC, enseña el progreso, «Ver el vídeo» y «Guardar en el móvil» (hoja de compartir).
   - `prueba_dev.jsx`: solo en vite (`?editormovil=1`), con una nube de memoria y un PC de mentira; los archivos salen
     de `http://localhost:5197/`.
@@ -291,3 +294,34 @@ adaptándolo a su formato», tomando como referencia CapCut y otros editores con
   girar 17°, deshacer cada gesto, ◆ y curva, entrada, filtros y ajustes, máscara movida y ampliada con los dedos, pegar
   atributos en otro clip, formato y zoom en cortes; toque = reproducir, arrastre no. **Sin probar en un iPhone de
   verdad**: los gestos con dos dedos y si Safari pinta el color (filtro SVG sobre vídeo).
+
+## Fase M4 hecha (4.53.0): lo que solo hace el PC, pedido desde el móvil
+- **Cómo va (como la exportación):** el móvil guarda, deja `pide = { id, que, en (la vara), … }` en su entrada del índice
+  (con timbre) y enseña `EsperaPC`, que **no deja editar** (lo de aquí se mezclaría). El PC que mandó el proyecto lo ve en
+  su vuelta (`movil_pc.js › hacerTarea`): aplica lo editado en el móvil (`aplicar`; si hubo copia por conflicto, error),
+  lee el proyecto (`movil-leer`), lanza el clon (`movil-clon`, solo los comandos de `CLON_MOVIL`, `@proyecto` = la ruta
+  del proyecto, con el entorno de Claude para `--ia`), cambia el proyecto con `editor_movil/tareas_pc.js`, lo escribe
+  (`movil-escribir`, que avisa al editor del PC si lo tiene abierto) y lo vuelve a publicar. El progreso va a
+  `entrada.tarea = { pedido, que, estado: preparando|haciendo|subiendo|hecho|error, paso, frac, resumen, error, version }`
+  (cada 10 s como mucho). El móvil mira el índice cada 4 s; con «hecho» **recarga** el paquete nuevo en el mismo instante
+  y enseña el resumen. Como `aplicado.version` = la edición del móvil, no sale el aviso de «versión más nueva».
+- **Cancelar** solo mientras el PC no lo ha empezado (quita `pide`). «Volver a la lista» con el PC trabajando: al volver
+  a entrar se sigue esperando (se mira el índice fresco al abrir). Si el PC está apagado, lo dice y espera.
+- **Qué se pide:**
+  - Subtítulos (hoja «Subtítulos»: sin pista, «Generar»; con pista, pestaña «Generar» que avisa de que se pierde lo
+    cambiado a mano): plantilla, «Corregir con la IA» y su contexto → `redsubs` + `M.ponerSubtitulos`.
+  - «Quitar el aire» (barra raíz, con confirmación) → `redaire` de cada archivo de la principal + `M.quitarAire`.
+  - «Mejorar voz» (con un clip que suena): mejorar 0-100 y aislar → `redvozproc`; «Quitar» lo hace el móvil solo
+    (`voz: null`). La voz procesada ya viajaba en el paquete (`movil.cjs`), así que el móvil la oye.
+  - «Voz IA» (barra raíz): texto, voz del catálogo, velocidad y tono → `redtts` + una pista de audio en la vara.
+  - «Música y sonidos» y «Efectos» (barra raíz): la biblioteca del PC con búsqueda y categorías → `redbiblio` (por
+    `claveSonido`, nombre y carpeta, igual en cualquier PC) o `redefectos`/`redefecto` (+ su sonido si se quiere), en la vara.
+  - «Seguir la cara» (pestaña de «Encuadre» de un clip de vídeo): dónde quedan los ojos, seguirla o fija, ampliación
+    justa o a mano → `redcara` + la cuenta de `seguirCara` del PC (`caraEnClip`).
+- **El catálogo** (voces, música, efectos de sonido y visuales, **sin rutas**) va aparte, en `codigoCatalogo(perfil)`,
+  no en cada paquete: el PC lo manda cada 12 h si cambió (`publicarCatalogo`, firma en `rs_movil_cat_<perfil>`) o al
+  momento si el móvil lo pide (`indice.pideCatalogo`). Las hojas lo leen al abrirse y, si no está, lo piden y miran cada 8 s.
+- **No se oye antes** la música ni los efectos en el móvil (no hay copia hasta que el PC la mete).
+- Probado en vite a 393×852 con el PC de mentira de `prueba_dev.jsx` (catálogo pedido, meter música, seguir la cara con
+  una edición sin guardar delante, cancelar, quitar el aire, generar subtítulos, salir y volver esperando) y las cuentas
+  de `tareas_pc.js` con el proyecto real. **Sin probar de punta a punta** con el PC de verdad (el clon y el envío).

@@ -224,6 +224,10 @@ contextBridge.exposeInMainWorld("studioFS", {
   movilBajar: (perfil, token, items) => ipcRenderer.invoke("movil-bajar", perfil, token, items),
   movilInfo: (nombre) => ipcRenderer.invoke("movil-info", nombre),
   movilPonerPerfil: (nombre, perfil) => ipcRenderer.invoke("movil-poner-perfil", nombre, perfil),
+  // (7-12, M4) lo que solo hace el PC, pedido desde el móvil
+  movilLeer: (nombre) => ipcRenderer.invoke("movil-leer", nombre),
+  movilEscribir: (nombre, proyecto) => ipcRenderer.invoke("movil-escribir", nombre, proyecto),
+  movilClon: (perfil, args, nombre) => ipcRenderer.invoke("movil-clon", perfil, args, nombre),
   onMovilProgreso: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("movil-progreso", f); return () => ipcRenderer.removeListener("movil-progreso", f); },
   onMovilGuardado: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("movil-guardado", f); return () => ipcRenderer.removeListener("movil-guardado", f); },
   onEditorMovilCambio: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("editor-movil-cambio", f); return () => ipcRenderer.removeListener("editor-movil-cambio", f); },

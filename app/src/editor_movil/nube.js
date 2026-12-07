@@ -13,6 +13,8 @@ import { tokenDeEmpresa } from "../cola_reachit";
 
 export const codigoIndice = (perfil) => MAIN_SYNC_CODE + "-" + perfil + "-editor";
 export const codigoProyecto = (perfil, id) => MAIN_SYNC_CODE + "-" + perfil + "-editor-" + id;
+/** (7-12, M4) la biblioteca del PC para el móvil (voces, música, efectos), sin rutas */
+export const codigoCatalogo = (perfil) => MAIN_SYNC_CODE + "-" + perfil + "-editor-catalogo";
 export const esPerfilSinNube = (perfil) => /^local-/.test(String(perfil || ""));
 
 /** La sesión con la que se habla con la nube por ESE perfil (aunque el Studio esté en otro). */
