@@ -95,7 +95,7 @@ function EnParalelo({ ligeras, ahora, lista, onParar }) {
       {ligeras.map(t => (
         <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "5px 0", borderTop: "1px solid var(--border)", fontSize: 12.5 }}>
           <span style={{ width: 8, height: 8, borderRadius: 9, background: "var(--gold)", animation: "rh-pulso 1.4s infinite", flex: "none" }} />
-          <b style={{ whiteSpace: "nowrap" }}>Historia {t.id.slice(0, 2)}</b>
+          <b style={{ whiteSpace: "nowrap" }}>Historia {t.id.split("_")[0]}</b>
           <span style={{ color: "var(--text-2)", whiteSpace: "nowrap" }}>{ETAPA_NOMBRE[t.etapa] || t.etapa}</span>
           <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-2)" }}
             title={((lista || []).find(h => h.id === t.id) || {}).titulo || ""}>{t.accion || "Pensando…"}</span>
@@ -119,7 +119,7 @@ function TareaEnMarcha({ tarea, ahora, onCancelar, titulo }) {
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <span style={{ width: 10, height: 10, borderRadius: 9, background: "var(--gold)", animation: "rh-pulso 1.4s infinite" }} />
         <div style={{ fontFamily: "'Sora'", fontWeight: 700, fontSize: 15 }}>
-          {/^R\d{2}$/.test(tarea.id) ? "Recopilación " + tarea.id.slice(1) : "Historia " + tarea.id.slice(0, 2)}{titulo ? " · " + titulo : ""}{etapa ? " · " + etapa : ""}
+          {/^R\d{2}$/.test(tarea.id) ? "Recopilación " + tarea.id.slice(1) : "Historia " + tarea.id.split("_")[0]}{titulo ? " · " + titulo : ""}{etapa ? " · " + etapa : ""}
         </div>
         {esAgente && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--gold)", border: "1px solid var(--border-gold)", borderRadius: 99, padding: "2px 8px" }}>CLAUDE TRABAJANDO</span>}
         <span style={{ flex: 1 }} />
@@ -400,7 +400,7 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
   const items = (usarServidor ? est.filas : est.locales).map(f => {
     const l = loc.get(f.nombre) || {};
     const hid = f.historia_id || l.historia_id || "";
-    return { nombre: f.nombre, fecha: f.fecha || l.fecha, mini: f.mini || l.mini, recop: usarServidor ? f.recop || null : l.recop || null, numero: hid.slice(0, 2),
+    return { nombre: f.nombre, fecha: f.fecha || l.fecha, mini: f.mini || l.mini, recop: usarServidor ? f.recop || null : l.recop || null, numero: hid.split("_")[0],
       equipo: (est.equipos || {})[f.equipo] || "", enDrive: !!((f.drive || l.drive || {}).archivos || []).length, local: !!l.local, propia: l.historia_id || null,
       archivos: (f.drive || l.drive || {}).archivos || [], yt: (usarServidor && f.yt) || null };
   });
@@ -871,8 +871,8 @@ function IdeasUI({ ideas, virales, cola, pista, setPista, onGenerar, onCrear, on
                     {i.estado === "guardada" && <span title="Guardada" style={{ color: "var(--gold)", display: "inline-flex" }}>★</span>}
                     <span style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 13.5, flex: estrecho ? "1 1 100%" : "1 1 140px", minWidth: 0, lineHeight: 1.3, ...(estrecho ? { paddingLeft: 18 } : {}) }}>{i.titulo}</span>
                     {i.temporada && <span style={{ fontSize: 10.5, fontWeight: 700, color: "#F59E0B", border: "1px solid rgba(245,158,11,.5)", borderRadius: 99, padding: "2px 8px", whiteSpace: "nowrap" }}>{i.temporada}</span>}
-                    {carpeta(i) === "hechas" ? <span style={{ fontSize: 12, color: "var(--green)", fontWeight: 700, flexShrink: 0, ...(estrecho ? { paddingLeft: 18 } : {}) }}>{historiaDe(i) ? "Historia " + historiaDe(i).slice(0, 2) + " · " : ""}Vídeo terminado</span>
-                    : carpeta(i) === "marcha" && historiaDe(i) ? <span style={{ fontSize: 12, color: "var(--gold)", fontWeight: 700, flexShrink: 0, ...(estrecho ? { paddingLeft: 18 } : {}) }}>Historia {historiaDe(i).slice(0, 2)} · haciéndose</span>
+                    {carpeta(i) === "hechas" ? <span style={{ fontSize: 12, color: "var(--green)", fontWeight: 700, flexShrink: 0, ...(estrecho ? { paddingLeft: 18 } : {}) }}>{historiaDe(i) ? "Historia " + historiaDe(i).split("_")[0] + " · " : ""}Vídeo terminado</span>
+                    : carpeta(i) === "marcha" && historiaDe(i) ? <span style={{ fontSize: 12, color: "var(--gold)", fontWeight: 700, flexShrink: 0, ...(estrecho ? { paddingLeft: 18 } : {}) }}>Historia {historiaDe(i).split("_")[0]} · haciéndose</span>
                     : i.estado !== "usada" ? (
                       <div onClick={e => e.stopPropagation()} style={{ display: "flex", gap: 6, flexShrink: 0, ...(estrecho ? { flexBasis: "100%", paddingLeft: 18 } : {}) }}>
                         {i.estado === "en_cola" ? <span style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)", padding: "6px 4px", flex: estrecho ? 1 : "none" }}>En la cola</span>
@@ -881,7 +881,7 @@ function IdeasUI({ ideas, virales, cola, pista, setPista, onGenerar, onCrear, on
                         {i.estado !== "descartada" ? <button onClick={() => onPoner(i, "descartada")} style={{ ...bt, color: "var(--text-3)" }}>Descartar</button>
                           : <button onClick={() => onPoner(i, "nueva")} style={bt}>Recuperar</button>}
                       </div>)
-                      : i.historia && <span style={{ fontSize: 12, color: "var(--green)", fontWeight: 700 }}>Historia {i.historia.slice(0, 2)}</span>}
+                      : i.historia && <span style={{ fontSize: 12, color: "var(--green)", fontWeight: 700 }}>Historia {i.historia.split("_")[0]}</span>}
                   </div>
                   {abierta && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 7, padding: estrecho ? "0 14px 14px 30px" : "0 14px 14px 34px", animation: "rh-entra .2s ease both" }}>
@@ -891,7 +891,7 @@ function IdeasUI({ ideas, virales, cola, pista, setPista, onGenerar, onCrear, on
                       {i.visual && <div style={{ fontSize: 12, color: "var(--text-3)" }}><b style={{ color: "var(--text-2)" }}>Se ve: </b>{i.visual}</div>}
                       {i.fundamento && <div style={{ fontSize: 12, color: "var(--text-3)" }}><b style={{ color: "var(--text-2)" }}>Por qué funciona: </b>{i.fundamento}</div>}
                       {i.de && <div style={{ fontSize: 12, color: "#60A5FA", fontWeight: 600 }}>Idea de @{i.de}{i.comentario ? ": «" + String(i.comentario).slice(0, 160) + "»" : ""}</div>}
-                      {i.historia && <div style={{ fontSize: 12, color: "var(--green)", fontWeight: 700 }}>Creada: historia {i.historia.slice(0, 2)}</div>}
+                      {i.historia && <div style={{ fontSize: 12, color: "var(--green)", fontWeight: 700 }}>Creada: historia {i.historia.split("_")[0]}</div>}
                     </div>)}
                 </div>); })}
           </div>}
@@ -1262,7 +1262,7 @@ export function HistoriasView({ toast }) {
   const elegirLocal = (id) => setSelId(id);
   const listaRef = useRef([]);
   // «Historia 07 · TÍTULO» (mientras no hay guion, el título de la idea)
-  const nombreDe = (id) => { if (/^R\d{2}$/.test(id)) return "Recopilación " + id.slice(1); const h = (listaRef.current || []).find(x => x.id === id); return "Historia " + id.slice(0, 2) + (h && h.titulo ? " · «" + h.titulo + "»" : ""); };
+  const nombreDe = (id) => { if (/^R\d{2}$/.test(id)) return "Recopilación " + id.slice(1); const h = (listaRef.current || []).find(x => x.id === id); return "Historia " + id.split("_")[0] + (h && h.titulo ? " · «" + h.titulo + "»" : ""); };
 
   const cargar = useCallback(async () => {
     try {
@@ -1374,11 +1374,11 @@ export function HistoriasView({ toast }) {
       {error && <div style={{ ...tarjeta, color: "var(--red)", fontSize: 13 }}>{error}</div>}
       {tarea && <TareaEnMarcha tarea={tarea} ahora={ahora} titulo={(lista || []).find(h => h.id === tarea.id)?.titulo}
         onCancelar={() => { if (tarea.terminado) setTarea(null); else SF().historiasCancelar(tarea.id).then(() => toast("Parando…")); }} />}
-      <EnParalelo ligeras={ligeras} ahora={ahora} lista={lista} onParar={(id) => SF().historiasCancelar(id).then(() => toast("Parando la historia " + id.slice(0, 2) + "…"))} />
+      <EnParalelo ligeras={ligeras} ahora={ahora} lista={lista} onParar={(id) => SF().historiasCancelar(id).then(() => toast("Parando la historia " + id.split("_")[0] + "…"))} />
       {informe && (
         <div style={{ ...tarjeta, borderColor: "rgba(248,113,113,.4)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <b style={{ color: "var(--red)" }}>Historia {informe.id.slice(0, 2)}{informe.titulo ? " · " + informe.titulo : ""} · {ETAPA_NOMBRE[informe.etapa] || "tarea"}: se paró</b>
+            <b style={{ color: "var(--red)" }}>Historia {informe.id.split("_")[0]}{informe.titulo ? " · " + informe.titulo : ""} · {ETAPA_NOMBRE[informe.etapa] || "tarea"}: se paró</b>
             <span style={{ flex: 1 }} /><button onClick={() => { setInforme(null); setTarea(null); }} style={botonSec}>Cerrar</button>
           </div>
           {informe.texto && <div style={{ fontSize: 12.5, color: "var(--text-2)", whiteSpace: "pre-wrap", marginTop: 8, lineHeight: 1.55 }}>{informe.texto}</div>}
@@ -1411,7 +1411,7 @@ export function HistoriasView({ toast }) {
                     {h.miniatura ? <img src={h.miniatura} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : "📁"}
                   </div>
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-3)", letterSpacing: ".06em" }}>HISTORIA {h.id.slice(0, 2)}</div>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, color: "var(--text-3)", letterSpacing: ".06em" }}>HISTORIA {h.id.split("_")[0]}</div>
                     <div style={{ fontSize: 12.5, fontWeight: 700, color: activa ? "var(--gold)" : "var(--text)", lineHeight: 1.3, margin: "2px 0 6px",
                       overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{h.titulo || "(escribiendo el guion…)"}</div>
                     {h.entregada ? <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--green)" }}>● Entregada</span>
@@ -1434,7 +1434,7 @@ export function HistoriasView({ toast }) {
               <div style={{ ...tarjeta }}>
                 <div style={{ display: "flex", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-3)", letterSpacing: ".06em" }}>HISTORIA {det.id.slice(0, 2)}{det.nPlanos ? " · " + det.nPlanos + " PLANOS" : ""}</div>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-3)", letterSpacing: ".06em" }}>HISTORIA {det.id.split("_")[0]}{det.nPlanos ? " · " + det.nPlanos + " PLANOS" : ""}</div>
                     <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 19, margin: "4px 0 4px", lineHeight: 1.25 }}>{det.titulo || (mat.idea && mat.idea.titulo) || det.id}</div>
                     {mat.idea && <div style={{ marginBottom: 6 }}><TipoIdea i={mat.idea} /></div>}
                     {mat.idea && <div style={{ fontSize: 12.5, color: "var(--text-3)", marginBottom: 10 }}>{mat.idea.regla}</div>}
@@ -1576,7 +1576,7 @@ export function HistoriasRemoto({ toast, incrustado }) {
     const p = pedidoDe(h.id);
     const grupo = rev ? "revisar" : t ? "marcha" : h.entregada ? "hechas" : (p && p.estado === "cancelado") ? "paradas"
       : (h.etapas || []).some(x => x.estado === "fallo" || x.estado === "error") || (p && p.estado === "fallido") ? "paradas" : "marcha_pausa";
-    items.push({ clave: "h" + h.id, tipo: "historia", h, e, t, rev, p, grupo, nn: h.id.slice(0, 2), titulo: h.titulo });
+    items.push({ clave: "h" + h.id, tipo: "historia", h, e, t, rev, p, grupo, nn: h.id.split("_")[0], titulo: h.titulo });
   }
   // (v3.41.9) en pleno traspaso entre equipos ningún equipo la lista todavía: se enseña desde el pedido
   pedidos.filter(p => p.tipo === "historia" && p.historia_id && !quien[p.historia_id] && ["asignado", "trabajando", "revision", "por_animar"].includes(p.estado))
@@ -1894,7 +1894,7 @@ function SaludEquipo({ e, ultima, onGit, onCuda }) {
   const kc = cap.kitCompartido;
   if (kc && !kc.origen && kc.pendientes > 0) p.push(["Kit: " + kc.pendientes + " cambio(s) de este equipo esperando a compartirse", kc.ultimaSubida ? "Lo último salió a las " + new Date(kc.ultimaSubida).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) + "." : "Salen solos en cuanto tenga Drive y quede libre."]);
   const uf = e.datos.ultimoFallo;
-  if (uf && Date.now() - uf.fecha < 12 * 3600000) p.push(["Último fallo: historia " + String(uf.id).slice(0, 2) + " · " + uf.etapa + " (" + new Date(uf.fecha).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) + ")", uf.texto ? "«" + uf.texto.slice(-260) + "»" : null]);
+  if (uf && Date.now() - uf.fecha < 12 * 3600000) p.push(["Último fallo: historia " + String(uf.id).split("_")[0] + " · " + uf.etapa + " (" + new Date(uf.fecha).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) + ")", uf.texto ? "«" + uf.texto.slice(-260) + "»" : null]);
   if (!p.length) return <div style={{ fontSize: 12, color: "var(--green)", fontWeight: 600 }}>✓ Todo en orden{cap.bash ? " · Bash" : ""}{cap.drive ? " · Drive" : ""}{typeof cap.disco === "number" ? " · " + cap.disco + " GB libres" : ""}</div>;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>

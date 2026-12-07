@@ -25,9 +25,14 @@ const PASOS = ["sincronizar", "revisar", "fotos", "mezclar", "subtitulos", "anim
 const leer = (p, def) => { try { return fs.readFileSync(p, "utf-8"); } catch (e) { return def; } };
 const leerJson = (p, def) => { try { return JSON.parse(leer(p, "").replace(/^\uFEFF/, "")); } catch (e) { return def; } };
 const existe = (p) => { try { return fs.existsSync(p); } catch (e) { return false; } };
+// (7-12) las historias pasan de la 99: el número es lo que va antes del primer «_» (2 o 3 cifras), no los 2 primeros
+// caracteres. Con «100_crecer», slice(0, 2) daba «10» (el guion y el vídeo de la historia 10) y el id ni se aceptaba.
+const numDe = (id) => (String(id || "").match(/^\d+/) || [""])[0];
+const restoDe = (id) => String(id || "").replace(/^\d+/, "");
+const porNumero = (a, b) => (parseInt(a, 10) - parseInt(b, 10)) || (a < b ? -1 : a > b ? 1 : 0);
 
 function carpetaDe(id) {
-  if (!/^\d{2}_[\w-]+$/.test(String(id))) throw new Error("historia no válida");
+  if (!/^\d{2,3}_[\w-]+$/.test(String(id))) throw new Error("historia no válida");
   const c = path.join(histDir(), id);
   if (!existe(c)) throw new Error("no existe la historia " + id);
   return c;
@@ -92,7 +97,7 @@ function resumen(id) {
     // v3.37.5: mientras se escribe el guion aún no hay titulo.txt: se enseña el de la idea (solo para verlo; la entrega usa el real)
     id, titulo: t || (() => { try { return ((estudioDe(c).idea || {}).titulo || "").trim(); } catch (e) { return ""; } })(), provisional: !t, carpeta: c, pasos: PASOS.map(p => ({ paso: p, hecho: !!estado[p], fin: estado[p] && estado[p].fin, s: estado[p] && estado[p].s })),
     hechos: hechos.length, entregada: existe(path.join(entrega, tituloArchivo(t) + ".mp4")) || !!estudioDe(c).drive, carpetaEntrega: entrega,
-    final: existe(path.join(c, `historia${id.slice(0, 2)}_final.mp4`)) ? path.join(c, `historia${id.slice(0, 2)}_final.mp4`) : null,
+    final: existe(path.join(c, `historia${numDe(id)}_final.mp4`)) ? path.join(c, `historia${numDe(id)}_final.mp4`) : null,
     miniatura: mini ? miniDataUrl(mini, 220) : null,
     nPlanos: planos(c).length,
     modificada: (() => { try { return fs.statSync(c).mtimeMs; } catch (e) { return 0; } })(),
@@ -207,7 +212,7 @@ QUÉ HACER
 1. Lee el error de abajo y busca la CAUSA DE RAÍZ: el código que falla (de la historia o del kit: tools/, tools/roblox/,
    roblox/pueblo/). Si es un fallo del kit, arréglalo en el kit, para que no le pase a ninguna otra historia.
 2. Arréglalo con el cambio MÍNIMO. No cambies encuadres, personajes, textos ni la historia. Nunca borres archivos.
-3. Comprueba: python tools/pruebas_kit.py ${id.slice(0, 2)}   y   ${comprobar}
+3. Comprueba: python tools/pruebas_kit.py ${numDe(id)}   y   ${comprobar}
    Repite hasta que no salga ningún error.
 4. Escribe el informe en ${informe}: qué falló, la causa, el arreglo y los archivos que has tocado (corto y claro, en
    español, para Manu).
@@ -304,7 +309,7 @@ let _listaEnCurso = null;
 const ceder = () => new Promise(r => setImmediate(r));
 async function leerLista() {
   if (!existe(histDir())) return { ok: false, error: "No encuentro " + histDir() + " (Ajustes → Carpetas)" };
-  const ids = fs.readdirSync(histDir()).filter(n => /^\d{2}_[\w-]+$/.test(n)).sort().reverse();
+  const ids = fs.readdirSync(histDir()).filter(n => /^\d{2,3}_[\w-]+$/.test(n)).sort(porNumero).reverse();
   const historias = [];
   for (const id of ids) {
     try {
@@ -389,7 +394,7 @@ ipcMain.handle("historias-miniatura", async (e, id, plano, t) => {
     p.stdout.on("data", d => out += d); p.stderr.on("data", d => out += d);
     p.on("close", code => code === 0 ? ok(out) : ko(new Error(out.split("\n").filter(Boolean).slice(-3).join(" | ") || ("código " + code))));
   });
-  const final = path.join(c, `historia${id.slice(0, 2)}_final.mp4`);
+  const final = path.join(c, `historia${numDe(id)}_final.mp4`);
   // (17-11, Manu: «he seleccionado esa miniatura y no me deja ponerla») si el vídeo final no está en la carpeta de la
   // historia (lo montó el otro equipo), el momento del plano se saca del Short entregado, con los tiempos de la historia
   const ent = !existe(final) ? shortEntregado(c) : null;
@@ -430,7 +435,7 @@ async function fotogramaAMiniatura(id, c, ent, seg) {
  * donde quieras), no solo un plano y un porcentaje a ciegas. Del vídeo final si está aquí (y se vuelve a entregar); si
  * no (lo montó el otro equipo), del Short entregado */
 ipcMain.handle("historias-miniatura-final", async (e, id, segundos) => {
-  const c = carpetaDe(id), final = path.join(c, `historia${id.slice(0, 2)}_final.mp4`);
+  const c = carpetaDe(id), final = path.join(c, `historia${numDe(id)}_final.mp4`);
   const tt = Math.max(0, Number(segundos) || 0);
   if (!existe(final)) {
     const ent = shortEntregado(c);
@@ -448,7 +453,7 @@ ipcMain.handle("historias-miniatura-final", async (e, id, segundos) => {
   return { ok: true, miniatura: miniDataUrl(destino, 360) };
 });
 ipcMain.handle("historias-final-video", async (e, id) => {
-  const c = carpetaDe(id), final = path.join(c, `historia${id.slice(0, 2)}_final.mp4`);
+  const c = carpetaDe(id), final = path.join(c, `historia${numDe(id)}_final.mp4`);
   if (existe(final)) return { ok: true, video: urlArchivo(final) };
   const ent = shortEntregado(c);
   return { ok: true, video: ent ? urlArchivo(ent.mp4) : null };
@@ -563,7 +568,7 @@ ipcMain.handle("rh-yt-fotogramas", async (e, nombre) => {
  * que están en este equipo pero cuya historia no (los hizo otro equipo y se bajaron de Drive) */
 ipcMain.handle("historias-entregas-otras", async () => {
   const propias = new Set();
-  try { for (const n of fs.readdirSync(histDir())) if (/^\d{2}_/.test(n)) { const t = titulo(path.join(histDir(), n)); if (t) propias.add(tituloArchivo(t)); } } catch (x) {}
+  try { for (const n of fs.readdirSync(histDir())) if (/^\d{2,3}_/.test(n)) { const t = titulo(path.join(histDir(), n)); if (t) propias.add(tituloArchivo(t)); } } catch (x) {}
   const out = [], vistos = new Set();
   // (17-11, Manu: «no me salen las historias creadas por el ordenador») también las que ya se metieron en una
   // recopilación: se mueven a .Recopilaciones\NN\<TÍTULO>\ y antes solo se miraba la carpeta principal
@@ -641,7 +646,7 @@ ipcMain.handle("terminadas-locales", async () => {
   }
   try {
     for (const n of fs.readdirSync(histDir())) {
-      if (!/^\d{2}_[\w-]+$/.test(n)) continue;
+      if (!/^\d{2,3}_[\w-]+$/.test(n)) continue;
       const c = path.join(histDir(), n), t = titulo(c);
       if (!t) continue;
       const nombre = tituloArchivo(t), est = estudioDe(c), f = filas.get(nombre);
@@ -678,7 +683,7 @@ ipcMain.handle("terminada-bajar", async (e, token, fila, soloMini) => {
       await drive.bajar(token, png.id, destino, fila.mini_md5 || null);
       try { fs.utimesSync(destino, new Date(), new Date(fechaMini)); } catch (x) {}
       // y en la carpeta de la historia, si está en este equipo
-      try { const id = fs.readdirSync(histDir()).find(n => /^\d{2}_/.test(n) && tituloArchivo(titulo(path.join(histDir(), n)) || "") === nombre); if (id) fs.copyFileSync(destino, path.join(histDir(), id, "miniatura.png")); } catch (x) {}
+      try { const id = fs.readdirSync(histDir()).find(n => /^\d{2,3}_/.test(n) && tituloArchivo(titulo(path.join(histDir(), n)) || "") === nombre); if (id) fs.copyFileSync(destino, path.join(histDir(), id, "miniatura.png")); } catch (x) {}
       registro.anotar("terminadas", "miniatura de «" + nombre + "» bajada de Drive (la cambiaron en otro equipo)");
       return { ok: true };
     }
@@ -715,7 +720,7 @@ ipcMain.handle("terminada-borrar-local", async (e, nombre) => {
   if (!n || n.startsWith(".") || n.startsWith("_")) return { ok: false, error: "Short no válido" };
   let liberado = 0;
   try {
-    const ids = fs.readdirSync(histDir()).filter(x => /^\d{2}_[\w-]+$/.test(x) && tituloArchivo(titulo(path.join(histDir(), x)) || "") === n);
+    const ids = fs.readdirSync(histDir()).filter(x => /^\d{2,3}_[\w-]+$/.test(x) && tituloArchivo(titulo(path.join(histDir(), x)) || "") === n);
     for (const id of ids) {
       if (enMarcha(id)) return { ok: false, error: "La historia " + id + " está trabajando: no se borra" };
       liberado += borrarCarpetaTerminada(id);
@@ -739,7 +744,7 @@ ipcMain.handle("historias-miniatura-entrega", async (e, nombre, t) => {
   // y en la carpeta de la historia, si está en este equipo (la que usa la entrega y la subida a Drive)
   try {
     const t0 = path.basename(dir);
-    const id = fs.readdirSync(histDir()).find(n => /^\d{2}_/.test(n) && tituloArchivo(titulo(path.join(histDir(), n)) || "") === t0);
+    const id = fs.readdirSync(histDir()).find(n => /^\d{2,3}_/.test(n) && tituloArchivo(titulo(path.join(histDir(), n)) || "") === t0);
     if (id) fs.copyFileSync(destino, path.join(histDir(), id, "miniatura.png"));
   } catch (x) {}
   registro.anotar("historias", "miniatura elegida en el Short entregado: " + path.basename(dir), { segundo: tt });
@@ -858,7 +863,7 @@ function claveFish() {
 function faltanCifras(c) {
   if (existe(path.join(c, "contadores.py"))) return false;
   try {
-    const nn = path.basename(c).slice(0, 2);
+    const nn = numDe(path.basename(c));
     const g = fs.readdirSync(path.join(raiz(), "guiones")).find(n => n.startsWith("historia-" + nn + "-") && n.endsWith(".md"));
     return !!g && /contadores\.py|cifras? sobre la cabeza/i.test(leer(path.join(raiz(), "guiones", g), ""));
   } catch (e) { return false; }
@@ -1066,7 +1071,7 @@ function promptEtapa(id, etapa, nota) {
   // (v3.48.2) escena hecha salvo las cifras: solo se pide eso, sin rehacer nada
   const soloCifras = (etapa === "escena" || etapa === "escribir") && !nota && existe(path.join(c, "rodar.py")) && todasFotos(c) && faltanCifras(c);
   // v3.41.1: las REGLAS (todo lo que el usuario ha pedido) van delante de cada etapa, también en el ordenador, sin memoria
-  let p = instrucciones("reglas") + "\n\n---\n\n" + instrucciones(base) + `\n\n---\nHISTORIA: ${rel} (número ${id.slice(0, 2)}).\n`;
+  let p = instrucciones("reglas") + "\n\n---\n\n" + instrucciones(base) + `\n\n---\nHISTORIA: ${rel} (número ${numDe(id)}).\n`;
   if (est.idea) p += "IDEA ELEGIDA:\n" + JSON.stringify(est.idea, null, 1) + "\n";
   if (nota) p += `\nNOTA DEL USUARIO (aplícala por encima de todo):\n${nota}\n`;
   // (v3.51) el esqueleto de rodar.py lo escribe la app (estructura, sitios, luces, actos y un encuadre por plano): en la 24
@@ -1205,7 +1210,7 @@ async function instantanea(sender, id, etapa, conRender) {
     if (!existe(path.join(histDir(), id))) return { ok: false, error: "no existe la historia" };
     fs.mkdirSync(relevoDir(), { recursive: true });
     const out = path.join(relevoDir(), id + ".tgz");
-    let guion = null; try { guion = fs.readdirSync(path.join(raiz(), "guiones")).find(n => n.startsWith("historia-" + id.slice(0, 2) + "-")); } catch (x) {}
+    let guion = null; try { guion = fs.readdirSync(path.join(raiz(), "guiones")).find(n => n.startsWith("historia-" + numDe(id) + "-")); } catch (x) {}
     // (3/11) al pasar una historia a mano («Seguir en…») viajan también los planos ya renderizados: el otro equipo sigue
     // desde el que falta en vez de empezar el render de cero
     const fuera = ["__pycache__", ...(conRender ? [] : ["planos_final"]), "planos_revisar", "_animatic", "historia*_final*.mp4"].flatMap(x => ["--exclude", "*/" + x]);
@@ -1301,7 +1306,7 @@ ipcMain.handle("estudio-cambiado-desde", async (e, id, fecha) => {
   } catch (x) { return { ok: false, error: x.message }; }
 });
 ipcMain.handle("estudio-relevo-preparar", async (e, id, conRender) => {
-  if (!/^\d{2}_[\w-]+$/.test(String(id))) return { ok: false, error: "historia no válida" };
+  if (!/^\d{2,3}_[\w-]+$/.test(String(id))) return { ok: false, error: "historia no válida" };
   // v3.41.8: se puede con otra historia en marcha (la copia es solo leer y comprimir); con esta misma, no
   if (enMarcha(id) || empaquetando) return { ok: false, error: enMarcha(id) ? "Esa historia está en marcha" : "Ya se está empaquetando otra copia (" + empaquetando + ")" };
   const r = await instantanea(null, id, "voces", !!conRender);
@@ -1310,12 +1315,12 @@ ipcMain.handle("estudio-relevo-preparar", async (e, id, conRender) => {
 });
 ipcMain.handle("estudio-relevo-subir", async (e, id, token) => {
   const f = path.join(relevoDir(), String(id) + ".tgz");
-  if (!/^\d{2}_[\w-]+$/.test(String(id)) || !existe(f)) return { ok: false, error: "No hay copia de relevo" };
+  if (!/^\d{2,3}_[\w-]+$/.test(String(id)) || !existe(f)) return { ok: false, error: "No hay copia de relevo" };
   try { const r = await drive.subir(token, f, ["RandomStudio", "RandomHistorias", "_Relevo"]); return { ok: true, archivo: r.id, md5: r.md5, tam: r.tam }; }
   catch (x) { return { ok: false, error: x.message }; }
 });
 ipcMain.handle("estudio-relevo-recibir", async (e, id, token, archivo, md5) => {
-  if (!/^\d{2}_[\w-]+$/.test(String(id)) || !archivo) return { ok: false, error: "Relevo no válido" };
+  if (!/^\d{2,3}_[\w-]+$/.test(String(id)) || !archivo) return { ok: false, error: "Relevo no válido" };
   // (v3.51) se puede recibir una historia aunque el equipo esté con OTRA (son carpetas distintas): la 25 se perdió porque
   // el ordenador estaba con la escena de la 24 y el pase se dio por fallido
   if (empaquetando || enMarcha(id)) return { ok: false, error: enMarcha(id) ? "Esa historia está en marcha aquí" : "Se está empaquetando otra copia" };
@@ -1330,7 +1335,7 @@ ipcMain.handle("estudio-relevo-recibir", async (e, id, token, archivo, md5) => {
     try { fs.unlinkSync(f); } catch (x) {}
     // (30-11) una copia hecha antes de renumerar (56_x → 55_x) trae historias/56_x: vale la del mismo nombre tras el número
     let dentro = path.join(tmp, "historias", id), deNum = null;
-    if (r.ok && !existe(dentro)) { try { const otra = fs.readdirSync(path.join(tmp, "historias")).find(n => /^\d{2}_/.test(n) && n.slice(2) === id.slice(2)); if (otra) { dentro = path.join(tmp, "historias", otra); deNum = otra.slice(0, 2); } } catch (x) {} }
+    if (r.ok && !existe(dentro)) { try { const otra = fs.readdirSync(path.join(tmp, "historias")).find(n => /^\d{2,3}_/.test(n) && restoDe(n) === restoDe(id)); if (otra) { dentro = path.join(tmp, "historias", otra); deNum = numDe(otra); } } catch (x) {} }
     if (!r.ok || !existe(dentro)) { fs.rmSync(tmp, { recursive: true, force: true }); registro.anotar("relevo", "no se pudo abrir la copia de " + id + ": " + (r.error || "vacía")); return { ok: false, error: "No se pudo abrir la copia: " + (r.error || "vacía") }; }
     apartar(id);
     fs.renameSync(dentro, path.join(histDir(), id));
@@ -1339,7 +1344,7 @@ ipcMain.handle("estudio-relevo-recibir", async (e, id, token, archivo, md5) => {
     // (v3.47.3) los módulos kit/*.py de Blender que traiga el relevo de una historia antigua ya no se ponen
     if (false) try { for (const k of fs.readdirSync(path.join(tmp, "kit"))) { const d = path.join(raiz(), "kit", k); if (k.endsWith(".py") && !existe(d)) fs.renameSync(path.join(tmp, "kit", k), d); } } catch (x) {}
     try { for (const g of fs.readdirSync(path.join(tmp, "guiones"))) { fs.mkdirSync(path.join(raiz(), "guiones"), { recursive: true });
-      const g2 = deNum && g.startsWith("historia-" + deNum + "-") ? "historia-" + id.slice(0, 2) + "-" + g.slice(("historia-" + deNum + "-").length) : g;
+      const g2 = deNum && g.startsWith("historia-" + deNum + "-") ? "historia-" + numDe(id) + "-" + g.slice(("historia-" + deNum + "-").length) : g;
       fs.renameSync(path.join(tmp, "guiones", g), path.join(raiz(), "guiones", g2)); } } catch (x) {}
     fs.rmSync(tmp, { recursive: true, force: true });
     return { ok: true };
@@ -1351,7 +1356,7 @@ ipcMain.handle("estudio-relevo-borrar", async (e, id, token, archivo) => {
   try { await drive.borrar(token, String(archivo)); return { ok: true }; } catch (x) { return { ok: false, error: x.message }; }
 });
 ipcMain.handle("estudio-relevada", async (e, id) => {
-  if (!/^\d{2}_[\w-]+$/.test(String(id))) return { ok: false, error: "historia no válida" };
+  if (!/^\d{2,3}_[\w-]+$/.test(String(id))) return { ok: false, error: "historia no válida" };
   if (enMarcha(id)) return { ok: false, error: "Está en marcha aquí" };
   const i = cola.indexOf(id); if (i >= 0) cola.splice(i, 1);
   try { return apartar(id); } catch (x) { return { ok: false, error: x.message }; }
@@ -1623,7 +1628,7 @@ function extraerJson(txt) {
 function registroUsadas() {
   const out = [];
   for (const i of leerIdeas()) if (["usada", "en_cola", "descartada"].includes(i.estado) && i.titulo) out.push(i.titulo + (i.resumen ? " — " + String(i.resumen).slice(0, 90) : ""));
-  try { for (const id of fs.readdirSync(histDir()).filter(n => /^\d{2}_/.test(n))) { const t = titulo(path.join(histDir(), id)); if (t) out.push(t); } } catch (e) {}
+  try { for (const id of fs.readdirSync(histDir()).filter(n => /^\d{2,3}_/.test(n))) { const t = titulo(path.join(histDir(), id)); if (t) out.push(t); } } catch (e) {}
   return [...new Set(out)];
 }
 const palabras = (t) => new Set(String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter(w => w.length > 3));
@@ -1905,7 +1910,7 @@ ipcMain.handle("estudio-nota-final", async (e, id, texto) => {
   guardarEstudio(c, est);
   if (t) {
     fs.mkdirSync(estudioDir(), { recursive: true });
-    fs.appendFileSync(path.join(estudioDir(), "notas_mejora.md"), `\n## Historia ${id.slice(0, 2)} — ${titulo(c)} (${new Date().toISOString().slice(0, 10)})\n${t}\n`);
+    fs.appendFileSync(path.join(estudioDir(), "notas_mejora.md"), `\n## Historia ${numDe(id)} — ${titulo(c)} (${new Date().toISOString().slice(0, 10)})\n${t}\n`);
   }
   return { ok: true };
 });
@@ -1957,7 +1962,7 @@ ipcMain.handle("estudio-clave-fish", async (e, clave) => {
 ipcMain.handle("estudio-prueba-fish", async () => {
   const k = claveFish();
   if (!k) throw new Error("Falta la clave de fish.audio");
-  const ultima = fs.readdirSync(histDir()).filter(n => /^\d+_/.test(n) && existe(path.join(histDir(), n, "narracion.txt"))).sort().pop();
+  const ultima = fs.readdirSync(histDir()).filter(n => /^\d+_/.test(n) && existe(path.join(histDir(), n, "narracion.txt"))).sort(porNumero).pop();
   if (!ultima) throw new Error("No hay ninguna historia con narración");
   const correr = (v) => new Promise((ok, ko) => {
     const p = spawn("python", [path.join(raiz(), "tools", "voz_fish.py"), path.join("historias", ultima), "--prueba", "--velocidad=" + v],
@@ -1973,8 +1978,8 @@ ipcMain.handle("estudio-prueba-fish", async () => {
 /** Lo que se revisa/ve de cada etapa: el texto del guion, el audio, el animatic y el Short final. */
 ipcMain.handle("estudio-material", async (e, id) => {
   const c = carpetaDe(id), est = estudioDe(c);
-  const guion = (() => { try { return fs.readdirSync(path.join(raiz(), "guiones")).find(n => n.startsWith("historia-" + id.slice(0, 2) + "-")); } catch (x) { return null; } })();
-  const final = path.join(c, `historia${id.slice(0, 2)}_final.mp4`);
+  const guion = (() => { try { return fs.readdirSync(path.join(raiz(), "guiones")).find(n => n.startsWith("historia-" + numDe(id) + "-")); } catch (x) { return null; } })();
+  const final = path.join(c, `historia${numDe(id)}_final.mp4`);
   return {
     ok: true, legado: !est.creado, drive: est.drive || null, driveRevision: est.driveRevision || {}, idea: est.idea || null, revisiones: est.revisiones || {}, informes: est.informes || {}, nota_final: est.nota_final || null,
     titulo: titulo(c), narracion: leer(path.join(c, "narracion.txt"), ""),
@@ -2202,7 +2207,7 @@ function vigilarKit() {
  * Solo las hechas con el estudio (las 01-08 hechas a mano no se pueden borrar desde aquí) y nunca la que está trabajando.
  * El Short ya entregado (.historiaslistas) no se toca; la idea vuelve a «por mirar». */
 ipcMain.handle("estudio-borrar", async (e, id) => {
-  if (!/^\d{2}_[\w-]+$/.test(String(id || ""))) return { ok: false, error: "Historia no válida" };
+  if (!/^\d{2,3}_[\w-]+$/.test(String(id || ""))) return { ok: false, error: "Historia no válida" };
   const c = carpetaDe(id), est = estudioDe(c);
   if (!est.creado) return { ok: false, error: "Esta historia se hizo a mano: no se borra desde el estudio" };
   if (enMarcha(id)) return { ok: false, error: "Está trabajando: párala primero" };
@@ -2237,7 +2242,7 @@ function borrarCarpetaTerminada(id) {
   return liberado;
 }
 ipcMain.handle("estudio-borrar-terminada", async (e, id) => {
-  if (!/^\d{2}_[\w-]+$/.test(String(id || ""))) return { ok: false, error: "Historia no válida" };
+  if (!/^\d{2,3}_[\w-]+$/.test(String(id || ""))) return { ok: false, error: "Historia no válida" };
   let c; try { c = carpetaDe(id); } catch (x) { return { ok: false, error: x.message }; }
   if (enMarcha(id)) return { ok: false, error: "Está trabajando: párala primero" };
   const r = resumen(id), est = estudioDe(c);
@@ -2280,14 +2285,14 @@ ipcMain.handle("estudio-estilo-cifras-poner", async (e, id, op) => {
  * Nunca la que está trabajando (se hace al acabar). Cambia la carpeta, su vídeo historiaNN_final, el guion de guiones/
  * y la referencia de la idea. */
 ipcMain.handle("estudio-renumerar", async (e, de, a) => {
-  const ok = (x) => /^\d{2}_[\w-]+$/.test(String(x || ""));
-  if (!ok(de) || !ok(a) || de.slice(2) !== a.slice(2)) return { ok: false, error: "Números no válidos" };
+  const ok = (x) => /^\d{2,3}_[\w-]+$/.test(String(x || ""));
+  if (!ok(de) || !ok(a) || restoDe(de) !== restoDe(a)) return { ok: false, error: "Números no válidos" };
   if (enMarcha(de)) return { ok: false, espera: true, error: "Está trabajando: se renumera al acabar" };
   const c = path.join(histDir(), de), nueva = path.join(histDir(), a);
   if (!existe(c)) return { ok: false, error: "No existe " + de };
   if (existe(nueva)) return { ok: false, espera: true, error: "Ya hay una carpeta " + a + " (se reintenta luego)" };
   if (!estudioDe(c).creado) return { ok: false, error: "Las hechas a mano no se renumeran" };
-  const viejo = de.slice(0, 2), nn = a.slice(0, 2);
+  const viejo = numDe(de), nn = numDe(a);
   fs.renameSync(c, nueva);
   for (const f of fs.readdirSync(nueva).filter(n => n.startsWith("historia" + viejo + "_final"))) {
     try { fs.renameSync(path.join(nueva, f), path.join(nueva, "historia" + nn + f.slice(("historia" + viejo).length))); } catch (x) {}

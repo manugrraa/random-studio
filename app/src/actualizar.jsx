@@ -172,7 +172,7 @@ export function AvisoActualizacion() {
       <span style={{ flex: 1 }} />
       {nueva.otroElectron
         ? <span style={{ color: "#F59E0B", fontWeight: 600 }}>Esta necesita el paquete completo: pídeselo al portátil.</span>
-        : espera ? <><span style={{ fontWeight: 600 }}>⏳ Se actualizará solo al terminar {espera.etapa}{espera.id ? " de la historia " + String(espera.id).slice(0, 2) : ""} (sin cortarlo)</span>
+        : espera ? <><span style={{ fontWeight: 600 }}>⏳ Se actualizará solo al terminar {espera.etapa}{espera.id ? " de la historia " + String(espera.id).split("_")[0] : ""} (sin cortarlo)</span>
             <button onClick={() => { const e = espera; setEspera(null); aplicar(); }} className="rs-btn sm ghost">Actualizar ya</button>
             <button onClick={cancelarEspera} className="rs-btn sm ghost">Cancelar</button></>
         : estado ? <><span style={{ fontWeight: 600 }}>{estado}</span>

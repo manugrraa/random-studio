@@ -60,7 +60,7 @@ function ordenes() {
   const o = {};
   try {
     for (const id of fs.readdirSync(histDir())) {
-      if (!/^\d{2}_/.test(id)) continue;
+      if (!/^\d{2,3}_/.test(id)) continue;
       let t = ""; try { t = fs.readFileSync(path.join(histDir(), id, "titulo.txt"), "utf-8").trim(); } catch (e) {}
       if (t) o[tituloArchivo(t)] = { n: parseInt(id, 10), id };
     }
@@ -289,7 +289,7 @@ function videoLimpio(nn, t) {
   for (const suf of ["_sin_interfaz", "_sin_subs"]) {
     const entregado = path.join(c, n, n + suf + ".mp4");
     if (existe(entregado)) return { f: entregado, limpio: true, sinInterfaz: suf === "_sin_interfaz" };
-    if (o) { const s = path.join(histDir(), o.id, `historia${o.id.slice(0, 2)}_final${suf}.mp4`); if (existe(s)) return { f: s, limpio: true, sinInterfaz: suf === "_sin_interfaz" }; }
+    if (o) { const s = path.join(histDir(), o.id, `historia${String(o.id).split("_")[0]}_final${suf}.mp4`); if (existe(s)) return { f: s, limpio: true, sinInterfaz: suf === "_sin_interfaz" }; }
   }
   return { f: path.join(c, n, n + ".mp4"), limpio: false };
 }

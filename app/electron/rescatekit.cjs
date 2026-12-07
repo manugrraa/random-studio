@@ -32,7 +32,7 @@ function scriptsDeHistorias(R) {
   for (const h of [path.join(R, "historias"), path.join(R, "historias", "_relevadas")]) {
     let ns = []; try { ns = fs.readdirSync(h); } catch (e) { continue; }
     for (const n of ns) {
-      if (!/^\d{2}_[\w-]+$/.test(n)) continue;
+      if (!/^\d{2,3}_[\w-]+$/.test(n)) continue;
       let fs2 = []; try { fs2 = fs.readdirSync(path.join(h, n)); } catch (e) { continue; }
       for (const f of fs2) if (f.endsWith(".py")) out.push(path.join(h, n, f));
     }

@@ -64,7 +64,7 @@ function normalizarPlantilla(dir) {
   const fix = (n, f) => { const p = path.join(dir, n); if (!fs.existsSync(p)) return; const s = fs.readFileSync(p, "utf8"); const t = f(s); if (t !== s) fs.writeFileSync(p, t); };
   fix("montar.py", s => {
     let t = s.replace(/historia\d\d_\{quality\}/g, "historia{NN}_{quality}");
-    if (/\{NN\}/.test(t) && !/^NN = /m.test(t)) t = t.replace(/^(HERE = .*\n)/m, "$1NN = os.path.basename(HERE)[:2]        # el número de la historia, de su carpeta\n");
+    if (/\{NN\}/.test(t) && !/^NN = /m.test(t)) t = t.replace(/^(HERE = .*\n)/m, "$1NN = os.path.basename(HERE).split(\"_\")[0]   # el número de la historia (2 o 3 cifras), de su carpeta\n");
     // (2-11-2026) contadores en el montaje: las cifras de contadores.py se dibujan sobre el plano limpio
     if (!/import contadores/.test(t)) {
       t = t.replace("from planos import SHOTS  # noqa: E402",
@@ -84,7 +84,7 @@ function normalizarPlantilla(dir) {
 // la plantilla: los scripts de la historia entregada más reciente (las instrucciones de cada etapa copian de aquí)
 const plantilla = path.join(ORIGEN, "historias", "_plantilla");
 const listas = process.env.RH_ENTREGAS || path.join(path.dirname(ORIGEN), "Vídeos RDR", "Editados", "RandomHistorias");
-const hist = fs.readdirSync(path.join(ORIGEN, "historias")).filter(n => /^\d{2}_[\w-]+$/.test(n)).sort().reverse();
+const hist = fs.readdirSync(path.join(ORIGEN, "historias")).filter(n => /^\d{2,3}_[\w-]+$/.test(n)).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).reverse();
 const tituloArch = (t) => t.trim().replace(/!+$/, "!");
 const buena = hist.find(n => {
   try {
@@ -102,7 +102,7 @@ if (buena) {
   for (const f of fs.readdirSync(src)) if (/\.(py|json)$/.test(f) && !/^(cadena_estado|estudio|estilos?_contadores)\.json$/.test(f) && !/^(roblox_\d+|bocetos_\w+)\.py$/.test(f) && fs.statSync(path.join(src, f)).isFile())
     fs.copyFileSync(path.join(src, f), path.join(plantilla, f));
   for (const f of ["titulo.txt", "narracion.txt"]) if (fs.existsSync(path.join(src, f))) fs.copyFileSync(path.join(src, f), path.join(plantilla, f.replace(".txt", "_ejemplo.md")));
-  const g = fs.readdirSync(path.join(ORIGEN, "guiones")).find(n => n.startsWith("historia-" + buena.slice(0, 2) + "-"));
+  const g = fs.readdirSync(path.join(ORIGEN, "guiones")).find(n => n.startsWith("historia-" + buena.split("_")[0] + "-"));
   if (g) fs.copyFileSync(path.join(ORIGEN, "guiones", g), path.join(plantilla, "guion_ejemplo.md"));
   // (3-11) el montaje de la plantilla tiene que ser el de Roblox (color suave, la luz de rodar.py, cifras después del color):
   // si la última entregada trae uno antiguo, se usa el de la última historia que lo tenga

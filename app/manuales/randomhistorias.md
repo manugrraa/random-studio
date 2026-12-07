@@ -377,3 +377,15 @@ Lo que pidió Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anim
   - 8 de miedo, 2 de anime y 2 aleatorias: 2 de miedo por día, alternados.
 - En vite con datos falsos: la vista Próximos y la Semana con sus etiquetas, y «Reorganizar» suelta el Short movido a mano.
 - No se ha probado en la app instalada.
+
+## Historias de 3 cifras y voces sin clave (7-12, 4.54.0)
+- **Qué pasó:** el 7-12 el Ordenador cogió 10 pedidos. Las 89-93 hicieron el guion y se quedaron quietas. Las 100-104 ni lo empezaron.
+- **Números de 3 cifras:** el contador del servidor (`contador_historias`) pasó de 93 a 99 (no se sabe quién lo subió) y las siguientes salieron 100-104. Toda la app daba por hecho 2 cifras: `/^\d{2}_/` rechazaba «100_crecer» («historia no válida») y `id.slice(0, 2)` daba «10», el guion y el vídeo de la historia 10. Desde la 4.54.0:
+  - el id es `^\d{2,3}_`;
+  - el número es lo que va antes del primer «_» (`numDe`/`restoDe` en `historias.cjs`, `split("_")[0]` en la interfaz);
+  - la lista se ordena por número (`porNumero`);
+  - en Python, `montar.py` de la plantilla, `tools/roblox/montar_plantilla.py`, `tools/roblox/esqueleto.py` y `tools/preparar_voces.py` usan `split("_")[0]`;
+  - en el servidor (`api/pedidos.js`), `renombrada`, `borrada` y el estado aceptan 3 cifras, y la numeración cambia el número con `replace(/^[0-9]+/, …)` (antes `slice(2)` daba «940_crecer»).
+  - La numeración del servidor vuelve a dejar las 100-104 como 94-98 cuando el equipo que las lleva tiene la 4.54.0.
+- **Voces sin clave:** sin clave de fish.audio, las voces se saltan (no se reintentan en bucle). El pedido se quedaba en «guion (en paralelo)» sin decir nada. Ahora dice «en espera: falta la clave de fish.audio en este equipo (RandomHistorias → Ajustes)». Solo se arregla pegando la clave en ese equipo.
+- **Actualizar el Ordenador:** las versiones le llegan del portátil (`electron/actualizar.cjs`): el Studio del portátil sube a la tabla `versiones` la que ejecuta. Con el Studio del portátil cerrado no le llega ninguna (el 7-12 seguía en la 4.49.0). El kit (tools/, la plantilla) también viaja desde el portátil.

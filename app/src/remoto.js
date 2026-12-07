@@ -75,7 +75,7 @@ async function ejecutar(o) {
     case "ideas_generar": return s.estudioIdeasGenerar(Number(a.n) || 5, String(a.pista || ""), null, { tipo: a.tipo || "" });   // (30-11) por tipo
     case "idea_poner": return s.estudioIdeaPoner(a.id, { estado: a.estado });
     // (v3.38.1: ya no hay orden «crear»: toda historia nueva pasa por la cola, que es la que impide repetirlas)
-    case "borrar": return Array.isArray(a.ids) ? borrarVarias(a.ids.map(String).filter(x => /^\d{2}_[\w-]+$/.test(x)).slice(0, 200)) : borrarHistoria(a.id);
+    case "borrar": return Array.isArray(a.ids) ? borrarVarias(a.ids.map(String).filter(x => /^\d{2,3}_[\w-]+$/.test(x)).slice(0, 200)) : borrarHistoria(a.id);
     case "parar_todo": return pararTodo();
     // (4.44.0) para qué perfiles está disponible este equipo (desde otro equipo o el móvil)
     case "disponible_perfil": return ponerDisponiblePerfil(String(a.perfil || ""), !!a.on).then(() => { publicarYa(); return { ok: true }; });
@@ -178,7 +178,7 @@ export function iniciarRemotoEscritorio(t) {
       ahora[h.id] = clave;
       if (clave && previos[h.id] !== clave && previos.__iniciado) {
         if (clave === "listo") avisar("🎉 Short listo", "«" + (h.titulo || h.id) + "» ya está terminado" + (h.drive ? " y en tu Drive" : ""), "h" + h.id);
-        else avisar("📋 Te toca revisar", "Historia " + h.id.slice(0, 2) + (h.titulo ? " «" + h.titulo + "»" : "") + " · " + ({ guion: "el guion", voces: "las voces", animatic: "el animatic" }[rev.id] || rev.id), "h" + h.id);
+        else avisar("📋 Te toca revisar", "Historia " + h.id.split("_")[0] + (h.titulo ? " «" + h.titulo + "»" : "") + " · " + ({ guion: "el guion", voces: "las voces", animatic: "el animatic" }[rev.id] || rev.id), "h" + h.id);
       }
       // v3.37.4: cada etapa terminada (guion, voces, escena, animatic, render…), también avisa
       const hechas = (h.etapas || []).filter(e => e.estado === "hecho").map(e => e.id);
@@ -187,7 +187,7 @@ export function iniciarRemotoEscritorio(t) {
       const nueva = [...hechas].reverse().find(id => !antes.includes(id));
       if (nueva && previos.__iniciado && previos["e" + h.id] !== undefined && clave !== "listo" && !(clave && previos[h.id] !== clave)) {
         const et = (h.etapas || []).find(e => e.id === nueva) || {};
-        avisar("✅ " + (et.nombre || nueva) + " hecho", "Historia " + h.id.slice(0, 2) + (h.titulo ? " · «" + h.titulo + "»" : "") + " sigue adelante", "e" + h.id + nueva);
+        avisar("✅ " + (et.nombre || nueva) + " hecho", "Historia " + h.id.split("_")[0] + (h.titulo ? " · «" + h.titulo + "»" : "") + " sigue adelante", "e" + h.id + nueva);
       }
     }
     ahora.__iniciado = 1;
@@ -717,7 +717,7 @@ export function sincronizarTerminadas(ya) {
       const pedidas = _term.pidoSubir || (_term.pidoSubir = {});
       // (2-12) nunca a sí mismo: las suyas que no están ni aquí ni en Drive (borradas a mano hace tiempo) no tienen arreglo
       const yo = await idEquipo().catch(() => null);
-      const sinDrive = Object.values(_term.filas).filter(f => !f.borrada && !f.drive && f.equipo && f.equipo !== yo && f.historia_id && /^\d{2}_[\w-]+$/.test(f.historia_id)
+      const sinDrive = Object.values(_term.filas).filter(f => !f.borrada && !f.drive && f.equipo && f.equipo !== yo && f.historia_id && /^\d{2,3}_[\w-]+$/.test(f.historia_id)
         && !loc.filas.some(l => l.nombre === f.nombre) && Date.now() - (pedidas[f.nombre] || 0) > 6 * 3600000).slice(0, 3);
       for (const f of sinDrive) {
         pedidas[f.nombre] = Date.now();
@@ -876,7 +876,7 @@ async function pasarAlPortatil(pid, id, para) {
  * ese equipo, que la coge en cuanto quede libre. */
 export async function pasarHistoria(hid, destino) {
   const s = SF(), m = mios();
-  if (!/^\d{2}_[\w-]+$/.test(hid) || !destino) return { ok: false, error: "Faltan datos" };
+  if (!/^\d{2,3}_[\w-]+$/.test(hid) || !destino) return { ok: false, error: "Faltan datos" };
   const pid = Object.keys(m).find(k => m[k].historia === hid && !m[k].fin && !m[k].traspasada);
   if (!pid) return { ok: false, error: "Esa historia no la lleva este equipo" };
   // (19-11) también si esta historia se graba DE FONDO o va en paralelo (guion, voces, escribir): antes no se paraba y la
@@ -893,7 +893,7 @@ export async function pasarHistoria(hid, destino) {
   if (r && r.traspasado) {
     const m2 = mios(); if (m2[pid]) { m2[pid].traspasada = true; guardarMios(m2); }
     anotar("relevo", "historia " + hid + " pasada a mano al equipo " + String(destino).slice(0, 8));
-    toast("➡️ Historia " + hid.slice(0, 2) + ": pasa al otro equipo");
+    toast("➡️ Historia " + hid.split("_")[0] + ": pasa al otro equipo");
     return { ok: true };
   }
   const m3 = mios(); if (m3[pid]) { delete m3[pid].pausada; guardarMios(m3); }     // (no se pudo: sigue aquí)
@@ -973,7 +973,7 @@ export function iniciarTrabajador(t) {
     try { localStorage.setItem(K_FALLO, JSON.stringify(_ultimoFallo)); } catch (e) {}
     if (d.limite) {
       const w = esperas(); w["h:" + d.id] = d.limite; guardarEsperas(w);
-      const txt = "Historia " + d.id.slice(0, 2) + " · sigue sola a las " + hora(d.limite);
+      const txt = "Historia " + d.id.split("_")[0] + " · sigue sola a las " + hora(d.limite);
       if (p) { delete ultimoAviso[p + "trabajando"]; avisarPedido(Number(p), "trabajando", { historia_id: d.id, detalle: "⏸ límite de Claude: sigue a las " + hora(d.limite) }); }
       avisar("⏸ Se acabó el límite de Claude", txt, "l" + d.id);
       toast("⏸ Límite de Claude. " + txt);
@@ -988,7 +988,7 @@ export function iniciarTrabajador(t) {
       delete ultimoAviso[p + "trabajando"]; delete ultimoAviso[p + "fallido"];
       if (x.parada) {
         avisarPedido(Number(p), "fallido", { detalle: "se paró en " + (d.etapa || "una etapa") + " (3 intentos)" });
-        avisar("⚠️ Una historia se paró", "Historia " + d.id.slice(0, 2) + " (" + d.id.slice(3).replace(/_/g, " ") + ") · " + (d.etapa || "una etapa") + " · 3 intentos", "f" + d.id);
+        avisar("⚠️ Una historia se paró", "Historia " + d.id.split("_")[0] + " (" + d.id.replace(/^[0-9]+_/, "").replace(/_/g, " ") + ") · " + (d.etapa || "una etapa") + " · 3 intentos", "f" + d.id);
       } else avisarPedido(Number(p), "trabajando", { historia_id: d.id, detalle: "falló " + (d.etapa || "una etapa") + ": lo reintento en 2 min (" + x.fallos + "/3)" });
     }
   });
@@ -1062,7 +1062,7 @@ export function iniciarTrabajador(t) {
         if (x.traspasada) { x.fin = true; cambio = true; if (s.estudioRelevada) await s.estudioRelevada(x.historia).catch(() => {}); continue; }
         x.fin = true; x.relevada = true; cambio = true;
         if (s.estudioRelevada) await s.estudioRelevada(x.historia).catch(() => {});
-        toast("🔁 La historia " + String(x.historia).slice(0, 2) + " la siguió otro equipo mientras este estaba apagado");
+        toast("🔁 La historia " + String(x.historia).split("_")[0] + " la siguió otro equipo mientras este estaba apagado");
       }
       // v3.41.3: historias que el servidor da a este equipo pero que aquí no estaban apuntadas (p. ej. un pedido cancelado
       // por repetido y reactivado): se adoptan, para seguirlas, reintentarlas y darlas por hechas como las demás
@@ -1115,8 +1115,8 @@ export function iniciarTrabajador(t) {
           const pid = Object.keys(m).find(k => m[k].historia === id);
           if (pid) delete ultimoAviso[pid + "trabajando"];
           await s.estudioAvanzar(id);
-          toast("▶ Límite de Claude restablecido: sigo con la historia " + id.slice(0, 2));
-          avisar("▶ Límite restablecido", "Sigo con la historia " + id.slice(0, 2), "l" + id);
+          toast("▶ Límite de Claude restablecido: sigo con la historia " + id.split("_")[0]);
+          avisar("▶ Límite restablecido", "Sigo con la historia " + id.split("_")[0], "l" + id);
         } else if (vencida[0] === "i" && m[id] && !m[id].fin) {
           delete ultimoAviso[id + "trabajando"];
           await s.estudioIdeasGenerar(Number(m[id].n) || 5, String(m[id].pista || ""), null, m[id].opc || {});
@@ -1158,7 +1158,9 @@ export function iniciarTrabajador(t) {
         const sig = et.find(e => e.estado === "pendiente");
         if (sig && pasaDe(sig.id)) { avisarDetalle(pid, "en espera: hoy se trabaja solo hasta «" + (ETAPA_TXT[hasta] || hasta) + "»"); continue; }
         // v3.41.6: sin una clave de ElevenLabs que funcione, las voces ni se intentan (antes fallaban cada 2 min, en bucle)
-        if (sig && sig.id === "voces" && aj.fishError) continue;   // (1-12) las voces son de fish.audio, no de ElevenLabs
+        // (7-12, él: «creo que no están en marcha»): el pedido se quedaba en «guion (en paralelo)» horas después de acabar
+        // el guion, sin decir que las voces esperaban la clave; ahora lo dice (se ve en la cola y en el móvil)
+        if (sig && sig.id === "voces" && aj.fishError) { avisarDetalle(pid, "en espera: " + (/no se puede leer/.test(aj.fishError) ? "la clave de fish.audio de este equipo no se puede leer" : "falta la clave de fish.audio en este equipo") + " (RandomHistorias → Ajustes)"); continue; }   // (1-12) las voces son de fish.audio, no de ElevenLabs
         // v3.48: con Studio grabando de fondo, las que necesitan Studio esperan y este equipo sigue con guiones y voces
         // (19-11, Manu: «solo lo hacen en el ordenador, no se pasan al portátil») en el ordenador también se OFRECEN al
         // portátil: antes se quedaban «preparada · espera» todo el rato que el ordenador grababa otra de fondo
@@ -1200,7 +1202,7 @@ export function iniciarTrabajador(t) {
       if (of) {
         of.x.ofrecida = Date.now(); guardarMios(m);
         const r = await pasarAlPortatil(of.pid, of.h.id).catch((e) => { pedidosApi("POST", { accion: "estado", id: Number(of.pid), estado: "trabajando", detalle: "➡️ pasar al otro equipo: error " + (e && e.message || e) }).catch(() => {}); return null; });
-        if (r && r.traspasado) { of.x.traspasada = true; guardarMios(m); toast("➡️ Historia " + of.h.id.slice(0, 2) + " preparada: pasa al portátil para animarla"); return; }
+        if (r && r.traspasado) { of.x.traspasada = true; guardarMios(m); toast("➡️ Historia " + of.h.id.split("_")[0] + " preparada: pasa al portátil para animarla"); return; }
       }
     }
     // (6-11) el portátil pasa UNA de las que esperan a Studio a otro equipo con Studio libre (cada 5 min como mucho cada una)
@@ -1213,7 +1215,7 @@ export function iniciarTrabajador(t) {
         if (r && r.traspasado) {
           of.x.traspasada = true; guardarMios(m);
           anotar("equipo", "la historia " + of.h.id + " (" + (ETAPA_TXT[of.sig.id] || of.sig.id) + ") pasa a " + (libre.nombre || "otro equipo") + ": el Roblox Studio de aquí está ocupado y el suyo, libre");
-          toast("➡️ Historia " + of.h.id.slice(0, 2) + ": Roblox Studio está ocupado aquí, sigue en " + (libre.nombre || "el otro equipo"));
+          toast("➡️ Historia " + of.h.id.split("_")[0] + ": Roblox Studio está ocupado aquí, sigue en " + (libre.nombre || "el otro equipo"));
           return;
         }
       }
@@ -1222,7 +1224,7 @@ export function iniciarTrabajador(t) {
       const { pid, x, h, sig } = empezada;
       x.quieta = 0;
       if (BLENDER.includes(sig.id) && !x.faseOk) x.faseOk = true;     // (aquí solo llega en el portátil)
-      try { delete ultimoAviso[pid + "trabajando"]; await s.estudioAvanzar(h.id); toast("▶ Sigo con la historia " + h.id.slice(0, 2) + " (" + (ETAPA_TXT[sig.id] || sig.id) + ")"); } catch (e) {}
+      try { delete ultimoAviso[pid + "trabajando"]; await s.estudioAvanzar(h.id); toast("▶ Sigo con la historia " + h.id.split("_")[0] + " (" + (ETAPA_TXT[sig.id] || sig.id) + ")"); } catch (e) {}
       guardarMios(m);
       return;
     }
@@ -1255,7 +1257,7 @@ export function iniciarTrabajador(t) {
         const b = blender[0];
         if (b && !_soyDueno && aj.blender && !(t && t.fondo) && !ocupadoAqui) {
           b.x.faseOk = true; b.x.quieta = 0; guardarMios(m);
-          try { await s.estudioAvanzar(b.h.id); toast("🎬 Ya está todo preparado: animo aquí la historia " + b.h.id.slice(0, 2)); } catch (e) {}
+          try { await s.estudioAvanzar(b.h.id); toast("🎬 Ya está todo preparado: animo aquí la historia " + b.h.id.split("_")[0]); } catch (e) {}
         }
         return;
       }
@@ -1274,7 +1276,7 @@ export function iniciarTrabajador(t) {
         }
         m[p.id] = { tipo: "historia", historia: p.historia_id, faseOk: true }; guardarMios(m);
         await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: p.historia_id, detalle: "escena 3D" });
-        toast("🎬 Animo aquí la historia " + p.historia_id.slice(0, 2) + " «" + (p.titulo || "") + "»");
+        toast("🎬 Animo aquí la historia " + p.historia_id.split("_")[0] + " «" + (p.titulo || "") + "»");
         await s.estudioAvanzar(p.historia_id);
         return;
       }
@@ -1289,7 +1291,7 @@ export function iniciarTrabajador(t) {
         if (!ok) { relevoFalloA = Date.now(); anotar("relevo", "no se pudo seguir el relevo de " + p.historia_id + " (" + err + "): una hora sin pedir relevos"); await pedidosApi("POST", { accion: "devolver", id: p.id }).catch(() => {}); toast("❌ No pude seguir el relevo de «" + (p.titulo || p.historia_id) + "»: " + err); return; }
         m[p.id] = { tipo: "historia", historia: p.historia_id }; guardarMios(m);
         await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: p.historia_id, detalle: "🔁 relevo: sigue aquí desde «" + (rv.etapa || "su última etapa") + "»" });
-        toast("🔁 Sigo aquí la historia " + p.historia_id.slice(0, 2) + " «" + (p.titulo || "") + "»: su equipo se desconectó");
+        toast("🔁 Sigo aquí la historia " + p.historia_id.split("_")[0] + " «" + (p.titulo || "") + "»: su equipo se desconectó");
         await s.estudioAvanzar(p.historia_id);
         return;
       }
@@ -1314,7 +1316,7 @@ export function iniciarTrabajador(t) {
         m[p.id] = { tipo: "historia", historia: c.id }; guardarMios(m);
         publicarYa();          // (6-11) que el otro equipo sepa cuanto antes cuántas llevo (reparto)
         await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: c.id, detalle: "guion" });
-        if (toast) toast("📥 Pedido de la cola: «" + (p.titulo || c.id) + "» (historia " + c.id.slice(0, 2) + ")");
+        if (toast) toast("📥 Pedido de la cola: «" + (p.titulo || c.id) + "» (historia " + c.id.split("_")[0] + ")");
       } else {
         const coms = p.args && p.args.comentarios ? await comentariosDelCanal().catch(() => []) : [];
         // (1-12) desde el móvil también se piden por tipo (2 de miedo / anime / aleatorias) y desde un viral
@@ -1343,7 +1345,7 @@ export function iniciarTrabajador(t) {
         if (x && x.ok) {
           await pedidosApi("POST", { accion: "renombrada", id: c.pedido, a: c.a }).catch(() => {});
           const m = mios(); if (m[c.pedido]) { m[c.pedido].historia = c.a; guardarMios(m); }
-          if (toast) toast("🔢 Historia " + c.de.slice(0, 2) + " → " + c.a.slice(0, 2));
+          if (toast) toast("🔢 Historia " + c.de.split("_")[0] + " → " + c.a.split("_")[0]);
         }
       }
     } catch (e) {}
