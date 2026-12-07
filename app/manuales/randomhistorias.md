@@ -380,7 +380,7 @@ Lo que pidió Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anim
 
 ## Historias de 3 cifras y voces sin clave (7-12, 4.54.0)
 - **Qué pasó:** el 7-12 el Ordenador cogió 10 pedidos. Las 89-93 hicieron el guion y se quedaron quietas. Las 100-104 ni lo empezaron.
-- **Números de 3 cifras:** el contador del servidor (`contador_historias`) pasó de 93 a 99 (no se sabe quién lo subió) y las siguientes salieron 100-104. Toda la app daba por hecho 2 cifras: `/^\d{2}_/` rechazaba «100_crecer» («historia no válida») y `id.slice(0, 2)` daba «10», el guion y el vídeo de la historia 10. Desde la 4.54.0:
+- **Números de 3 cifras:** el contador del servidor (`contador_historias`) pasó de 93 a 99 y las siguientes salieron 100-104. La causa: `reclamar_pedido` (función de la base de datos) sumaba 1 al contador CADA vez que se cogía un pedido de historia, también al volver a cogerlo después de un «reintentar» (el pedido no llegó a crear la historia). Así se perdieron 6 números. Desde el 7-12 (migración `reclamar_pedido_conserva_numero`), un pedido que ya tiene número lo conserva. Toda la app daba por hecho 2 cifras: `/^\d{2}_/` rechazaba «100_crecer» («historia no válida») y `id.slice(0, 2)` daba «10», el guion y el vídeo de la historia 10. Desde la 4.54.0:
   - el id es `^\d{2,3}_`;
   - el número es lo que va antes del primer «_» (`numDe`/`restoDe` en `historias.cjs`, `split("_")[0]` en la interfaz);
   - la lista se ordena por número (`porNumero`);
