@@ -10,6 +10,13 @@
 import { fin, largo, local, vel, volumenEn, IMAGEN } from "./modelo";
 
 const L = 30;                       // segundos por trozo
+// medio segundo de silencio (WAV 8 kHz mono): el <audio> que pone el iPhone en modo «reproducción»
+const SILENCIO = (() => { try { const n = 4000, b = new ArrayBuffer(44 + n), d = new DataView(b), w = (o, t) => { for(let i = 0; i < t.length; i++) d.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, "RIFF"); d.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, "data"); d.setUint32(40, n, true);
+  for(let i = 0; i < n; i++) d.setUint8(44 + i, 128);
+  let s = ""; const u = new Uint8Array(b); for(let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return "data:audio/wav;base64," + btoa(s); } catch(e){ return ""; } })();
+let mudoIOS = null;
 
 /* (6-12, 4.48.0, el editor en el MÓVIL) `op.trozo(ctx, ruta, k, L)` da el trozo ya descodificado ({ buf } o { sin: true })
    cuando no hay PC que lo saque con ffmpeg (el móvil lo corta del sonido bajado de Drive); `op.sinTempo`: la velocidad
@@ -26,8 +33,15 @@ export function crearMotorAudio(op = {}) {
 
   const ctx = () => {
     if(!ac){
-      ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive", sampleRate: 48000 });
+      // (4.49.1) en el móvil, la frecuencia del propio aparato: forzar 48 kHz en un iPhone a 44,1 da cortes o silencio
+      ac = new (window.AudioContext || window.webkitAudioContext)(propio ? { latencyHint: "interactive" } : { latencyHint: "interactive", sampleRate: 48000 });
       salida = ac.createGain(); salida.gain.value = volGeneral; salida.connect(ac.destination);
+      if(propio && typeof document !== "undefined"){
+        // iOS suspende (o «interrumpe») el sonido al bloquear, al llamar o al cambiar de app: se reanuda al volver
+        const reanudar = () => { if(ac && ac.state !== "running" && document.visibilityState === "visible") ac.resume().catch(()=>{}); };
+        document.addEventListener("visibilitychange", reanudar);
+        try { ac.addEventListener("statechange", () => { if(ac.state === "interrupted" && sesion) ac.resume().catch(()=>{}); }); } catch(e){}
+      }
     }
     return ac;
   };
@@ -188,6 +202,7 @@ export function crearMotorAudio(op = {}) {
     sesion = null;
     return t;
   }
+  const pararMudo = () => { try { if(mudoIOS) mudoIOS.pause(); } catch(e){} };
 
   /* el proyecto cambió mientras suena: se vuelve a programar desde donde va, sin cortar la vara */
   function reprogramar(pr, ondas) {
@@ -199,6 +214,18 @@ export function crearMotorAudio(op = {}) {
   /* (4.48.0) el iPhone solo deja sonar el audio que se arranca DENTRO del toque: se llama desde el botón de reproducir */
   function desbloquear() {
     if(!disponible) return;
+    // (4.49.1) Él: «el sonido no se escucha» en el móvil. El iPhone trata el sonido de una web como «ambiente»: con el
+    // interruptor de silencio puesto, NO suena. Se pide el modo «reproducción» (como un vídeo); en los iOS que no lo
+    // tienen, un <audio> mudo en bucle arrancado en el mismo toque hace el mismo efecto.
+    try { if(navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch(e){}
+    if(propio) try {
+      if(!mudoIOS){
+        mudoIOS = document.createElement("audio");
+        mudoIOS.setAttribute("x-webkit-airplay", "deny"); mudoIOS.preload = "auto"; mudoIOS.loop = true; mudoIOS.playsInline = true;
+        mudoIOS.src = SILENCIO;
+      }
+      const pr = mudoIOS.play(); if(pr && pr.catch) pr.catch(()=>{});
+    } catch(e){}
     try {
       const ac_ = ctx();
       if(ac_.state !== "running") ac_.resume().catch(()=>{});
@@ -211,7 +238,7 @@ export function crearMotorAudio(op = {}) {
     disponible, precargar, reproducir, parar, tiempo, reprogramar, desbloquear,
     sonando: () => !!sesion,
     volumen(v) { volGeneral = v; if(salida) salida.gain.value = v; },
-    estado: () => { let listos = 0, cargando = 0; trozos.forEach(t => { if(t.estado === "listo") listos++; else if(t.estado === "cargando") cargando++; }); return { listos, cargando }; },
-    olvidar() { parar(); trozos.clear(); },
+    estado: () => { let listos = 0, cargando = 0, errores = 0, error = null; trozos.forEach(t => { if(t.estado === "listo") listos++; else if(t.estado === "cargando") cargando++; else if(t.estado === "error"){ errores++; error = t.error; } }); return { listos, cargando, errores, error, contexto: ac ? ac.state : null }; },
+    olvidar() { parar(); trozos.clear(); pararMudo(); },
   };
 }

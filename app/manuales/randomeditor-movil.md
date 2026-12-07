@@ -132,3 +132,65 @@ La barra de herramientas (`rd-herr`) se desliza si no cabe. Medido el 6-12: una 
   Con heredocs de Python las barras invertidas se rompen.
 - No guardar `edicion` sin cambios: el PC creería que hay algo que aplicar.
 - El móvil nunca escribe medios en Supabase; solo JSON.
+
+## El sonido en el móvil (4.49.1)
+Él, 7-12: «el sonido no se escucha». En Chromium sonaba bien: los 10 trozos estaban listos y el contexto en `running`.
+El problema es del propio móvil.
+
+Los motivos y lo que se hizo (en `motorAudio.js › desbloquear`):
+- **El interruptor de silencio del iPhone:** el sonido de una web es «ambiente» y no suena con el iPhone en silencio.
+  - Se pone `navigator.audioSession.type = "playback"` (iOS 17 o más).
+  - En los iOS anteriores, un `<audio>` mudo en bucle (WAV generado en el código), arrancado en el mismo toque.
+- **La frecuencia:** el contexto ya no fuerza 48 kHz en el móvil (en el PC sí), porque forzar otra frecuencia en un iPhone da
+  cortes o silencio. Además, se reanuda al volver a la app (`visibilitychange`) y si iOS lo «interrumpe».
+- **Si la descodificación a 32 kHz falla**, se reintenta con el contexto de verdad (`medios_movil.proveedorAudio`). Los fallos
+  se apuntan en `localStorage.rs_movil_audio`.
+- **Si a los 3 s no suena nada**, el editor lo dice:
+  - el contexto no ha arrancado;
+  - el trozo ha dado error;
+  - el proyecto no tiene el sonido (por ejemplo, al PC le faltó `hacerAudio`).
+- **Sin probar en un iPhone de verdad.**
+
+## Plan: llevar el editor del PC al móvil (análisis del 7-12)
+Él: «le faltan muchísimas opciones… mete la máxima cantidad de opciones del RandomEditor de PC en el del móvil,
+adaptándolo a su formato», tomando como referencia CapCut y otros editores con versión de PC y de móvil.
+
+**Lo que se encontró:**
+- Casi todo lo del PC solo cambia el modelo (`modelo.js`), que es el mismo en el móvil. Falta la interfaz táctil, no el
+  motor.
+- Solo dependen del PC (Whisper, ffmpeg, Python o la biblioteca local):
+  - generar subtítulos;
+  - mejorar o aislar la voz;
+  - quitar el aire;
+  - las voces de texto a voz;
+  - seguir la cara o rastrear;
+  - meter efectos;
+  - la biblioteca de música y efectos;
+  - meter archivos;
+  - los predefinidos (guardados en el disco).
+
+**Cómo lo hacen los demás (CapCut móvil, Premiere en iPhone, KineMaster, VN):**
+- Vista arriba, la fila de transporte (tiempo, ▶, deshacer y rehacer, ◆ keyframe) y la línea de tiempo con el cabezal fijo
+  en el centro.
+- **Una barra de abajo en dos niveles:**
+  - la raíz, sin nada elegido: Editar, Audio, Texto, Subtítulos, Superposición, Efectos, Ajustes y Formato;
+  - la contextual, con un clip elegido: Dividir, Velocidad, Volumen, Animación, Máscara, Color… con «‹» para volver.
+- **Cada parámetro, en una hoja** que sube hasta media pantalla: el regulador con su número y un ✓. La vista se sigue viendo.
+- **Gestos sobre la vista:** arrastrar mueve, pellizcar escala, girar con dos dedos rota. Si hay keyframe, se guarda en él.
+  Lo mismo para los textos, los subtítulos y las máscaras.
+- **Keyframes:** vara + ◆ + cambiar el valor. En vez del gráfico de curvas, las curvas predefinidas.
+- **Pistas:** solo se despliegan las de la categoría activa; el resto quedan plegadas en líneas de color.
+- **Pulsación larga** para levantar un clip y moverlo, y tiradores gruesos (de 44 px tocables).
+- **Lo que el móvil quita:** el editor de curvas, el seguimiento, la limpieza de ruido y la multiselección compleja.
+
+**Propuesta por fases (una versión cada una; él prueba antes de seguir):**
+
+| Fase | Qué entra |
+|---|---|
+| M1 | Estructura CapCut (barra raíz/contextual, hojas, ◆, pistas plegables, pulsación larga para mover libre e incluso a otra pista, imán) + corte: cuchilla, cerrar huecos, copiar/pegar, saltar entre cortes, marcadores, pantalla completa, guías + audio del clip: volumen con ◆, fundidos, extraer audio, silenciar/bloquear pista, «bajar al hablar», velocidad y tono |
+| M2 | Textos (meter con los estilos del PC, escribir con el teclado, estilo, animación, arrastrar en la vista) + subtítulos (corregir tarjetas, estilo de pista, posición, color por palabra, plantilla) + guion (quitar lo elegido, muletillas, destacar) |
+| M3 | Encuadre con gestos (escala, posición, giro, opacidad) con ◆ y curvas + zoom en cortes + formato 9:16/16:9 + máscaras con gestos + color (filtros y ajustes) + efecto de entrada + copiar/pegar atributos |
+| M4 | Lo del PC, pedido desde el móvil como la exportación (el PC lo hace y lo sube): generar subtítulos, mejorar voz, quitar el aire, voces, música y efectos de la biblioteca, seguir la cara |
+
+**Límite actual:** las copias del móvil son solo el trozo usado de cada vídeo, así que no se puede alargar un corte más allá.
+Hace falta que el PC suba un margen.
