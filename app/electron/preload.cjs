@@ -67,6 +67,17 @@ contextBridge.exposeInMainWorld("studioFS", {
     ipcRenderer.on("clon-progreso", h);
     return () => ipcRenderer.removeListener("clon-progreso", h);
   },
+  // 4.58.0: el convertidor de redes (YouTube, Instagram y TikTok), solo del perfil Telepizza Jaén
+  redesDestinos: () => ipcRenderer.invoke("redes-destinos"),
+  redesDescargar: (o) => ipcRenderer.invoke("redes-descargar", o),
+  redesListar: (o) => ipcRenderer.invoke("redes-listar", o),
+  redesCancelar: () => ipcRenderer.invoke("redes-cancelar"),
+  redesAbrir: (ruta) => ipcRenderer.invoke("redes-abrir", ruta),
+  onRedesProgreso: (cb) => {
+    const h = (e, d) => cb(d);
+    ipcRenderer.on("redes-progreso", h);
+    return () => ipcRenderer.removeListener("redes-progreso", h);
+  },
   // Convertidor YT dentro de Studio (v3.4)
   ytDestinos: () => ipcRenderer.invoke("yt-destinos"),
   ytDescargar: (o) => ipcRenderer.invoke("yt-descargar", o),
