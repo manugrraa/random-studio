@@ -34,7 +34,7 @@ export function abrirDobleVentana() {
   if (!hayDobleVentana()) return;
   window.studioFS.segundaAbrir().catch(e => { try { window.dispatchEvent(new CustomEvent("rs-toast", { detail: "No se pudo abrir la segunda ventana: " + (e && e.message || e) })); } catch (x) {} });
 }
-function SelectorPerfil({ actual, cerrar }) {
+function SelectorPerfil({ actual, cerrar, grande }) {
   const lista = PERFILES.filter(p => p.activo);
   const segunda = esSegundaVentana(), principal = segunda ? perfilPrincipal() : "";
   const fila = (p, sangria, texto) => {
@@ -42,7 +42,7 @@ function SelectorPerfil({ actual, cerrar }) {
     return (
     <button key={p.id} disabled={enPrincipal} onClick={() => { cerrar(); if (p.id !== actual) irAPerfil(p.id); }}
       title={enPrincipal ? "Abierto en la ventana principal" : undefined}
-      style={{display:"flex",alignItems:"center",gap:8,width:"100%",padding:"8px 10px",paddingLeft:sangria?26:10,borderRadius:8,textAlign:"left",fontSize:13,fontWeight:p.id===actual?800:600,
+      style={{display:"flex",alignItems:"center",gap:8,width:"100%",padding:grande?"12px 12px":"8px 10px",paddingLeft:sangria?(grande?30:26):(grande?12:10),borderRadius:8,textAlign:"left",fontSize:grande?14.5:13,fontWeight:p.id===actual?800:600,
         color:p.id===actual?"var(--gold)":"var(--text)",background:p.id===actual?"rgba(212,175,55,.10)":"transparent",opacity:enPrincipal?.45:1,cursor:enPrincipal?"default":"pointer"}}>
       {texto || p.nombre}{p.id===actual && <span style={{marginLeft:"auto",fontSize:11}}>●</span>}
       {enPrincipal && <span style={{marginLeft:"auto",fontSize:10.5,fontWeight:600,color:"var(--text-3)"}}>ventana principal</span>}
@@ -59,6 +59,32 @@ function SelectorPerfil({ actual, cerrar }) {
       {hayDobleVentana() && <button onClick={() => { cerrar(); abrirDobleVentana(); }} title="Abre otra ventana del Studio para trabajar con otro perfil a la vez"
         style={{marginTop:4,padding:"8px 10px",borderRadius:8,textAlign:"left",fontSize:12.5,fontWeight:700,color:"var(--gold)",borderTop:"1px solid var(--border)"}}>Doble ventana: abrir otro perfil</button>}
       <button onClick={cambiarPerfil} style={{marginTop:hayDobleVentana()?0:4,padding:"8px 10px",borderRadius:8,textAlign:"left",fontSize:12.5,color:"var(--text-3)",borderTop:hayDobleVentana()?"none":"1px solid var(--border)"}}>{esSegundaVentana() ? "Elegir otro perfil para esta ventana…" : "Pantalla de perfiles…"}</button>
+    </div>);
+}
+
+/* (8-12, 4.59.0, él: «desde el móvil no puedo cambiar de perfil como cambio en PC») el mismo selector, arriba del menú ☰
+   del móvil: el perfil en el que estás («Empresa › Negocio») y, al tocarlo, la lista para pasar a otro. */
+export function PerfilMovil({ onCerrar }) {
+  const [abierto, setAbierto] = React.useState(false);
+  const perfil = PERFILES.find(p => p.id === perfilActual()) || PERFILES[0] || { nombre: "Sin cuenta", avatar: "" };
+  const padre = perfil.tipo === "negocio" && perfil.padre ? (PERFILES.find(p => p.id === perfil.padre) || {}).nombre : "";
+  const [sinFoto, setSinFoto] = React.useState(false);
+  const foto = perfil.id ? (fotoPerfil(perfil) || perfil.avatar) : "";
+  return (
+    <div style={{padding:"12px 12px 0"}}>
+      <button onClick={()=>setAbierto(x=>!x)} aria-expanded={abierto}
+        style={{display:"flex",alignItems:"center",gap:11,width:"100%",padding:"10px 12px",borderRadius:12,border:"1px solid "+(abierto?"var(--border-gold)":"var(--border)"),background:"var(--bg)",textAlign:"left"}}>
+        {foto && !sinFoto
+          ? <img src={foto} alt="" referrerPolicy="no-referrer" onError={()=>setSinFoto(true)}
+              style={{width:36,height:36,borderRadius:10,objectFit:"cover",flexShrink:0,boxShadow:"0 0 0 1px var(--border-2)"}}/>
+          : <span className="grad-gold" style={{width:36,height:36,borderRadius:10,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",color:"#000",fontWeight:800,fontSize:16}}>{(perfil.nombre || "?").slice(0,1).toUpperCase()}</span>}
+        <span style={{flex:1,minWidth:0}}>
+          <span style={{display:"block",fontSize:10.5,fontWeight:700,letterSpacing:".06em",color:"var(--text-3)"}}>{padre ? padre.toUpperCase() : "PERFIL"}</span>
+          <span style={{display:"block",fontSize:14.5,fontWeight:800,color:"var(--text)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{perfil.nombre}</span>
+        </span>
+        <span style={{fontSize:12,fontWeight:700,color:"var(--gold)",flexShrink:0}}>{abierto ? "Cerrar" : "Cambiar"}</span>
+      </button>
+      {abierto && <div style={{marginTop:8}}><SelectorPerfil grande actual={perfil.id} cerrar={()=>{ setAbierto(false); onCerrar && onCerrar(); }}/></div>}
     </div>);
 }
 

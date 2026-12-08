@@ -20,7 +20,7 @@ import { ChecklistsView } from "./checklists";
 import { EstadoHistoriasLateral } from "./cola";
 import { RandomChatView, useSesionChat } from "./randomchat";
 import { ConfigView, GlobalSearch } from "./ajustes";
-import { BarraLateral } from "./navegacion";
+import { BarraLateral, PerfilMovil } from "./navegacion";
 import { abrirEnEditor } from "./random_editor";
 // (6-12, 4.48.0) en el móvil, el RandomEditor del móvil (revisar, cortar y exportar en el PC de casa)
 const EditorMovil = React.lazy(() => import("./editor_movil/EditorMovil").then(m => ({ default: m.EditorMovil })));
@@ -1305,6 +1305,7 @@ export function App() {
               </div>
               <button onClick={()=>setMenuOpen(false)} style={{marginLeft:"auto",color:"var(--text-2)",display:"flex",padding:5}}>{Icons.x}</button>
             </div>
+            <PerfilMovil onCerrar={()=>setMenuOpen(false)}/>
             <div style={{display:"flex",flexDirection:"column",gap:4,padding:"14px 12px",flex:1,overflowY:"auto"}}>
               {tabs.map(tb=>(
                 <button key={tb.id} onClick={()=>{setView(tb.id); setMenuOpen(false);}} style={{
