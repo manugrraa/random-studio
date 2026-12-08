@@ -4,18 +4,21 @@
  *    criterio, «¿Lo repetirías?» y su comentario.
  *  - NOTA A CIEGAS: si eres del grupo y aún no has puesto la tuya, no ves las de los demás hasta que la pongas.
  *  - «¡No estáis de acuerdo!» cuando dos notas se separan 3 puntos o más.
- *  - Me gusta y comentarios. Cambiar o borrar (quien la subió; borrar, también un administrador). */
+ *  - Me gusta y comentarios. Cambiar o borrar (quien la subió; borrar, también un administrador).
+ *  - (9-12) A los comentarios se les da me gusta y se responden (un nivel, la respuesta cuelga del comentario). */
 import React from "react";
 import { api, borrarFotos, enlaceMapa } from "./api";
 import { colorNota, criteriosDe, desacuerdo, fmtNota, repetirDe, tipoDe } from "./criterios";
 import { Avatar, Nombre } from "./avatar";
 import { Boton, Chip, Entrada, Foto, Ic, NotaGrande, ROJO, Ventana, euros, fechaCorta } from "./ui";
 import { PonerNota } from "./subir";
-const { useState, useEffect } = React;
+const { useState, useEffect, useRef } = React;
 
 export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onPerfil }) {
   const [d, setD] = useState(null), [error, setError] = useState(""), [notaAbierta, setNotaAbierta] = useState(false);
   const [foto, setFoto] = useState(0), [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(false), [borrar, setBorrar] = useState(false);
+  const [respondiendo, setResp] = useState(null);   // el comentario al que se responde
+  const caja = useRef(null);
   const cargar = () => api("comida", { id }).then(setD).catch(e => setError(e.message));
   useEffect(() => { cargar(); }, [id]);
   const c = d && d.comida, us = (d && d.usuarios) || {};
@@ -27,17 +30,38 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
   const comentar = async () => {
     if (!texto.trim()) return;
     setEnviando(true);
-    try { await api("comentar", { id: c.id, texto: texto.trim() }); setTexto(""); await cargar(); onCambio && onCambio(); } catch (e) { setError(e.message); }
+    try { await api("comentar", { id: c.id, texto: texto.trim(), respuesta_a: respondiendo ? respondiendo.id : undefined }); setTexto(""); setResp(null); await cargar(); onCambio && onCambio(); } catch (e) { setError(e.message); }
     setEnviando(false);
   };
   const quitar = async () => {
     try { const r = await api("comida_borrar", { id: c.id }); borrarFotos(r.fotos); onCambio && onCambio(); onCerrar(); } catch (e) { setError(e.message); }
   };
   const mio = c && c.usuario_id === yo.id;
+  const likeCom = async (m) => {
+    const si = !m.megusta;
+    setD(x => ({ ...x, comentarios: x.comentarios.map(y => y.id === m.id ? { ...y, megusta: si, likes: (y.likes || 0) + (si ? 1 : -1) } : y) }));
+    try { await api("like_comentario", { cid: m.id, si }); } catch (e) { cargar(); }
+  };
+  const responder = (m) => {
+    setResp(m);
+    const u = us[m.usuario_id], v = u && u.usuario && !texto.trim() ? "@" + u.usuario + " " : texto;
+    setTexto(v);
+    // el foco AHORA, dentro del toque (si no, el iPhone no abre el teclado); el cursor al final, detrás de la @mención
+    const el = caja.current; if (el) el.focus();
+    setTimeout(() => { const e2 = caja.current; if (e2) try { e2.setSelectionRange(e2.value.length, e2.value.length); } catch (e) {} }, 0);
+  };
+  const borrarCom = async (m) => { await api("borrar_comentario", { cid: m.id }).catch(() => {}); cargar(); };
+  const principales = d ? d.comentarios.filter(m => !m.respuesta_a) : [];
+  const respuestasDe = (id) => d.comentarios.filter(m => m.respuesta_a === id);
   return <Ventana titulo={c ? c.plato : "Cargando…"} onCerrar={onCerrar} ancho={560}
-    pie={c && <div style={{ display: "flex", gap: 8, width: "100%" }}>
-      <Entrada value={texto} maxLength={500} placeholder="Escribe un comentario…" onChange={e => setTexto(e.target.value)} onKeyDown={e => { if (e.key === "Enter") comentar(); }} />
-      <Boton tipo="rojo" peque disabled={enviando || !texto.trim()} onClick={comentar} style={{ flex: "none" }}>Enviar</Boton></div>}>
+    pie={c && <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
+      {respondiendo && <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-3)" }}>
+        <Ic n="responder" tam={14} /><span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Respondiendo a <b style={{ color: "var(--text-2)" }}>{(us[respondiendo.usuario_id] || {}).nombre || "un comentario"}</b></span>
+        <button type="button" onClick={() => { setResp(null); setTexto(""); }} style={{ color: "var(--text-3)", padding: 4, fontWeight: 700 }}>Cancelar</button></div>}
+      <div style={{ display: "flex", gap: 8, width: "100%" }}>
+        <input ref={caja} value={texto} maxLength={500} placeholder={respondiendo ? "Escribe tu respuesta…" : "Escribe un comentario…"} onChange={e => setTexto(e.target.value)} onKeyDown={e => { if (e.key === "Enter") comentar(); }}
+          style={{ flex: 1, minWidth: 0, height: 42, padding: "0 12px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)", fontSize: 16, outline: "none", boxSizing: "border-box" }} />
+        <Boton tipo="rojo" peque disabled={enviando || !texto.trim()} onClick={comentar} style={{ flex: "none" }}>Enviar</Boton></div></div>}>
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
     {!c ? (!error && <div style={{ color: "var(--text-3)", padding: 20, textAlign: "center" }}>Cargando…</div>) : <>
       <div style={{ position: "relative", margin: "0 -16px" }}>
@@ -74,6 +98,7 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
               <Avatar u={us[p]} tam={30} /><Nombre u={us[p]} tam={13.5} /><span style={{ marginLeft: "auto" }}>Falta su nota</span></div>)}
           </div>
           {c.me_toca && <Boton tipo={c.mia ? "normal" : "rojo"} icono="lapiz" onClick={() => setNotaAbierta(true)}>{c.mia ? "Cambiar mi nota" : "Poner mi nota"}</Boton>}
+          {!c.me_toca && c.grupo_id && <div style={{ fontSize: 12.5, color: "var(--text-3)", textAlign: "center", lineHeight: 1.45 }}>La puntúa su grupo. Tú puedes darle me gusta y comentar.</div>}
         </>}
 
       {!!(c.etiquetas || []).length && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{c.etiquetas.map(t => <span key={t} style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 999, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text-2)" }}>#{t}</span>)}</div>}
@@ -91,16 +116,38 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <b style={{ fontSize: 14 }}>Comentarios{d.comentarios.length ? " (" + d.comentarios.length + ")" : ""}</b>
         {!d.comentarios.length && <span style={{ fontSize: 13, color: "var(--text-3)" }}>Aún no hay comentarios.</span>}
-        {d.comentarios.map(m => <div key={m.id} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-          <Avatar u={us[m.usuario_id]} tam={30} />
-          <div style={{ minWidth: 0, flex: 1 }}><div style={{ display: "flex", gap: 6, alignItems: "baseline" }}><Nombre u={us[m.usuario_id]} tam={13} /><span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{fechaCorta(m.creado)}</span></div>
-            <div style={{ fontSize: 14, lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.texto}</div></div>
-          {(m.usuario_id === yo.id || esAdmin) && <button type="button" aria-label="Borrar comentario" onClick={async () => { await api("borrar_comentario", { cid: m.id }).catch(() => {}); cargar(); }} style={{ color: "var(--text-3)", padding: 6 }}><Ic n="basura" tam={15} /></button>}
+        {principales.map(m => <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <Comentario m={m} u={us[m.usuario_id]} puedeBorrar={m.usuario_id === yo.id || esAdmin} onLike={() => likeCom(m)} onResponder={() => responder(m)} onBorrar={() => borrarCom(m)} onPerfil={onPerfil} />
+          {respuestasDe(m.id).map(r => <div key={r.id} style={{ paddingLeft: 40 }}>
+            <Comentario m={r} u={us[r.usuario_id]} peque puedeBorrar={r.usuario_id === yo.id || esAdmin} onLike={() => likeCom(r)} onResponder={() => responder(r)} onBorrar={() => borrarCom(r)} onPerfil={onPerfil} /></div>)}
         </div>)}
       </div>
     </>}
     {notaAbierta && c && <PonerNota comida={c} mia={c.mia} onCerrar={() => setNotaAbierta(false)} onHecho={() => { setNotaAbierta(false); cargar(); onCambio && onCambio(); }} />}
   </Ventana>;
+}
+
+/** Un comentario: avatar, nombre, texto y debajo «Me gusta» (con cuántos) y «Responder». */
+function Comentario({ m, u, peque, puedeBorrar, onLike, onResponder, onBorrar, onPerfil }) {
+  const [seguro, setSeguro] = useState(false);
+  return <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+    <Avatar u={u} tam={peque ? 26 : 30} onClick={() => onPerfil && u && onPerfil(u.id)} />
+    <div style={{ minWidth: 0, flex: 1 }}>
+      <div style={{ display: "flex", gap: 6, alignItems: "baseline", minWidth: 0 }}><Nombre u={u} tam={13} /><span style={{ fontSize: 11.5, color: "var(--text-3)", flex: "none" }}>{fechaCorta(m.creado)}</span></div>
+      <div style={{ fontSize: 14, lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.texto}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 2 }}>
+        <button type="button" onClick={onResponder} style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", padding: "6px 0", minHeight: 30 }}>Responder</button>
+        {puedeBorrar && (seguro
+          ? <><button type="button" onClick={onBorrar} style={{ fontSize: 12, fontWeight: 800, color: "#F87171", padding: "6px 0" }}>Sí, borrar</button>
+              <button type="button" onClick={() => setSeguro(false)} style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", padding: "6px 0" }}>No</button></>
+          : <button type="button" onClick={() => setSeguro(true)} style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", padding: "6px 0" }}>Borrar</button>)}
+      </div>
+    </div>
+    <button type="button" onClick={onLike} aria-label={m.megusta ? "Quitar me gusta" : "Me gusta"} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, padding: "4px 6px", minWidth: 36, color: m.megusta ? ROJO : "var(--text-3)" }}>
+      <Ic n="corazon" tam={16} relleno={m.megusta} color={m.megusta ? ROJO : "currentColor"} />
+      {!!m.likes && <span style={{ fontSize: 11, fontWeight: 800 }}>{m.likes}</span>}
+    </button>
+  </div>;
 }
 
 function NotaDe({ n, u, tipo, yoId, onPerfil }) {

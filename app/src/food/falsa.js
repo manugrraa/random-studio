@@ -12,7 +12,7 @@ function base() {
       gclaudia: { id: "gclaudia", usuario: "claudia", nombre: "Claudia", estado: "aprobado", verificado: false, admin: false, avatar: null, bio: "" },
       gpepe: { id: "gpepe", usuario: null, nombre: null, email: "pepe@ejemplo.com", estado: "pendiente", verificado: false, admin: false, avatar: null },
     },
-    grupos: [], miembros: [], comidas: [], notas: [], likes: [], comentarios: [], fotos: {}, ideas: [],
+    grupos: [], miembros: [], comidas: [], notas: [], likes: [], comentarios: [], fotos: {}, ideas: [], comLikes: [], reportes: [],
   };
 }
 const leer = () => { try { return JSON.parse(localStorage.getItem(K)) || base(); } catch (e) { return base(); } };
@@ -66,7 +66,8 @@ function resolver(db, yo, accion, b) {
       return { comidas: v, grupos: gs, usuarios: usuarios([...v.flatMap(c => c.puntuadores), ...gs.flatMap(g => g.miembros), yo]), ...(accion === "perfil_de" ? { perfil: db.usuarios[b.id] } : {}) };
     }
     case "comida": { const gs = misGrupos(), c = db.comidas.find(x => x.id === b.id); if (!c) err("No existe"); const [v] = vestir([c], gs); const cms = db.comentarios.filter(x => x.comida_id === c.id);
-      return { comida: v, comentarios: cms, usuarios: usuarios([...v.puntuadores, ...cms.map(x => x.usuario_id)]) }; }
+      const cl = db.comLikes || [];
+      return { comida: v, comentarios: cms.map(x => ({ ...x, likes: cl.filter(l => l.cid === x.id).length, megusta: cl.some(l => l.cid === x.id && l.usuario_id === yo) })), usuarios: usuarios([...v.puntuadores, ...cms.map(x => x.usuario_id), v.usuario_id]) }; }
     case "comida_guardar": {
       if (!b.fotos || !b.fotos.length) err("Falta la foto");
       let id = b.id; const fila = { usuario_id: yo, grupo_id: b.visibilidad === "yo" ? null : b.grupo_id, visibilidad: b.visibilidad, tipo: b.tipo, plato: b.plato, sitio: b.sitio, fecha: b.fecha, precio: b.precio ? Number(b.precio) : null, etiquetas: b.etiquetas || [], texto: b.texto || null, fotos: b.fotos };
@@ -89,9 +90,15 @@ function resolver(db, yo, accion, b) {
       const cr = Object.fromEntries(criteriosDe(c.tipo).map(k => [k.id, b.criterios[k.id]]));
       db.notas.push({ comida_id: b.id, usuario_id: yo, criterios: cr, nota: notaDe(cr, c.tipo), repetir: b.repetir || null, comentario: b.comentario || null }); recalcular(b.id); return {}; }
     case "like": db.likes = db.likes.filter(l => !(l.comida_id === b.id && l.usuario_id === yo)); if (b.si) db.likes.push({ comida_id: b.id, usuario_id: yo }); return {};
-    case "comentar": db.comentarios.push({ id: nuevoId(), comida_id: b.id, usuario_id: yo, texto: b.texto, creado: new Date().toISOString() }); return {};
-    case "borrar_comentario": db.comentarios = db.comentarios.filter(c => c.id !== b.cid); return {};
-    case "admin_resumen": { const us = Object.values(db.usuarios); return { resumen: { personas: us.length, aprobadas: us.filter(x => x.estado === "aprobado").length, pendientes: us.filter(x => x.estado === "pendiente").length, comidas: db.comidas.length, semana: db.comidas.length, notas: db.notas.length, grupos: db.grupos.length } }; }
+    case "comentar": { const p = b.respuesta_a && db.comentarios.find(x => x.id === b.respuesta_a);
+      db.comentarios.push({ id: nuevoId(), comida_id: b.id, usuario_id: yo, texto: b.texto, creado: new Date().toISOString(), respuesta_a: p ? (p.respuesta_a || p.id) : null }); return {}; }
+    case "like_comentario": db.comLikes = (db.comLikes || []).filter(l => !(l.cid === b.cid && l.usuario_id === yo)); if (b.si) db.comLikes.push({ cid: b.cid, usuario_id: yo }); return {};
+    case "reporte_crear": (db.reportes = db.reportes || []).unshift({ id: nuevoId(), usuario_id: yo, tipo: b.tipo, texto: b.texto, estado: "abierto", respuesta: null, creado: new Date().toISOString() }); return {};
+    case "mis_reportes": return { reportes: (db.reportes || []).filter(r => r.usuario_id === yo) };
+    case "admin_reportes": return { reportes: db.reportes || [], usuarios: usuarios((db.reportes || []).map(r => r.usuario_id)) };
+    case "admin_reporte": { const r = (db.reportes || []).find(x => x.id === b.id); if (r) { if (b.estado) r.estado = b.estado; if (b.respuesta != null) r.respuesta = b.respuesta || null; } return {}; }
+    case "borrar_comentario": db.comentarios = db.comentarios.filter(c => c.id !== b.cid && c.respuesta_a !== b.cid); return {};
+    case "admin_resumen": { const us = Object.values(db.usuarios); return { resumen: { personas: us.length, aprobadas: us.filter(x => x.estado === "aprobado").length, pendientes: us.filter(x => x.estado === "pendiente").length, comidas: db.comidas.length, semana: db.comidas.length, notas: db.notas.length, grupos: db.grupos.length, reportes: (db.reportes || []).filter(r => r.estado === "abierto").length } }; }
     case "admin_lista": return { usuarios: Object.values(db.usuarios).map(x => ({ ...x, comidas: db.comidas.filter(c => c.usuario_id === x.id).length })) };
     case "admin_estado": db.usuarios[b.id].estado = b.estado; return {};
     case "admin_verificar": db.usuarios[b.id].verificado = !!b.si; return {};

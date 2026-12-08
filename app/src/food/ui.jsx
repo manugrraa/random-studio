@@ -4,7 +4,7 @@ import React from "react";
 import { colorNota, esTop, fmtNota, fraseNota } from "./criterios";
 import { urlFoto } from "./api";
 export { Ventana, Campo, Entrada, estiloInput, Selector } from "../fit/ui";
-const { useState } = React;
+const { useState, useEffect, useRef } = React;
 
 export const ROJO = "#FF4D3D", ROJO_SUAVE = "rgba(255,77,61,0.14)", DORADO = "#FACC15", VERDE = "#22C55E", AZUL = "#60A5FA";
 
@@ -32,6 +32,7 @@ const P = {
   candado: "M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11",
   mundo: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z",
   der: "M9 6l6 6-6 6", izq: "M15 6l-6 6 6 6", abajo: "M6 9l6 6 6-6",
+  responder: "M10 8 5 12.5 10 17M5.5 12.5H14a5 5 0 0 1 5 5V19", bandera: "M5 21V4M5 4h11l-2 4 2 4H5", refrescar: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
   salir: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
   dado: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01",
   trofeo: "M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 21h6M10 17h4",
@@ -113,9 +114,69 @@ export function Foto({ foto, peque, style, onClick, alt = "" }) {
   return <img src={foto.vista || urlFoto(foto.id, peque)} alt={alt} loading="lazy" decoding="async" onError={() => setMal(true)} onClick={onClick}
     style={{ objectFit: "cover", display: "block", background: "#18181b", ...style }} />;
 }
-export const fechaCorta = (iso) => { if (!iso) return ""; const [y, m, d] = iso.slice(0, 10).split("-").map(Number); const f = new Date(y, m - 1, d), hoy = new Date();
+// (9-12) con hora (comentarios, reportes) se mira el día EN ESPAÑA, no el de UTC (a las 00:30 salía «Ayer»)
+const diaLocal = (iso) => { const t = String(iso); if (t.length <= 10) return t; const x = new Date(t); return isNaN(x) ? t.slice(0, 10) : x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+export const fechaCorta = (iso) => { if (!iso) return ""; const [y, m, d] = diaLocal(iso).split("-").map(Number); const f = new Date(y, m - 1, d), hoy = new Date();
   const dias = Math.round((new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()) - f) / 86400000);
   if (dias === 0) return "Hoy"; if (dias === 1) return "Ayer"; if (dias > 1 && dias < 7) return "Hace " + dias + " días";
   return f.toLocaleDateString("es-ES", { day: "numeric", month: "short", ...(y !== hoy.getFullYear() ? { year: "numeric" } : {}) }); };
 export const hoyISO = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 export const euros = (n) => n == null ? "" : Number(n).toLocaleString("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: Number(n) % 1 ? 2 : 0 });
+
+/** (9-12) Él: «no deja seleccionar la ubicación… al pulsar a veces se pilla». Con el teclado abierto, al tocar una opción
+ *  se cierra el teclado, la ventana se recoloca y el «click» se pierde. Esto elige al LEVANTAR el dedo si apenas se
+ *  movió (el pointerup va a la misma opción aunque se mueva debajo), y deja el click para el teclado y el ratón. */
+export function toque(fn) {
+  // (el estado va en el propio botón: la ventana se vuelve a pintar entre bajar y levantar el dedo)
+  const st = (el) => el.__toque || (el.__toque = { x: 0, y: 0, id: null, hecho: false });
+  return {
+    onPointerDown: (e) => { const r = st(e.currentTarget); r.x = e.clientX; r.y = e.clientY; r.id = e.pointerId; r.hecho = false; if (e.pointerType === "mouse") e.preventDefault();
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} },
+    onPointerUp: (e) => { const r = st(e.currentTarget); if (e.pointerId !== r.id) return; r.id = null;
+      if (Math.abs(e.clientX - r.x) < 12 && Math.abs(e.clientY - r.y) < 12) { r.hecho = true; e.preventDefault(); fn(); } },
+    onPointerCancel: (e) => { st(e.currentTarget).id = null; },
+    onClick: (e) => { const r = st(e.currentTarget); if (r.hecho) { r.hecho = false; return; } fn(); },
+  };
+}
+
+/** (9-12) Él: «si arrastras para arriba estando en el tope, se tiene que actualizar». Tirar hacia abajo con la página
+ *  arriba del todo (y sin ventanas abiertas ni el mapa debajo del dedo) recarga todo. */
+export function TirarParaActualizar({ onActualizar }) {
+  const [tirado, setTirado] = useState(0), [girando, setGirando] = useState(false);
+  const ref = useRef({ y0: null, activo: false, girando: false, tirado: 0 });
+  useEffect(() => {
+    const r = ref.current, UMBRAL = 70;
+    const bloqueado = (t) => document.querySelector(".rf-fondo-ventana") || (t && t.closest && t.closest(".leaflet-container, input, textarea, [data-sin-tirar]"));
+    const ini = (e) => { if (r.girando || window.scrollY > 0 || e.touches.length !== 1 || bloqueado(e.target)) { r.y0 = null; return; } r.y0 = e.touches[0].clientY; r.activo = false; };
+    const mover = (e) => {
+      if (r.y0 == null) return;
+      const d = e.touches[0].clientY - r.y0;
+      if (d <= 0 || window.scrollY > 0) { if (r.activo) { r.activo = false; r.tirado = 0; setTirado(0); } return; }
+      r.activo = true; r.tirado = Math.min(120, d * 0.5); setTirado(r.tirado);
+      if (e.cancelable) e.preventDefault();
+    };
+    const fin = async () => {
+      if (r.y0 == null) return;
+      r.y0 = null;
+      const listo = r.activo && r.tirado >= UMBRAL * 0.5 * 1.6;
+      r.activo = false; r.tirado = 0; setTirado(0);
+      if (!listo) return;
+      r.girando = true; setGirando(true);
+      try { await onActualizar(); } catch (x) {}
+      r.girando = false; setGirando(false);
+    };
+    window.addEventListener("touchstart", ini, { passive: true });
+    window.addEventListener("touchmove", mover, { passive: false });
+    window.addEventListener("touchend", fin); window.addEventListener("touchcancel", fin);
+    return () => { window.removeEventListener("touchstart", ini); window.removeEventListener("touchmove", mover); window.removeEventListener("touchend", fin); window.removeEventListener("touchcancel", fin); };
+  }, [onActualizar]);
+  const alto = girando ? 48 : tirado;
+  if (!alto) return null;
+  const listo = tirado >= 56;
+  return <div aria-live="polite" style={{ height: alto, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", transition: girando || !tirado ? "height .2s" : "none", flex: "none", margin: "-14px 0 0" }}>
+    <span style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--card)", border: "1px solid var(--border)", display: "flex", alignItems: "center", justifyContent: "center", color: listo || girando ? ROJO : "var(--text-3)",
+      transform: girando ? undefined : "rotate(" + Math.round(tirado * 3) + "deg)", animation: girando ? "rfo-girar .8s linear infinite" : "none" }}>
+      <Ic n="refrescar" tam={18} grueso={2.4} /></span>
+    {!girando && <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", marginLeft: 8 }}>{listo ? "Suelta para actualizar" : "Tira para actualizar"}</span>}
+  </div>;
+}

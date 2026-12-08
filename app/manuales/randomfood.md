@@ -15,7 +15,8 @@ Nunca se mete en el menú del Studio.
 | Entrada (Google, crear perfil, esperando aprobación) | `src/food/entrada.jsx` |
 | La app (pestañas, Inicio, Registro, Grupos, Perfil, Admin, ruleta) | `src/food/FoodApp.jsx` |
 | Subir comida, poner nota, buscar sitio | `src/food/subir.jsx` |
-| Ficha de una comida (fotos, notas, media, comentarios) | `src/food/comida.jsx` |
+| Ficha de una comida (fotos, notas, media, comentarios con me gusta y respuestas) | `src/food/comida.jsx` |
+| Reportes (Perfil y Admin) | `src/food/reportes.jsx` |
 | Ideas: lista, ficha, apuntar y el menú del «+» | `src/food/ideas.jsx` |
 | Mapa de sitios (Registro › Mapa) | `src/food/mapa.jsx` |
 | Criterios, pesos, colores y frases de las notas | `src/food/criterios.js` |
@@ -42,6 +43,9 @@ Nunca se mete en el menú del Studio.
   - «Hacer admin» sigue siendo solo del dueño.
   - En Admin, las cuentas no ven «Aprobar» ni «Quitar» sobre sí mismas, porque el servidor no lo permite.
   - Lo del servidor (`admin_verificar` en `api/food.js`) necesita que Manu despliegue el Worker.
+- **9-12 (4.66.0): @mdemanu también es dueño.** Él: «la cuenta de @mdemanu soy yo… la que puede hacer todo».
+  - `DUENOS_IDS` en `api/food.js` lleva el id de Google de esa cuenta (no el correo).
+  - `quien()` le da `dueno: true`, pero conserva su id y su perfil: no pasa a ser la fila «dueno».
 
 ### Nota
 - Va de 0 a 10, con deslizadores de 0,5 en 0,5.
@@ -74,7 +78,36 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - Si dos notas se separan 3 puntos o más, sale «¡No estáis de acuerdo!».
 
 ### Visibilidad
-Se elige al subir cada comida: «Mi grupo», «Todos» o «Solo yo».
+- Al subir hay dos preguntas (4.66.0):
+  - **¿Con qué grupo?** «Sin grupo» o uno de tus grupos. El grupo es quien la puntúa.
+  - **¿Quién lo ve?** Con grupo: «Solo el grupo» o «Todo el mundo». Sin grupo: «Todo el mundo» o «Solo yo».
+- Él: «aunque se suba en el grupo, que esa foto la vea todo el mundo con la nota que le hemos dado entre los dos, pero que nadie más pueda opinar».
+  - Se guarda como `grupo_id` + `visibilidad: "todos"`.
+  - Los de fuera ven la media y las notas de cada uno. Pueden dar me gusta y comentar, pero no puntuar: `puntuadores()` solo cuenta a quien la subió y al grupo, y `nota_guardar` lo comprueba.
+  - En la ficha les sale «La puntúa su grupo».
+
+### Comentarios (4.66.0)
+- Él: «a los comentarios se tienen que poder dar me gusta y responder».
+- Tablas: `food_comentarios.respuesta_a` y `food_comentario_likes` (`comentario_id`, `usuario_id`).
+- Acciones del servidor: `like_comentario { cid, si }` y `comentar { …, respuesta_a }`.
+- Las respuestas tienen un solo nivel: responder a una respuesta cuelga del comentario principal.
+- «Responder» pone `@usuario ` en la caja con el cursor al final. El foco se da DENTRO del toque, porque si no el iPhone no abre el teclado.
+- Borrar un comentario borra también sus respuestas (`on delete cascade`).
+
+### Tirar para actualizar (4.66.0)
+- Él: «si arrastras para arriba estando en el tope, se tiene que actualizar».
+- Va en `TirarParaActualizar` (`ui.jsx`). Si la página está arriba del todo, tirar unos 110 px recarga las comidas.
+- También suma `refresco`, que es la `key` de las pestañas: Perfil, Grupos y Admin se montan de nuevo y vuelven a pedir sus datos.
+- No salta con una ventana abierta, ni encima del mapa, ni en cajas de texto.
+
+### Reportes (4.66.0)
+- Él: «un apartado en el perfil para añadir quejas, como un reporte». Más adelante también en RandomFit y RandomCash.
+- Perfil › «¿Algo no va bien?» › «Reportar un problema». Hay cuatro tipos: Algo falla, Queja, Idea y Otro.
+- Debajo salen los tuyos con su estado (Enviado, Visto o Resuelto) y la respuesta del administrador.
+- En Admin › Reportes se pueden responder y marcar «Visto», «Resuelto» o «Volver a abrir».
+- El número en la pestaña Admin suma las personas que esperan y los reportes abiertos.
+- La tabla es `food_reportes`. Hay un tope de 15 reportes por hora y persona. Archivo: `src/food/reportes.jsx`.
+- **Para mí:** los fallos que manden se leen en Supabase con `select * from food_reportes where estado <> 'resuelto'`.
 
 ### Fotos
 - Nunca pasan por Supabase (tiene un tope de 5 GB al mes).
@@ -86,6 +119,10 @@ Se elige al subir cada comida: «Mi grupo», «Todos» o «Solo yo».
 - La búsqueda usa OpenStreetMap (Nominatim) y espera 750 ms después de teclear.
 - «Estoy aquí» busca con Overpass los locales a menos de 150 m.
 - Cada sitio enlaza a la búsqueda de Google Maps.
+- **Elegir un sitio (4.66.0).** Él: «al pulsar a veces se pilla y no se elige bien».
+  - Con el teclado abierto, al tocar una opción se cierra el teclado. La ventana (`Ventana` mide `visualViewport`) se recoloca y el click se perdía.
+  - Ahora `toque()` (`ui.jsx`) elige al levantar el dedo con `pointerup` y captura del puntero. Su estado va en el propio botón, porque la ventana se repinta entre bajar y levantar el dedo.
+  - Al elegir se cancela la búsqueda en marcha y se cierra el teclado.
 
 ### Ideas (8-12, 4.64.0)
 Platos para cocinar o probar algún día: una captura, el enlace de un reel de Instagram, un sitio.
@@ -146,6 +183,7 @@ Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier 
 
 ## Ojo con…
 - **main.jsx (8-12).** El bloque de `esFood` acabó por error DENTRO del `try` de `esFit` y la app entera se quedó en negro («esFood is not defined»). Cada app aparte lleva su propio `try {} catch {}`.
+- **Fechas con hora.** `fechaCorta` mira el día en España: con la fecha de UTC, a las 00:30 salía «Ayer».
 - **Editor de avatar.** Pinta decenas de miniaturas en cada toque. `svgAvatar` guarda los dibujos ya hechos (`CACHE`) y las imágenes no llevan `loading="lazy"`, que las hacía parpadear en blanco.
 
 ## Siguientes fases (ideas aceptadas en el plan)
