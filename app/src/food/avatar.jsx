@@ -80,8 +80,17 @@ export function Avatar({ u, tam = 36, borde, style, onClick }) {
   const src = useMemo(() => svgAvatar(u && u.avatar, u && u.id), [u && u.id, JSON.stringify(u && u.avatar || null)]);
   return <img src={src} alt="" onClick={onClick} style={{ width: tam, height: tam, borderRadius: "50%", flex: "none", display: "block", objectFit: "cover", border: borde ? "2px solid " + borde : undefined, cursor: onClick ? "pointer" : undefined, ...style }} />;
 }
+/** Contorno de la insignia: un círculo con 8 ondas suaves, como la de Instagram (el tic va dentro, centrado). */
+const ONDAS = (() => {
+  const p = [];
+  for (let i = 0; i < 96; i++) {
+    const t = i / 96 * 2 * Math.PI, r = 10.3 + 0.95 * Math.cos(8 * t);
+    p.push((12 + r * Math.sin(t)).toFixed(2) + " " + (12 - r * Math.cos(t)).toFixed(2));
+  }
+  return "M" + p.join("L") + "Z";
+})();
 export function Verificado({ tam = 15 }) {
-  return <svg width={tam} height={tam} viewBox="0 0 24 24" style={{ flex: "none" }} aria-label="Verificado"><path fill="#3897F0" d="M12 1.5l2.6 1.9 3.2-.2 1 3 2.7 1.8-1 3 1 3-2.7 1.8-1 3-3.2-.2L12 22.5l-2.6-1.9-3.2.2-1-3-2.7-1.8 1-3-1-3 2.7-1.8 1-3 3.2.2z" /><path d="M8 12.3l2.6 2.6L16.2 9" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  return <svg width={tam} height={tam} viewBox="0 0 24 24" style={{ flex: "none" }} aria-label="Verificado"><path fill="#0095F6" d={ONDAS} /><path d="M7.5 12.3l3.1 3.1 5.9-6.3" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 /** El nombre con «…» si no cabe y la insignia de verificado. */
 export function Nombre({ u, peso = 800, tam = 14, conUsuario }) {
