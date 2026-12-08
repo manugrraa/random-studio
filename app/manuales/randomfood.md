@@ -36,6 +36,12 @@ Nunca se mete en el menú del Studio.
 - Las cuentas nuevas quedan **pendientes** hasta que Manu las aprueba en Admin.
 - El dueño (`rderandom22`) entra aprobado y verificado.
 - Una cuenta pendiente solo puede llamar a `yo`, `perfil_guardar` y `borrar_cuenta`.
+- **8-12: Manu entró con otro Google** (`@mdemanu`, no `rderandom22`), así que no es el «dueño» para el servidor. Se le aprobó a mano en Supabase (`food_usuarios`: aprobado, verificado y admin).
+- **Verificar = la insignia azul** (`Verificado` en `avatar.jsx`, la misma que en RandomFit), que sale junto al nombre en todas partes.
+  - Desde la 4.65.3 la puede dar o quitar **cualquier administrador** (también a sí mismo). A otro administrador, solo el dueño.
+  - «Hacer admin» sigue siendo solo del dueño.
+  - En Admin, las cuentas no ven «Aprobar» ni «Quitar» sobre sí mismas, porque el servidor no lo permite.
+  - Lo del servidor (`admin_verificar` en `api/food.js`) necesita que Manu despliegue el Worker.
 
 ### Nota
 - Va de 0 a 10, con deslizadores de 0,5 en 0,5.
