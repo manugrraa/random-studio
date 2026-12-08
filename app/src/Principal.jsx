@@ -8,6 +8,7 @@ import { esPerfilDeEmpresa, reconectarEmpresa, terminarReconexionEmpresa } from 
 import { esLocal, perfilActual as perfilDeAhora, esSegundaVentana, PERFILES as PERFILES_TODOS } from "./perfiles";
 import { tipoPerfil } from "./perfil_estado";
 import { ConvertidorView } from "./convertidor";
+import { ConvertidorRedesView } from "./convertidor_redes";
 import { HistoriasView } from "./historias";
 import { ordenarTabs, useModulosOff, useOrdenModulos } from "./modulos";
 import { AdminView, esAdmin, useRolEquipo, useSolicitudesPendientes } from "./admin";
@@ -885,7 +886,8 @@ export function App() {
     {id:"editor", desc: window.studioFS ? "Edición en su propia ventana" : "Revisar, cortar y exportar", label:"RandomEditor", icon:Icons.edit, grupo:"produccion"},
     {id:"ranking", soloPC:true, desc:"Qué Short subir primero", label:"Ranking de Shorts", icon:Icons.chart, primary:true, grupo:"produccion", pc:true},
     {id:"historias", desc:"De la idea al Short, con Claude", label:"RandomHistorias", icon:Icons.camera, primary:true, grupo:"produccion"},
-    {id:"convertidor", soloPC:true, desc:"YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
+    // (8-12, 4.58.0) en MDM › Telepizza Jaén el convertidor baja también Instagram y TikTok (convertidor_redes.jsx; solo ese perfil)
+    {id:"convertidor", soloPC:true, desc: perfilDeAhora() === "reachit-telepizzajaen" ? "YouTube, Instagram y TikTok" : "YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
     {id:"randomchat", soloPC:true, desc:"El chat de los directos, en su propia ventana", label:"RandomChat", icon:Icons.chat, grupo:"produccion", pc:true},
     {id:"agent", desc:"Plantillas para Claude", label:"Agente", icon:Icons.sparkles, grupo:"asistente"},
     // (30-11, 4.22.0) una checklist por apartado (RandomHistorias, RandomCash, RandomStudio…), la misma en todos los perfiles y el móvil
@@ -1369,7 +1371,7 @@ export function App() {
         {view==="ranking" && <RankingView toast={toast}/>}
         {view==="historias" && <HistoriasView toast={toast}/>}
         {view==="admin" && esAdmin(rolEquipo) && <AdminView toast={toast}/>}
-        {view==="convertidor" && <ConvertidorView toast={toast}/>}
+        {view==="convertidor" && (perfilDeAhora() === "reachit-telepizzajaen" ? <ConvertidorRedesView toast={toast}/> : <ConvertidorView toast={toast}/>)}
         {view==="randomchat" && <RandomChatView toast={toast}/>}
         {view==="trash" && <TrashView trash={trash} onRestore={restoreVideo} onDeleteForever={deleteForever} onEmpty={emptyTrash} formats={formats}/>}
         {view==="config" && <ConfigView modulos={todasTabs} goals={goals} setGoals={setGoals} theme={theme} setTheme={setTheme} cardsExpanded={cardsExpanded} setCardsExpanded={setCardsExpanded} onConnect={connectGoogle} onExport={exportData} onImport={importData} onReset={resetAll} toast={toast}/>}

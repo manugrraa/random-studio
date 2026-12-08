@@ -495,6 +495,81 @@ ipcMain.handle("yt-elegir-carpeta", async () => {
   return (r.canceled || !r.filePaths.length) ? null : r.filePaths[0];
 });
 
+// ——— CONVERTIDOR DE REDES (8-12, 4.58.0, MDM › Telepizza Jaén) ———
+// YouTube, Instagram y TikTok a MP4 o MP3 (electron/redes_dl.py; YouTube va por el motor rápido de convertidor.py si
+// está). SOLO para el perfil de Telepizza Jaén (él: «el convertidor este va a ser exclusivo para el perfil del negocio»).
+const PERFILES_REDES = new Set(["reachit-telepizzajaen"]);
+let redesProc = null;
+const redesPermitido = () => PERFILES_REDES.has(perfilC().perfilActivo());
+// el .py va dentro del asar: Python no puede leerlo ahí, así que se copia a userData en cada uso
+function redesScript() {
+  const dst = path.join(dataDir(), "redes", "redes_dl.py");
+  const src = fs.readFileSync(path.join(__dirname, "redes_dl.py"), "utf8");
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  let actual = null; try { actual = fs.readFileSync(dst, "utf8"); } catch (x) {}
+  if (actual !== src) fs.writeFileSync(dst, src, "utf8");
+  return dst;
+}
+const redesDestinoValido = (d) => !!d && (String(d).startsWith(RAIZ_RDR) || String(d).startsWith(path.join(app.getPath("home"), "Downloads")));
+ipcMain.handle("redes-destinos", async () => {
+  const c = perfilC().carpetasDe();
+  return [["Descargas de " + (perfilC().perfilActivo() === "reachit-telepizzajaen" ? "Telepizza Jaén" : "este perfil"), c.descargas],
+    ["Brutos de este perfil", c.bruto], ["Descargas de Windows", path.join(app.getPath("home"), "Downloads")]].filter(x => x[1]);
+});
+function redesLanzar(e, args, canal) {
+  const wc = e.sender;
+  const p = spawn("python", [redesScript(), ...args], { cwd: path.dirname(redesScript()), env: envPerfil(), windowsHide: true });
+  let resto = "", err = "";
+  p.stdout.on("data", d => { resto += d; const ls = resto.split("\n"); resto = ls.pop();
+    leerEventos(ls.join("\n")).forEach(ev => { try { wc.send(canal, ev); } catch (x) {} }); });
+  p.stderr.on("data", d => { err += d; if (err.length > 8000) err = err.slice(-4000); });
+  p.on("close", code => { leerEventos(resto).forEach(ev => { try { wc.send(canal, ev); } catch (x) {} });
+    try { wc.send(canal, { evento: "cerrado", codigo: code, error: code ? err.slice(-300) : "" }); } catch (x) {}
+    if (redesProc === p) redesProc = null; });
+  return p;
+}
+ipcMain.handle("redes-descargar", async (e, o) => {
+  if (!redesPermitido()) return { error: "Este convertidor es solo del perfil Telepizza Jaén" };
+  if (redesProc) return { error: "Ya hay una descarga en marcha" };
+  const url = String((o && o.url) || "").trim();
+  if (!/^https?:\/\//i.test(url)) return { error: "Eso no es un enlace" };
+  const red = ["auto", "youtube", "instagram", "tiktok"].includes(o.red) ? o.red : "auto";
+  let destino = o.destino && redesDestinoValido(o.destino) ? o.destino : perfilC().carpetasDe().descargas;
+  fs.mkdirSync(destino, { recursive: true });
+  const args = ["bajar", url, "--red", red, "--formato", o.formato === "mp3" ? "mp3" : "mp4", "--altura", String(parseInt(o.altura) || 0),
+    "--kbps", String(parseInt(o.kbps) || 192), "--destino", destino, "--h264", o.h264 === false ? "0" : "1", "--texto", o.texto === false ? "0" : "1"];
+  const motor = path.join(CONVERTIDOR_DIR, "convertidor.py");
+  if (fs.existsSync(motor)) args.push("--yt-motor", motor);
+  redesProc = redesLanzar(e, args, "redes-progreso");
+  return { ok: true };
+});
+ipcMain.handle("redes-listar", async (e, o) => {
+  if (!redesPermitido()) return { error: "Este convertidor es solo del perfil Telepizza Jaén" };
+  const url = String((o && o.url) || "").trim();
+  if (!/^https?:\/\//i.test(url)) return { error: "Eso no es un enlace" };
+  return await new Promise(res => {
+    const p = spawn("python", [redesScript(), "listar", url, "--red", o.red || "auto", "--max", String(Math.min(60, parseInt(o.max) || 30))],
+      { env: envPerfil(), windowsHide: true });
+    let out = "", err = "";
+    const tope = setTimeout(() => { try { p.kill(); } catch (x) {} }, 120000);
+    p.stdout.on("data", d => { out += d; });
+    p.stderr.on("data", d => { err += d; });
+    p.on("close", () => { clearTimeout(tope); const evs = leerEventos(out);
+      const l = evs.find(x => x.evento === "lista"), f = evs.find(x => x.evento === "error");
+      res(l ? { ok: true, ...l } : { error: (f && f.mensaje) || "No se pudo leer la cuenta" + (err ? ": " + err.slice(-200) : "") }); });
+  });
+});
+ipcMain.handle("redes-cancelar", async () => {
+  if (redesProc) { try { spawn("taskkill", ["/PID", String(redesProc.pid), "/T", "/F"], { windowsHide: true }); } catch (x) {} }
+  return { ok: true };
+});
+ipcMain.handle("redes-abrir", async (e, ruta) => {
+  if (ruta && redesDestinoValido(ruta) && fs.existsSync(ruta)) {
+    if (fs.statSync(ruta).isDirectory()) await shell.openPath(ruta); else shell.showItemInFolder(ruta);
+  }
+  return { ok: true };
+});
+
 // v3.11: RandomEditor. Los proyectos son JSON en el clon (_trabajo/random_editor/proyectos)
 const RED_DIR = () => path.join(CLON_DIR, "_trabajo", "random_editor", "proyectos");
 const redNombre = n => String(n || "").replace(/[<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
