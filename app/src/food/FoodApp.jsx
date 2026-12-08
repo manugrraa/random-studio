@@ -18,7 +18,7 @@ import { Avatar, EditorAvatar, Nombre, Verificado } from "./avatar";
 import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros, TirarParaActualizar } from "./ui";
 import { MisReportes, AdminReportes } from "./reportes";
 import { Subir } from "./subir";
-import { FichaComida } from "./comida";
+import { FichaComida, HechoPor } from "./comida";
 import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
 import { MapaComidas } from "./mapa";
 import { PanelAvisos, Invitaciones, DescubrirGrupos } from "./avisos";
@@ -143,7 +143,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
       onCocinar={(i) => { setFichaIdea(null); setSubir({ idea: i }); }} onVerComida={(id) => { setFichaIdea(null); setFicha(id); }} />}
     {editIdea && <EditarIdea idea={editIdea.idea} grupos={datos.grupos} grupoInicial={editIdea.grupo} onCerrar={() => setEditIdea(null)}
       onHecho={(id) => { setEditIdea(null); cargar().then(() => setFichaIdea(id)); }} />}
-    {subir && <Subir yo={yoU} grupos={datos.grupos} comida={subir.comida} idea={subir.idea} onCerrar={() => setSubir(null)} onHecho={(id) => { setSubir(null); cargar(); setVista("inicio"); if (id) setFicha(id); }} />}
+    {subir && <Subir yo={yoU} grupos={datos.grupos} usuarios={datos.usuarios} comida={subir.comida} idea={subir.idea} onCerrar={() => setSubir(null)} onHecho={(id) => { setSubir(null); cargar(); setVista("inicio"); if (id) setFicha(id); }} />}
     {avisos && <PanelAvisos onCerrar={() => setAvisos(false)} onCambio={cargar}
       onComida={(id) => { setAvisos(false); setFicha(id); }} onGrupo={(id) => { setAvisos(false); setVista("grupos"); setGrupoIr(id); }} onPerfil={(id) => { setAvisos(false); setPerfilDe(id); }} />}
     {perfilDe && <Ventana titulo="Perfil" onCerrar={() => setPerfilDe(null)} ancho={620}><Perfil {...comun} id={perfilDe} abrir={(c) => { setPerfilDe(null); abrir(c); }} /></Ventana>}
@@ -189,6 +189,7 @@ function TarjetaComida({ c, us, grupos, yo, onAbrir, onPerfil }) {
       <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "40px 14px 12px", background: "linear-gradient(transparent, rgba(0,0,0,.82))", color: "#fff" }}>
         <div style={{ fontSize: 19, fontWeight: 900, lineHeight: 1.2, textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>{c.plato}</div>
         {c.sitio && <div style={{ fontSize: 13, opacity: .9, display: "flex", alignItems: "center", gap: 5, marginTop: 3 }}><Ic n="pin" tam={13} />{c.sitio.nombre}{c.sitio.ciudad ? " · " + c.sitio.ciudad : ""}</div>}
+        <HechoPor c={c} us={us} onPerfil={onPerfil} enFoto />
       </div>
     </div>
     <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", flexWrap: "wrap" }}>
@@ -459,6 +460,8 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
   const conNota = subidas.filter(c => c.nota_media != null);
   const top = [...conNota].sort((a, b) => b.nota_media - a.nota_media).slice(0, 5);
   const casa = subidas.filter(c => c.tipo === "casa").length;
+  // (9-12) lo que ha cocinado (lo subiera quien lo subiera)
+  const hechas = propio ? datos.comidas.filter(c => c.hecho_por_id === id) : ((otro && otro.hechas) || []);
   if (!u) return <Vacio texto={otro && otro.error ? "No se pudo abrir este perfil." : "Cargando…"} icono="perfil" />;
   return <>
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, textAlign: "center" }}>
@@ -485,6 +488,12 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
         <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.plato}</div><div style={{ fontSize: 12, color: "var(--text-3)" }}>{c.sitio ? c.sitio.nombre : tipoDe(c.tipo).largo} · {fechaCorta(c.fecha)}</div></div>
         <BolaNota nota={c.nota_media} tam={40} sombra={false} /></button>)}
     </div>}
+    {hechas.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <b style={{ fontSize: 15, display: "flex", alignItems: "center", gap: 7 }}><Ic n="olla" tam={18} color="#FACC15" />{propio ? "Lo que has cocinado" : "Lo que ha cocinado"} ({hechas.length})</b>
+      <div className="rfo-rejilla">{hechas.map(c => <button key={c.id} type="button" onClick={() => abrir(c)} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0, border: "2px solid rgba(250,204,21,.45)" }}>
+        <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} /><span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={c.nota_media} tam={32} oculta={c.a_ciegas} /></span></button>)}</div>
+    </div>}
+    {subidas.length > 0 && hechas.length > 0 && <b style={{ fontSize: 15 }}>{propio ? "Lo que has subido" : "Lo que ha subido"}</b>}
     {subidas.length > 0 && <div className="rfo-rejilla">{subidas.map(c => <button key={c.id} type="button" onClick={() => abrir(c)} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0 }}>
       <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} /><span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={c.nota_media} tam={32} oculta={c.a_ciegas} /></span></button>)}</div>}
     {propio && <MisReportes />}

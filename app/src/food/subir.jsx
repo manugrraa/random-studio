@@ -8,6 +8,7 @@ import React from "react";
 import { api, borrarFotos, buscarSitios, prepararFoto, sitiosCerca, subirFoto } from "./api";
 import { ETIQUETAS, REPETIR, TIPOS, colorNota, criteriosDe, criteriosIniciales, fmtNota, fraseNota, notaDe } from "./criterios";
 import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Ventana, estiloInput, hoyISO, toque } from "./ui";
+import { Avatar, Nombre } from "./avatar";
 const { useState, useEffect, useRef } = React;
 
 /** Los deslizadores de la nota (también se usan en «Poner mi nota»). */
@@ -101,9 +102,40 @@ export function BuscarSitio({ valor, onCambio, tipo }) {
   </div>;
 }
 
+/** (9-12) ¿Quién lo ha hecho? Él: «que se pueda poner por quién está hecho… el @ del usuario… el pollo lo ha hecho José,
+ *  que no tiene cuenta; cuando tenga, lo podré etiquetar». Yo, alguien del grupo, otra cuenta (buscándola) o un nombre
+ *  suelto. valor = { id } | { nombre } | null. */
+function QuienLoHizo({ valor, onCambio, yo, miembros, usuarios }) {
+  const [otra, setOtra] = useState(false), [q, setQ] = useState(""), [gente, setGente] = useState([]), [extra, setExtra] = useState({});
+  useEffect(() => { if (!otra) return; const t = setTimeout(() => api("gente", { q }).then(r => setGente(r.gente)).catch(() => {}), q ? 350 : 0); return () => clearTimeout(t); }, [q, otra]);
+  const us = { ...usuarios, ...extra, [yo.id]: yo };
+  const fijos = [yo.id, ...miembros.filter(x => x !== yo.id)];
+  const esFijo = valor && valor.id && fijos.includes(valor.id);
+  const poner = (v) => { onCambio(v); setOtra(false); setQ(""); };
+  const nombreDe = (u) => u ? (u.id === yo.id ? "Yo" : u.nombre || "@" + u.usuario) : "";
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {fijos.map(id => { const u = us[id]; if (!u) return null; const on = !!(valor && valor.id === id);
+        return <Chip key={id} on={on} color="#FACC15" onClick={() => poner(on ? null : { id })}><Avatar u={u} tam={20} />{nombreDe(u)}</Chip>; })}
+      {valor && !esFijo && <Chip on color="#FACC15" onClick={() => poner(null)}>{valor.id ? <><Avatar u={us[valor.id]} tam={20} />{nombreDe(us[valor.id]) || "Otra cuenta"}</> : valor.nombre}<Ic n="x" tam={13} /></Chip>}
+      <Chip on={otra} onClick={() => setOtra(!otra)} icono="buscar">Otra persona</Chip>
+    </div>
+    {otra && <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <Entrada value={q} autoFocus placeholder="Nombre o @usuario" autoCapitalize="words" onChange={e => setQ(e.target.value)} />
+      {gente.filter(p => !fijos.includes(p.id)).slice(0, 6).map(p => <button key={p.id} type="button" {...toque(() => { setExtra(x => ({ ...x, [p.id]: p })); poner({ id: p.id }); })}
+        style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", minHeight: 46, borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left", color: "var(--text)", touchAction: "manipulation", width: "100%" }}>
+        <Avatar u={p} tam={30} /><Nombre u={p} tam={14} conUsuario /></button>)}
+      {q.trim().replace(/^@/, "").length >= 2 && <button type="button" {...toque(() => poner({ nombre: q.trim().replace(/^@/, "") }))}
+        style={{ alignSelf: "flex-start", minHeight: 40, padding: "8px 14px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text)", fontWeight: 700, fontSize: 13.5, touchAction: "manipulation" }}>
+        Poner «{q.trim().replace(/^@/, "").slice(0, 30)}» (aún no tiene cuenta)</button>}
+    </div>}
+    <span style={{ fontSize: 12, color: "var(--text-3)", lineHeight: 1.45 }}>Sale en la foto como «Hecho por…» y en su perfil. Si aún no tiene cuenta, pon su nombre; cuando entre, cambia la comida y etiquétalo.</span>
+  </div>;
+}
+
 /** Subir una comida nueva (o cambiar una mía: `comida`). Con `idea` es «Cocinar idea» (8-12): el plato sale de una idea
  *  apuntada, con su nombre, tipo, sitio y grupo ya puestos; al subirlo la idea queda como hecha. */
-export function Subir({ yo, grupos, comida, idea, onCerrar, onHecho }) {
+export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHecho }) {
   const editar = !!comida;
   if (!comida && idea) comida = { _deIdea: true, tipo: idea.tipo, plato: idea.titulo, sitio: idea.sitio, etiquetas: idea.etiquetas || [], ...(idea.grupo_id ? { visibilidad: "grupo", grupo_id: idea.grupo_id } : {}) };
   const ultimoGrupo = (() => { try { return localStorage.getItem("rfo_grupo") || ""; } catch (e) { return ""; } })();
@@ -122,6 +154,7 @@ export function Subir({ yo, grupos, comida, idea, onCerrar, onHecho }) {
   const [visibilidad, setVis] = useState((comida && comida.visibilidad) || (grupos.length ? "grupo" : "todos"));
   const [grupo, setGrupoSel] = useState(comida ? (comida.visibilidad === "yo" ? "" : comida.grupo_id || "") : ((grupos.find(g => g.id === ultimoGrupo) || grupos[0] || {}).id || ""));
   const setGrupo = (g) => { setGrupoSel(g); setVis(v => g ? (v === "yo" ? "grupo" : v) : (v === "grupo" ? "todos" : v)); };
+  const [hechoPor, setHechoPor] = useState(() => comida && comida.hecho_por_id ? { id: comida.hecho_por_id } : comida && comida.hecho_por_nombre ? { nombre: comida.hecho_por_nombre } : null);
   const [cr, setCr] = useState(crInicial);
   const [conNota, setConNota] = useState(!editar);
   const [repetir, setRepetir] = useState(null);
@@ -151,6 +184,7 @@ export function Subir({ yo, grupos, comida, idea, onCerrar, onHecho }) {
       }
       setOcupado("Guardando…");
       const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas, texto, visibilidad, grupo_id: grupoFinal, fotos: listas,
+        hecho_por: tipo === "casa" && hechoPor ? hechoPor : null,
         mi_nota: conNota ? { criterios: cr, repetir } : undefined, idea_id: !editar && idea ? idea.id : undefined });
       if (r.quitadas && r.quitadas.length) borrarFotos(r.quitadas);
       try { if (grupoFinal) localStorage.setItem("rfo_grupo", grupoFinal); } catch (e) {}
@@ -176,6 +210,8 @@ export function Subir({ yo, grupos, comida, idea, onCerrar, onHecho }) {
     <input ref={input} type="file" accept="image/*" multiple style={{ display: "none" }} onChange={e => elegir(e.target.files)} />
     <Seg opciones={TIPOS.map(t => ({ id: t.id, nombre: t.corto || t.nombre, icono: t.id }))} valor={tipo} onCambio={setTipo} />
     <Campo etiqueta="¿Qué es?"><Entrada value={plato} maxLength={80} placeholder="Hamburguesa doble con cheddar" onChange={e => setPlato(e.target.value)} /></Campo>
+    {tipo === "casa" && <Campo etiqueta="¿Quién lo ha hecho? (opcional)"><QuienLoHizo valor={hechoPor} onCambio={setHechoPor} yo={yo} usuarios={usuarios}
+      miembros={(grupos.find(g => g.id === grupo) || { miembros: [] }).miembros} /></Campo>}
     <Campo etiqueta={tipo === "casa" ? "¿Dónde? (opcional)" : "Sitio"}><BuscarSitio valor={sitio} onCambio={setSitio} tipo={tipo} /></Campo>
     <div style={{ display: "grid", gridTemplateColumns: tipo === "casa" ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(0,1fr)", gap: 10 }}>
       <Campo etiqueta="Día"><input type="date" value={fecha} max={hoyISO()} onChange={e => setFecha(e.target.value)} style={{ ...estiloInput, WebkitAppearance: "none", appearance: "none", height: 46 }} /></Campo>
