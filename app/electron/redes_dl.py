@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Convertidor de redes (8-12-2026, MDM › Telepizza Jaén): YouTube, Instagram y TikTok a MP4 o MP3.
+"""Convertidor de redes (8-12-2026, MDM › Telepizza Jaén): YouTube, Instagram y TikTok a MP4 o MP3 (y las fotos de las publicaciones).
 
 Él: «un convertidor para descargarnos vídeos de Instagram y de TikTok, que yo puedo seleccionar de dónde es…
 720, 480, 4K, 1080… y el audio lo mismo… y también YouTube». Lo lanza RandomStudio (main.cjs, «redes-descargar»)
@@ -208,6 +208,126 @@ def bajar_ytdlp(url, red, formato, altura, kbps, destino):
     return info, ruta
 
 
+# ——— (8-12, 4.61.0) PUBLICACIONES CON FOTOS ———
+# Él: «nos vamos a descargar también publicaciones… la intención es descargarte la imagen al completo».
+# yt-dlp lee la publicación entera pero tira las fotos («There is no video in this post» en Instagram, «No video
+# formats found» en las fotos de TikTok). Se escuchan los datos que yt-dlp ya ha bajado (sin iniciar sesión) y se
+# guardan todas las fotos a su tamaño completo, en el orden del carrusel, más los vídeos que lleve y el .txt.
+def _escuchar(clase, metodo, caja):
+    orig = getattr(clase, metodo)
+
+    def espia(self, d, *a, **k):
+        if isinstance(d, dict):
+            caja.setdefault(metodo, d)
+        return orig(self, d, *a, **k)
+    setattr(clase, metodo, espia)
+    return lambda: setattr(clase, metodo, orig)
+
+
+def _mayor(cands, clave_url="url"):
+    cands = [c for c in (cands or []) if isinstance(c, dict) and c.get(clave_url)]
+    if not cands:
+        return None
+    return max(cands, key=lambda c: (c.get("width") or 0) * (c.get("height") or 0))[clave_url]
+
+
+def _fecha_unix(t):
+    try:
+        return time.strftime("%Y%m%d", time.localtime(int(t)))
+    except Exception:
+        return ""
+
+
+def leer_publicacion(url, red):
+    """Lo que trae la publicación: (datos para el .txt, [{"tipo": "foto"|"video", "url"}]). Lista vacía si no hay fotos."""
+    import yt_dlp
+    caja, quitar = {}, []
+    if red == "instagram":
+        from yt_dlp.extractor.instagram import InstagramIE
+        quitar.append(_escuchar(InstagramIE, "_extract_product", caja))
+    else:
+        from yt_dlp.extractor.tiktok import TikTokBaseIE
+        quitar.append(_escuchar(TikTokBaseIE, "_parse_aweme_video_web", caja))
+        quitar.append(_escuchar(TikTokBaseIE, "_parse_aweme_video_app", caja))
+        url = re.sub(r"/photo/", "/video/", url)          # (yt-dlp no conoce los enlaces /photo/)
+    try:
+        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True}) as y:
+            try:
+                y.extract_info(url, download=False)
+            except Exception:
+                pass                                        # (lo normal en una de fotos: yt-dlp no encuentra vídeo)
+    finally:
+        for q in quitar:
+            q()
+    media, datos = [], {}
+    if red == "instagram":
+        p = caja.get("_extract_product") or {}
+        for m in (p.get("carousel_media") or [p]):
+            if not isinstance(m, dict):
+                continue
+            v = _mayor(m.get("video_versions"))
+            f = _mayor((m.get("image_versions2") or {}).get("candidates"))
+            if m.get("media_type") == 2 and v:
+                media.append({"tipo": "video", "url": v})
+            elif f:
+                media.append({"tipo": "foto", "url": f})
+        u = p.get("user") or {}
+        datos = {"id": p.get("code") or p.get("id"), "channel": u.get("username"), "uploader": u.get("full_name"),
+                 "description": (p.get("caption") or {}).get("text") or "", "upload_date": _fecha_unix(p.get("taken_at"))}
+    else:
+        d = caja.get("_parse_aweme_video_web") or {}
+        if d:
+            fotos = [_mayor([{"url": (i.get("imageURL") or {}).get("urlList", [None])[0], "width": i.get("imageWidth"), "height": i.get("imageHeight")}])
+                     for i in ((d.get("imagePost") or {}).get("images") or [])]
+            a, mu = d.get("author") or {}, d.get("music") or {}
+            datos = {"id": d.get("id"), "uploader": a.get("uniqueId"), "channel": a.get("nickname"), "description": d.get("desc") or "",
+                     "upload_date": _fecha_unix(d.get("createTime")), "track": mu.get("title"), "artist": mu.get("authorName")}
+        else:
+            d = caja.get("_parse_aweme_video_app") or {}
+            fotos = [((i.get("display_image") or {}).get("url_list") or [None])[0] for i in ((d.get("image_post_info") or {}).get("images") or [])]
+            a, mu = d.get("author") or {}, d.get("music") or {}
+            datos = {"id": d.get("aweme_id"), "uploader": a.get("unique_id"), "channel": a.get("nickname"), "description": d.get("desc") or "",
+                     "upload_date": _fecha_unix(d.get("create_time")), "track": mu.get("title"), "artist": mu.get("author")}
+        media = [{"tipo": "foto", "url": f} for f in fotos if f]
+    if not any(m["tipo"] == "foto" for m in media):
+        return datos, []
+    datos["webpage_url"] = url
+    datos["title"] = (datos.get("description") or "").split("\n")[0][:120]
+    return datos, media
+
+
+def bajar_publicacion(datos, media, red, destino, h264):
+    """Baja cada foto (y vídeo) de la publicación. Devuelve las rutas en el orden del carrusel."""
+    import yt_dlp
+    base = NOMBRE_RED[red] + " - " + limpio(cuenta_de(datos, red) or "cuenta", 40) + " - " + texto_corto(datos) + " [" + str(datos.get("id") or "publicacion") + "]"
+    rutas, n = [], len(media)
+    with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True}) as y:
+        for i, m in enumerate(media):
+            emitir(evento="estado", texto=("Bajando la foto " if m["tipo"] == "foto" else "Bajando el vídeo ") + f"{i + 1} de {n}…")
+            emitir(evento="progreso", pct=round(i * 100.0 / n, 1))
+            ext = ".mp4" if m["tipo"] == "video" else ".webp" if re.search(r"\.webp(\?|$)", m["url"]) else ".jpg"
+            ruta = os.path.join(destino, base + (f" {i + 1:02d}" if n > 1 else "") + ext)
+            r = y.urlopen(m["url"])
+            with open(ruta + ".part", "wb") as f:
+                while True:
+                    b = r.read(1 << 16)
+                    if not b:
+                        break
+                    f.write(b)
+            os.replace(ruta + ".part", ruta)
+            if m["tipo"] == "video" and h264:
+                a_h264(ruta)
+            rutas.append(ruta)
+    emitir(evento="progreso", pct=100.0)
+    return rutas
+
+
+def resumen_fotos(rutas):
+    f = sum(1 for r in rutas if not r.lower().endswith(".mp4"))
+    v = len(rutas) - f
+    return (f"{f} foto" + ("s" if f != 1 else "")) + (f" y {v} vídeo" + ("s" if v != 1 else "") if v else "")
+
+
 def bajar_youtube_rapido(motor, url, formato, altura, kbps, destino):
     """El motor de 8 conexiones de su Convertidor YT (convertidor.py --cli), reenviando sus eventos."""
     cmd = [sys.executable, motor, "--cli", url, formato, "--altura", str(altura or 2160), "--kbps", str(kbps), "--destino", destino]
@@ -242,7 +362,7 @@ def mensaje_error(e, red):
         if red == "tiktok":
             return "TikTok no deja bajarlo: la cuenta es privada o el vídeo ya no está."
     if "Unsupported URL" in t:
-        return "Ese enlace no es de un vídeo (pega el enlace de la publicación, el reel o el vídeo)."
+        return "Ese enlace no es de un vídeo ni de una publicación (pega el enlace de la publicación, el reel o el vídeo)."
     return re.sub(r"^ERROR:\s*", "", t.splitlines()[-1] if t else "error")[:300]
 
 
@@ -280,7 +400,25 @@ def bajar(args):
                 except Exception:
                     info = {}
         else:
-            info, ruta = bajar_ytdlp(url, red, formato, altura, kbps, destino)
+            # (4.61.0) una publicación (Instagram /p/, TikTok /photo/) puede traer fotos: se miran antes; si yt-dlp dice
+            # que no hay vídeo, también (un enlace corto o /video/ de TikTok puede ser de fotos)
+            if red in ("instagram", "tiktok") and re.search(r"instagram\.com/(?:[^/]+/)?p/|tiktok\.com/@[^/]+/photo/", url, re.I):
+                fin_fotos(url, red, destino, h264, con_texto, formato)
+            try:
+                info, ruta = bajar_ytdlp(url, red, formato, altura, kbps, destino)
+                # (una de fotos de TikTok con música: yt-dlp baja solo la música; si se pidió vídeo, van las fotos)
+                if formato == "mp4" and red in ("instagram", "tiktok") and ruta and os.path.exists(ruta) and not ffprobe_codec(ruta)[0]:
+                    try:
+                        os.remove(ruta)
+                    except OSError:
+                        pass
+                    fin_fotos(url, red, destino, h264, con_texto, formato)
+            except Exception as e:
+                if red in ("instagram", "tiktok") and re.search(r"no video|No video formats", str(e), re.I):
+                    fin_fotos(url, red, destino, h264, con_texto, formato)
+                raise
+    except SystemExit:
+        raise
     except Exception as e:
         emitir(evento="error", mensaje=mensaje_error(e, red))
         sys.exit(1)
@@ -303,6 +441,31 @@ def bajar(args):
         except Exception:
             pass
     emitir(evento="fin", archivos=archivos, ok=True, red=red, titulo=(texto_corto(info) if info else os.path.splitext(os.path.basename(ruta))[0])[:120])
+    sys.exit(0)
+
+
+def fin_fotos(url, red, destino, h264, con_texto, formato):
+    """Si la publicación trae fotos, las baja todas y termina aquí (fin). Si no, vuelve y sigue como un vídeo."""
+    emitir(evento="estado", texto="Mirando si la publicación trae fotos…")
+    datos, media = leer_publicacion(url, red)
+    if not media:
+        return
+    if formato == "mp3":
+        emitir(evento="aviso", texto="Es una publicación de fotos: se bajan las fotos (no tiene audio que sacar)")
+    emitir(evento="marquesina", activa=False)
+    try:
+        rutas = bajar_publicacion(datos, media, red, destino, h264)
+    except Exception as e:
+        emitir(evento="error", mensaje="No se pudieron bajar las fotos: " + mensaje_error(e, red))
+        sys.exit(1)
+    archivos = list(rutas)
+    if con_texto:
+        try:
+            archivos.append(escribir_texto(re.sub(r" 01(\.\w+)$", r"\1", rutas[0]), datos, red, url))
+        except Exception:
+            pass
+    emitir(evento="calidad", texto=resumen_fotos(rutas))
+    emitir(evento="fin", archivos=archivos, ok=True, red=red, fotos=sum(1 for r in rutas if not r.lower().endswith(".mp4")), titulo=texto_corto(datos)[:120])
     sys.exit(0)
 
 

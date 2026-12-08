@@ -36,6 +36,37 @@ Para qué: bajar los vídeos de Telepizza Madrid (u otra cuenta de Telepizza) y 
 - Carpeta por defecto: la «Descargas» del perfil (`E:\A RdeRandom\Perfiles\reachit-telepizzajaen\Descargas`); también
   Brutos del perfil, Descargas de Windows u otra (dentro de `E:\A RdeRandom` o de Descargas).
 
+## Publicaciones con fotos (8-12, 4.61.0)
+Él: «nos vamos a descargar también publicaciones… la intención es descargarte la imagen al completo».
+- yt-dlp lee la publicación pero tira las fotos («There is no video in this post» en Instagram; «No video formats
+  found» o SOLO la música en las de fotos de TikTok). `redes_dl.py › leer_publicacion` escucha los datos que yt-dlp ya
+  bajó (`InstagramIE._extract_product`, `TikTokBaseIE._parse_aweme_video_web/_app`), **sin iniciar sesión**, y
+  `bajar_publicacion` guarda cada foto a su tamaño completo (la candidata más grande) y los vídeos del carrusel, en orden:
+  `<Red> - <cuenta> - <texto> [id] 01.jpg`, `… 02.jpg`… y un solo `.txt`.
+- Cuándo se mira: enlaces de Instagram `/p/` y de TikTok `/photo/` (yt-dlp no conoce `/photo/`: se cambia a `/video/`)
+  ANTES de bajar; y cualquier otro si yt-dlp dice que no hay vídeo o si de un «vídeo» solo sale audio. Con MP3 pedido
+  en una de fotos, baja las fotos y lo avisa. Los reels y vídeos van igual que antes.
+- `calidad` = «N fotos» (o «N fotos y M vídeos»); `fin.fotos` = cuántas.
+- PC → Drive: `convertir_pc.js › subirCopia` sube TODAS (`archivos` en la entrada; `archivo` = la primera, lo que leían
+  las versiones de antes) y borra todas al caducar (`idsDrive`). Miniatura de la primera foto.
+- Móvil: la tarjeta dice «4 fotos», «Bajar al móvil» baja todas y «Guardar las 4 fotos» las comparte de una vez (en
+  el iPhone, «Guardar N imágenes» las mete en Fotos).
+- Probado el 8-12: Instagram `DghVNFgDenD` de @telepizza_es (1 foto, 1080×1350, con su texto); TikTok de fotos de
+  @burgerking_es por `/photo/` (4 fotos 1080×1350) y por `/video/` (7 fotos; antes bajaba solo la música); el reel
+  `DgdHvk1hEKF` sigue saliendo en vídeo. **Sin probar: un carrusel de Instagram** (no encontré uno público).
+
+## La descripción y «Copiar descripción» (8-12, 4.62.0)
+Él: «que salga la descripción literalmente debajo y yo le pueda dar a copiar… vamos a hacer un copia y pega del vídeo
+con descripción incluida».  
+- Cada descarga acabada enseña debajo un recuadro **DESCRIPCIÓN** con el texto tal cual (saltos de línea, emojis y
+  hashtags) y el botón **Copiar descripción** (se pone «Copiada» 2,5 s). Si es larga (>220 letras o >4 líneas) se ve
+  recortada con **Ver entera / Ver menos**. Sin texto: «Esta publicación no tiene descripción».  
+- Sale en: las tarjetas de «Tus descargas» del móvil y de «En Drive para el móvil» del PC (`TarjetaNube`, campo
+  `texto`), y en la cola del PC al acabar cada descarga (`redesExtra(archivos)` lee el .txt → `descripcion`).
+- El texto sale del .txt que ya escribía el motor («Texto de la publicación:» hasta «Música:», máx. 2200 letras).
+  Componente `Descripcion` en `convertidor_redes.jsx`; sustituye al «Copiar texto» de la 4.60.0.
+- Probado a 393×852 en el modo diseño: copia, «Copiada» y despliegue.
+
 ## Límites conocidos
 - **Instagram no deja listar una cuenta entera** sin sesión (yt-dlp tiene ese extractor marcado como roto): se pega el
   enlace de cada reel. Los reels sueltos de cuentas públicas sí bajan sin sesión. Si Instagram corta por muchas
@@ -62,8 +93,8 @@ queda) y **lo bajado en el PC también sube a Drive**.
   Descargas de Telepizza Jaén (`carpetasDe("reachit-telepizzajaen").descargas`, aunque el Studio esté en otro perfil),
   saca una miniatura (fotograma a 360 px) y el texto de la publicación del .txt, y sube el vídeo y la miniatura a Drive
   de la empresa (`RandomStudio/Telepizza Jaén - Convertidos`). El móvil lo ve en «Tus descargas»: **Bajar al móvil** →
-  **Guardar en el móvil** (la hoja de compartir: «Guardar vídeo», o mandarlo a Instagram/TikTok), **Copiar texto**
-  (solo el texto de la publicación), **Original** y **Quitar**. Aviso al móvil «Convertido · Telepizza Jaén».
+  **Guardar en el móvil** (la hoja de compartir: «Guardar vídeo», o mandarlo a Instagram/TikTok), **Original** y
+  **Quitar**; debajo, la **descripción** (ver abajo). Aviso al móvil «Convertido · Telepizza Jaén».
 - **Una cuenta de TikTok** pegada en el móvil: el PC la lee y el móvil enseña la rejilla para elegir; al pedir, la cuenta
   se quita en el MISMO cambio que el pedido (si no, uno pisaba al otro y se perdían los pedidos).
 - **Quién baja**: el «pref» (el que monta ese negocio o cuyo nombre es Ordenador/Sobremesa). Los demás PCs solo si el

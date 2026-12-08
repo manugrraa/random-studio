@@ -605,8 +605,9 @@ function redesAsegurar() {
 async function redesExtra(archivos) {
   const out = { mini: null, texto: "", cuenta: "", mb: 0 };
   const ok = (archivos || []).filter(a => a && redesDestinoValido(a) && fs.existsSync(a));
-  const med = ok.find(a => /\.(mp4|mp3|m4a|webm)$/i.test(a)), txt = ok.find(a => /\.txt$/i.test(a));
-  if (med) out.mb = Math.round(fs.statSync(med).size / 1048576 * 10) / 10;
+  // (4.61.0) una publicación de fotos trae varias: la miniatura sale de la primera y los MB son de todas
+  const medios = ok.filter(a => /\.(mp4|mp3|m4a|webm|jpe?g|png|webp)$/i.test(a)), med = medios[0], txt = ok.find(a => /\.txt$/i.test(a));
+  if (medios.length) out.mb = Math.round(medios.reduce((t, a) => t + fs.statSync(a).size, 0) / 1048576 * 10) / 10;
   if (txt) {
     const t = fs.readFileSync(txt, "utf8");
     // (el texto de la publicación, tal cual, para «Copiar texto» en el móvil; la cuenta, la fecha y la música aparte)
@@ -616,12 +617,13 @@ async function redesExtra(archivos) {
     const pu = t.match(/^Publicado:\s*(.+)$/m); if (pu && pu[1].trim() !== "?") out.publicado = pu[1].trim();
     const mu = t.match(/^Música:\s*(.+)$/m); if (mu) out.musica = mu[1].trim().slice(0, 160);
   }
-  if (med && /\.(mp4|webm)$/i.test(med)) {
+  if (med && /\.(mp4|webm|jpe?g|png|webp)$/i.test(med)) {
+    const foto = /\.(jpe?g|png|webp)$/i.test(med);
     const d = path.join(dataDir(), "redes", "minis");
     fs.mkdirSync(d, { recursive: true });
     const f = path.join(d, path.basename(med).replace(/\.[^.]+$/, "") + ".jpg");
     await new Promise(r => {
-      const p = spawn("ffmpeg", ["-y", "-hide_banner", "-loglevel", "error", "-ss", "1", "-i", med, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "5", f], { windowsHide: true });
+      const p = spawn("ffmpeg", ["-y", "-hide_banner", "-loglevel", "error", ...(foto ? [] : ["-ss", "1"]), "-i", med, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "5", f], { windowsHide: true });
       p.on("close", () => r()); p.on("error", () => r());
     });
     if (fs.existsSync(f)) out.mini = f;
@@ -658,7 +660,7 @@ ipcMain.handle("redes-remoto", async (e, perfil, o) => {
   if (!fin || !(fin.archivos || []).length) return { error: (fe && fe.mensaje) || (r.err ? String(r.err).trim().split("\n").pop().slice(0, 200) : "No se pudo bajar") };
   const avisos = evs.filter(x => x.evento === "aviso").map(x => x.texto).filter(Boolean);
   const cal = evs.filter(x => x.evento === "calidad").map(x => x.texto).pop() || null;
-  return { ok: true, archivos: fin.archivos, titulo: fin.titulo, red: fin.red, aviso: avisos.join(" · ") || null, calidad: cal, ...(await redesExtra(fin.archivos)) };
+  return { ok: true, archivos: fin.archivos, titulo: fin.titulo, red: fin.red, fotos: fin.fotos || 0, aviso: avisos.join(" · ") || null, calidad: cal, ...(await redesExtra(fin.archivos)) };
 });
 ipcMain.handle("redes-remoto-listar", async (e, perfil, o) => {
   if (!PERFILES_REDES.has(perfil)) return { error: "El convertidor es solo del perfil Telepizza Jaén" };
