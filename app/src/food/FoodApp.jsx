@@ -12,7 +12,7 @@
 import React from "react";
 import { api, cacheGuardar, cacheLeer, ENLACE, salir as salirCuenta, borrarFotos } from "./api";
 import { TIPOS, colorNota, desacuerdo, esTop, fmtNota, repetirDe, tipoDe } from "./criterios";
-import { Avatar, EditorAvatar, Nombre } from "./avatar";
+import { Avatar, EditorAvatar, Nombre, Verificado } from "./avatar";
 import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros } from "./ui";
 import { Subir } from "./subir";
 import { FichaComida } from "./comida";
@@ -90,7 +90,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
       {vista === "registro" && <Registro {...comun} />}
       {vista === "grupos" && <Grupos {...comun} recargar={cargar} />}
       {vista === "perfil" && <Perfil {...comun} id={yoU.id} propio onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} esAdmin={esAdmin} />}
-      {vista === "admin" && esAdmin && <Admin dueno={!!yo.dueno} onCambio={cargar} />}
+      {vista === "admin" && esAdmin && <Admin dueno={!!yo.dueno} yoId={yo.usuario.id} onCambio={cargar} />}
     </main>
     <nav className="rfo-abajo">
       {vistas.map(v => <button key={v.id} type="button" className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)} aria-label={v.nombre}>
@@ -462,7 +462,7 @@ function PantallaInicio({ onCerrar }) {
 }
 
 /* ───────────── Admin ───────────── */
-function Admin({ dueno, onCambio }) {
+function Admin({ dueno, yoId, onCambio }) {
   const [r, setR] = useState(null), [gente, setGente] = useState([]), [filtro, setFiltro] = useState("pendiente"), [error, setError] = useState("");
   const cargar = () => Promise.all([api("admin_resumen"), api("admin_lista")]).then(([a, b]) => { setR(a.resumen); setGente(b.usuarios); }).catch(e => setError(e.message));
   useEffect(() => { cargar(); }, []);
@@ -488,9 +488,12 @@ function Admin({ dueno, onCambio }) {
         {u.id === "dueno" ? <span style={{ fontSize: 11.5, fontWeight: 800, color: "#FACC15" }}>Dueño</span> : u.admin && <span style={{ fontSize: 11.5, fontWeight: 800, color: ROJO }}>Admin</span>}
       </div>
       {u.id !== "dueno" && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {u.estado !== "aprobado" && <Boton peque tipo="rojo" onClick={() => hacer("admin_estado", { id: u.id, estado: "aprobado" })}>Aprobar</Boton>}
-        {u.estado !== "rechazado" && <Boton peque tipo="peligro" onClick={() => hacer("admin_estado", { id: u.id, estado: "rechazado" })}>{u.estado === "aprobado" ? "Quitar" : "Rechazar"}</Boton>}
-        {dueno && <Boton peque onClick={() => hacer("admin_verificar", { id: u.id, si: !u.verificado })}>{u.verificado ? "Quitar verificado" : "Verificar"}</Boton>}
+        {u.id !== yoId && u.estado !== "aprobado" && <Boton peque tipo="rojo" onClick={() => hacer("admin_estado", { id: u.id, estado: "aprobado" })}>Aprobar</Boton>}
+        {u.id !== yoId && u.estado !== "rechazado" && <Boton peque tipo="peligro" onClick={() => hacer("admin_estado", { id: u.id, estado: "rechazado" })}>{u.estado === "aprobado" ? "Quitar" : "Rechazar"}</Boton>}
+        {/* (8-12, 4.65.3) él: «en el panel de administrador da la opción de verificar… la insignia, como en RandomFit»: cualquier administrador
+            (a otro administrador, solo Manu); hacer administrador, solo Manu */}
+        {(dueno || !u.admin || u.id === yoId) && <Boton peque onClick={() => hacer("admin_verificar", { id: u.id, si: !u.verificado })}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{!u.verificado && <Verificado tam={15} />}{u.verificado ? "Quitar verificado" : "Verificar"}</span></Boton>}
         {dueno && u.estado === "aprobado" && <Boton peque onClick={() => hacer("admin_hacer", { id: u.id, si: !u.admin })}>{u.admin ? "Quitar admin" : "Hacer admin"}</Boton>}
       </div>}
     </div>)}
