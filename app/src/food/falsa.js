@@ -48,7 +48,7 @@ function resolver(db, yo, accion, b) {
   for (const k of ["solicitudes", "avisos", "seguir"]) if (!db[k]) db[k] = [];
   const err = (m) => { throw Object.assign(new Error(m), { codigo: 400 }); };
   const misGrupos = () => db.grupos.filter(g => db.miembros.some(m => m.grupo_id === g.id && m.usuario_id === yo)).map(g => ({ ...g, miembros: db.miembros.filter(m => m.grupo_id === g.id).map(m => m.usuario_id) }));
-  const puedeVer = (c, gids) => c.usuario_id === yo || c.visibilidad === "todos" || (c.visibilidad === "grupo" && gids.includes(c.grupo_id));
+  const puedeVer = (c, gids) => c.usuario_id === yo || c.hecho_por_id === yo || c.visibilidad === "todos" || (c.visibilidad === "grupo" && gids.includes(c.grupo_id));
   const punt = (c, gs) => { const g = gs.find(x => x.id === c.grupo_id); return [...new Set([c.usuario_id, ...(g && c.visibilidad !== "yo" ? g.miembros : [])])]; };
   const recalcular = (cid) => { const ns = db.notas.filter(n => n.comida_id === cid), c = db.comidas.find(x => x.id === cid); if (!c) return; c.n_notas = ns.length; c.nota_media = ns.length ? Math.round(ns.reduce((s, n) => s + n.nota, 0) / ns.length * 10) / 10 : null; };
   const vestir = (cs, gs) => cs.map(c => { const notas = db.notas.filter(n => n.comida_id === c.id), mia = notas.find(n => n.usuario_id === yo) || null, q = punt(c, gs), toca = q.includes(yo), ciegas = toca && !mia, l = db.likes.filter(x => x.comida_id === c.id);
@@ -116,23 +116,27 @@ function resolver(db, yo, accion, b) {
     case "comidas": case "perfil_de": {
       const gs = misGrupos(), gids = gs.map(g => g.id);
       let cs = db.comidas.filter(c => puedeVer(c, gids));
+      const hechas = accion === "perfil_de" ? vestir(cs.filter(c => c.hecho_por_id === b.id), gs) : null;
       if (accion === "perfil_de") cs = cs.filter(c => c.usuario_id === b.id);
       cs.sort((a, c) => (a.fecha + a.creado < c.fecha + c.creado ? 1 : -1));
       const v = vestir(cs, gs);
       const ss = pendientes(gs);
-      return { comidas: v, grupos: gs, usuarios: usuarios([...v.flatMap(c => c.puntuadores), ...gs.flatMap(g => g.miembros), yo, ...ss.flatMap(s => [s.usuario_id, s.de_id])]),
-        ...(accion === "perfil_de" ? { perfil: db.usuarios[b.id], avisos_activos: db.seguir.some(s => s.usuario_id === yo && s.de_id === b.id) } : { solicitudes: ss, sin_leer: db.avisos.filter(a => a.usuario_id === yo && !a.leido).length }) };
+      return { comidas: v, grupos: gs, usuarios: usuarios([...v.flatMap(c => [...c.puntuadores, c.hecho_por_id]), ...(hechas || []).map(c => c.usuario_id), ...gs.flatMap(g => g.miembros), yo, ...ss.flatMap(s => [s.usuario_id, s.de_id])]),
+        ...(accion === "perfil_de" ? { hechas, perfil: db.usuarios[b.id], avisos_activos: db.seguir.some(s => s.usuario_id === yo && s.de_id === b.id) } : { solicitudes: ss, sin_leer: db.avisos.filter(a => a.usuario_id === yo && !a.leido).length }) };
     }
     case "comida": { const gs = misGrupos(), c = db.comidas.find(x => x.id === b.id); if (!c) err("No existe"); const [v] = vestir([c], gs); const cms = db.comentarios.filter(x => x.comida_id === c.id);
       const cl = db.comLikes || [];
-      return { comida: v, comentarios: cms.map(x => ({ ...x, likes: cl.filter(l => l.cid === x.id).length, megusta: cl.some(l => l.cid === x.id && l.usuario_id === yo) })), usuarios: usuarios([...v.puntuadores, ...cms.map(x => x.usuario_id), v.usuario_id]) }; }
+      return { comida: v, comentarios: cms.map(x => ({ ...x, likes: cl.filter(l => l.cid === x.id).length, megusta: cl.some(l => l.cid === x.id && l.usuario_id === yo) })), usuarios: usuarios([...v.puntuadores, ...cms.map(x => x.usuario_id), v.usuario_id, v.hecho_por_id]) }; }
     case "comida_guardar": {
       if (!b.fotos || !b.fotos.length) err("Falta la foto");
-      let id = b.id; const fila = { usuario_id: yo, grupo_id: b.visibilidad === "yo" ? null : b.grupo_id, visibilidad: b.visibilidad, tipo: b.tipo, plato: b.plato, sitio: b.sitio, fecha: b.fecha, precio: b.precio ? Number(b.precio) : null, etiquetas: b.etiquetas || [], texto: b.texto || null, fotos: b.fotos };
+      const h = b.hecho_por && b.tipo === "casa" ? b.hecho_por : null, antes = b.id && (db.comidas.find(x => x.id === b.id) || {}).hecho_por_id;
+      const hechoPor = b.hecho_por === undefined ? {} : { hecho_por_id: h && h.id ? h.id : null, hecho_por_nombre: h && !h.id ? h.nombre : null };
+      let id = b.id; const fila = { ...hechoPor, usuario_id: yo, grupo_id: b.visibilidad === "yo" ? null : b.grupo_id, visibilidad: b.visibilidad, tipo: b.tipo, plato: b.plato, sitio: b.sitio, fecha: b.fecha, precio: b.precio ? Number(b.precio) : null, etiquetas: b.etiquetas || [], texto: b.texto || null, fotos: b.fotos };
       if (id) Object.assign(db.comidas.find(x => x.id === id), fila); else { id = nuevoId(); db.comidas.push({ id, ...fila, idea_id: b.idea_id || null, creado: new Date().toISOString(), nota_media: null, n_notas: 0 });
         const idea = b.idea_id && db.ideas.find(i => i.id === b.idea_id); if (idea) Object.assign(idea, { comida_id: id, cocinada_por: yo }); }
       if (b.mi_nota) { db.notas = db.notas.filter(n => !(n.comida_id === id && n.usuario_id === yo)); db.notas.push({ comida_id: id, usuario_id: yo, criterios: b.mi_nota.criterios, nota: notaDe(b.mi_nota.criterios, b.tipo), repetir: b.mi_nota.repetir || null }); }
       recalcular(id);
+      if (hechoPor.hecho_por_id && hechoPor.hecho_por_id !== yo && hechoPor.hecho_por_id !== antes) avisar([hechoPor.hecho_por_id], { tipo: "hecho_por", de_id: yo, comida_id: id, texto: fila.plato });
       if (!b.id) { const g = fila.grupo_id && misGrupos().find(x => x.id === fila.grupo_id), del = g ? g.miembros : [];
         if (g) avisar(del, { tipo: "comida_grupo", de_id: yo, comida_id: id, grupo_id: g.id, texto: fila.plato });
         if (fila.visibilidad !== "yo") avisar(db.seguir.filter(s => s.de_id === yo).map(s => s.usuario_id).filter(x => !del.includes(x)), { tipo: "comida_seguido", de_id: yo, comida_id: id, texto: fila.plato }); }

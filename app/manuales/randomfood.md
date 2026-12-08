@@ -112,6 +112,14 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - La tabla es `food_reportes`. Hay un tope de 15 reportes por hora y persona. Archivo: `src/food/reportes.jsx`.
 - **Para mí:** los fallos que manden se leen en Supabase con `select * from food_reportes where estado <> 'resuelto'`.
 
+### Hecho por (9-12, 4.68.0)
+Él: «que se pueda poner por quién está hecho… el @ del usuario… el pollo lo ha hecho José, que no tiene cuenta; cuando tenga, lo podré etiquetar».
+- Solo en comidas **de casa**. Al subir o cambiar: «¿Quién lo ha hecho?» con chips «Yo», la gente del grupo elegido y «Otra persona» (busca una cuenta o pone un nombre suelto: «Poner «José» (aún no tiene cuenta)»).
+- Se guarda en `food_comidas.hecho_por_id` (una cuenta) o `hecho_por_nombre` (sin cuenta). Al pasar a bar o calle se borra.
+- Se ve encima de la foto en Inicio («Hecho por @claudia»), en la ficha (tarjeta amarilla que lleva a su perfil) y en el perfil de quien lo hizo («Lo que ha cocinado», aparte de «Lo que ha subido»; `perfil_de` devuelve `hechas`).
+- Etiquetar a una cuenta le manda un aviso («dice que «plato» lo hiciste tú»). Quien lo cocinó **siempre puede ver ese plato**, aunque sea de un grupo en el que no está o de «Solo yo» (`puedeVer` y el filtro de `comidas`).
+- Para etiquetar a José cuando tenga cuenta: quien la subió le da a «Cambiar» en la comida y lo busca en «Otra persona».
+
 ### Avisos, invitaciones y grupos públicos o privados (9-12, 4.67.0)
 Él: «que haya notificaciones… cuando alguien del grupo sube una foto… cuando haya que puntuar nota… activar las notificaciones para cuando Claudia suba fotos… no puedas meter a la gente en un grupo sin permiso… grupos públicos o privados… permitir solicitudes o no».
 - **La campana** (arriba, con el número de avisos sin leer). Al abrirla se marcan como leídos. Cada aviso lleva a su comida, su grupo o el perfil de quien lo hizo.

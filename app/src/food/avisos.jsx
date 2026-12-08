@@ -38,6 +38,7 @@ function frase(a, us, comidas, grupos) {
     case "aceptado": return <>{quien} te ha aceptado en {g}. Ya estás dentro.</>;
     case "comentario": return <>{quien} ha comentado «{plato}»: {a.texto}</>;
     case "respuesta": return <>{quien} te ha respondido: {a.texto}</>;
+    case "hecho_por": return <>{quien} dice que <b style={{ color: "#FACC15" }}>«{plato}» lo hiciste tú</b>.</>;
     default: return <>{a.texto || "Aviso"}</>;
   }
 }

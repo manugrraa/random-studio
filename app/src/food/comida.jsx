@@ -14,6 +14,22 @@ import { Boton, Chip, Entrada, Foto, Ic, NotaGrande, ROJO, Ventana, euros, fecha
 import { PonerNota } from "./subir";
 const { useState, useEffect, useRef } = React;
 
+/** (9-12) «Hecho por»: la cuenta de quien lo cocinó (con su @) o su nombre si aún no tiene cuenta. `enFoto`: la línea
+ *  corta que va encima de la foto en Inicio. */
+export function HechoPor({ c, us, onPerfil, enFoto }) {
+  if (!c || (!c.hecho_por_id && !c.hecho_por_nombre)) return null;
+  const u = c.hecho_por_id ? us[c.hecho_por_id] : null;
+  const ir = u && onPerfil ? (e) => { if (e) e.stopPropagation(); onPerfil(u.id); } : undefined;
+  if (enFoto) return <div onClick={ir} style={{ fontSize: 13, opacity: .95, display: "flex", alignItems: "center", gap: 5, marginTop: 3, fontWeight: 700 }}>
+    <Ic n="olla" tam={13} />Hecho por {u ? (u.usuario ? "@" + u.usuario : u.nombre) : c.hecho_por_nombre}</div>;
+  return <div onClick={ir} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "rgba(250,204,21,.07)", border: "1px solid rgba(250,204,21,.3)", cursor: ir ? "pointer" : "default" }}>
+    {u ? <Avatar u={u} tam={34} /> : <span style={{ width: 34, height: 34, flex: "none", borderRadius: "50%", background: "var(--card-2, #1c1c20)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, color: "#FACC15" }}>{String(c.hecho_por_nombre || "?").slice(0, 1).toUpperCase()}</span>}
+    <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 12, color: "var(--text-3)" }}>Hecho por</div>
+      {u ? <Nombre u={u} tam={14.5} conUsuario /> : <b style={{ fontSize: 14.5 }}>{c.hecho_por_nombre} <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-3)" }}>(aún sin cuenta)</span></b>}</div>
+    <Ic n="olla" tam={20} color="#FACC15" />
+  </div>;
+}
+
 export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onPerfil }) {
   const [d, setD] = useState(null), [error, setError] = useState(""), [notaAbierta, setNotaAbierta] = useState(false);
   const [foto, setFoto] = useState(0), [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(false), [borrar, setBorrar] = useState(false);
@@ -77,6 +93,7 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
         {c.visibilidad === "todos" && <Chip icono="mundo">Todos</Chip>}
         <span style={{ fontSize: 13, color: "var(--text-3)" }}>{fechaCorta(c.fecha)}{c.precio != null ? " · " + euros(c.precio) : ""}</span>
       </div>
+      <HechoPor c={c} us={us} onPerfil={onPerfil} />
       {c.sitio && <a href={enlaceMapa(c.sitio) || undefined} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text)", textDecoration: "none" }}>
         <Ic n="pin" color={ROJO} /><div style={{ minWidth: 0, flex: 1 }}><div style={{ fontWeight: 800 }}>{c.sitio.nombre}</div>
           {(c.sitio.direccion || c.sitio.ciudad) && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{[c.sitio.direccion, c.sitio.ciudad].filter(Boolean).join(" · ")}</div>}</div>
