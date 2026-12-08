@@ -16,6 +16,7 @@ Nunca se mete en el menú del Studio.
 | La app (pestañas, Inicio, Registro, Grupos, Perfil, Admin, ruleta) | `src/food/FoodApp.jsx` |
 | Subir comida, poner nota, buscar sitio | `src/food/subir.jsx` |
 | Ficha de una comida (fotos, notas, media, comentarios) | `src/food/comida.jsx` |
+| Ideas: lista, ficha, apuntar y el menú del «+» | `src/food/ideas.jsx` |
 | Criterios, pesos, colores y frases de las notas | `src/food/criterios.js` |
 | Avatares Open Peeps y su editor | `src/food/avatar.jsx` |
 | Llamadas al servidor, fotos, caché y sitios | `src/food/api.js` |
@@ -23,7 +24,7 @@ Nunca se mete en el menú del Studio.
 | Simulación para probar sin servidor (solo en desarrollo) | `src/food/falsa.js` |
 | Servidor (todas las acciones) | `rderandom-backend/api/food.js` |
 | Fotos en R2 | `rderandom-backend/cloudflare/food_fotos.mjs` |
-| Tablas | Supabase, `food_*` (RLS activado y sin políticas: solo el servidor lee y escribe) |
+| Tablas | Supabase, `food_*` (también `food_ideas`, y `food_comidas.idea_id`) (RLS activado y sin políticas: solo el servidor lee y escribe) |
 | Iconos | `python tools/iconos_apps.py D food` crea `food-180/192/512.png` y `build/food.ico` |
 | Página del móvil | `tools/publicar.mjs` crea `food.html`, que usa `food.webmanifest` |
 
@@ -79,6 +80,21 @@ Se elige al subir cada comida: «Mi grupo», «Todos» o «Solo yo».
 - «Estoy aquí» busca con Overpass los locales a menos de 150 m.
 - Cada sitio enlaza a la búsqueda de Google Maps.
 
+### Ideas (8-12, 4.64.0)
+Platos para cocinar o probar algún día: una captura, el enlace de un reel de Instagram, un sitio.
+- **Dónde van.** Las personales salen en tu Perfil («Tus ideas») y solo las ves tú. Las de un grupo salen en la ficha del grupo («Ideas del grupo»): las ve todo el grupo y cualquiera puede cocinarlas.
+- **Cómo se apuntan.** Con el «+» de abajo, que ahora pregunta «Subir una comida» o «Apuntar una idea», o con el botón «Apuntar idea» de cada lista.
+- **Qué llevan.** Hasta 4 fotos (opcional), el nombre, para qué es (Cocinar, Bar o Calle), el sitio si es fuera, y una descripción. Los enlaces de la descripción se pueden tocar. El botón «Pegar lo copiado» trae lo que tengas copiado.
+- **«Cocinar idea»** (o «Ir a probarla» si es de bar o calle). Abre Subir con el nombre, el tipo, el sitio y el grupo ya puestos. Pones la foto de cómo ha quedado y tu nota. La comida guarda `idea_id`, y la idea queda hecha (`comida_id`, `cocinada_por`) con un check y la nota.
+- **Si se borra la comida,** la idea vuelve a «Por hacer» (`on delete set null`).
+- **Acciones del servidor:** `ideas`, `idea_guardar` e `idea_borrar`. Además, `comida_guardar` acepta `idea_id`.
+
+### Avatares (galería, 4.64.0)
+- El editor se abre en «Galería»: 24 caricaturas Open Peeps variadas (`avatarVariado`).
+- «Otros» saca 24 nuevas y «Más avatares» añade 24 más, hasta 120.
+- Se elige una y se retoca en las demás pestañas (Peinado, Cara, Barba, Gafas, Piel, Pelo, Ropa y Fondo).
+- Las rejillas llevan `gridAutoRows: "max-content"`. Sin eso, una rejilla con alto máximo aplasta las filas y las caras se montan.
+
 ## Probar sin servidor
 - `http://localhost:5198/?foodfalsa=1#food` entra como Manu.
 - Añade `&como=claudia` para ser Claudia, o `&como=nuevo` para alguien que acaba de entrar.
@@ -105,7 +121,6 @@ Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier 
 
 ## Siguientes fases (ideas aceptadas en el plan)
 - Mapa con los sitios.
-- Lista «Queremos probar».
 - Recetas que mejoran con el tiempo (la nota de cada vez).
 - «Compatibilidad» entre dos personas: en qué coincidís.
 - Avisos (push) cuando alguien sube algo a tu grupo.

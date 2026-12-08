@@ -58,7 +58,7 @@ export function PonerNota({ comida, mia, onCerrar, onHecho }) {
 }
 
 /** El buscador de sitios. */
-function BuscarSitio({ valor, onCambio, tipo }) {
+export function BuscarSitio({ valor, onCambio, tipo }) {
   const [texto, setTexto] = useState(""), [res, setRes] = useState([]), [estado, setEstado] = useState(""), [cerca, setCerca] = useState(null);
   const t = useRef(null);
   useEffect(() => {
@@ -99,12 +99,15 @@ function BuscarSitio({ valor, onCambio, tipo }) {
   </div>;
 }
 
-/** Subir una comida nueva (o cambiar una mía: `comida`). */
-export function Subir({ yo, grupos, comida, onCerrar, onHecho }) {
+/** Subir una comida nueva (o cambiar una mía: `comida`). Con `idea` es «Cocinar idea» (8-12): el plato sale de una idea
+ *  apuntada, con su nombre, tipo, sitio y grupo ya puestos; al subirlo la idea queda como hecha. */
+export function Subir({ yo, grupos, comida, idea, onCerrar, onHecho }) {
   const editar = !!comida;
+  if (!comida && idea) comida = { _deIdea: true, tipo: idea.tipo, plato: idea.titulo, sitio: idea.sitio, etiquetas: idea.etiquetas || [], ...(idea.grupo_id ? { visibilidad: "grupo", grupo_id: idea.grupo_id } : {}) };
   const ultimoGrupo = (() => { try { return localStorage.getItem("rfo_grupo") || ""; } catch (e) { return ""; } })();
   const [fotos, setFotos] = useState(() => (comida && comida.fotos) || []);
   const [tipo, setTipo] = useState((comida && comida.tipo) || "bar");
+  const [crInicial] = useState(() => criteriosIniciales((comida && comida.tipo) || "bar"));
   const [plato, setPlato] = useState((comida && comida.plato) || "");
   const [sitio, setSitio] = useState((comida && comida.sitio) || null);
   const [fecha, setFecha] = useState((comida && comida.fecha) || hoyISO());
@@ -113,7 +116,7 @@ export function Subir({ yo, grupos, comida, onCerrar, onHecho }) {
   const [texto, setTexto] = useState((comida && comida.texto) || "");
   const [visibilidad, setVis] = useState((comida && comida.visibilidad) || (grupos.length ? "grupo" : "todos"));
   const [grupo, setGrupo] = useState((comida && comida.grupo_id) || (grupos.find(g => g.id === ultimoGrupo) || grupos[0] || {}).id || "");
-  const [cr, setCr] = useState(() => criteriosIniciales("bar"));
+  const [cr, setCr] = useState(crInicial);
   const [conNota, setConNota] = useState(!editar);
   const [repetir, setRepetir] = useState(null);
   const [nueva, setNueva] = useState("");
@@ -141,15 +144,19 @@ export function Subir({ yo, grupos, comida, onCerrar, onHecho }) {
       }
       setOcupado("Guardando…");
       const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas, texto, visibilidad, grupo_id: visibilidad === "grupo" ? grupo : null, fotos: listas,
-        mi_nota: conNota ? { criterios: cr, repetir } : undefined });
+        mi_nota: conNota ? { criterios: cr, repetir } : undefined, idea_id: !editar && idea ? idea.id : undefined });
       if (r.quitadas && r.quitadas.length) borrarFotos(r.quitadas);
       try { if (visibilidad === "grupo") localStorage.setItem("rfo_grupo", grupo); } catch (e) {}
       onHecho(r.id);
     } catch (e) { setError(e.message || String(e)); setOcupado(""); }
   };
   const tags = [...new Set([...ETIQUETAS, ...etiquetas])];
-  return <Ventana titulo={editar ? "Cambiar la comida" : "Nueva comida"} onCerrar={() => { if (!ocupado) onCerrar(); }} ancho={560}
+  return <Ventana titulo={editar ? "Cambiar la comida" : idea ? "Cocinar idea" : "Nueva comida"} onCerrar={() => { if (!ocupado) onCerrar(); }} ancho={560}
     pie={<><Boton onClick={onCerrar} disabled={!!ocupado} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={!!ocupado} onClick={subir} style={{ flex: 2 }}>{ocupado || (editar ? "Guardar" : "Subir")}</Boton></>}>
+    {idea && !editar && <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 12, background: "rgba(250,204,21,.08)", border: "1px solid rgba(250,204,21,.3)" }}>
+      {idea.fotos && idea.fotos[0] ? <Foto foto={idea.fotos[0]} peque style={{ width: 42, height: 42, borderRadius: 9, flex: "none" }} /> : <Ic n="idea" tam={22} color="#FACC15" />}
+      <span style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.4 }}>Sube la foto de <b style={{ color: "var(--text)" }}>cómo os ha quedado</b> y ponle nota. La idea quedará como hecha.</span>
+    </div>}
     <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
       {fotos.map((f, i) => <div key={f.id} style={{ position: "relative", aspectRatio: "1", borderRadius: 12, overflow: "hidden" }}>
         <Foto foto={f} peque style={{ width: "100%", height: "100%" }} />
