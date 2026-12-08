@@ -19,6 +19,7 @@ import { iniciarIdeasFondo } from "./ideas_nube";
 import { iniciarYtFondo } from "./programar_historias";   // (3-12) subir a YouTube lo pedido desde el móvil, avisos   // (1-12) las ideas con la nube también de fondo (para el móvil)
 import { iniciarChecklists } from "./checklists";   // (30-11) el buzón de checklist.py
 import { iniciarMovilPC } from "./movil_pc";
+import { iniciarConvertirPC } from "./convertir_pc";
 const PruebaMovil = import.meta.env.DEV ? React.lazy(() => import("./editor_movil/prueba_dev")) : null;   // (6-12, 4.48.0) el RandomEditor en el móvil: el PC publica, aplica y exporta
 import { iniciarSalida } from "./salida_drive";   // (30-11) los terminados de un negocio, a su carpeta de Drive   // (29-11) ReachIt: el montador de la cola (solo trabaja en el PC marcado)
 
@@ -141,7 +142,7 @@ function Inicio() {
     comprobarAcceso().then(r => {
       // v3.40.1: las historias siguen en marcha en cualquier perfil (y en esta pantalla): el escritorio publica su estado,
       // recoge órdenes y coge pedidos desde que se abre, con la sesión de RandomHistorias
-      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash && !esFit) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); iniciarChecklists(); iniciarIdeasFondo(); iniciarYtFondo(); iniciarMovilPC(); }
+      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash && !esFit) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); iniciarChecklists(); iniciarIdeasFondo(); iniciarYtFondo(); iniciarMovilPC(); iniciarConvertirPC(); }
       const auto = r.auto || (vueltaGoogle && (r.lista || []).find(p => p.activo && p.id === localStorage.getItem("rs_perfil")) || {}).id;
       if (!r.bloqueado && auto && !codigoEntrar) entrarEnPerfil(auto).then(() => { setPerfil(auto); setEstado(r); });
       else setEstado(r);
@@ -150,7 +151,7 @@ function Inicio() {
   // solo en desarrollo (vite): ?editormovil=1 abre el RandomEditor del móvil con un proyecto de prueba servido en local
   if (PruebaMovil && q.get("editormovil")) return <React.Suspense fallback={null}><PruebaMovil/></React.Suspense>;
   // solo en desarrollo (vite): ?diseno=1 abre la app sin cuenta para revisar la interfaz; no existe en la versión publicada
-  if (import.meta.env.DEV && q.get("diseno")) return <App/>;
+  if (import.meta.env.DEV && q.get("diseno")) { if (q.get("perfil") && !esChat) usarPerfilPuesto(q.get("perfil")); return <App/>; }   // (&perfil=<id> para ver un perfil)
   if (estado === null) return null;
   if (estado.bloqueado) return <PantallaBloqueo ip={estado.ip}/>;
   // el aviso de versión nueva también en la pantalla de cuentas (encima de todo)

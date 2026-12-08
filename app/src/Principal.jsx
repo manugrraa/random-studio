@@ -887,7 +887,8 @@ export function App() {
     {id:"ranking", soloPC:true, desc:"Qué Short subir primero", label:"Ranking de Shorts", icon:Icons.chart, primary:true, grupo:"produccion", pc:true},
     {id:"historias", desc:"De la idea al Short, con Claude", label:"RandomHistorias", icon:Icons.camera, primary:true, grupo:"produccion"},
     // (8-12, 4.58.0) en MDM › Telepizza Jaén el convertidor baja también Instagram y TikTok (convertidor_redes.jsx; solo ese perfil)
-    {id:"convertidor", soloPC:true, desc: perfilDeAhora() === "reachit-telepizzajaen" ? "YouTube, Instagram y TikTok" : "YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
+    // (8-12, 4.60.0) en Telepizza Jaén también en el móvil: lo pide ahí y lo baja el Ordenador (convertir_nube.js)
+    {id:"convertidor", soloPC: perfilDeAhora() !== "reachit-telepizzajaen", desc: perfilDeAhora() === "reachit-telepizzajaen" ? "YouTube, Instagram y TikTok" : "YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
     {id:"randomchat", soloPC:true, desc:"El chat de los directos, en su propia ventana", label:"RandomChat", icon:Icons.chat, grupo:"produccion", pc:true},
     {id:"agent", desc:"Plantillas para Claude", label:"Agente", icon:Icons.sparkles, grupo:"asistente"},
     // (30-11, 4.22.0) una checklist por apartado (RandomHistorias, RandomCash, RandomStudio…), la misma en todos los perfiles y el móvil

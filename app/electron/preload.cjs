@@ -78,6 +78,17 @@ contextBridge.exposeInMainWorld("studioFS", {
     ipcRenderer.on("redes-progreso", h);
     return () => ipcRenderer.removeListener("redes-progreso", h);
   },
+  // 4.60.0: convertir desde el móvil (lo baja el PC y lo sube a Drive)
+  redesRemoto: (perfil, o) => ipcRenderer.invoke("redes-remoto", perfil, o),
+  redesRemotoListar: (perfil, o) => ipcRenderer.invoke("redes-remoto-listar", perfil, o),
+  redesExtra: (archivos) => ipcRenderer.invoke("redes-extra", archivos),
+  redesDriveSubir: (token, ruta, nombrePerfil) => ipcRenderer.invoke("redes-drive-subir", token, ruta, nombrePerfil),
+  redesDriveBorrar: (token, id) => ipcRenderer.invoke("redes-drive-borrar", token, id),
+  onRedesRemotoProgreso: (cb) => {
+    const h = (e, d) => cb(d);
+    ipcRenderer.on("redes-remoto-progreso", h);
+    return () => ipcRenderer.removeListener("redes-remoto-progreso", h);
+  },
   // Convertidor YT dentro de Studio (v3.4)
   ytDestinos: () => ipcRenderer.invoke("yt-destinos"),
   ytDescargar: (o) => ipcRenderer.invoke("yt-descargar", o),

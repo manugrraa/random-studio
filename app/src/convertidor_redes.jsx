@@ -1,6 +1,7 @@
 import React from "react";
 const { useState, useEffect, useRef } = React;
 import { boton } from "./clon";
+import * as C from "./convertir_nube";
 
 /* ============================ CONVERTIDOR DE REDES (8-12, 4.58.0) ============================
    Solo en el perfil MDM › Telepizza Jaén. Él: «un convertidor para descargarnos vídeos de Instagram y de TikTok, que yo
@@ -13,11 +14,8 @@ const COLOR = { youtube: "#ef4444", instagram: "#e879f9", tiktok: "#22d3ee" };
 const NOMBRE = { youtube: "YouTube", instagram: "Instagram", tiktok: "TikTok" };
 const CALIDADES = [[0, "La máxima que haya"], [2160, "2160p (4K)"], [1440, "1440p (2K)"], [1080, "1080p (Full HD)"], [720, "720p (HD)"], [480, "480p"], [360, "360p"]];
 const KBPS = [320, 256, 192, 128];
-const RX = { youtube: /^https?:\/\/([a-z0-9-]+\.)?(youtube\.com|youtu\.be)\//i, instagram: /^https?:\/\/([a-z0-9-]+\.)?(instagram\.com|instagr\.am)\//i, tiktok: /^https?:\/\/([a-z0-9-]+\.)?tiktok\.com\//i };
-export const redDe = (u) => Object.keys(RX).find(r => RX[r].test(u)) || null;
-// una cuenta (no un vídeo suelto): TikTok @usuario sin /video/, o un canal o lista de YouTube
-export const esCuenta = (u) => (/tiktok\.com\/@[^/?#]+\/?(\?|#|$)/i.test(u)) || /youtube\.com\/(@[^/?#]+|channel\/|c\/|user\/|playlist\?)/i.test(u) && !/watch\?|shorts\//i.test(u)
-  || /instagram\.com\/(?!(p|reel|reels|tv|stories)\/)[^/?#]+\/?(reels\/?)?(\?|#|$)/i.test(u);
+export { redDe, esCuenta } from "./convertir_nube";
+import { redDe, esCuenta } from "./convertir_nube";
 
 const ls = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -45,13 +43,19 @@ export function ConvertidorRedesView({ toast }) {
   const colaRef = useRef([]); colaRef.current = cola;
   const activaRef = useRef(false); activaRef.current = activa;
   const finRef = useRef({});   // {fin, error} de la descarga en marcha
+  // (4.60.0) lo bajado aquí también sube una copia a Drive para el móvil; y debajo, la lista de la nube
+  const [aDrive, setADrive] = useState(() => ls("rds_redes_drive", "1") === "1");
+  const aDriveRef = useRef(aDrive); aDriveRef.current = aDrive;
+  const nube = useConvNube(enPC);
+  const nubeRef = useRef(nube); nubeRef.current = nube;
 
   useEffect(() => { lsSet("rds_redes_red", red); lsSet("rds_redes_formato", formato); lsSet("rds_redes_altura", String(altura)); lsSet("rds_redes_kbps", String(kbps));
-    lsSet("rds_redes_h264", h264 ? "1" : "0"); lsSet("rds_redes_texto", conTexto ? "1" : "0"); if (destino) lsSet("rds_redes_destino", destino); }, [red, formato, altura, kbps, h264, conTexto, destino]);
+    lsSet("rds_redes_h264", h264 ? "1" : "0"); lsSet("rds_redes_texto", conTexto ? "1" : "0"); lsSet("rds_redes_drive", aDrive ? "1" : "0"); if (destino) lsSet("rds_redes_destino", destino); }, [red, formato, altura, kbps, h264, conTexto, destino, aDrive]);
   useEffect(() => { if (enPC) window.studioFS.redesDestinos().then(d => { setDestinos(d || []); if (!destino && d && d[0]) setDestino(d[0][1]); }); }, []);
 
   const actual = () => colaRef.current.findIndex(x => x.estado === "bajando");
   const cambiar = (i, c) => setCola(q => q.map((x, k) => k === i ? { ...x, ...c } : x));
+  const cambiarUid = (uid, c) => setCola(q => q.map(x => x.uid === uid ? { ...x, ...c } : x));
   const siguiente = async () => {
     const q = colaRef.current;
     const i = q.findIndex(x => x.estado === "espera");
@@ -80,13 +84,20 @@ export function ConvertidorRedesView({ toast }) {
         cambiar(i, { ...(f ? { archivos: f.archivos, titulo: f.titulo } : {}),
           estado: ok ? "hecho" : (ev.codigo === 1 && !x.error ? "cancelado" : "error"), error: ok ? null : x.error || (ev.error ? ev.error.slice(-200) : "cancelado") });
         if (ok) toast && toast("Descargado: " + (x.titulo || (x.archivos[0] || "").split(/[\\/]/).pop()));
+        if (ok && aDriveRef.current) {
+          const uid = x.uid;
+          cambiarUid(uid, { drive: "subiendo" });
+          import("./convertir_pc").then(m => m.copiaParaMovil(x.archivos, { url: x.url, red: x.red, formato: x.formato, altura: x.altura, kbps: x.kbps, titulo: x.titulo }))
+            .then(r => { cambiarUid(uid, { drive: r && r.ok ? "ok" : "error", driveError: r && r.error }); nubeRef.current.refrescar(true); })
+            .catch(e => cambiarUid(uid, { drive: "error", driveError: e.message }));
+        }
         setTimeout(siguiente, 50);
       }
     });
   }, []);
 
   const meter = (urls) => {
-    setCola(q => [...q, ...urls.map(url => ({ url, red: redDe(url), redElegida: red, formato, altura, kbps, h264, conTexto, destino, estado: "espera", texto: "En cola", pct: 0 }))]);
+    setCola(q => [...q, ...urls.map(url => ({ uid: Math.random().toString(36).slice(2), url, red: redDe(url), redElegida: red, formato, altura, kbps, h264, conTexto, destino, estado: "espera", texto: "En cola", pct: 0 }))]);
     if (!activaRef.current) { setActiva(true); setTimeout(siguiente, 50); }
   };
   const anadir = () => {
@@ -106,8 +117,7 @@ export function ConvertidorRedesView({ toast }) {
     setCuenta({ ...r, url, elegidos: new Set() });
   };
 
-  if (!enPC) return <div className="fade-in"><h2 className="titulo-vista" style={{ fontSize: 20, fontWeight: 700, marginBottom: 12 }}>Convertidor</h2>
-    <div style={{ padding: "18px 20px", border: "1px dashed var(--border)", borderRadius: 14, color: "var(--text-2)", fontSize: 13.5 }}>El convertidor funciona en el PC: ábrelo desde RandomStudio de escritorio.</div></div>;
+  if (!enPC) return <ConvertidorMovil toast={toast} />;
 
   const sel = { fontSize: 13, padding: "8px 10px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" };
   const grupo = (lista, valor, poner) => (
@@ -154,6 +164,7 @@ export function ConvertidorRedesView({ toast }) {
       <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
         {formato === "mp4" && casilla(h264, setH264, "Pasar a H.264 (se abre en cualquier sitio)", "Instagram y TikTok dan el 1080p en VP9 o H.265: muchos programas y el RandomEditor no los abren bien")}
         {casilla(conTexto, setConTexto, "Guardar el texto de la publicación (.txt)", "Cuenta, fecha, enlace, el texto y la música, para volver a publicarlo")}
+        {casilla(aDrive, setADrive, "Subir una copia a Drive para el móvil", "Para guardarla o compartirla desde el móvil; la copia de Drive se borra a los 30 días")}
       </div>
       <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Instagram y TikTok llegan como mucho a 1080p: si eliges 4K, baja la máxima que haya y te lo dice. Instagram no deja ver una cuenta entera: pega el enlace de cada reel.</div>
 
@@ -178,10 +189,21 @@ export function ConvertidorRedesView({ toast }) {
               {x.estado === "error" ? "No se pudo: " + (x.error || "error desconocido") : x.estado === "cancelado" ? "Cancelado" : x.estado === "hecho" ? "Listo" + (x.archivos.length > 1 ? " (con su .txt)" : "") : x.texto}
             </div>
             {x.aviso && <div style={{ fontSize: 12, color: "var(--gold)" }}>{x.aviso}</div>}
+            {x.drive && <div style={{ fontSize: 12, color: x.drive === "error" ? "var(--red)" : x.drive === "ok" ? "#4ade80" : "var(--text-3)" }}>
+              {x.drive === "ok" ? "Copia en Drive para el móvil" : x.drive === "subiendo" ? "Subiendo la copia a Drive para el móvil…" : "No se pudo subir la copia a Drive: " + (x.driveError || "error")}</div>}
             {x.estado === "bajando" && <div style={{ height: 5, borderRadius: 3, background: "var(--border)", overflow: "hidden" }}>
               <div style={{ height: "100%", width: (x.marquesina ? 100 : x.pct || 0) + "%", background: "var(--gold)", opacity: x.marquesina ? .5 : 1, transition: "width .3s" }} /></div>}
           </div>
         ))}
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 760 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <h3 style={{ fontSize: 15, fontWeight: 700, margin: 0 }}>En Drive para el móvil</h3>
+          <EstadoPC vivo={nube.vivo} />
+        </div>
+        <div style={{ fontSize: 12, color: "var(--text-3)" }}>Lo pedido desde el móvil (lo baja el Ordenador a sus Descargas de Telepizza Jaén) y lo bajado aquí. Drive borra cada copia a los 30 días; la del disco se queda.</div>
+        <ListaNube nube={nube} enPC={true} toast={toast} meter={meter} />
       </div>
     </div>
   );
@@ -206,7 +228,7 @@ function ListaCuenta({ cuenta, setCuenta, meter }) {
           style={{ ...boton(true), padding: "5px 12px", fontSize: 12, opacity: el.size ? 1 : .5 }}>Descargar {el.size || ""}</button>
         <button onClick={() => setCuenta(null)} title="Cerrar" style={{ fontSize: 12, color: "var(--text-3)" }}>✕</button>
       </div>
-      <div className="rs-rejilla-redes" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))", gap: 10, maxHeight: 460, overflowY: "auto" }}>
+      <div className="rs-rejilla-redes" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 10, maxHeight: 460, overflowY: "auto" }}>
         {cuenta.entradas.map(e => {
           const on = el.has(e.url);
           return (
@@ -221,5 +243,224 @@ function ListaCuenta({ cuenta, setCuenta, meter }) {
             </button>);
         })}
       </div>
+    </div>);
+}
+
+/* ============================ (8-12, 4.60.0) DESDE EL MÓVIL ============================
+   El móvil pide; lo baja el Ordenador (o el portátil si está apagado) y sube una copia a Drive; aquí se ve, se guarda en
+   el móvil o se comparte, y se copia el texto de la publicación. En el PC la misma lista sale debajo del convertidor.
+   Ver src/convertir_nube.js (la nube) y src/convertir_pc.js (lo que hace el PC). */
+const EN_MARCHA = ["pendiente", "bajando", "subiendo"];
+const fechaCorta = (iso) => { try { const d = new Date(iso); return d.getDate() + "/" + (d.getMonth() + 1); } catch (e) { return ""; } };
+async function copiarTexto(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+  try { const a = document.createElement("textarea"); a.value = t; a.style.position = "fixed"; a.style.opacity = "0"; document.body.appendChild(a); a.select(); const ok = document.execCommand("copy"); a.remove(); return ok; } catch (e) { return false; }
+}
+
+/** La lista de la nube: se pregunta solo la hora del último cambio (cada 4 s si algo se está bajando, si no cada 30 s)
+ *  y se baja entera solo si cambió (la base de datos tiene un tope de tráfico). */
+function useConvNube(activo) {
+  const perfil = C.PERFIL_CONVERTIR;
+  const [d, setD] = useState(null);
+  const [vivo, setVivo] = useState(null);
+  const [err, setErr] = useState(null);
+  const fRef = useRef({ conv: null, vivo: null });
+  const dRef = useRef(null); dRef.current = d;
+  const enMarcha = () => !!(dRef.current && Object.values(dRef.current.items || {}).some(it => !it.quitar && EN_MARCHA.includes(it.estado)));
+  const refrescar = async (forzar) => {
+    try {
+      const [fc, fv] = await Promise.all([C.fechaConv(perfil), C.fechaVivo(perfil)]);
+      if (forzar || fc !== fRef.current.conv) { const x = await C.leerConv(perfil); fRef.current.conv = fc; setD(x); }
+      if (forzar || fv !== fRef.current.vivo) { const v = await C.leerVivo(perfil); fRef.current.vivo = fv; setVivo(v); }
+      setErr(null);
+    } catch (e) { setErr((e && e.message) || String(e)); }
+  };
+  useEffect(() => {
+    if (!activo) return;
+    let t = null, sigue = true;
+    const ciclo = async () => { if (!sigue) return; if (document.visibilityState === "visible") await refrescar(false); if (sigue) t = setTimeout(ciclo, enMarcha() ? 4000 : 30000); };
+    refrescar(true).then(() => { if (sigue) t = setTimeout(ciclo, 4000); });
+    const vis = () => { if (document.visibilityState === "visible") refrescar(false); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { sigue = false; clearTimeout(t); document.removeEventListener("visibilitychange", vis); };
+  }, [activo]);
+  return { d, vivo, err, refrescar, setD };
+}
+
+function EstadoPC({ vivo }) {
+  if (!vivo) return null;
+  const pcs = C.pcsVivos(vivo), p = pcs.find(x => x.pref) || pcs[0];
+  return <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: p ? "var(--text-2)" : "var(--gold)" }}>
+    <i style={{ width: 8, height: 8, borderRadius: 4, flex: "none", background: p ? "#4ade80" : "var(--text-3)" }} />
+    {p ? <span>Lo baja <b>{p.nombre}</b> (encendido)</span> : <span>Ningún PC encendido: lo bajará en cuanto se abra el Studio en uno</span>}
+  </div>;
+}
+
+/** Una descarga de la lista de la nube. */
+function TarjetaNube({ it, prog, enPC, quitar, reintentar, toast }) {
+  const [mini, setMini] = useState(null);
+  const [blob, setBlob] = useState(null);
+  const [baja, setBaja] = useState(null);       // % mientras se baja al móvil
+  useEffect(() => { let ok = true; if (it.mini) import("./editor_movil/medios_movil").then(M => M.urlDe(it.mini, "conv-" + it.mini + ".jpg")).then(u => ok && setMini(u)).catch(() => {}); return () => { ok = false; }; }, [it.mini]);
+  const red = it.red && it.red !== "auto" ? it.red : redDe(it.url);
+  const a = it.archivo, esAudio = a ? /^(mp3|m4a)$/.test(a.tipo) : it.formato === "mp3" && it.tipo !== "cuenta";
+  const tipo = esAudio ? "audio/mpeg" : "video/mp4";
+  const p = prog || {};
+  const frac = it.estado === "listo" ? 1 : p.frac || 0;
+  const bajarAlMovil = async () => {
+    setBaja(0);
+    try {
+      const M = await import("./editor_movil/medios_movil");
+      const b = await M.bajarDeDrive(a.drive, a.nombre, (n, t) => setBaja(t ? Math.round(n / t * 100) : null));
+      setBlob(new Blob([b], { type: tipo }));
+    } catch (e) { toast && toast((e && e.message) || String(e)); }
+    finally { setBaja(null); }
+  };
+  const guardar = async () => {
+    const f = new File([blob], a.nombre, { type: tipo });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: it.titulo || a.nombre }); return; }
+    } catch (e) { if (e && e.name === "AbortError") return; }
+    const l = document.createElement("a"); l.href = URL.createObjectURL(f); l.download = f.name; document.body.appendChild(l); l.click(); l.remove();
+    toast && toast("Descargado");
+  };
+  const btn = { ...boton(false), padding: "7px 11px", fontSize: 12.5 };
+  return (
+    <div style={{ display: "flex", gap: 12, padding: 10, border: "1px solid var(--border)", borderRadius: 12, background: "var(--bg-2)" }}>
+      <div style={{ width: 62, flex: "none", aspectRatio: esAudio ? "1 / 1" : "9 / 16", borderRadius: 8, overflow: "hidden", background: "var(--border)", alignSelf: "flex-start", display: "grid", placeItems: "center", color: "var(--text-3)", fontSize: 11, fontWeight: 800 }}>
+        {mini ? <img src={mini} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : esAudio ? "MP3" : null}
+      </div>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 5 }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <Pastilla red={red} />
+          <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: "var(--border)", color: "var(--text-2)" }}>
+            {it.tipo === "cuenta" ? "Cuenta" : it.formato === "mp3" ? "MP3 " + it.kbps : "MP4 " + (it.calidad || (it.altura ? it.altura + "p" : "máxima"))}</span>
+          {it.de === "pc" && <span style={{ fontSize: 11, color: "var(--text-3)" }}>bajado en el PC</span>}
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{it.titulo || it.url}</div>
+        {(it.cuenta || it.publicado) && <div style={{ fontSize: 11.5, color: "var(--text-3)", overflowWrap: "anywhere" }}>{[it.cuenta, it.publicado].filter(Boolean).join(" · ")}</div>}
+        {it.estado === "pendiente" && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Pedido. Esperando a que el PC empiece…</div>}
+        {(it.estado === "bajando" || it.estado === "subiendo") && <>
+          <div style={{ fontSize: 12, color: "var(--text-3)" }}>{(p.paso || "Bajando") + (it.por ? " en " + it.por.nombre : "")}{frac ? " · " + Math.round(frac * 100) + " %" : ""}</div>
+          <div style={{ height: 5, borderRadius: 3, background: "var(--border)", overflow: "hidden" }}><div style={{ height: "100%", width: Math.max(4, Math.round(frac * 100)) + "%", background: "var(--gold)", transition: "width .4s" }} /></div>
+        </>}
+        {it.estado === "error" && <div style={{ fontSize: 12, color: "var(--red)", overflowWrap: "anywhere" }}>No se pudo: {it.error || "error desconocido"}</div>}
+        {it.aviso && it.estado === "listo" && <div style={{ fontSize: 11.5, color: "var(--gold)" }}>{it.aviso}</div>}
+        {it.estado === "listo" && a && <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>
+          {(a.mb ? a.mb + " MB · " : "") + (enPC ? "En el disco de " + ((it.por && it.por.nombre) || "el PC") + " y en Drive" : "Guardado en " + ((it.por && it.por.nombre) || "el PC")) + " · Drive lo borra el " + fechaCorta(new Date(C.caduca(it)).toISOString())}</div>}
+        {baja != null && <div style={{ height: 5, borderRadius: 3, background: "var(--border)", overflow: "hidden" }}><div style={{ height: "100%", width: baja + "%", background: "#4ade80" }} /></div>}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 2 }}>
+          {it.estado === "listo" && a && !enPC && (blob
+            ? <button onClick={guardar} style={{ ...boton(true), padding: "7px 12px", fontSize: 12.5 }}>{esAudio ? "Guardar el audio" : "Guardar en el móvil"}</button>
+            : <button disabled={baja != null} onClick={bajarAlMovil} style={{ ...boton(true), padding: "7px 12px", fontSize: 12.5, opacity: baja != null ? .6 : 1 }}>{baja != null ? "Bajando " + baja + " %" : "Bajar al móvil"}</button>)}
+          {it.estado === "listo" && it.texto && <button onClick={async () => toast && toast(await copiarTexto(it.texto) ? "Texto de la publicación copiado" : "No se pudo copiar")} style={btn}>Copiar texto</button>}
+          {it.estado === "error" && <button onClick={() => reintentar(it)} style={btn}>Reintentar</button>}
+          <a href={it.url} target="_blank" rel="noreferrer" style={{ ...btn, textDecoration: "none" }}>Original</a>
+          {it.estado !== "bajando" && it.estado !== "subiendo" && <button onClick={() => quitar(it)} style={{ ...btn, color: "var(--text-3)" }}>Quitar</button>}
+        </div>
+      </div>
+    </div>);
+}
+
+/** La cuenta leída por el PC: elegir vídeos y pedirlos. */
+function CuentaNube({ it, meter, quitar }) {
+  const [el, setEl] = useState(() => new Set());
+  const pidio = useRef(false);
+  if (it.estado !== "listo" || !it.lista) return null;
+  // (al pedir, ListaCuenta también «cierra»: eso ya lo hace el pedido en el mismo cambio)
+  return <ListaCuenta cuenta={{ ...it.lista, url: it.url, elegidos: el }} setCuenta={(x) => x ? setEl(x.elegidos) : !pidio.current && quitar(it)}
+    meter={(urls) => { pidio.current = true; meter(urls, it); }} />;
+}
+
+/** La lista de lo pedido y lo que ya está en Drive (en el móvil y debajo del convertidor del PC). */
+function ListaNube({ nube, enPC, toast, meter }) {
+  const perfil = C.PERFIL_CONVERTIR;
+  const { d, vivo, err, refrescar, setD } = nube;
+  const quitarLocal = (id) => setD(x => x ? { ...x, items: Object.fromEntries(Object.entries(x.items).filter(([k]) => k !== id)) } : x);
+  const quitar = async (it) => {
+    quitarLocal(it.id);
+    try {
+      // (lo que aún no tiene copia en Drive se quita sin más; lo demás lo borra el PC de Drive)
+      if (!(it.archivo && it.archivo.drive) && !it.mini) await C.cambiarConv(perfil, (x) => { delete x.items[it.id]; });
+      else await C.cambiarItem(perfil, it.id, { quitar: true }, true);
+    } catch (e) { toast && toast((e && e.message) || String(e)); refrescar(true); }
+  };
+  const reintentar = async (it) => {
+    try { await C.cambiarItem(perfil, it.id, { estado: "pendiente", por: null, error: null, fecha: new Date().toISOString() }, true); refrescar(true); }
+    catch (e) { toast && toast((e && e.message) || String(e)); }
+  };
+  if (!d) return err ? <div style={{ fontSize: 12.5, color: "var(--red)" }}>No se pudo leer la lista: {err}</div> : <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Cargando…</div>;
+  const items = Object.values(d.items || {}).filter(it => !it.quitar).sort((a, b) => Date.parse(b.fecha || 0) - Date.parse(a.fecha || 0));
+  const prog = (vivo && vivo.prog) || {};
+  const cuentas = items.filter(it => it.tipo === "cuenta");
+  const bajadas = items.filter(it => it.tipo !== "cuenta");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {err && <div style={{ fontSize: 12, color: "var(--red)" }}>{err}</div>}
+      {cuentas.map(it => it.estado === "listo"
+        ? <CuentaNube key={it.id} it={it} quitar={quitar}
+            meter={(urls, c) => { if (enPC) { meter(urls); quitar(c); } else { quitarLocal(c.id); meter(urls, c.id); } }} />
+        : <TarjetaNube key={it.id} it={{ ...it, titulo: it.titulo || "Leer la cuenta " + it.url }} prog={prog[it.id]} enPC={enPC} quitar={quitar} reintentar={reintentar} toast={toast} />)}
+      {bajadas.map(it => <TarjetaNube key={it.id} it={it} prog={prog[it.id]} enPC={enPC} quitar={quitar} reintentar={reintentar} toast={toast} />)}
+      {!items.length && <div style={{ fontSize: 12.5, color: "var(--text-3)", padding: "6px 2px" }}>{enPC ? "Aún no hay nada en Drive para el móvil." : "Aún no has pedido nada. Pega un enlace arriba."}</div>}
+    </div>);
+}
+
+/** El convertidor en el móvil: pedir y ver. */
+function ConvertidorMovil({ toast }) {
+  const perfil = C.PERFIL_CONVERTIR;
+  const nube = useConvNube(true);
+  const [texto, setTexto] = useState("");
+  const [red, setRed] = useState(() => ls("rds_redes_red", "auto"));
+  const [formato, setFormato] = useState(() => ls("rds_redes_formato", "mp4"));
+  const [altura, setAltura] = useState(() => Number(ls("rds_redes_altura", "1080")));
+  const [kbps, setKbps] = useState(() => Number(ls("rds_redes_kbps", "192")));
+  const [enviando, setEnviando] = useState(false);
+  useEffect(() => { lsSet("rds_redes_red", red); lsSet("rds_redes_formato", formato); lsSet("rds_redes_altura", String(altura)); lsSet("rds_redes_kbps", String(kbps)); }, [red, formato, altura, kbps]);
+
+  const enviar = async (lista, quitarId) => {
+    setEnviando(true);
+    try { await C.pedir(perfil, lista, quitarId); await nube.refrescar(true); return true; }
+    catch (e) { toast && toast("No se pudo pedir: " + ((e && e.message) || e)); return false; }
+    finally { setEnviando(false); }
+  };
+  const meter = (urls, quitarId) => enviar(urls.map(url => ({ tipo: "bajar", url, red: redDe(url) || red, formato, altura, kbps })), quitarId).then(ok => ok && toast && toast(urls.length > 1 ? urls.length + " vídeos pedidos" : "Pedido"));
+  const convertir = async () => {
+    const urls = [...new Set(texto.split(/\s+/).map(s => s.trim()).filter(s => /^https?:\/\//i.test(s)))];
+    if (!urls.length) { toast && toast("Pega uno o varios enlaces"); return; }
+    const raros = urls.filter(u => !redDe(u));
+    if (raros.length) { toast && toast("Esto no es de YouTube, Instagram ni TikTok: " + raros[0]); return; }
+    if (red !== "auto") { const otra = urls.find(u => redDe(u) !== red); if (otra) { toast && toast("Has elegido " + NOMBRE[red] + ", pero este enlace es de " + NOMBRE[redDe(otra)]); return; } }
+    const lista = urls.map(u => esCuenta(u) ? { tipo: "cuenta", url: u, red: redDe(u) } : { tipo: "bajar", url: u, red: redDe(u), formato, altura, kbps });
+    if (await enviar(lista)) { setTexto(""); toast && toast(lista.some(x => x.tipo === "cuenta") ? "Pedido: el PC lee la cuenta y te enseña sus vídeos" : "Pedido: lo baja el PC y te llega aquí"); }
+  };
+  const pegar = async () => { try { const t = await navigator.clipboard.readText(); if (t) setTexto(v => (v ? v.trim() + "\n" : "") + t.trim()); } catch (e) { toast && toast("Mantén pulsado el cuadro y pega"); } };
+
+  const sel = { fontSize: 14, padding: "9px 10px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" };
+  const grupo = (lista, valor, poner) => (
+    <div role="group" style={{ display: "flex", border: "1px solid var(--border)", borderRadius: 10, overflow: "hidden" }}>
+      {lista.map(([k, l]) => (
+        <button key={k} onClick={() => poner(k)} style={{ flex: 1, fontSize: 13, fontWeight: 600, padding: "9px 6px", whiteSpace: "nowrap",
+          color: valor === k ? (COLOR[k] || "var(--gold)") : "var(--text-3)", background: valor === k ? "rgba(212,175,55,0.12)" : "transparent" }}>{l}</button>))}
+    </div>);
+  return (
+    <div className="fade-in" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <h2 className="titulo-vista" style={{ fontSize: 20, fontWeight: 700 }}>Convertidor</h2>
+      <p style={{ fontSize: 12.5, color: "var(--text-2)", margin: 0 }}>Pega el enlace de un vídeo de TikTok, Instagram o YouTube (o el de una cuenta de TikTok). Lo baja el Ordenador, lo guarda en su disco y te llega aquí para guardarlo o compartirlo, con el texto de la publicación.</p>
+      <EstadoPC vivo={nube.vivo} />
+      {grupo(REDES, red, setRed)}
+      <textarea value={texto} onChange={e => setTexto(e.target.value)} rows={3} placeholder="https://www.tiktok.com/@cuenta/video/…"
+        style={{ ...sel, width: "100%", resize: "vertical", fontFamily: "inherit", padding: "10px 12px", boxSizing: "border-box" }} />
+      <div style={{ display: "flex", gap: 8 }}>
+        <button onClick={pegar} style={{ ...boton(false), flex: "none" }}>Pegar</button>
+        <div style={{ flex: 1 }}>{grupo([["mp4", "Vídeo"], ["mp3", "Solo audio"]], formato, setFormato)}</div>
+      </div>
+      {formato === "mp4"
+        ? <select value={altura} onChange={e => setAltura(Number(e.target.value))} style={sel}>{CALIDADES.map(([a, l]) => <option key={a} value={a}>{l}</option>)}</select>
+        : <select value={kbps} onChange={e => setKbps(Number(e.target.value))} style={sel}>{KBPS.map(a => <option key={a} value={a}>MP3 a {a} kbps</option>)}</select>}
+      <button disabled={enviando} onClick={convertir} style={{ ...boton(true), padding: "12px 14px", fontSize: 15, opacity: enviando ? .6 : 1 }}>{enviando ? "Pidiendo…" : "Convertir"}</button>
+      <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Instagram y TikTok llegan como mucho a 1080p. La copia del móvil se borra de Drive a los 30 días; la del Ordenador se queda.</div>
+      <h3 style={{ fontSize: 15, fontWeight: 700, margin: "6px 0 0" }}>Tus descargas</h3>
+      <ListaNube nube={nube} enPC={false} toast={toast} meter={meter} />
     </div>);
 }

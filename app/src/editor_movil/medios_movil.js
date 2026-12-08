@@ -45,6 +45,9 @@ async function deDrive(id, nombre, alProg) {
   throw new Error(ultimo);
 }
 
+/** (4.60.0) Bajar un archivo de Drive sin guardarlo en la caché (los vídeos del convertidor). */
+export const bajarDeDrive = (id, nombre, alProg) => deDrive(id, nombre, alProg);
+
 /* ---------------- la caché del móvil ---------------- */
 const claveCache = (nombre) => "https://rs-movil.local/" + encodeURIComponent(nombre);
 async function deCache(nombre) {

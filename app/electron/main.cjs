@@ -534,6 +534,7 @@ ipcMain.handle("redes-descargar", async (e, o) => {
   const url = String((o && o.url) || "").trim();
   if (!/^https?:\/\//i.test(url)) return { error: "Eso no es un enlace" };
   const red = ["auto", "youtube", "instagram", "tiktok"].includes(o.red) ? o.red : "auto";
+  const as = await redesAsegurar(); if (as.error) return as;     // (4.60.0) yt-dlp instalado y al día
   let destino = o.destino && redesDestinoValido(o.destino) ? o.destino : perfilC().carpetasDe().descargas;
   fs.mkdirSync(destino, { recursive: true });
   const args = ["bajar", url, "--red", red, "--formato", o.formato === "mp3" ? "mp3" : "mp4", "--altura", String(parseInt(o.altura) || 0),
@@ -547,6 +548,7 @@ ipcMain.handle("redes-listar", async (e, o) => {
   if (!redesPermitido()) return { error: "Este convertidor es solo del perfil Telepizza Jaén" };
   const url = String((o && o.url) || "").trim();
   if (!/^https?:\/\//i.test(url)) return { error: "Eso no es un enlace" };
+  { const as = await redesAsegurar(); if (as.error) return as; }
   return await new Promise(res => {
     const p = spawn("python", [redesScript(), "listar", url, "--red", o.red || "auto", "--max", String(Math.min(60, parseInt(o.max) || 30))],
       { env: envPerfil(), windowsHide: true });
@@ -568,6 +570,125 @@ ipcMain.handle("redes-abrir", async (e, ruta) => {
     if (fs.statSync(ruta).isDirectory()) await shell.openPath(ruta); else shell.showItemInFolder(ruta);
   }
   return { ok: true };
+});
+
+// ——— (8-12, 4.60.0) CONVERTIR DESDE EL MÓVIL ———
+// Él: «la mayoría de enlaces me los descargue desde el móvil… utilizar el ordenador como fuente de exportación».
+// El móvil deja el pedido en la nube (src/convertir_nube.js); la ventana principal del PC (src/convertir_pc.js) lo baja
+// aquí con el mismo motor, lo guarda en las Descargas de Telepizza Jaén y sube una copia a Drive para el móvil (se borra
+// a los 30 días; la del disco se queda). Va aparte de lo que se baja a mano en el convertidor (otro proceso).
+let redesRemotoProc = null, redesListo = null, redesListoT = 0;
+/** yt-dlp (con curl_cffi para TikTok) en el Python de este equipo: se instala si falta y se pone al día cada semana
+ *  (Instagram y TikTok cambian a menudo y un yt-dlp viejo deja de bajar). */
+function redesAsegurar() {
+  if (redesListo && Date.now() - redesListoT < 24 * 3600000) return redesListo;
+  redesListoT = Date.now();
+  redesListo = new Promise(res => {
+    const marca = path.join(dataDir(), "redes", "ytdlp_al_dia.txt");
+    let ult = 0; try { ult = Number(fs.readFileSync(marca, "utf8")) || 0; } catch (x) {}
+    const prueba = spawn("python", ["-c", "import yt_dlp, curl_cffi"], { windowsHide: true, env: envPerfil() });
+    prueba.on("error", () => res({ error: "Falta Python en este equipo" }));
+    prueba.on("close", code => {
+      if (code === 0 && Date.now() - ult < 7 * 86400000) return res({ ok: true });
+      const p = spawn("python", ["-m", "pip", "install", "-U", "--quiet", "--disable-pip-version-check", "yt-dlp[default,curl-cffi]"], { windowsHide: true, env: envPerfil() });
+      p.on("error", () => res(code === 0 ? { ok: true } : { error: "No se pudo instalar yt-dlp" }));
+      p.on("close", c2 => {
+        if (c2 === 0) { try { fs.mkdirSync(path.dirname(marca), { recursive: true }); fs.writeFileSync(marca, String(Date.now())); } catch (x) {} }
+        res(c2 === 0 || code === 0 ? { ok: true } : { error: "No se pudo instalar yt-dlp en este equipo (pip)" });
+      });
+    });
+  });
+  redesListo.then(r => { if (!r.ok) redesListo = null; });
+  return redesListo;
+}
+/** La miniatura (un fotograma a 360 px) y el texto de la publicación (el .txt) de lo bajado, para el móvil. */
+async function redesExtra(archivos) {
+  const out = { mini: null, texto: "", cuenta: "", mb: 0 };
+  const ok = (archivos || []).filter(a => a && redesDestinoValido(a) && fs.existsSync(a));
+  const med = ok.find(a => /\.(mp4|mp3|m4a|webm)$/i.test(a)), txt = ok.find(a => /\.txt$/i.test(a));
+  if (med) out.mb = Math.round(fs.statSync(med).size / 1048576 * 10) / 10;
+  if (txt) {
+    const t = fs.readFileSync(txt, "utf8");
+    // (el texto de la publicación, tal cual, para «Copiar texto» en el móvil; la cuenta, la fecha y la música aparte)
+    const cuerpo = t.split(/^Texto de la publicación:\s*$/m)[1];
+    out.texto = cuerpo != null ? cuerpo.split(/^Música:/m)[0].trim().slice(0, 2200) : "";
+    const m = t.match(/^Cuenta:\s*(.+)$/m); if (m) out.cuenta = m[1].trim().slice(0, 120);
+    const pu = t.match(/^Publicado:\s*(.+)$/m); if (pu && pu[1].trim() !== "?") out.publicado = pu[1].trim();
+    const mu = t.match(/^Música:\s*(.+)$/m); if (mu) out.musica = mu[1].trim().slice(0, 160);
+  }
+  if (med && /\.(mp4|webm)$/i.test(med)) {
+    const d = path.join(dataDir(), "redes", "minis");
+    fs.mkdirSync(d, { recursive: true });
+    const f = path.join(d, path.basename(med).replace(/\.[^.]+$/, "") + ".jpg");
+    await new Promise(r => {
+      const p = spawn("ffmpeg", ["-y", "-hide_banner", "-loglevel", "error", "-ss", "1", "-i", med, "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "5", f], { windowsHide: true });
+      p.on("close", () => r()); p.on("error", () => r());
+    });
+    if (fs.existsSync(f)) out.mini = f;
+  }
+  return out;
+}
+ipcMain.handle("redes-extra", async (e, archivos) => { try { return await redesExtra(archivos); } catch (x) { return { error: x.message }; } });
+ipcMain.handle("redes-remoto", async (e, perfil, o) => {
+  if (!PERFILES_REDES.has(perfil)) return { error: "El convertidor es solo del perfil Telepizza Jaén" };
+  if (redesRemotoProc) return { error: "Ya hay una descarga del móvil en marcha" };
+  const url = String((o && o.url) || "").trim();
+  if (!/^https?:\/\//i.test(url)) return { error: "Eso no es un enlace" };
+  const as = await redesAsegurar(); if (as.error) return as;
+  const destino = perfilC().carpetasDe(perfil).descargas;
+  if (!destino) return { error: "Este equipo no tiene carpeta de descargas para ese perfil" };
+  fs.mkdirSync(destino, { recursive: true });
+  const red = ["auto", "youtube", "instagram", "tiktok"].includes(o.red) ? o.red : "auto";
+  const args = ["bajar", url, "--red", red, "--formato", o.formato === "mp3" ? "mp3" : "mp4", "--altura", String(parseInt(o.altura) || 0),
+    "--kbps", String(parseInt(o.kbps) || 192), "--destino", destino, "--h264", "1", "--texto", "1"];
+  const motor = path.join(CONVERTIDOR_DIR, "convertidor.py");
+  if (fs.existsSync(motor)) args.push("--yt-motor", motor);
+  const wc = e.sender, evs = [];
+  const r = await new Promise(res => {
+    const p = spawn("python", [redesScript(), ...args], { cwd: path.dirname(redesScript()), env: envPerfil(), windowsHide: true });
+    redesRemotoProc = p;
+    let resto = "", err = "";
+    const leer = (txt) => leerEventos(txt).forEach(ev => { evs.push(ev); if (ev.evento === "progreso" || ev.evento === "estado") { try { wc.send("redes-remoto-progreso", ev); } catch (x) {} } });
+    p.stdout.on("data", d => { resto += d; const ls = resto.split("\n"); resto = ls.pop(); leer(ls.join("\n")); });
+    p.stderr.on("data", d => { err += d; if (err.length > 8000) err = err.slice(-4000); });
+    p.on("error", x => { redesRemotoProc = null; res({ codigo: -1, err: x.message }); });
+    p.on("close", code => { leer(resto); redesRemotoProc = null; res({ codigo: code, err }); });
+  });
+  const fin = evs.find(x => x.evento === "fin"), fe = evs.find(x => x.evento === "error");
+  if (!fin || !(fin.archivos || []).length) return { error: (fe && fe.mensaje) || (r.err ? String(r.err).trim().split("\n").pop().slice(0, 200) : "No se pudo bajar") };
+  const avisos = evs.filter(x => x.evento === "aviso").map(x => x.texto).filter(Boolean);
+  const cal = evs.filter(x => x.evento === "calidad").map(x => x.texto).pop() || null;
+  return { ok: true, archivos: fin.archivos, titulo: fin.titulo, red: fin.red, aviso: avisos.join(" · ") || null, calidad: cal, ...(await redesExtra(fin.archivos)) };
+});
+ipcMain.handle("redes-remoto-listar", async (e, perfil, o) => {
+  if (!PERFILES_REDES.has(perfil)) return { error: "El convertidor es solo del perfil Telepizza Jaén" };
+  const url = String((o && o.url) || "").trim();
+  if (!/^https?:\/\//i.test(url)) return { error: "Eso no es un enlace" };
+  const as = await redesAsegurar(); if (as.error) return as;
+  return await new Promise(res => {
+    const p = spawn("python", [redesScript(), "listar", url, "--red", o.red || "auto", "--max", String(Math.min(60, parseInt(o.max) || 30))], { env: envPerfil(), windowsHide: true });
+    let out = "", err = "";
+    const tope = setTimeout(() => { try { p.kill(); } catch (x) {} }, 120000);
+    p.stdout.on("data", d => { out += d; });
+    p.stderr.on("data", d => { err += d; });
+    p.on("error", x => { clearTimeout(tope); res({ error: x.message }); });
+    p.on("close", () => { clearTimeout(tope); const evs = leerEventos(out);
+      const l = evs.find(x => x.evento === "lista"), f = evs.find(x => x.evento === "error");
+      res(l ? { ok: true, ...l } : { error: (f && f.mensaje) || "No se pudo leer la cuenta" }); });
+  });
+});
+const redesDriveCarpeta = (nombre) => ["RandomStudio", String(nombre || "Telepizza Jaén").replace(/[\\/]/g, " ") + " - Convertidos"];
+ipcMain.handle("redes-drive-subir", async (e, token, ruta, nombrePerfil) => {
+  try {
+    const minis = path.join(dataDir(), "redes", "minis");
+    if (!ruta || !(redesDestinoValido(ruta) || String(ruta).startsWith(minis)) || !fs.existsSync(ruta)) return { error: "No existe " + ruta };
+    const r = await require("./drive.cjs").subir(token, ruta, redesDriveCarpeta(nombrePerfil));
+    return { ok: true, id: r.id, tam: r.tam };
+  } catch (x) { return { error: x.message || String(x) }; }
+});
+ipcMain.handle("redes-drive-borrar", async (e, token, id) => {
+  try { await require("./drive.cjs").borrar(token, String(id)); return { ok: true }; }
+  catch (x) { return /404/.test(x.message || "") ? { ok: true } : { error: x.message || String(x) }; }
 });
 
 // v3.11: RandomEditor. Los proyectos son JSON en el clon (_trabajo/random_editor/proyectos)
