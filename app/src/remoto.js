@@ -11,7 +11,7 @@ import { YT_BACKEND, ytIsConnected } from "./datos";
 import { driveConectadoTrabajo, driveHistorias, driveTokenTrabajo, tokenTrabajo } from "./sesion_historias";
 import { alTimbre, fijarTimbre, timbreConectado } from "./timbre";
 import { cabecerasEquipo, idEquipo } from "./seguridad";
-import { PERFILES, perfilActual } from "./perfiles";
+import { PERFILES, perfilActual, refrescarIaPerfiles } from "./perfiles";
 import { avisar } from "./avisos";
 import { ytPublicable } from "./yt_horario";
 import { mapaDisponible, ponerDisponiblePerfil } from "./disponible_perfiles";   // (4.44.0) disponible por perfil
@@ -1099,10 +1099,24 @@ export function iniciarTrabajador(t) {
   };
 
   let relevoFalloA = 0;      // (30-11) cuándo falló el último relevo (una hora sin pedir otro)
+  let iaLeidaA = 0, soltadoA = 0;   // (8-12) la cuenta de Claude de cada perfil; las esperas del límite soltadas
   const vueltaUna = async () => {
     if (!navigator.onLine || ocupadoCogiendo) return;
+    // (8-12) cada 10 min, la cuenta de Claude de cada perfil (cambiarla en otro equipo no llegaba hasta reiniciar)
+    if (Date.now() - iaLeidaA > 10 * 60000) { iaLeidaA = Date.now(); refrescarIaPerfiles().catch(() => {}); }
     let aj, t, l;
     try { [aj, t, l] = await Promise.all([s.estudioAjustes(), s.historiasTareaEstado(), s.historiasLista()]); } catch (e) { return; }
+    // (8-12) lo que espera al límite de Claude sigue YA si la cuenta con la que trabajaría ahora este perfil tiene margen
+    // (cambió la cuenta del perfil, o el equipo pasó solo a otra cuenta): antes esperaba a que se restableciera la que se
+    // agotó aunque hubiera otra libre (11 historias paradas 5 h en el Ordenador con «maggi» al 14 %). Como mucho cada 10 min:
+    // si vuelve a saltar el límite, cada historia vuelve a esperar a su hora.
+    if (aj && aj.claudeLibre && aj.claudeLibre.libre && limiteAqui() > 0 && Date.now() - soltadoA > 10 * 60000) {
+      soltadoA = Date.now();
+      const w0 = esperas(); let n = 0;
+      for (const k of Object.keys(w0)) if (Number(w0[k]) > Date.now()) { w0[k] = Date.now(); n++; }
+      guardarEsperas(w0);
+      if (n) { anotar("claude", "la cuenta «" + aj.claudeLibre.cuenta + "» tiene margen: " + n + (n === 1 ? " cosa que esperaba" : " cosas que esperaban") + " al límite siguen ya"); toast("▶ Claude con margen («" + aj.claudeLibre.cuenta + "»): sigo con lo que esperaba al límite"); }
+    }
     // v3.41.8: kit y recursos nuevos del portátil esperando: se instalan en este hueco, antes de empezar nada
     // (30-11) tampoco con tareas ligeras de Claude en marcha (editan el kit); mientras tanto no se empieza nada nuevo, para que
     // acaben y el kit entre

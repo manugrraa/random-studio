@@ -1932,7 +1932,7 @@ ipcMain.handle("estudio-ajustes", async (e, nuevos) => {
   }
   const cl = claude.estadoClaude();
   return { ok: true, ajustes: ajustes(), eleven: !!claveEleven(), fish: !!claveFish(), claude: !!claude.exeClaude() && cl.ok !== false, claudeInstalado: !!claude.exeClaude(),
-    claudeOk: cl.ok, claudeError: cl.error, claudeCuentas: claude.resumenCuentas(), blender: !!studioExe(), roblox: !!studioExe(), proyecto: existe(histDir()),
+    claudeOk: cl.ok, claudeError: cl.error, claudeCuentas: claude.resumenCuentas(), claudeLibre: (() => { try { return claude.cuentaLibrePara(require("./carpetas.cjs").perfilActivo()); } catch (e) { return null; } })(), blender: !!studioExe(), roblox: !!studioExe(), proyecto: existe(histDir()),
     elevenError: elevenPrueba.ok === false ? elevenPrueba.error : "", fishError: errorFish(), origen: esOrigen(),
     gpu: gpuNombre(), whisper: leerJson(path.join(estudioDir(), "_whisper.json"), null),
     // v3.41: la salud del equipo (Git Bash, espacio libre en el disco del proyecto y fecha del kit)
