@@ -95,6 +95,11 @@ Platos para cocinar o probar algún día: una captura, el enlace de un reel de I
 - «Otros» saca 24 nuevas y «Más avatares» añade 24 más, hasta 120.
 - Se elige una y se retoca en las demás pestañas (Peinado, Cara, Barba, Gafas, Piel, Pelo, Ropa y Fondo).
 - Las rejillas llevan `gridAutoRows: "max-content"`. Sin eso, una rejilla con alto máximo aplasta las filas y las caras se montan.
+- **Cabeza siempre en el centro (4.65.2).** Él: «la cabeza siempre tiene que estar centrada, aunque el pelo o los accesorios se salgan del círculo… un poquito más chiquitita».
+  - En Open Peeps (lienzo de 704) la cabeza cae a la derecha y abajo.
+  - `centrar()` en `svgAvatar` lleva el punto `CABEZA = [428, 372]` (medido a ojo con calvos, afros, sombreros y melenas) al centro y dibuja al 80 % (`ESCALA`).
+  - DiceBear solo admite enteros en `scale` y `translateX/Y`, y desplaza después de voltear: con «Girar» el desplazamiento en x va al revés.
+  - Vale para todos los avatares (también los ya guardados): solo se guarda la elección, el dibujo se hace al mostrarlo.
 
 ### Mapa (fase 3, 4.65.0)
 - En Registro, el botón «Fotos | Mapa» (se recuerda en `rfo_filtros.vista`). El mapa usa los mismos filtros que la cuadrícula.
