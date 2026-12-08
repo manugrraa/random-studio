@@ -47,6 +47,19 @@ function deSemilla(s) {
   return { head: de(OPCIONES.head.slice(0, 40), 0), face: de(OPCIONES.face.slice(0, 12), 3), facialHair: "", accessories: "", skinColor: de(OPCIONES.skinColor, 5), headContrastColor: de(OPCIONES.headContrastColor.slice(0, 7), 7),
     clothingColor: de(OPCIONES.clothingColor, 9), backgroundColor: de(OPCIONES.backgroundColor.slice(0, 8), 11) };
 }
+/* (8-12, 4.65.2) Él: «la cabeza siempre tiene que estar centrada… aunque el pelo o los accesorios se salgan del círculo;
+ * un poquito más chiquitita para que se vea el accesorio». En Open Peeps (lienzo de 704) la cabeza cae a la derecha y abajo
+ * (los rasgos van de x 368 a 552 y de y 300 a 492). Se lleva el centro de la cabeza (CABEZA, medido a ojo con calvos,
+ * afros, sombreros y melenas) al centro del lienzo y se dibuja al 80 %. DiceBear escala, luego voltea y luego desplaza:
+ * si está girado, el desplazamiento en x va al revés. */
+const LIENZO = 704, CABEZA = [428, 372], ESCALA = 80;
+function centrar(o) {
+  const k = ESCALA / 100, d = (v) => Math.round(k * (v - LIENZO / 2) / LIENZO * 100);   // (DiceBear solo admite enteros)
+  o.scale = ESCALA;
+  o.translateX = o.flip ? d(CABEZA[0]) : -d(CABEZA[0]);
+  o.translateY = -d(CABEZA[1]);
+  return o;
+}
 // (los dibujos ya hechos se guardan: el editor pinta decenas de miniaturas en cada toque)
 const CACHE = new Map();
 export function svgAvatar(a, semilla) {
@@ -55,6 +68,7 @@ export function svgAvatar(a, semilla) {
     maskProbability: 0, facialHairProbability: v.facialHair ? 100 : 0, accessoriesProbability: v.accessories ? 100 : 0, flip: !!v.flip };
   if (v.facialHair) o.facialHair = [v.facialHair];
   if (v.accessories) o.accessories = [v.accessories];
+  centrar(o);
   const k = JSON.stringify(o);
   let r = CACHE.get(k);
   if (!r) { r = createAvatar(openPeeps, o).toDataUri(); if (CACHE.size > 600) CACHE.clear(); CACHE.set(k, r); }
