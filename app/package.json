@@ -1,7 +1,7 @@
 {
   "name": "rderandom-studio",
   "productName": "RandomStudio",
-  "version": "4.62.0",
+  "version": "4.63.0",
   "description": "RandomStudio: gestor de contenido de RDeRandom (escritorio + web)",
   "private": true,
   "main": "electron/arranque.cjs",
@@ -17,6 +17,8 @@
     "prebuild": "node tools/proyecto.mjs && node tools/chat.mjs"
   },
   "dependencies": {
+    "@dicebear/core": "^9.4.3",
+    "@dicebear/open-peeps": "^9.4.2",
     "@supabase/supabase-js": "^2.45.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
@@ -41,10 +43,10 @@
       "dist/**/*",
       "build/icon.png",
       "build/icon.ico",
-    "build/cash.ico",
-    "build/cash.png",
-    "build/fit.ico",
-    "build/fit.png",
+      "build/cash.ico",
+      "build/cash.png",
+      "build/fit.ico",
+      "build/fit.png",
       "package.json",
       "proyecto/**/*",
       "chat/**/*"

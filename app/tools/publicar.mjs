@@ -42,6 +42,21 @@ for (const [re, por] of [
 fs.writeFileSync(path.join(raiz, "..", "fit.html"), fit);
 console.log("OK: fit.html (RandomFit) creada");
 
+// 8-12: RandomFood (comida con Claudia), igual: la MISMA build con su nombre, su icono rojo y su manifiesto
+let food = fs.readFileSync(origen, "utf8");
+for (const [re, por] of [
+  [/<title>[^<]*<\/title>/, "<title>RandomFood</title>"],
+  [/<meta name="apple-mobile-web-app-title" content="[^"]*">/, '<meta name="apple-mobile-web-app-title" content="RandomFood">'],
+  [/<meta name="theme-color" content="[^"]*">/, '<meta name="theme-color" content="#09090B">'],
+  [/<link rel="manifest" href="[^"]*">/, '<link rel="manifest" href="food.webmanifest">'],
+  [/<link rel="apple-touch-icon" href="[^"]*">/, '<link rel="apple-touch-icon" href="food-180.png">'],
+]) {
+  if (!re.test(food)) { console.error("food.html: no encuentro " + re); process.exit(1); }
+  food = food.replace(re, por);
+}
+fs.writeFileSync(path.join(raiz, "..", "food.html"), food);
+console.log("OK: food.html (RandomFood) creada");
+
 // (2-12, 4.38.4) la versión publicada, en un archivo diminuto: la web la mira y se pone al día sola (actualizar_web.js)
 const version = JSON.parse(fs.readFileSync(path.join(raiz, "package.json"), "utf8")).version;
 if (!fit.includes(version)) { console.error("La build no lleva la versión " + version + " (¿falta npx vite build?)"); process.exit(1); }

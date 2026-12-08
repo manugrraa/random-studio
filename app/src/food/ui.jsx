@@ -1,0 +1,118 @@
+/* RandomFood (8-12-2026): piezas comunes de la interfaz. Color: ROJO tomate. Sin emojis (DISEÑO.md): iconos en SVG.
+ * Las piezas que no llevan color (Ventana, Campo, Entrada, Vacio…) se toman de RandomFit. */
+import React from "react";
+import { colorNota, esTop, fmtNota, fraseNota } from "./criterios";
+import { urlFoto } from "./api";
+export { Ventana, Campo, Entrada, estiloInput, Selector } from "../fit/ui";
+const { useState } = React;
+
+export const ROJO = "#FF4D3D", ROJO_SUAVE = "rgba(255,77,61,0.14)", DORADO = "#FACC15", VERDE = "#22C55E", AZUL = "#60A5FA";
+
+const P = {
+  inicio: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+  registro: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  mas: "M12 5v14M5 12h14",
+  grupos: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 13.6a6.5 6.5 0 0 1 3.5 6.4",
+  perfil: "M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 8 0 0 1 16 0",
+  escudo: "M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6zM9 12l2 2 4-4",
+  x: "M6 6l12 12M18 6 6 18", check: "M5 12.5 10 17l9-10",
+  camara: "M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  pin: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  gps: "M12 2v3M12 19v3M2 12h3M19 12h3M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  buscar: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
+  filtro: "M4 5h16l-6 8v5l-4 2v-7z",
+  corazon: "M12 20s-7-4.4-9.3-8.6C1 8 3 4.5 6.6 4.5c2.1 0 3.5 1.2 4.4 2.6 1-1.4 2.4-2.6 4.4-2.6C19 4.5 21 8 19.3 11.4 17 15.6 12 20 12 20z",
+  comentario: "M4 5h16v11H9l-5 4z",
+  lapiz: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
+  basura: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  casa: "M3 10.5 12 3l9 7.5M5 9v11h14V9",
+  bar: "M7 3h10l-1 8a4 4 0 0 1-8 0zM12 15v6M8 21h8",
+  calle: "M3 9l2-5h14l2 5M3 9a3 3 0 0 0 6 0a3 3 0 0 0 6 0a3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-5h4v5",
+  ojo: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  candado: "M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11",
+  mundo: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z",
+  der: "M9 6l6 6-6 6", izq: "M15 6l-6 6 6 6", abajo: "M6 9l6 6 6-6",
+  salir: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
+  dado: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01",
+  trofeo: "M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 21h6M10 17h4",
+  rayo: "M13 2 4 14h7l-1 8 9-12h-7z",
+  reloj: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+  compartir: "M12 15V3M8 7l4-4 4 4M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8",
+  euro: "M17 6.5A6 6 0 0 0 7.5 9M17 17.5A6 6 0 0 1 7.5 15M5 10h8M5 14h8",
+  tenedor: "M7 3v7a2 2 0 0 0 4 0V3M9 10v11M16 3c-1.7 0-3 2-3 5s1 4 3 4v9",
+};
+export function Ic({ n, tam = 18, color = "currentColor", grueso = 2, relleno }) {
+  return <svg width={tam} height={tam} viewBox="0 0 24 24" fill={relleno ? color : "none"} stroke={color} strokeWidth={grueso} strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", display: "block" }}><path d={P[n] || ""} /></svg>;
+}
+export function Logo({ tam = 22 }) {
+  return <span style={{ fontFamily: "Sora, Inter, sans-serif", fontWeight: 800, fontSize: tam, letterSpacing: -0.5, whiteSpace: "nowrap" }}>
+    <span style={{ color: "#fff" }}>Random</span><span style={{ color: ROJO }}>Food</span></span>;
+}
+export function Boton({ children, onClick, tipo = "normal", disabled, style, title, peque, icono, type = "button" }) {
+  const t = { rojo: { background: ROJO, color: "#fff", border: "1px solid " + ROJO }, peligro: { background: "rgba(248,113,113,.12)", color: "#F87171", border: "1px solid rgba(248,113,113,.35)" },
+    normal: { background: "var(--card-2, #1c1c20)", color: "var(--text)", border: "1px solid var(--border)" }, nada: { background: "transparent", color: "var(--text-2)", border: "1px solid transparent" } }[tipo];
+  return <button type={type} onClick={onClick} disabled={disabled} title={title}
+    style={{ ...t, borderRadius: 11, padding: peque ? "7px 11px" : "12px 16px", minHeight: peque ? 36 : 44, fontSize: peque ? 13 : 14.5, fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? .5 : 1, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, ...style }}>
+    {icono && <Ic n={icono} tam={peque ? 15 : 17} />}{children}</button>;
+}
+/** Botones de una sola elección. */
+export function Seg({ opciones, valor, onCambio, envolver }) {
+  return <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 11, padding: 3, ...(envolver ? { flexWrap: "wrap" } : {}) }}>
+    {opciones.map(o => { const on = o.id === valor; return <button key={o.id} type="button" onClick={() => onCambio(o.id)}
+      style={{ flex: "1 1 0", minWidth: 0, minHeight: 36, borderRadius: 8, padding: "7px 6px", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        background: on ? ROJO_SUAVE : "transparent", color: on ? ROJO : "var(--text-2)" }}>{o.icono && <Ic n={o.icono} tam={15} />}<span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{o.nombre}</span></button>; })}
+  </div>;
+}
+/** Una etiqueta que se enciende al tocarla. */
+export function Chip({ on, children, onClick, color = ROJO, icono }) {
+  return <button type="button" onClick={onClick} style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34, padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", flex: "none",
+    border: "1px solid " + (on ? color : "var(--border)"), background: on ? color + "22" : "var(--card)", color: on ? color : "var(--text-2)" }}>{icono && <Ic n={icono} tam={14} />}{children}</button>;
+}
+export function Vacio({ texto, children, icono = "tenedor" }) {
+  return <div style={{ textAlign: "center", padding: "30px 14px", color: "var(--text-3)", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+    <Ic n={icono} tam={34} grueso={1.6} /><span style={{ fontSize: 14.5, maxWidth: 360, lineHeight: 1.5 }}>{texto}</span>{children}</div>;
+}
+
+/** La nota en una bola de color (en las fotos). TOP desde el 9, en dorado. */
+export function BolaNota({ nota, tam = 46, oculta, sombra = true }) {
+  if (oculta) return <span title="Pon tu nota para verla" style={{ width: tam, height: tam, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center", background: "rgba(10,10,12,.78)", border: "2px dashed rgba(255,255,255,.45)", color: "#fff", flex: "none", boxShadow: sombra ? "0 2px 10px rgba(0,0,0,.4)" : undefined }}>
+    <Ic n="ojo" tam={tam * 0.42} /></span>;
+  const c = colorNota(nota), top = esTop(nota);
+  return <span style={{ width: tam, height: tam, borderRadius: "50%", display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: "none", lineHeight: 1,
+    background: top ? "linear-gradient(140deg,#FDE68A,#FACC15 45%,#D97706)" : "rgba(10,10,12,.82)", border: "2.5px solid " + c, color: top ? "#2a1a00" : c,
+    boxShadow: sombra ? (top ? "0 0 14px rgba(250,204,21,.55)" : "0 2px 10px rgba(0,0,0,.4)") : undefined }}>
+    <b style={{ fontSize: tam * 0.36, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>{fmtNota(nota)}</b>
+    {top && tam >= 40 && <span style={{ fontSize: tam * 0.17, fontWeight: 900, letterSpacing: .5, marginTop: 1 }}>TOP</span>}
+  </span>;
+}
+/** La nota grande (en la ficha de la comida): número, anillo y frase. */
+export function NotaGrande({ nota, sub, tam = 120 }) {
+  const c = colorNota(nota), r = tam / 2 - 7, L = 2 * Math.PI * r, f = nota == null ? 0 : Math.max(0, Math.min(1, nota / 10));
+  return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+    <div style={{ position: "relative", width: tam, height: tam }}>
+      <svg width={tam} height={tam} style={{ transform: "rotate(-90deg)" }}>
+        <circle cx={tam / 2} cy={tam / 2} r={r} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth={10} />
+        <circle cx={tam / 2} cy={tam / 2} r={r} fill="none" stroke={c} strokeWidth={10} strokeLinecap="round" strokeDasharray={L} strokeDashoffset={L * (1 - f)} style={{ transition: "stroke-dashoffset .6s" }} />
+      </svg>
+      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+        <b style={{ fontSize: tam * 0.3, fontWeight: 900, color: c, fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>{fmtNota(nota)}</b>
+        {esTop(nota) && <span style={{ fontSize: 11, fontWeight: 900, color: DORADO, letterSpacing: 1, marginTop: 3 }}>TOP</span>}
+      </div>
+    </div>
+    <span style={{ fontSize: 13.5, fontWeight: 800, color: c }}>{fraseNota(nota)}</span>
+    {sub && <span style={{ fontSize: 12, color: "var(--text-3)" }}>{sub}</span>}
+  </div>;
+}
+/** Una foto de comida (la pequeña mientras carga la grande, si hace falta). */
+export function Foto({ foto, peque, style, onClick, alt = "" }) {
+  const [mal, setMal] = useState(false);
+  if (!foto || mal) return <div onClick={onClick} style={{ background: "linear-gradient(135deg,#27272a,#18181b)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)", ...style }}><Ic n="camara" tam={26} grueso={1.6} /></div>;
+  return <img src={foto.vista || urlFoto(foto.id, peque)} alt={alt} loading="lazy" decoding="async" onError={() => setMal(true)} onClick={onClick}
+    style={{ objectFit: "cover", display: "block", background: "#18181b", ...style }} />;
+}
+export const fechaCorta = (iso) => { if (!iso) return ""; const [y, m, d] = iso.slice(0, 10).split("-").map(Number); const f = new Date(y, m - 1, d), hoy = new Date();
+  const dias = Math.round((new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()) - f) / 86400000);
+  if (dias === 0) return "Hoy"; if (dias === 1) return "Ayer"; if (dias > 1 && dias < 7) return "Hace " + dias + " días";
+  return f.toLocaleDateString("es-ES", { day: "numeric", month: "short", ...(y !== hoy.getFullYear() ? { year: "numeric" } : {}) }); };
+export const hoyISO = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+export const euros = (n) => n == null ? "" : Number(n).toLocaleString("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: Number(n) % 1 ? 2 : 0 });

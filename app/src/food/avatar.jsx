@@ -1,0 +1,103 @@
+/* RandomFood (8-12-2026): el avatar. Él: «que tengan avatares… no como los de RandomFit… más graciosos, como caricaturas…
+ * que se puedan personalizar». Eligió el estilo «Open Peeps» (Pablo Stanley, licencia CC0) entre 8 de DiceBear.
+ * Se dibuja aquí mismo (@dicebear/core + @dicebear/open-peeps), sin pedir nada a ninguna web. Se guarda solo la elección
+ * (food_usuarios.avatar): peinado, cara, barba, gafas, colores y fondo. Fuera la mascarilla (no pega). */
+import React from "react";
+import { createAvatar } from "@dicebear/core";
+import * as openPeeps from "@dicebear/open-peeps";
+import { Ic, ROJO, Boton, Seg } from "./ui";
+const { useMemo, useState } = React;
+
+export const OPCIONES = {
+  head: ["short1", "short2", "short3", "short4", "short5", "medium1", "medium2", "medium3", "mediumStraight", "mediumBangs", "mediumBangs2", "mediumBangs3", "long", "longBangs", "longCurly", "longAfro",
+    "afro", "bangs", "bangs2", "bun", "bun2", "buns", "bantuKnots", "cornrows", "cornrows2", "dreads1", "dreads2", "flatTop", "flatTopLong", "grayBun", "grayMedium", "grayShort",
+    "mohawk", "mohawk2", "pomp", "shaved1", "shaved2", "shaved3", "twists", "twists2", "noHair1", "noHair2", "noHair3", "hatBeanie", "hatHip", "hijab", "turban", "bear"],
+  face: ["smile", "smileBig", "smileLOL", "smileTeethGap", "cute", "cheeky", "eatingHappy", "lovingGrin1", "lovingGrin2", "calm", "awe", "explaining", "driven", "serious", "solemn",
+    "suspicious", "tired", "eyesClosed", "old", "concerned", "concernedFear", "fear", "hectic", "contempt", "blank", "rage", "veryAngry", "angryWithFang", "monster", "cyclops"],
+  facialHair: ["", "chin", "full", "full2", "full3", "full4", "goatee1", "goatee2", "moustache1", "moustache2", "moustache3", "moustache4", "moustache5", "moustache6", "moustache7", "moustache8", "moustache9"],
+  accessories: ["", "glasses", "glasses2", "glasses3", "glasses4", "glasses5", "sunglasses", "sunglasses2", "eyepatch"],
+  skinColor: ["ffdbb4", "edb98a", "d08b5b", "ae5d29", "694d3d", "614335"],
+  headContrastColor: ["2c1b18", "4a312c", "724133", "a55728", "b58143", "d6b370", "e8e1e1", "ecdcbf", "c93305", "f59797", "6c63ff", "3eb489"],
+  clothingColor: ["ff4d3d", "e78276", "fdea6b", "ffcf77", "8fa7df", "9ddadb", "78e185", "c28ce6", "f1f1f1", "2c2c2c"],
+  backgroundColor: ["ffd5dc", "ffdfbf", "fdf2b0", "c0f2c4", "b6e3f4", "d1d4f9", "c0aede", "f4c6a8", "e4e4e7", "27272a"],
+};
+const NOMBRES = { head: "Peinado", face: "Cara", facialHair: "Barba", accessories: "Gafas", skinColor: "Piel", headContrastColor: "Pelo", clothingColor: "Ropa", backgroundColor: "Fondo" };
+const COLORES = ["skinColor", "headContrastColor", "clothingColor", "backgroundColor"];
+const azar = (l) => l[Math.floor(Math.random() * l.length)];
+export function avatarAlAzar() {
+  return { head: azar(OPCIONES.head.filter(h => !["bear", "hijab", "turban"].includes(h))), face: azar(OPCIONES.face.slice(0, 15)), facialHair: Math.random() < 0.3 ? azar(OPCIONES.facialHair.slice(1)) : "",
+    accessories: Math.random() < 0.25 ? azar(OPCIONES.accessories.slice(1, 8)) : "", skinColor: azar(OPCIONES.skinColor), headContrastColor: azar(OPCIONES.headContrastColor.slice(0, 8)),
+    clothingColor: azar(OPCIONES.clothingColor), backgroundColor: azar(OPCIONES.backgroundColor.slice(0, 8)) };
+}
+/** De una semilla (el id de la persona) sale siempre el mismo, para quien aún no ha elegido. */
+function deSemilla(s) {
+  let h = 0; for (const ch of String(s || "x")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const de = (l, k) => l[(h >>> k) % l.length];
+  return { head: de(OPCIONES.head.slice(0, 40), 0), face: de(OPCIONES.face.slice(0, 12), 3), facialHair: "", accessories: "", skinColor: de(OPCIONES.skinColor, 5), headContrastColor: de(OPCIONES.headContrastColor.slice(0, 7), 7),
+    clothingColor: de(OPCIONES.clothingColor, 9), backgroundColor: de(OPCIONES.backgroundColor.slice(0, 8), 11) };
+}
+// (los dibujos ya hechos se guardan: el editor pinta decenas de miniaturas en cada toque)
+const CACHE = new Map();
+export function svgAvatar(a, semilla) {
+  const v = { ...deSemilla(semilla), ...(a || {}) };
+  const o = { seed: "x", head: [v.head], face: [v.face], skinColor: [v.skinColor], headContrastColor: [v.headContrastColor], clothingColor: [v.clothingColor], backgroundColor: [v.backgroundColor],
+    maskProbability: 0, facialHairProbability: v.facialHair ? 100 : 0, accessoriesProbability: v.accessories ? 100 : 0, flip: !!v.flip };
+  if (v.facialHair) o.facialHair = [v.facialHair];
+  if (v.accessories) o.accessories = [v.accessories];
+  const k = JSON.stringify(o);
+  let r = CACHE.get(k);
+  if (!r) { r = createAvatar(openPeeps, o).toDataUri(); if (CACHE.size > 600) CACHE.clear(); CACHE.set(k, r); }
+  return r;
+}
+
+/** El avatar redondo de una persona (u = { id, avatar }). */
+export function Avatar({ u, tam = 36, borde, style, onClick }) {
+  const src = useMemo(() => svgAvatar(u && u.avatar, u && u.id), [u && u.id, JSON.stringify(u && u.avatar || null)]);
+  return <img src={src} alt="" onClick={onClick} style={{ width: tam, height: tam, borderRadius: "50%", flex: "none", display: "block", objectFit: "cover", border: borde ? "2px solid " + borde : undefined, cursor: onClick ? "pointer" : undefined, ...style }} />;
+}
+export function Verificado({ tam = 15 }) {
+  return <svg width={tam} height={tam} viewBox="0 0 24 24" style={{ flex: "none" }} aria-label="Verificado"><path fill="#3897F0" d="M12 1.5l2.6 1.9 3.2-.2 1 3 2.7 1.8-1 3 1 3-2.7 1.8-1 3-3.2-.2L12 22.5l-2.6-1.9-3.2.2-1-3-2.7-1.8 1-3-1-3 2.7-1.8 1-3 3.2.2z" /><path d="M8 12.3l2.6 2.6L16.2 9" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+/** El nombre con «…» si no cabe y la insignia de verificado. */
+export function Nombre({ u, peso = 800, tam = 14, conUsuario }) {
+  if (!u) return <span style={{ color: "var(--text-3)" }}>Alguien</span>;
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 4, minWidth: 0, maxWidth: "100%" }}>
+    <span style={{ fontWeight: peso, fontSize: tam, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.nombre || (u.usuario ? "@" + u.usuario : "Alguien")}</span>
+    {u.verificado && <Verificado tam={tam + 1} />}
+    {conUsuario && u.usuario && <span style={{ fontWeight: 500, fontSize: tam - 1.5, color: "var(--text-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>@{u.usuario}</span>}
+  </span>;
+}
+
+/** El editor: el avatar grande arriba, la parte que se cambia y una tira de opciones dibujadas. */
+export function EditorAvatar({ valor, onCambio, semilla }) {
+  const v = useMemo(() => ({ ...deSemilla(semilla), ...(valor || {}) }), [valor, semilla]);
+  const [parte, setParte] = useState("head");
+  const poner = (k, x) => onCambio({ ...v, [k]: x });
+  const lista = OPCIONES[parte];
+  return <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}>
+      <img src={svgAvatar(v, semilla)} alt="" style={{ width: 132, height: 132, borderRadius: "50%", boxShadow: "0 6px 24px rgba(0,0,0,.35)" }} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <Boton peque icono="dado" onClick={() => onCambio(avatarAlAzar())}>Al azar</Boton>
+        <Boton peque onClick={() => poner("flip", !v.flip)}>Girar</Boton>
+      </div>
+    </div>
+    <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2, scrollbarWidth: "none" }}>
+      {Object.keys(NOMBRES).map(k => <button key={k} type="button" onClick={() => setParte(k)} style={{ flex: "none", minHeight: 34, padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 700,
+        background: parte === k ? ROJO : "var(--card)", color: parte === k ? "#fff" : "var(--text-2)", border: "1px solid " + (parte === k ? ROJO : "var(--border)") }}>{NOMBRES[k]}</button>)}
+    </div>
+    {COLORES.includes(parte)
+      ? <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+          {lista.map(c => <button key={c} type="button" onClick={() => poner(parte, c)} aria-label={c} style={{ width: 40, height: 40, borderRadius: "50%", background: "#" + c, border: v[parte] === c ? "3px solid #fff" : "2px solid rgba(255,255,255,.15)", boxShadow: v[parte] === c ? "0 0 0 2px " + ROJO : undefined }} />)}
+        </div>
+      : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(64px, 1fr))", gap: 8, maxHeight: 236, overflowY: "auto", padding: 2 }}>
+          {lista.map(x => <button key={x || "nada"} type="button" onClick={() => poner(parte, x)} style={{ aspectRatio: "1", borderRadius: 14, padding: 2, background: "var(--card)", border: "2px solid " + ((v[parte] || "") === x ? ROJO : "var(--border)"), display: "flex", alignItems: "center", justifyContent: "center" }}>
+            {x === "" ? <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)" }}>Nada</span> : <Miniatura v={{ ...v, [parte]: x, backgroundColor: "27272a" }} semilla={semilla} />}
+          </button>)}
+        </div>}
+  </div>;
+}
+function Miniatura({ v, semilla }) {
+  const src = useMemo(() => svgAvatar(v, semilla), [JSON.stringify(v)]);
+  return <img src={src} alt="" style={{ width: "100%", height: "100%", borderRadius: 11 }} />;
+}
