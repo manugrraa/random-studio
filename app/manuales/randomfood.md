@@ -17,6 +17,8 @@ Nunca se mete en el menú del Studio.
 | Subir comida, poner nota, buscar sitio | `src/food/subir.jsx` |
 | Ficha de una comida (fotos, notas, media, comentarios con me gusta y respuestas) | `src/food/comida.jsx` |
 | Reportes (Perfil y Admin) | `src/food/reportes.jsx` |
+| Avisos (la campana), push, invitaciones y «Descubrir grupos» | `src/food/avisos.jsx` |
+| Al tocar un aviso del móvil | `sw.js` (raíz de random-studio, el mismo del Studio) |
 | Ideas: lista, ficha, apuntar y el menú del «+» | `src/food/ideas.jsx` |
 | Mapa de sitios (Registro › Mapa) | `src/food/mapa.jsx` |
 | Criterios, pesos, colores y frases de las notas | `src/food/criterios.js` |
@@ -109,6 +111,31 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - La tabla es `food_reportes`. Hay un tope de 15 reportes por hora y persona. Archivo: `src/food/reportes.jsx`.
 - **Para mí:** los fallos que manden se leen en Supabase con `select * from food_reportes where estado <> 'resuelto'`.
 
+### Avisos, invitaciones y grupos públicos o privados (9-12, 4.67.0)
+Él: «que haya notificaciones… cuando alguien del grupo sube una foto… cuando haya que puntuar nota… activar las notificaciones para cuando Claudia suba fotos… no puedas meter a la gente en un grupo sin permiso… grupos públicos o privados… permitir solicitudes o no».
+- **La campana** (arriba, con el número de avisos sin leer). Al abrirla se marcan como leídos. Cada aviso lleva a su comida, su grupo o el perfil de quien lo hizo.
+- **Qué avisa** (tabla `food_avisos`; también llega push al móvil si lo tiene activado):
+
+| Aviso | A quién |
+|---|---|
+| Ha subido algo a tu grupo: «Ponle tu nota» | A los del grupo |
+| Ha subido algo (que puedes ver) | A quien le dio a «Avisarme cuando suba» en su perfil |
+| Te falta tu nota | Cada día a las 22:00, por lo del grupo que lleva más de 2 h sin tu nota (solo una vez por comida) |
+| Te invita a un grupo / quiere entrar en tu grupo | Al invitado / a los del grupo |
+| Ha entrado / te ha aceptado | Al grupo (menos a quien aceptó) / a quien entra |
+| Comentario / respuesta | A quien subió la comida / a quien le respondes |
+
+- **«Avisarme cuando suba»**: botón en el perfil de cada persona (tabla `food_seguir`).
+- **Push en el móvil**: la tarjeta «Activa los avisos en este móvil» de la campana. Usa el `sw.js` y las claves VAPID del Studio; las suscripciones van en `food_push` (no en `avisos_subs`). En iPhone solo con la app en la pantalla de inicio. Al tocar el aviso, `sw.js` manda `?abrir=c:<comida>`, `g:<grupo>` o `avisos` a la ventana de RandomFood (o la abre) y `FoodApp` lo abre.
+- **Nadie entra en un grupo sin permiso** (tabla `food_solicitudes`, una por persona y grupo):
+  - Invitar (al crear el grupo o con «Invitar» en su ficha): le llega una invitación y entra cuando la acepta. `grupo_meter` ahora también invita.
+  - Pedir entrar (en «Descubrir grupos»): si el grupo es **público**, entras sin esperar; si es **privado** y admite solicitudes, la acepta cualquiera de dentro.
+  - Si alguien ya lo había pedido y le invitas (o al revés), entra sin más: los dos lo quieren.
+  - Rechazar o cancelar lo pueden hacer los dos lados.
+- **Quién puede entrar** (lo decide quien creó el grupo, o un administrador): Público · Privado que admite solicitudes (lo normal; sale en «Descubrir grupos») · Privado sin solicitudes (no sale en ninguna parte: solo por invitación). Campos `food_grupos.publico` y `solicitudes`. Al pasar a público, quien esperaba entra.
+- **Servidor**: `grupo_invitar`, `grupo_pedir`, `solicitud_responder`, `grupos_buscar`, `avisos`, `avisos_leidos`, `avisos_seguir`, `push_clave`, `push_suscribir`, `push_quitar`, `push_probar`, y `recordarNotas()` en el reloj del Worker (`worker.mjs`, el tick de las 21 UTC). `comidas` devuelve además `solicitudes` y `sin_leer`.
+- **Probar**: en la simulación, `&como=<nombre>` entra como cualquiera (`claudia`, `luis`, `nuevo`). Hay dos grupos de Luis para descubrir: «Tapeo por Jaén» (público) y «Los del curro» (privado).
+
 ### Fotos
 - Nunca pasan por Supabase (tiene un tope de 5 GB al mes).
 - El móvil las comprime a dos JPEG: 1600 px con calidad 0,82, y 480 px con calidad 0,78.
@@ -163,7 +190,7 @@ Se calcula en el móvil con las notas que ya llegan. Las notas a ciegas no cuent
 
 ## Probar sin servidor
 - `http://localhost:5198/?foodfalsa=1#food` entra como Manu.
-- Añade `&como=claudia` para ser Claudia, o `&como=nuevo` para alguien que acaba de entrar.
+- Añade `&como=claudia` para ser Claudia, `&como=luis` para Luis, o `&como=nuevo` para alguien que acaba de entrar.
 - Los datos se guardan en `localStorage` (`rfo_falsa_db`). Para empezar de cero, borra esa clave.
 - La simulación solo se carga en desarrollo y no va en la build. Compruébalo con `grep rfo_falsa_db dist/index.html`, que no debe encontrar nada.
 
@@ -188,4 +215,3 @@ Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier 
 
 ## Siguientes fases (ideas aceptadas en el plan)
 - Recetas que mejoran con el tiempo (la nota de cada vez).
-- Avisos (push) cuando alguien sube algo a tu grupo.

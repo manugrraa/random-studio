@@ -132,3 +132,34 @@ export async function sitiosCerca(lat, lon) {
 /** Abrir el sitio en Google Maps (con su nombre y su ciudad; si no hay ciudad, por coordenadas). */
 export const enlaceMapa = (s) => !s ? null : s.ciudad || s.direccion ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([s.nombre, s.direccion, s.ciudad].filter(Boolean).join(", "))
   : s.lat != null ? "https://www.google.com/maps/search/?api=1&query=" + s.lat + "," + s.lon : null;
+
+/* (9-12) Avisos en el móvil (push): el mismo service worker del Studio (sw.js, junto a food.html). En iPhone solo con
+ * RandomFood añadido a la pantalla de inicio y abierto desde ahí. */
+export const esIphone = () => /iPhone|iPad/i.test(navigator.userAgent);
+export const enPantallaInicio = () => !!(window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true));
+export const pushPosible = () => location.protocol === "https:" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+export async function estadoPush() {
+  if (!pushPosible()) return { posible: false };
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = reg && await reg.pushManager.getSubscription().catch(() => null);
+  return { posible: true, permiso: Notification.permission, activos: !!sub && Notification.permission === "granted" };
+}
+const b64aBytes = (b64) => { const s = (b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+export async function activarPush() {
+  if (!pushPosible()) throw new Error(esIphone() && !enPantallaInicio() ? "En iPhone, primero pon RandomFood en tu pantalla de inicio y ábrela desde ahí" : "Este navegador no admite avisos");
+  const permiso = await Notification.requestPermission();
+  if (permiso !== "granted") throw new Error("No has dado permiso para los avisos. Puedes darlo en los ajustes del móvil");
+  await navigator.serviceWorker.register("sw.js").catch(() => null);
+  const reg = await navigator.serviceWorker.ready;
+  const { clave } = await api("push_clave");
+  if (!clave) throw new Error("El servidor aún no tiene los avisos preparados");
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64aBytes(clave) });
+  await api("push_suscribir", { sub: sub.toJSON() });
+  return true;
+}
+export async function quitarPush() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = reg && await reg.pushManager.getSubscription();
+  if (sub) { await api("push_quitar", { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe().catch(() => {}); }
+}

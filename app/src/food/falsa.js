@@ -11,15 +11,21 @@ function base() {
       dueno: { id: "dueno", usuario: "manu", nombre: "Manu", estado: "aprobado", verificado: true, admin: true, avatar: null, bio: "" },
       gclaudia: { id: "gclaudia", usuario: "claudia", nombre: "Claudia", estado: "aprobado", verificado: false, admin: false, avatar: null, bio: "" },
       gpepe: { id: "gpepe", usuario: null, nombre: null, email: "pepe@ejemplo.com", estado: "pendiente", verificado: false, admin: false, avatar: null },
+      gluis: { id: "gluis", usuario: "luis", nombre: "Luis", estado: "aprobado", verificado: false, admin: false, avatar: null, bio: "" },
     },
-    grupos: [], miembros: [], comidas: [], notas: [], likes: [], comentarios: [], fotos: {}, ideas: [], comLikes: [], reportes: [],
+    // (9-12) dos grupos de otro para «Descubrir grupos»: uno público y uno privado que admite solicitudes
+    grupos: [{ id: "gtapeo", nombre: "Tapeo por Jaén", color: "#FB923C", creado_por: "gluis", publico: true, solicitudes: true },
+      { id: "gcurro", nombre: "Los del curro", color: "#60A5FA", creado_por: "gluis", publico: false, solicitudes: true }],
+    miembros: [{ grupo_id: "gtapeo", usuario_id: "gluis" }, { grupo_id: "gcurro", usuario_id: "gluis" }],
+    solicitudes: [], avisos: [], seguir: [], comidas: [], notas: [], likes: [], comentarios: [], fotos: {}, ideas: [], comLikes: [], reportes: [],
   };
 }
 const leer = () => { try { return JSON.parse(localStorage.getItem(K)) || base(); } catch (e) { return base(); } };
 const guardar = (db) => { try { localStorage.setItem(K, JSON.stringify(db)); } catch (e) { console.warn("falsa: no cabe", e); } };
 
 export function instalar() {
-  const como = new URLSearchParams(location.search).get("como") === "claudia" ? "gclaudia" : (new URLSearchParams(location.search).get("como") === "nuevo" ? "gnuevo" : "dueno");
+  const c = new URLSearchParams(location.search).get("como");
+  const como = !c ? "dueno" : "g" + c.replace(/[^a-z]/g, "");   // &como=claudia | nuevo | luis…
   const espera = () => new Promise(r => setTimeout(r, 120));
   window.__foodApiFalsa = {
     cuenta: () => localStorage.getItem("rfo_falsa_dentro") ? { access_token: "x" } : null,
@@ -39,6 +45,7 @@ function resolver(db, yo, accion, b) {
   if (!db.usuarios[yo]) db.usuarios[yo] = { id: yo, estado: "pendiente", usuario: null, nombre: null, avatar: null };
   const u = db.usuarios[yo];
   if (!db.ideas) db.ideas = [];
+  for (const k of ["solicitudes", "avisos", "seguir"]) if (!db[k]) db[k] = [];
   const err = (m) => { throw Object.assign(new Error(m), { codigo: 400 }); };
   const misGrupos = () => db.grupos.filter(g => db.miembros.some(m => m.grupo_id === g.id && m.usuario_id === yo)).map(g => ({ ...g, miembros: db.miembros.filter(m => m.grupo_id === g.id).map(m => m.usuario_id) }));
   const puedeVer = (c, gids) => c.usuario_id === yo || c.visibilidad === "todos" || (c.visibilidad === "grupo" && gids.includes(c.grupo_id));
@@ -47,15 +54,64 @@ function resolver(db, yo, accion, b) {
   const vestir = (cs, gs) => cs.map(c => { const notas = db.notas.filter(n => n.comida_id === c.id), mia = notas.find(n => n.usuario_id === yo) || null, q = punt(c, gs), toca = q.includes(yo), ciegas = toca && !mia, l = db.likes.filter(x => x.comida_id === c.id);
     return { ...c, mia, me_toca: toca, a_ciegas: ciegas, puntuadores: q, han_puntuado: notas.map(n => n.usuario_id), nota_media: ciegas ? null : c.nota_media, notas: ciegas ? [] : notas,
       likes: l.length, megusta: l.some(x => x.usuario_id === yo), comentarios: db.comentarios.filter(x => x.comida_id === c.id).length }; });
+  // (9-12) avisos, invitaciones y solicitudes (lo mismo que el servidor)
+  const avisar = (para, a) => [...new Set(para)].filter(x => x && x !== a.de_id).forEach(p => db.avisos.unshift({ id: nuevoId(), usuario_id: p, leido: false, creado: new Date().toISOString(), comida_id: null, grupo_id: null, solicitud_id: null, texto: null, ...a }));
+  const miembrosDe = (gid) => db.miembros.filter(m => m.grupo_id === gid).map(m => m.usuario_id);
+  const entrar = (g, uid, sid, quien) => {
+    const antes = miembrosDe(g.id);
+    db.solicitudes = db.solicitudes.filter(s => !(s.grupo_id === g.id && s.usuario_id === uid));
+    if (antes.includes(uid)) return;
+    db.miembros.push({ grupo_id: g.id, usuario_id: uid, unido: new Date().toISOString() });
+    avisar(antes.filter(x => x !== quien), { tipo: "unido", de_id: uid, grupo_id: g.id, texto: g.nombre });
+    if (quien && quien !== uid) avisar([uid], { tipo: "aceptado", de_id: quien, grupo_id: g.id, texto: g.nombre });
+  };
+  const invitar = (g, ids) => ids.filter(x => x && x !== yo && !miembrosDe(g.id).includes(x)).forEach(otro => {
+    const prev = db.solicitudes.find(s => s.grupo_id === g.id && s.usuario_id === otro);
+    if (prev && prev.tipo === "solicitud") return entrar(g, otro, prev.id, yo);
+    if (prev) return;
+    const sid = nuevoId();
+    db.solicitudes.push({ id: sid, grupo_id: g.id, usuario_id: otro, tipo: "invitacion", de_id: yo, creado: new Date().toISOString() });
+    avisar([otro], { tipo: "invitacion", de_id: yo, grupo_id: g.id, solicitud_id: sid, texto: g.nombre });
+  });
+  const pendientes = (gs) => { const gids = gs.map(g => g.id);
+    return db.solicitudes.filter(s => s.usuario_id === yo || gids.includes(s.grupo_id)).map(s => ({ ...s, grupo: gids.includes(s.grupo_id) ? null : db.grupos.find(g => g.id === s.grupo_id) || null })); };
   const usuarios = (ids) => Object.fromEntries([...new Set(ids)].filter(i => db.usuarios[i]).map(i => [i, db.usuarios[i]]));
   switch (accion) {
     case "yo": return { usuario: u, admin: yo === "dueno" || !!u.admin, dueno: yo === "dueno" };
     case "perfil_guardar": Object.assign(u, Object.fromEntries(Object.entries({ usuario: b.usuario, nombre: b.nombre, bio: b.bio, avatar: b.avatar }).filter(([, v]) => v !== undefined))); return { usuario: u };
     case "gente": return { gente: Object.values(db.usuarios).filter(x => x.estado === "aprobado" && x.usuario && (!b.q || (x.nombre + x.usuario).toLowerCase().includes(b.q.toLowerCase()))) };
-    case "grupos": { const gs = misGrupos(); return { grupos: gs, usuarios: usuarios(gs.flatMap(g => g.miembros)) }; }
-    case "grupo_crear": { const id = nuevoId(); db.grupos.push({ id, nombre: b.nombre, color: b.color, creado_por: yo }); [yo, ...(b.miembros || [])].forEach(x => db.miembros.push({ grupo_id: id, usuario_id: x })); return { id }; }
-    case "grupo_editar": { const g = db.grupos.find(x => x.id === b.id); Object.assign(g, { nombre: b.nombre ?? g.nombre, color: b.color ?? g.color }); return {}; }
-    case "grupo_meter": db.miembros.push({ grupo_id: b.id, usuario_id: b.usuario_id }); return {};
+    case "grupos": { const gs = misGrupos(), ss = pendientes(gs); return { grupos: gs, solicitudes: ss, usuarios: usuarios([...gs.flatMap(g => g.miembros), ...ss.flatMap(s => [s.usuario_id, s.de_id])]) }; }
+    case "grupo_crear": { const id = nuevoId(), g = { id, nombre: b.nombre, color: b.color, creado_por: yo, publico: !!b.publico, solicitudes: b.solicitudes !== false };
+      db.grupos.push(g); db.miembros.push({ grupo_id: id, usuario_id: yo }); invitar(g, b.miembros || []); return { id, invitados: (b.miembros || []).length }; }
+    case "grupo_editar": { const g = db.grupos.find(x => x.id === b.id), eraPublico = g.publico;
+      Object.assign(g, { nombre: b.nombre ?? g.nombre, color: b.color ?? g.color, publico: b.publico ?? g.publico, solicitudes: b.solicitudes ?? g.solicitudes });
+      if (g.publico && !eraPublico) db.solicitudes.filter(s => s.grupo_id === g.id && s.tipo === "solicitud").forEach(s => entrar(g, s.usuario_id, s.id, yo));
+      return {}; }
+    case "grupo_meter": case "grupo_invitar": invitar(db.grupos.find(x => x.id === b.id), [b.usuario_id]); return { invitado: true };
+    case "grupo_pedir": { const g = db.grupos.find(x => x.id === b.id); if (!g) err("Ese grupo ya no existe");
+      if (miembrosDe(g.id).includes(yo)) return { dentro: true };
+      const prev = db.solicitudes.find(s => s.grupo_id === g.id && s.usuario_id === yo);
+      if (g.publico || (prev && prev.tipo === "invitacion")) { entrar(g, yo, prev && prev.id, yo); return { dentro: true }; }
+      if (!g.solicitudes) err("Este grupo no admite solicitudes");
+      if (prev) return { pedida: true };
+      const sid = nuevoId(); db.solicitudes.push({ id: sid, grupo_id: g.id, usuario_id: yo, tipo: "solicitud", de_id: yo, creado: new Date().toISOString() });
+      avisar(miembrosDe(g.id), { tipo: "solicitud", de_id: yo, grupo_id: g.id, solicitud_id: sid, texto: g.nombre }); return { pedida: true }; }
+    case "solicitud_responder": { const s = db.solicitudes.find(x => x.id === b.sid); if (!s) err("Esa invitación ya no está");
+      const g = db.grupos.find(x => x.id === s.grupo_id), ms = miembrosDe(g.id);
+      if (b.si) { if (s.tipo === "invitacion" ? s.usuario_id !== yo : !ms.includes(yo)) err("No puedes aceptarla"); entrar(g, s.usuario_id, s.id, yo); return { dentro: true }; }
+      db.solicitudes = db.solicitudes.filter(x => x.id !== s.id); return {}; }
+    case "grupos_buscar": { const mios = misGrupos().map(g => g.id), q = (b.q || "").toLowerCase();
+      const gs = db.grupos.filter(g => !mios.includes(g.id) && (g.publico || g.solicitudes) && (!q || g.nombre.toLowerCase().includes(q))).map(g => { const s = db.solicitudes.find(x => x.grupo_id === g.id && x.usuario_id === yo);
+        return { ...g, miembros: miembrosDe(g.id), pedida: !!(s && s.tipo === "solicitud"), invitado: !!(s && s.tipo === "invitacion"), sid: s ? s.id : null }; }).filter(g => g.miembros.length);
+      return { grupos: gs, usuarios: usuarios(gs.flatMap(g => g.miembros)) }; }
+    case "avisos": { const as = db.avisos.filter(a => a.usuario_id === yo).slice(0, 60), ss = pendientes(misGrupos());
+      return { avisos: as, comidas: Object.fromEntries(db.comidas.filter(c => as.some(a => a.comida_id === c.id)).map(c => [c.id, { plato: c.plato, foto: c.fotos[0] }])),
+        grupos_info: Object.fromEntries(db.grupos.map(g => [g.id, g])), solicitudes: ss, usuarios: usuarios([...as.map(a => a.de_id), ...ss.flatMap(s => [s.usuario_id, s.de_id])]) }; }
+    case "avisos_leidos": db.avisos.forEach(a => { if (a.usuario_id === yo) a.leido = true; }); return {};
+    case "avisos_seguir": db.seguir = db.seguir.filter(s => !(s.usuario_id === yo && s.de_id === b.id)); if (b.si) db.seguir.push({ usuario_id: yo, de_id: b.id }); return { activos: !!b.si };
+    case "push_clave": return { clave: null };
+    case "push_suscribir": case "push_quitar": return {};
+    case "push_probar": return { enviados: 0 };
     case "grupo_sacar": db.miembros = db.miembros.filter(m => !(m.grupo_id === b.id && m.usuario_id === b.usuario_id)); return {};
     case "comidas": case "perfil_de": {
       const gs = misGrupos(), gids = gs.map(g => g.id);
@@ -63,7 +119,9 @@ function resolver(db, yo, accion, b) {
       if (accion === "perfil_de") cs = cs.filter(c => c.usuario_id === b.id);
       cs.sort((a, c) => (a.fecha + a.creado < c.fecha + c.creado ? 1 : -1));
       const v = vestir(cs, gs);
-      return { comidas: v, grupos: gs, usuarios: usuarios([...v.flatMap(c => c.puntuadores), ...gs.flatMap(g => g.miembros), yo]), ...(accion === "perfil_de" ? { perfil: db.usuarios[b.id] } : {}) };
+      const ss = pendientes(gs);
+      return { comidas: v, grupos: gs, usuarios: usuarios([...v.flatMap(c => c.puntuadores), ...gs.flatMap(g => g.miembros), yo, ...ss.flatMap(s => [s.usuario_id, s.de_id])]),
+        ...(accion === "perfil_de" ? { perfil: db.usuarios[b.id], avisos_activos: db.seguir.some(s => s.usuario_id === yo && s.de_id === b.id) } : { solicitudes: ss, sin_leer: db.avisos.filter(a => a.usuario_id === yo && !a.leido).length }) };
     }
     case "comida": { const gs = misGrupos(), c = db.comidas.find(x => x.id === b.id); if (!c) err("No existe"); const [v] = vestir([c], gs); const cms = db.comentarios.filter(x => x.comida_id === c.id);
       const cl = db.comLikes || [];
@@ -74,7 +132,11 @@ function resolver(db, yo, accion, b) {
       if (id) Object.assign(db.comidas.find(x => x.id === id), fila); else { id = nuevoId(); db.comidas.push({ id, ...fila, idea_id: b.idea_id || null, creado: new Date().toISOString(), nota_media: null, n_notas: 0 });
         const idea = b.idea_id && db.ideas.find(i => i.id === b.idea_id); if (idea) Object.assign(idea, { comida_id: id, cocinada_por: yo }); }
       if (b.mi_nota) { db.notas = db.notas.filter(n => !(n.comida_id === id && n.usuario_id === yo)); db.notas.push({ comida_id: id, usuario_id: yo, criterios: b.mi_nota.criterios, nota: notaDe(b.mi_nota.criterios, b.tipo), repetir: b.mi_nota.repetir || null }); }
-      recalcular(id); return { id };
+      recalcular(id);
+      if (!b.id) { const g = fila.grupo_id && misGrupos().find(x => x.id === fila.grupo_id), del = g ? g.miembros : [];
+        if (g) avisar(del, { tipo: "comida_grupo", de_id: yo, comida_id: id, grupo_id: g.id, texto: fila.plato });
+        if (fila.visibilidad !== "yo") avisar(db.seguir.filter(s => s.de_id === yo).map(s => s.usuario_id).filter(x => !del.includes(x)), { tipo: "comida_seguido", de_id: yo, comida_id: id, texto: fila.plato }); }
+      return { id };
     }
     case "comida_borrar": db.comidas = db.comidas.filter(c => c.id !== b.id); db.ideas.forEach(i => { if (i.comida_id === b.id) i.comida_id = null; }); return { fotos: [] };
     case "ideas": { const gs = misGrupos(), gids = gs.map(g => g.id);
@@ -91,7 +153,11 @@ function resolver(db, yo, accion, b) {
       db.notas.push({ comida_id: b.id, usuario_id: yo, criterios: cr, nota: notaDe(cr, c.tipo), repetir: b.repetir || null, comentario: b.comentario || null }); recalcular(b.id); return {}; }
     case "like": db.likes = db.likes.filter(l => !(l.comida_id === b.id && l.usuario_id === yo)); if (b.si) db.likes.push({ comida_id: b.id, usuario_id: yo }); return {};
     case "comentar": { const p = b.respuesta_a && db.comentarios.find(x => x.id === b.respuesta_a);
-      db.comentarios.push({ id: nuevoId(), comida_id: b.id, usuario_id: yo, texto: b.texto, creado: new Date().toISOString(), respuesta_a: p ? (p.respuesta_a || p.id) : null }); return {}; }
+      db.comentarios.push({ id: nuevoId(), comida_id: b.id, usuario_id: yo, texto: b.texto, creado: new Date().toISOString(), respuesta_a: p ? (p.respuesta_a || p.id) : null });
+      const c = db.comidas.find(x => x.id === b.id);
+      if (p && p.usuario_id !== yo) avisar([p.usuario_id], { tipo: "respuesta", de_id: yo, comida_id: b.id, texto: b.texto });
+      if (c && (!p || c.usuario_id !== p.usuario_id)) avisar([c.usuario_id], { tipo: "comentario", de_id: yo, comida_id: b.id, texto: b.texto });
+      return {}; }
     case "like_comentario": db.comLikes = (db.comLikes || []).filter(l => !(l.cid === b.cid && l.usuario_id === yo)); if (b.si) db.comLikes.push({ cid: b.cid, usuario_id: yo }); return {};
     case "reporte_crear": (db.reportes = db.reportes || []).unshift({ id: nuevoId(), usuario_id: yo, tipo: b.tipo, texto: b.texto, estado: "abierto", respuesta: null, creado: new Date().toISOString() }); return {};
     case "mis_reportes": return { reportes: (db.reportes || []).filter(r => r.usuario_id === yo) };
