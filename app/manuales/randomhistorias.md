@@ -453,3 +453,14 @@ Lo que pidió Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anim
   - El equipo con clave manda `voces: true` en `reclamar`. El servidor le da esas historias antes que nada, aunque no pueda rodar ni pida tipos (las voces van en paralelo).
   - Al recibirla no se marca `faseOk`. Hace las voces y escribe la escena. Después, el 3D sigue el reparto de siempre: el portátil la anima si su Studio está libre, y si no la pasa al Ordenador (`esperaStudio`).
 - **Actualizar el Ordenador:** las versiones le llegan del portátil (`electron/actualizar.cjs`): el Studio del portátil sube a la tabla `versiones` la que ejecuta. Con el Studio del portátil cerrado no le llega ninguna (el 7-12 seguía en la 4.49.0). El kit (tools/, la plantilla) también viaja desde el portátil.
+
+## Títulos: el emoji varía (8-12, sin versión nueva)
+Lo que pidió Manu: «que no siempre sea el mismo emoji de la cara llorando… usa más o menos parecidos» (los de Custerk).
+- Antes: 24 de los 25 últimos `titulo.txt` acababan en 😭, porque las reglas y el ejemplo JSON de las ideas lo ponían siempre.
+- Medido en `RandomHistorias/guiones/ideas_mercado.json`: Custerk pone 😭 en unos 3 de cada 4 títulos de historias. En el resto usa el emoji del tema: 😰 plazo o castigo, 🤑 dinero, ⚠️ contador, 🗣️ palabras, 😳 vergüenza, y combinados como 😭🫂 o 🫩😭💀.
+- No hay código que lo fuerce: va en las instrucciones del proyecto de historias (`E:\A RdeRandom\RandomHistorias`):
+  - `tools/estudio/reglas.md` §3: la lista de emojis por tema y el tope (si las dos últimas historias llevan 😭, la siguiente lleva otro);
+  - `tools/estudio/ideas.md`: 😭 en la mitad de la tanda como mucho y el ejemplo JSON ya sin 😭 fijo;
+  - `tools/estudio/guion.md`: el emoji de la idea es orientativo, así que también cambian las ideas que ya estaban en la cola;
+  - `tools/estudio/reglas_historial.md`: el porqué.
+- Llega a los demás equipos con el kit vivo (el portátil lo sube a Drive al cambiar), no hace falta versión.
