@@ -91,11 +91,20 @@ export function EditorAvatar({ valor, onCambio }) {
 }
 
 /** (2-12) la insignia de verificado, como la de Instagram: él la pone a quien quiera desde el panel de administrador. */
+/** Contorno de la insignia: un círculo con 8 ondas suaves, como la de Instagram (el tic va dentro, centrado). */
+const ONDAS = (() => {
+  const p = [];
+  for (let i = 0; i < 96; i++) {
+    const t = i / 96 * 2 * Math.PI, r = 10.3 + 0.95 * Math.cos(8 * t);
+    p.push((12 + r * Math.sin(t)).toFixed(2) + " " + (12 - r * Math.cos(t)).toFixed(2));
+  }
+  return "M" + p.join("L") + "Z";
+})();
 export function Verificado({ tam = 15 }) {
   return <svg width={tam} height={tam} viewBox="0 0 24 24" style={{ flex: "none", display: "inline-block", verticalAlign: "-0.15em" }} aria-label="Verificado">
     <title>Verificado</title>
-    <path fill="#3897F0" d="M12 1.5l2.4 1.8 3-.2 1 2.8 2.6 1.6-.7 2.9 1.2 2.7-2.2 2 .2 3-2.9.8-1.5 2.6-2.9-.6-2.7 1.4-2-2.2-3-.1-.6-2.9-2.5-1.7.9-2.8-1-2.8 2.4-1.8.2-3 2.9-.6L9.4 2.3z" />
-    <path d="M7.6 12.3l3 3 5.8-6.2" fill="none" stroke="#fff" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+    <path fill="#0095F6" d={ONDAS} />
+    <path d="M7.5 12.3l3.1 3.1 5.9-6.3" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
   </svg>;
 }
 /** El nombre con su insignia si está verificado. */
