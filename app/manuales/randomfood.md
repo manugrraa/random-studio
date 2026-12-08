@@ -17,6 +17,7 @@ Nunca se mete en el menú del Studio.
 | Subir comida, poner nota, buscar sitio | `src/food/subir.jsx` |
 | Ficha de una comida (fotos, notas, media, comentarios) | `src/food/comida.jsx` |
 | Ideas: lista, ficha, apuntar y el menú del «+» | `src/food/ideas.jsx` |
+| Mapa de sitios (Registro › Mapa) | `src/food/mapa.jsx` |
 | Criterios, pesos, colores y frases de las notas | `src/food/criterios.js` |
 | Avatares Open Peeps y su editor | `src/food/avatar.jsx` |
 | Llamadas al servidor, fotos, caché y sitios | `src/food/api.js` |
@@ -95,6 +96,23 @@ Platos para cocinar o probar algún día: una captura, el enlace de un reel de I
 - Se elige una y se retoca en las demás pestañas (Peinado, Cara, Barba, Gafas, Piel, Pelo, Ropa y Fondo).
 - Las rejillas llevan `gridAutoRows: "max-content"`. Sin eso, una rejilla con alto máximo aplasta las filas y las caras se montan.
 
+### Mapa (fase 3, 4.65.0)
+- En Registro, el botón «Fotos | Mapa» (se recuerda en `rfo_filtros.vista`). El mapa usa los mismos filtros que la cuadrícula.
+- Hay un pin por sitio. Las comidas del mismo sitio van juntas, y el pin lleva la media y el color de la nota; si hay varias comidas, también un contador.
+- Al tocar un pin sale una tarjeta abajo con los platos de ese sitio.
+- Las ideas por hacer que tienen sitio salen como bombillas amarillas. El chip «Ideas por probar» las enseña o las oculta.
+- «Dónde estoy» centra el mapa en tu posición.
+- Las comidas sin sitio (casi siempre las de casa) no salen, y debajo se dice cuántas son.
+- Funciona con Leaflet y las teselas de OpenStreetMap, oscurecidas con un filtro CSS (`.rfo-teselas`). Las de CARTO ya piden clave: salía «API KEY REQUIRED».
+
+### ¿Cuánto coincidís? (fase 4, 4.65.0)
+En la ficha de cada grupo, por cada pareja de personas, con las comidas que han puntuado los dos:
+- **El acuerdo:** cada punto de diferencia media resta un 10 %. Es verde desde el 85 %, naranja desde el 70 % y rojo por debajo.
+- **Quién pone más nota.**
+- **La comida que más los separó,** si se llevan 1,5 puntos o más.
+
+Se calcula en el móvil con las notas que ya llegan. Las notas a ciegas no cuentan hasta que pones la tuya.
+
 ## Probar sin servidor
 - `http://localhost:5198/?foodfalsa=1#food` entra como Manu.
 - Añade `&como=claudia` para ser Claudia, o `&como=nuevo` para alguien que acaba de entrar.
@@ -120,7 +138,5 @@ Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier 
 - **Editor de avatar.** Pinta decenas de miniaturas en cada toque. `svgAvatar` guarda los dibujos ya hechos (`CACHE`) y las imágenes no llevan `loading="lazy"`, que las hacía parpadear en blanco.
 
 ## Siguientes fases (ideas aceptadas en el plan)
-- Mapa con los sitios.
 - Recetas que mejoran con el tiempo (la nota de cada vez).
-- «Compatibilidad» entre dos personas: en qué coincidís.
 - Avisos (push) cuando alguien sube algo a tu grupo.

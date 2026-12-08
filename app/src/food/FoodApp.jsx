@@ -17,6 +17,7 @@ import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, ROJO
 import { Subir } from "./subir";
 import { FichaComida } from "./comida";
 import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
+import { MapaComidas } from "./mapa";
 const { useState, useEffect, useMemo, useCallback } = React;
 
 const VISTAS = [
@@ -196,7 +197,7 @@ function Ruleta({ comidas, onCerrar, onAbrir }) {
 
 /* ───────────── Registro ───────────── */
 const ORDENES = [{ id: "nuevo", nombre: "Lo último" }, { id: "mejor", nombre: "Mejor nota" }, { id: "peor", nombre: "Peor nota" }, { id: "viejo", nombre: "Lo primero" }];
-function Registro({ datos, yo, abrir }) {
+function Registro({ datos, yo, abrir, abrirIdea }) {
   const [f, setF] = useState(() => { try { return JSON.parse(localStorage.getItem("rfo_filtros") || "null") || {}; } catch (e) { return {}; } });
   const poner = (k, v) => setF(x => { const n = { ...x, [k]: v }; try { localStorage.setItem("rfo_filtros", JSON.stringify(n)); } catch (e) {} return n; });
   const tipo = f.tipo || "todo", orden = f.orden || "nuevo";
@@ -231,9 +232,14 @@ function Registro({ datos, yo, abrir }) {
     <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--text-2)" }}>
       <span><b style={{ color: "var(--text)" }}>{lista.length}</b> {lista.length === 1 ? "comida" : "comidas"}</span>
       {media != null && <span>· media <b style={{ color: colorNota(media) }}>{fmtNota(media)}</b></span>}
-      {algo && <button type="button" onClick={() => { setF({ orden }); try { localStorage.setItem("rfo_filtros", JSON.stringify({ orden })); } catch (e) {} }} style={{ marginLeft: "auto", color: ROJO, fontWeight: 700, fontSize: 13 }}>Quitar filtros</button>}
+      <span style={{ marginLeft: "auto", display: "flex", gap: 2, padding: 2, borderRadius: 9, background: "var(--card)", border: "1px solid var(--border)" }}>
+        {[["fotos", "registro", "Fotos"], ["mapa", "pin", "Mapa"]].map(([id, ic, t]) => <button key={id} type="button" onClick={() => poner("vista", id)} aria-label={t}
+          style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 9px", borderRadius: 7, fontSize: 12.5, fontWeight: 800, background: (f.vista || "fotos") === id ? "rgba(255,77,61,.14)" : "transparent", color: (f.vista || "fotos") === id ? ROJO : "var(--text-3)" }}><Ic n={ic} tam={14} />{t}</button>)}
+      </span>
+      {algo && <button type="button" onClick={() => { setF({ orden, vista: f.vista }); try { localStorage.setItem("rfo_filtros", JSON.stringify({ orden, vista: f.vista })); } catch (e) {} }} style={{ color: ROJO, fontWeight: 700, fontSize: 13 }}>Quitar</button>}
     </div>
-    {!lista.length ? <Vacio texto={datos.comidas.length ? "Nada con estos filtros." : "Aún no hay comidas."} icono="filtro" />
+    {f.vista === "mapa" ? <MapaComidas comidas={lista} ideas={datos.ideas} onAbrir={abrir} onAbrirIdea={abrirIdea} />
+      : !lista.length ? <Vacio texto={datos.comidas.length ? "Nada con estos filtros." : "Aún no hay comidas."} icono="filtro" />
       : <div className="rfo-rejilla">{lista.map(c => <button key={c.id} type="button" onClick={() => abrir(c)} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0, border: esTop(c.nota_media) ? "2px solid #FACC15" : "none" }}>
           <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} alt={c.plato} />
           <span style={{ position: "absolute", top: 5, right: 5 }}><BolaNota nota={c.nota_media} tam={36} oculta={c.a_ciegas} /></span>
@@ -313,6 +319,7 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirId
         <b style={{ width: 18, color: i === 0 ? "#FACC15" : "var(--text-3)" }}>{i + 1}</b><Foto foto={c.fotos[0]} peque style={{ width: 44, height: 44, borderRadius: 8, flex: "none" }} />
         <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.plato}</div><div style={{ fontSize: 12, color: "var(--text-3)" }}>{c.sitio ? c.sitio.nombre : tipoDe(c.tipo).largo}</div></div>
         <BolaNota nota={c.nota_media} tam={38} sombra={false} /></button>)}</div>}
+    <Compatibilidad g={g} cs={cs} usuarios={datos.usuarios} abrir={abrir} />
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", alignItems: "center" }}><b style={{ fontSize: 14, flex: 1 }}>Gente ({g.miembros.length})</b><Boton peque icono="mas" onClick={() => setMeter(!meter)}>Añadir</Boton></div>
       {meter && <BuscarGente excluir={g.miembros} onElegir={(p) => { setMeter(false); accion("grupo_meter", { usuario_id: p.id }); }} />}
@@ -334,6 +341,44 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirId
     </div>
     {editar && <EditarGrupo g={g} yo={yo} onCerrar={() => setEditar(false)} onHecho={() => { setEditar(false); recargar(); }} />}
   </Ventana>;
+}
+
+/** (8-12, fase 4) ¿Cuánto coincidís? Con las comidas del grupo que han puntuado los dos: el acuerdo (100 % = misma nota;
+ *  cada punto de diferencia de media resta un 10 %), quién pone más nota y la comida que más os separó. */
+function Compatibilidad({ g, cs, usuarios, abrir }) {
+  const pares = [];
+  const ms = g.miembros;
+  for (let a = 0; a < ms.length; a++) for (let b = a + 1; b < ms.length; b++) {
+    const comunes = cs.map(c => { const na = c.notas.find(n => n.usuario_id === ms[a]), nb = c.notas.find(n => n.usuario_id === ms[b]); return na && nb ? { c, a: Number(na.nota), b: Number(nb.nota) } : null; }).filter(Boolean);
+    if (!comunes.length) continue;
+    const dif = comunes.reduce((s, x) => s + Math.abs(x.a - x.b), 0) / comunes.length;
+    const ma = comunes.reduce((s, x) => s + x.a, 0) / comunes.length, mb = comunes.reduce((s, x) => s + x.b, 0) / comunes.length;
+    const peor = [...comunes].sort((x, y) => Math.abs(y.a - y.b) - Math.abs(x.a - x.b))[0];
+    pares.push({ ua: usuarios[ms[a]], ub: usuarios[ms[b]], n: comunes.length, acuerdo: Math.max(0, Math.round(100 - dif * 10)), ma, mb, peor });
+  }
+  if (!pares.length) return null;
+  const nombre = (u) => (u && (u.nombre || u.usuario)) || "alguien";
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <b style={{ fontSize: 14 }}>¿Cuánto coincidís?</b>
+    {pares.slice(0, 6).map((p, k) => { const col = p.acuerdo >= 85 ? "#4ADE80" : p.acuerdo >= 70 ? "#FB923C" : "#F87171";
+      const masAlta = Math.abs(p.ma - p.mb) < 0.25 ? null : p.ma > p.mb ? p.ua : p.ub;
+      return <div key={k} style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ display: "flex" }}><Avatar u={p.ua} tam={30} /><Avatar u={p.ub} tam={30} style={{ marginLeft: -8, border: "2px solid var(--card)" }} /></span>
+          <div style={{ flex: 1, minWidth: 0, fontSize: 13.5 }}><b>{nombre(p.ua)} y {nombre(p.ub)}</b><div style={{ fontSize: 12, color: "var(--text-3)" }}>En {p.n} {p.n === 1 ? "comida" : "comidas"}</div></div>
+          <b style={{ fontSize: 22, fontWeight: 900, color: col, fontVariantNumeric: "tabular-nums" }}>{p.acuerdo} %</b>
+        </div>
+        <div style={{ height: 6, borderRadius: 3, background: "var(--border)", overflow: "hidden" }}><div style={{ width: p.acuerdo + "%", height: "100%", background: col }} /></div>
+        <span style={{ fontSize: 12.5, color: "var(--text-2)", lineHeight: 1.45 }}>
+          {masAlta ? <>{nombre(masAlta)} pone más nota ({fmtNota(Math.max(p.ma, p.mb))} contra {fmtNota(Math.min(p.ma, p.mb))}).</> : <>Ponéis casi la misma nota de media ({fmtNota(p.ma)}).</>}
+        </span>
+        {Math.abs(p.peor.a - p.peor.b) >= 1.5 && <button type="button" onClick={() => abrir(p.peor.c)} style={{ display: "flex", alignItems: "center", gap: 8, padding: 6, borderRadius: 10, background: "rgba(255,255,255,.03)", border: "1px solid var(--border)", textAlign: "left", color: "var(--text)" }}>
+          <Foto foto={p.peor.c.fotos[0]} peque style={{ width: 36, height: 36, borderRadius: 7, flex: "none" }} />
+          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 11.5, color: "var(--text-3)" }}>La que más os separó</div><div style={{ fontWeight: 800, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.peor.c.plato}</div></div>
+          <span style={{ fontSize: 13, fontWeight: 900, whiteSpace: "nowrap" }}><span style={{ color: colorNota(p.peor.a) }}>{fmtNota(p.peor.a)}</span> <span style={{ color: "var(--text-3)" }}>vs</span> <span style={{ color: colorNota(p.peor.b) }}>{fmtNota(p.peor.b)}</span></span>
+        </button>}
+      </div>; })}
+  </div>;
 }
 
 /* ───────────── Perfil ───────────── */
