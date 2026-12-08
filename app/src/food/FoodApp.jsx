@@ -5,7 +5,8 @@
  *  - Registro: la cuadrícula de fotos con la nota encima, y los filtros (tipo, orden, grupo, persona, etiqueta, TOP,
  *    sin valorar por mí, buscar).
  *  - Grupos: crear, meter gente, salir; las comidas de cada grupo y su media.
- *  - Perfil: avatar, estadísticas, su top y editar el perfil.
+ *  - Perfil: avatar, estadísticas, tus ideas, su top y editar el perfil.
+ *  - Ideas (8-12, ideas.jsx): personales en el Perfil y de cada grupo en su ficha; el «+» deja subir comida o apuntar idea.
  *  - Admin: aprobar gente, verificar, dar el panel (igual que RandomFit).
  * Los datos se piden al abrir, al volver a la app y al cambiar algo (sin sondeos: la cuota de Supabase). */
 import React from "react";
@@ -15,6 +16,7 @@ import { Avatar, EditorAvatar, Nombre } from "./avatar";
 import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros } from "./ui";
 import { Subir } from "./subir";
 import { FichaComida } from "./comida";
+import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
 const { useState, useEffect, useMemo, useCallback } = React;
 
 const VISTAS = [
@@ -44,11 +46,16 @@ input[type=range].rfo-rango{-webkit-appearance:auto}
 export function FoodApp({ yo, onYo, onSalir }) {
   const esAdmin = !!(yo && yo.admin);
   const [vista, setVista] = useState(() => { try { return localStorage.getItem("rfo_vista") || "inicio"; } catch (e) { return "inicio"; } });
-  const [datos, setDatos] = useState(() => cacheLeer() || { comidas: [], grupos: [], usuarios: {} });
+  const [datos, setDatos] = useState(() => ({ ideas: [], ...(cacheLeer() || { comidas: [], grupos: [], usuarios: {} }) }));
+  const [mas, setMas] = useState(false), [fichaIdea, setFichaIdea] = useState(null), [editIdea, setEditIdea] = useState(null);
   const [cargando, setCargando] = useState(true), [error, setError] = useState("");
   const [ficha, setFicha] = useState(null), [subir, setSubir] = useState(null), [perfilDe, setPerfilDe] = useState(null), [pendientesAdmin, setPendAdmin] = useState(0);
   const cargar = useCallback(async () => {
-    try { const r = await api("comidas"); const d = { comidas: r.comidas, grupos: r.grupos, usuarios: r.usuarios }; setDatos(d); cacheGuardar(d); setError(""); }
+    try {
+      const [r, ri] = await Promise.all([api("comidas"), api("ideas").catch(() => null)]);
+      setDatos(prev => { const d = { comidas: r.comidas, grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [] }; cacheGuardar(d); return d; });
+      setError("");
+    }
     catch (e) { if (e.sesion) return onSalir(); setError(e.message || String(e)); }
     setCargando(false);
     if (esAdmin) api("admin_resumen").then(r => setPendAdmin(r.resumen.pendientes || 0)).catch(() => {});
@@ -60,12 +67,14 @@ export function FoodApp({ yo, onYo, onSalir }) {
     return () => document.removeEventListener("visibilitychange", v);
   }, [cargar]);
   useEffect(() => { try { localStorage.setItem("rfo_vista", vista); } catch (e) {} window.scrollTo(0, 0); }, [vista]);
-  const ir = (v) => { if (v === "subir") return setSubir({}); setVista(v); };
+  const ir = (v) => { if (v === "subir") return setMas(true); setVista(v); };
   const yoU = { ...(yo.usuario || {}), ...(datos.usuarios[yo.usuario.id] || {}), ...yo.usuario };
   const pendientes = datos.comidas.filter(c => c.me_toca && !c.mia);
   const abrir = (c) => setFicha(c.id);
   const vistas = VISTAS.filter(v => !v.soloAdmin || esAdmin);
-  const comun = { datos, yo: yoU, abrir, ir, setPerfilDe };
+  const abrirIdea = (i) => setFichaIdea(i.id), nuevaIdea = (grupo) => setEditIdea({ grupo: grupo || null });
+  const comun = { datos, yo: yoU, abrir, ir, setPerfilDe, abrirIdea, nuevaIdea };
+  const idea = fichaIdea && (datos.ideas || []).find(i => i.id === fichaIdea);
   return <div className="rfo-app">
     <style>{CSS}</style>
     <header className="rfo-cab">
@@ -92,7 +101,13 @@ export function FoodApp({ yo, onYo, onSalir }) {
     </nav>
     {ficha && <FichaComida id={ficha} yo={yoU} esAdmin={esAdmin} onCerrar={() => setFicha(null)} onCambio={cargar} onPerfil={(id) => { setFicha(null); setPerfilDe(id); }}
       onEditar={(c) => { setFicha(null); setSubir({ comida: c }); }} />}
-    {subir && <Subir yo={yoU} grupos={datos.grupos} comida={subir.comida} onCerrar={() => setSubir(null)} onHecho={(id) => { setSubir(null); cargar(); setVista("inicio"); if (id) setFicha(id); }} />}
+    {mas && <ElegirMas onCerrar={() => setMas(false)} onComida={() => { setMas(false); setSubir({}); }} onIdea={() => { setMas(false); nuevaIdea(null); }} />}
+    {idea && <FichaIdea idea={idea} usuarios={datos.usuarios} yo={yoU} esAdmin={esAdmin} grupos={datos.grupos} onCerrar={() => setFichaIdea(null)}
+      onEditar={(i) => { setFichaIdea(null); setEditIdea({ idea: i }); }} onBorrada={() => { setFichaIdea(null); cargar(); }}
+      onCocinar={(i) => { setFichaIdea(null); setSubir({ idea: i }); }} onVerComida={(id) => { setFichaIdea(null); setFicha(id); }} />}
+    {editIdea && <EditarIdea idea={editIdea.idea} grupos={datos.grupos} grupoInicial={editIdea.grupo} onCerrar={() => setEditIdea(null)}
+      onHecho={(id) => { setEditIdea(null); cargar().then(() => setFichaIdea(id)); }} />}
+    {subir && <Subir yo={yoU} grupos={datos.grupos} comida={subir.comida} idea={subir.idea} onCerrar={() => setSubir(null)} onHecho={(id) => { setSubir(null); cargar(); setVista("inicio"); if (id) setFicha(id); }} />}
     {perfilDe && <Ventana titulo="Perfil" onCerrar={() => setPerfilDe(null)} ancho={620}><Perfil {...comun} id={perfilDe} abrir={(c) => { setPerfilDe(null); abrir(c); }} /></Ventana>}
   </div>;
 }
@@ -229,7 +244,7 @@ function Registro({ datos, yo, abrir }) {
 
 /* ───────────── Grupos ───────────── */
 const COLORES_GRUPO = ["#FF4D3D", "#FB923C", "#FACC15", "#4ADE80", "#2DD4BF", "#60A5FA", "#A78BFA", "#F472B6"];
-function Grupos({ datos, yo, abrir, recargar, setPerfilDe }) {
+function Grupos({ datos, yo, abrir, recargar, setPerfilDe, abrirIdea, nuevaIdea }) {
   const [nuevo, setNuevo] = useState(false), [abierto, setAbierto] = useState(null);
   const g = abierto && datos.grupos.find(x => x.id === abierto);
   return <>
@@ -247,7 +262,8 @@ function Grupos({ datos, yo, abrir, recargar, setPerfilDe }) {
         <Ic n="der" color="var(--text-3)" />
       </button>; })}
     {nuevo && <EditarGrupo onCerrar={() => setNuevo(false)} onHecho={() => { setNuevo(false); recargar(); }} yo={yo} />}
-    {g && <FichaGrupo g={g} datos={datos} yo={yo} abrir={(c) => { setAbierto(null); abrir(c); }} onCerrar={() => setAbierto(null)} recargar={recargar} onPerfil={(id) => { setAbierto(null); setPerfilDe(id); }} />}
+    {g && <FichaGrupo g={g} datos={datos} yo={yo} abrir={(c) => { setAbierto(null); abrir(c); }} onCerrar={() => setAbierto(null)} recargar={recargar} onPerfil={(id) => { setAbierto(null); setPerfilDe(id); }}
+      abrirIdea={(i) => { setAbierto(null); abrirIdea(i); }} nuevaIdea={() => { setAbierto(null); nuevaIdea(g.id); }} />}
   </>;
 }
 function BuscarGente({ excluir, onElegir }) {
@@ -280,7 +296,7 @@ function EditarGrupo({ g, onCerrar, onHecho, yo }) {
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </Ventana>;
 }
-function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil }) {
+function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirIdea, nuevaIdea }) {
   const [editar, setEditar] = useState(false), [meter, setMeter] = useState(false), [error, setError] = useState(""), [salir, setSalir] = useState(false);
   const cs = datos.comidas.filter(c => c.grupo_id === g.id && c.visibilidad === "grupo");
   const con = cs.filter(c => c.nota_media != null), m = con.length ? con.reduce((s, c) => s + c.nota_media, 0) / con.length : null;
@@ -306,6 +322,8 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil }) {
         {g.creado_por === yo.id && id !== yo.id && <Boton peque tipo="nada" onClick={() => accion("grupo_sacar", { usuario_id: id })}>Sacar</Boton>}
       </div>; })}
     </div>
+    <Ideas ideas={(datos.ideas || []).filter(i => i.grupo_id === g.id)} usuarios={datos.usuarios} titulo="Ideas del grupo" onNueva={nuevaIdea} onAbrir={abrirIdea}
+      vacio="Apuntad aquí lo que queréis cocinar o probar: una captura, un reel de Instagram, un sitio… y cuando lo hagáis, le dais a «Cocinar idea»." />
     {cs.length > 0 && <div className="rfo-rejilla">{cs.map(c => <button key={c.id} type="button" onClick={() => abrir(c)} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0 }}>
       <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} /><span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={c.nota_media} tam={32} oculta={c.a_ciegas} /></span></button>)}</div>}
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
@@ -319,7 +337,7 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil }) {
 }
 
 /* ───────────── Perfil ───────────── */
-function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin }) {
+function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIdea, nuevaIdea }) {
   const [otro, setOtro] = useState(null), [editar, setEditar] = useState(false), [inicio, setInicio] = useState(false), [borrar, setBorrar] = useState(false);
   useEffect(() => { if (!propio) api("perfil_de", { id }).then(setOtro).catch(() => setOtro({ error: true })); }, [id, propio]);
   const u = propio ? yo : (otro && otro.perfil) || datos.usuarios[id];
@@ -344,6 +362,8 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin }) {
         <div key={k} style={{ padding: "12px 8px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", textAlign: "center" }}>
           <div style={{ fontSize: 21, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>{v}</div><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase" }}>{k}</div></div>)}
     </div>
+    {propio && <Ideas ideas={(datos.ideas || []).filter(i => !i.grupo_id && i.usuario_id === yo.id)} usuarios={datos.usuarios} titulo="Tus ideas" onNueva={() => nuevaIdea(null)} onAbrir={abrirIdea}
+      vacio="Guarda aquí lo que te apetece cocinar o probar algún día: una captura, el enlace de un reel… Solo las ves tú." />}
     {top.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <b style={{ fontSize: 15 }}>{propio ? "Tu top" : "Su top"}</b>
       {top.map((c, i) => <button key={c.id} type="button" onClick={() => abrir(c)} style={{ display: "flex", alignItems: "center", gap: 10, padding: 8, borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left", color: "var(--text)" }}>

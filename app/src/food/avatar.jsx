@@ -21,7 +21,7 @@ export const OPCIONES = {
   clothingColor: ["ff4d3d", "e78276", "fdea6b", "ffcf77", "8fa7df", "9ddadb", "78e185", "c28ce6", "f1f1f1", "2c2c2c"],
   backgroundColor: ["ffd5dc", "ffdfbf", "fdf2b0", "c0f2c4", "b6e3f4", "d1d4f9", "c0aede", "f4c6a8", "e4e4e7", "27272a"],
 };
-const NOMBRES = { head: "Peinado", face: "Cara", facialHair: "Barba", accessories: "Gafas", skinColor: "Piel", headContrastColor: "Pelo", clothingColor: "Ropa", backgroundColor: "Fondo" };
+const NOMBRES = { galeria: "Galería", head: "Peinado", face: "Cara", facialHair: "Barba", accessories: "Gafas", skinColor: "Piel", headContrastColor: "Pelo", clothingColor: "Ropa", backgroundColor: "Fondo" };
 const COLORES = ["skinColor", "headContrastColor", "clothingColor", "backgroundColor"];
 const azar = (l) => l[Math.floor(Math.random() * l.length)];
 export function avatarAlAzar() {
@@ -29,6 +29,17 @@ export function avatarAlAzar() {
     accessories: Math.random() < 0.25 ? azar(OPCIONES.accessories.slice(1, 8)) : "", skinColor: azar(OPCIONES.skinColor), headContrastColor: azar(OPCIONES.headContrastColor.slice(0, 8)),
     clothingColor: azar(OPCIONES.clothingColor), backgroundColor: azar(OPCIONES.backgroundColor.slice(0, 8)) };
 }
+/** (8-12) Para la galería: más variado y más gracioso que «Al azar» (caras de todo tipo, barbas, gafas, sombreros). */
+function avatarVariado() {
+  const a = avatarAlAzar();
+  if (Math.random() < 0.45) a.face = azar(OPCIONES.face);
+  if (Math.random() < 0.15) a.head = azar(OPCIONES.head);
+  if (Math.random() < 0.2) a.accessories = azar(OPCIONES.accessories.slice(1));
+  if (Math.random() < 0.15) a.headContrastColor = azar(OPCIONES.headContrastColor);
+  return a;
+}
+const lote = (n) => Array.from({ length: n }, avatarVariado);
+
 /** De una semilla (el id de la persona) sale siempre el mismo, para quien aún no ha elegido. */
 function deSemilla(s) {
   let h = 0; for (const ch of String(s || "x")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -71,9 +82,13 @@ export function Nombre({ u, peso = 800, tam = 14, conUsuario }) {
 /** El editor: el avatar grande arriba, la parte que se cambia y una tira de opciones dibujadas. */
 export function EditorAvatar({ valor, onCambio, semilla }) {
   const v = useMemo(() => ({ ...deSemilla(semilla), ...(valor || {}) }), [valor, semilla]);
-  const [parte, setParte] = useState("head");
+  // (8-12) Él: «crea un montón de avatares y que se puedan personalizar». Se abre en la Galería: se elige uno hecho y luego
+  // se retoca parte por parte en las demás pestañas.
+  const [parte, setParte] = useState("galeria");
+  const [galeria, setGaleria] = useState(() => lote(24));
   const poner = (k, x) => onCambio({ ...v, [k]: x });
-  const lista = OPCIONES[parte];
+  const lista = OPCIONES[parte] || [];
+  const igual = (a) => ["head", "face", "facialHair", "accessories", "skinColor", "headContrastColor", "clothingColor", "backgroundColor"].every(k => (a[k] || "") === (v[k] || ""));
   return <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
     <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}>
       <img src={svgAvatar(v, semilla)} alt="" style={{ width: 132, height: 132, borderRadius: "50%", boxShadow: "0 6px 24px rgba(0,0,0,.35)" }} />
@@ -86,18 +101,30 @@ export function EditorAvatar({ valor, onCambio, semilla }) {
       {Object.keys(NOMBRES).map(k => <button key={k} type="button" onClick={() => setParte(k)} style={{ flex: "none", minHeight: 34, padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 700,
         background: parte === k ? ROJO : "var(--card)", color: parte === k ? "#fff" : "var(--text-2)", border: "1px solid " + (parte === k ? ROJO : "var(--border)") }}>{NOMBRES[k]}</button>)}
     </div>
-    {COLORES.includes(parte)
+    {parte === "galeria" ? <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Elige uno que se te parezca y retócalo en las otras pestañas.</span>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(64px, 1fr))", gridAutoRows: "max-content", alignContent: "start", gap: 8, maxHeight: 300, overflowY: "auto", padding: 2 }}>
+          {galeria.map((a, k) => <button key={k} type="button" onClick={() => onCambio({ ...a, flip: !!v.flip })} aria-label={"Avatar " + (k + 1)}
+            style={{ display: "block", width: "100%", borderRadius: "50%", padding: 0, overflow: "hidden", lineHeight: 0, border: "3px solid " + (igual(a) ? ROJO : "transparent"), background: "transparent" }}>
+            <Miniatura v={a} semilla={semilla} redondo /></button>)}
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Boton peque icono="dado" onClick={() => setGaleria(lote(24))}>Otros</Boton>
+          {galeria.length < 120 && <Boton peque icono="mas" onClick={() => setGaleria(g => [...g, ...lote(24)])}>Más avatares</Boton>}
+        </div>
+      </div>
+    : COLORES.includes(parte)
       ? <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
           {lista.map(c => <button key={c} type="button" onClick={() => poner(parte, c)} aria-label={c} style={{ width: 40, height: 40, borderRadius: "50%", background: "#" + c, border: v[parte] === c ? "3px solid #fff" : "2px solid rgba(255,255,255,.15)", boxShadow: v[parte] === c ? "0 0 0 2px " + ROJO : undefined }} />)}
         </div>
-      : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(64px, 1fr))", gap: 8, maxHeight: 236, overflowY: "auto", padding: 2 }}>
+      : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(64px, 1fr))", gridAutoRows: "max-content", alignContent: "start", gap: 8, maxHeight: 236, overflowY: "auto", padding: 2 }}>
           {lista.map(x => <button key={x || "nada"} type="button" onClick={() => poner(parte, x)} style={{ aspectRatio: "1", borderRadius: 14, padding: 2, background: "var(--card)", border: "2px solid " + ((v[parte] || "") === x ? ROJO : "var(--border)"), display: "flex", alignItems: "center", justifyContent: "center" }}>
             {x === "" ? <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)" }}>Nada</span> : <Miniatura v={{ ...v, [parte]: x, backgroundColor: "27272a" }} semilla={semilla} />}
           </button>)}
         </div>}
   </div>;
 }
-function Miniatura({ v, semilla }) {
+function Miniatura({ v, semilla, redondo }) {
   const src = useMemo(() => svgAvatar(v, semilla), [JSON.stringify(v)]);
-  return <img src={src} alt="" style={{ width: "100%", height: "100%", borderRadius: 11 }} />;
+  return <img src={src} alt="" style={{ width: "100%", height: redondo ? "auto" : "100%", aspectRatio: redondo ? "1" : undefined, borderRadius: redondo ? "50%" : 11, display: "block" }} />;
 }

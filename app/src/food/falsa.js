@@ -12,7 +12,7 @@ function base() {
       gclaudia: { id: "gclaudia", usuario: "claudia", nombre: "Claudia", estado: "aprobado", verificado: false, admin: false, avatar: null, bio: "" },
       gpepe: { id: "gpepe", usuario: null, nombre: null, email: "pepe@ejemplo.com", estado: "pendiente", verificado: false, admin: false, avatar: null },
     },
-    grupos: [], miembros: [], comidas: [], notas: [], likes: [], comentarios: [], fotos: {},
+    grupos: [], miembros: [], comidas: [], notas: [], likes: [], comentarios: [], fotos: {}, ideas: [],
   };
 }
 const leer = () => { try { return JSON.parse(localStorage.getItem(K)) || base(); } catch (e) { return base(); } };
@@ -38,6 +38,7 @@ export function instalar() {
 function resolver(db, yo, accion, b) {
   if (!db.usuarios[yo]) db.usuarios[yo] = { id: yo, estado: "pendiente", usuario: null, nombre: null, avatar: null };
   const u = db.usuarios[yo];
+  if (!db.ideas) db.ideas = [];
   const err = (m) => { throw Object.assign(new Error(m), { codigo: 400 }); };
   const misGrupos = () => db.grupos.filter(g => db.miembros.some(m => m.grupo_id === g.id && m.usuario_id === yo)).map(g => ({ ...g, miembros: db.miembros.filter(m => m.grupo_id === g.id).map(m => m.usuario_id) }));
   const puedeVer = (c, gids) => c.usuario_id === yo || c.visibilidad === "todos" || (c.visibilidad === "grupo" && gids.includes(c.grupo_id));
@@ -69,11 +70,21 @@ function resolver(db, yo, accion, b) {
     case "comida_guardar": {
       if (!b.fotos || !b.fotos.length) err("Falta la foto");
       let id = b.id; const fila = { usuario_id: yo, grupo_id: b.visibilidad === "yo" ? null : b.grupo_id, visibilidad: b.visibilidad, tipo: b.tipo, plato: b.plato, sitio: b.sitio, fecha: b.fecha, precio: b.precio ? Number(b.precio) : null, etiquetas: b.etiquetas || [], texto: b.texto || null, fotos: b.fotos };
-      if (id) Object.assign(db.comidas.find(x => x.id === id), fila); else { id = nuevoId(); db.comidas.push({ id, ...fila, creado: new Date().toISOString(), nota_media: null, n_notas: 0 }); }
+      if (id) Object.assign(db.comidas.find(x => x.id === id), fila); else { id = nuevoId(); db.comidas.push({ id, ...fila, idea_id: b.idea_id || null, creado: new Date().toISOString(), nota_media: null, n_notas: 0 });
+        const idea = b.idea_id && db.ideas.find(i => i.id === b.idea_id); if (idea) Object.assign(idea, { comida_id: id, cocinada_por: yo }); }
       if (b.mi_nota) { db.notas = db.notas.filter(n => !(n.comida_id === id && n.usuario_id === yo)); db.notas.push({ comida_id: id, usuario_id: yo, criterios: b.mi_nota.criterios, nota: notaDe(b.mi_nota.criterios, b.tipo), repetir: b.mi_nota.repetir || null }); }
       recalcular(id); return { id };
     }
-    case "comida_borrar": db.comidas = db.comidas.filter(c => c.id !== b.id); return { fotos: [] };
+    case "comida_borrar": db.comidas = db.comidas.filter(c => c.id !== b.id); db.ideas.forEach(i => { if (i.comida_id === b.id) i.comida_id = null; }); return { fotos: [] };
+    case "ideas": { const gs = misGrupos(), gids = gs.map(g => g.id);
+      const is = db.ideas.filter(i => i.usuario_id === yo || (i.grupo_id && gids.includes(i.grupo_id))).sort((a, c) => a.creado < c.creado ? 1 : -1)
+        .map(i => { const c = i.comida_id && db.comidas.find(x => x.id === i.comida_id); return { ...i, comida: c ? { nota_media: c.nota_media, foto: c.fotos[0] } : null }; });
+      return { ideas: is, grupos: gs, usuarios: usuarios([...is.map(i => i.usuario_id), ...gs.flatMap(g => g.miembros), yo]) }; }
+    case "idea_guardar": { if (!b.titulo) err("Ponle un nombre a la idea");
+      const fila = { tipo: b.tipo || "casa", titulo: b.titulo, texto: b.texto || null, fotos: b.fotos || [], sitio: b.sitio || null, grupo_id: b.grupo_id || null, etiquetas: b.etiquetas || [] };
+      let id = b.id; if (id) Object.assign(db.ideas.find(x => x.id === id), fila); else { id = nuevoId(); db.ideas.push({ id, usuario_id: yo, ...fila, comida_id: null, creado: new Date().toISOString() }); }
+      return { id, quitadas: [] }; }
+    case "idea_borrar": db.ideas = db.ideas.filter(i => i.id !== b.id); return { fotos: [] };
     case "nota_guardar": { const c = db.comidas.find(x => x.id === b.id); db.notas = db.notas.filter(n => !(n.comida_id === b.id && n.usuario_id === yo));
       const cr = Object.fromEntries(criteriosDe(c.tipo).map(k => [k.id, b.criterios[k.id]]));
       db.notas.push({ comida_id: b.id, usuario_id: yo, criterios: cr, nota: notaDe(cr, c.tipo), repetir: b.repetir || null, comentario: b.comentario || null }); recalcular(b.id); return {}; }
