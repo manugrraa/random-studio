@@ -159,6 +159,17 @@ function recortar(file) {
  * Al arrancar: pregunta al servidor qué cuentas puede abrir este equipo.
  * Devuelve { bloqueado, ip } | { auto: id } (entrar directo) | { lista }.
  */
+/** (8-12, él: «no se reparten bien las historias y se quedan pilladas en un solo equipo») la cuenta de Claude de cada
+ * perfil solo se leía al arrancar: el Ordenador, abierto desde la víspera, siguió gastando de «claudie» en RandomHistorias
+ * después de pasarlo a «maggi», se quedó sin límite y paró 11 historias hasta la tarde. El trabajador la vuelve a leer
+ * cada 10 min (una consulta pequeña) y se la pasa al proceso principal. */
+export async function refrescarIaPerfiles() {
+  if (!(window.studioFS && window.studioFS.claudePorPerfil)) return;
+  const j = await accesoApi(YT_BACKEND, "estado");
+  if (!j || j.baneado || !Array.isArray(j.perfiles) || !j.perfiles.length) return;
+  for (const p of j.perfiles) { const x = PERFILES.find(y => y.id === p.id); if (x) x.ia = p.ia || null; }
+  await window.studioFS.claudePorPerfil(Object.fromEntries(j.perfiles.filter(p => p.ia).map(p => [p.id, p.ia])));
+}
 export async function comprobarAcceso() {
   let j;
   const segunda = esSegundaVentana();

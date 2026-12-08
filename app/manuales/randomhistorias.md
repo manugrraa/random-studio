@@ -378,6 +378,26 @@ Lo que pidió Manu: «que se pueda mandar ideas y se pongan en cola… 2 de anim
 - En vite con datos falsos: la vista Próximos y la Semana con sus etiquetas, y «Reorganizar» suelta el Short movido a mano.
 - No se ha probado en la app instalada.
 
+## Historias pilladas en un equipo por el límite de Claude (8-12, 4.57.0)
+Él: «no se reparten bien las historias y se quedan pilladas en un solo equipo».
+
+**Qué pasó:**
+1. El portátil se durmió de 01:14 a 11:47.
+2. A las 04:05, pasado su límite de Claude, el Ordenador se quedó como relevo con sus 12 historias (77, 83 y 89-98), porque el relevo no tiene tope.
+3. El Ordenador hacía RandomHistorias con «claudie», porque la cuenta de cada perfil solo se leía al arrancar el Studio. En la nube RandomHistorias ya estaba con «maggi».
+4. Hacia las 14:05 «claudie» llegó al límite y las 11 que quedaban se pusieron a esperar hasta las 19:02. Mientras tanto, «maggi» estaba al 14 % y el portátil, libre.
+
+**Arreglos:**
+- **La cuenta de cada perfil se relee cada 10 min.** `refrescarIaPerfiles()` en `perfiles.jsx` llama a `accesoApi("estado")` y luego a `claudePorPerfil`. La llama el trabajador de `remoto.js`, en `vueltaUna`. Antes solo se leía al arrancar o en la pantalla de perfiles.
+- **Las esperas del límite se sueltan si hay margen.**
+  - `claude.cuentaLibrePara(perfil)` en `claude.cjs` dice con qué cuenta trabajaría ahora ese perfil (`cuentaPara`) y si tiene margen. Llega en `estudio-ajustes` como `claudeLibre`.
+  - Si tiene margen y hay esperas (`rs_perfil_limite`), se ponen a «ahora» y siguen de una en una, como al restablecerse el límite.
+  - Se hace como mucho cada 10 min. Si vuelve a saltar el límite, cada historia vuelve a esperar a su hora.
+  - Respeta la regla del 15-11: no se pasa nada al otro equipo, solo se sigue con otra cuenta del mismo equipo. Con el «paso» apagado y la cuenta del perfil agotada, `cuentaPara` devuelve la agotada y se sigue esperando.
+- Al seguir en el Ordenador, las que esperan Roblox Studio se ofrecen al portátil como siempre: una cada 5 min mientras el Studio del Ordenador está con otra.
+
+**Sin hacer:** el relevo sigue sin tope. Un equipo que despierta no recupera las suyas: las coge el otro y las reparte cuando le toca Roblox Studio.
+
 ## Anti-olvidos: aviso una hora antes y autoprogramado a la media hora (7-12, 4.56.0)
 Él: «si las historias que están puestas para que yo le dé a programar no las he programado… que se programen automáticamente para la hora que están puestas… hoy se me ha pasado y había 3 preparadas para hoy». Luego lo ajustó: «que me avisen una hora antes y, si media hora antes no está programado, que se autoprograme solo… como el ordenador siempre va a estar encendido, que lo haga desde ahí».
 

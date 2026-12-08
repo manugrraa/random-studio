@@ -49,3 +49,4 @@ La elección viaja en la orden «ajustes» (ya existía) y en el estado de cada 
   `src/uso_claude.jsx`): se elige la cuenta del perfil en el que estás (`IaPerfilPanel`, la misma de Ajustes → IA) y se ve lo
   gastado de cada cuenta, con «↻ Actualizar». El marcador enseña el uso de la cuenta DEL PERFIL (si este equipo la tiene);
   sin cuenta en el perfil, la del equipo como antes. P. ej.: Carental → Maggi y RandomHistorias → Claudie, cada uno en su equipo.
+- 4.57.0 (8-12-2026, Maggi): la cuenta de cada perfil se relee cada 10 min (`refrescarIaPerfiles`; antes solo al arrancar), y lo que espera al límite sigue ya si la cuenta con la que iría ese perfil tiene margen (`cuentaLibrePara` → `claudeLibre` en estudio-ajustes; `remoto.js` suelta las esperas como mucho cada 10 min). Detalle en randomhistorias.md, «Historias pilladas en un equipo».

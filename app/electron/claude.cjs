@@ -127,6 +127,11 @@ function cuentaPara(perfil) {
   }
   return activaAnotada();
 }
+/** (8-12) ¿la cuenta con la que trabajaría AHORA ese perfil tiene margen? (lo que esperaba al límite puede seguir ya) */
+function cuentaLibrePara(perfil) {
+  const a = cuentaPara(perfil);
+  return { cuenta: a.cuenta || "", libre: !!a.cuenta && libre(leerCfg(), a.cuenta), motivo: a.motivo || "" };
+}
 ipcMain.handle("claude-por-perfil", async (e, mapa) => {
   const m = {};
   for (const [k, v] of Object.entries(mapa || {})) if (/^[a-z0-9-]{2,40}$/.test(k) && NOMBRE_CUENTA.test(String(v || ""))) m[k] = v;
@@ -407,6 +412,6 @@ async function leerUsoUna(cli, cuenta) {
 ipcMain.handle("claude-uso", async (e, forzar) => leerUso(!!forzar));
 
 module.exports = { exeClaude, generar, MODELO, entornoClaude, comprobar, estadoClaude: () => estado, limiteDe, leerUso, rutaBash, GUIA_POWERSHELL,
-  cuentaActiva, resumenCuentas, elegir,
+  cuentaActiva, resumenCuentas, elegir, cuentaLibrePara,
   // (2-12) tras rescatar permisos de la burbuja de Claude: que la próxima comprobación sea de verdad, no la guardada
   olvidar: () => { estado.cuando = 0; uso.cuando = 0; } };
