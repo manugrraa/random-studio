@@ -45,6 +45,7 @@ Nunca se mete en el menú del Studio.
   - «Hacer admin» sigue siendo solo del dueño.
   - En Admin, las cuentas no ven «Aprobar» ni «Quitar» sobre sí mismas, porque el servidor no lo permite.
   - Lo del servidor (`admin_verificar` en `api/food.js`) necesita que Manu despliegue el Worker.
+- **9-12:** su usuario pasó de @mdemanu a **@manu** (cambiado a mano en `food_usuarios`; los usuarios van siempre en minúsculas). El dueño se reconoce por el id de Google, no por el usuario.
 - **9-12 (4.66.0): @mdemanu también es dueño.** Él: «la cuenta de @mdemanu soy yo… la que puede hacer todo».
   - `DUENOS_IDS` en `api/food.js` lleva el id de Google de esa cuenta (no el correo).
   - `quien()` le da `dueno: true`, pero conserva su id y su perfil: no pasa a ser la fila «dueno».
