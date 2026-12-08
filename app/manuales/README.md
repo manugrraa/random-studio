@@ -20,7 +20,7 @@ pruebas, trampas conocidas, historial corto de versiones.
 | Brutos de un negocio (MDM): Drive, terminados, perfiles locales | [brutos-negocios.md](brutos-negocios.md) |
 | RandomCash (sus cuentas, cifradas; ventana en PC y cash.html en el móvil) | [randomcash.md](randomcash.md) |
 | RandomFit (su gimnasio: rutinas, entreno en marcha, progreso; ventana en PC y fit.html en el móvil) | [randomfit.md](randomfit.md) |
-| Convertidor de redes (YouTube, Instagram y TikTok; solo MDM › Telepizza Jaén) | [convertidor-redes.md](convertidor-redes.md) |
+| Convertidor de redes (YouTube, Instagram y TikTok; solo MDM › Telepizza Jaén; también desde el móvil) | [convertidor-redes.md](convertidor-redes.md) |
 | Redes (Instagram, TikTok, YouTube) | (pendiente) |
 | Nube (Supabase, backend Vercel) | (pendiente) |
 
