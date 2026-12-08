@@ -510,7 +510,21 @@ function redesScript() {
   if (actual !== src) fs.writeFileSync(dst, src, "utf8");
   return dst;
 }
-const redesDestinoValido = (d) => !!d && (String(d).startsWith(RAIZ_RDR) || String(d).startsWith(path.join(app.getPath("home"), "Downloads")));
+// (4.65.1) también las Descargas y los Brutos del perfil del convertidor estén donde estén: en el Ordenador viven en
+// C:\RandomStudio\Datos\Perfiles\… (fuera de E:\A RdeRandom) y la subida a Drive del móvil daba «No existe» con el
+// archivo bajado de verdad (y sin miniatura).
+function redesRaices() {
+  const r = [RAIZ_RDR, path.join(app.getPath("home"), "Downloads")];
+  for (const id of [perfilC().perfilActivo(), ...PERFILES_REDES]) {
+    try { const c = perfilC().carpetasDe(id); if (c.descargas) r.push(c.descargas); if (c.bruto) r.push(c.bruto); } catch (x) {}
+  }
+  return r.map(x => path.resolve(String(x)).toLowerCase());
+}
+const redesDestinoValido = (d) => {
+  if (!d) return false;
+  const f = path.resolve(String(d)).toLowerCase();
+  return redesRaices().some(r => f === r || f.startsWith(r.endsWith(path.sep) ? r : r + path.sep));
+};
 ipcMain.handle("redes-destinos", async () => {
   const c = perfilC().carpetasDe();
   return [["Descargas de " + (perfilC().perfilActivo() === "reachit-telepizzajaen" ? "Telepizza Jaén" : "este perfil"), c.descargas],
