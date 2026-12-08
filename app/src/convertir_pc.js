@@ -33,16 +33,25 @@ async function tokenDrive(perfil) {
   return tokenDeEmpresa(t === "negocio" ? empresaDe(perfil) : perfil);
 }
 
-/** Sube a Drive el vídeo (o el audio) y su miniatura. */
+/** Sube a Drive el vídeo (o el audio, o todas las fotos de una publicación) y la miniatura. */
+const MEDIO = /\.(mp4|mp3|m4a|webm|jpe?g|png|webp)$/i, FOTO = /\.(jpe?g|png|webp)$/i;
 async function subirCopia(perfil, token, r) {
-  const med = (r.archivos || []).find(a => /\.(mp4|mp3|m4a|webm)$/i.test(a));
-  if (!med) throw new Error("No salió ningún vídeo ni audio");
-  const u = await fs().redesDriveSubir(token, med, nombrePerfil(perfil));
-  if (!u || !u.ok) throw new Error("Bajado en el PC, pero no se pudo subir a Drive: " + ((u && u.error) || "error"));
+  const meds = (r.archivos || []).filter(a => MEDIO.test(a));
+  if (!meds.length) throw new Error("No salió ningún vídeo, audio ni foto");
+  const archivos = [];
+  for (const med of meds) {
+    const u = await fs().redesDriveSubir(token, med, nombrePerfil(perfil));
+    if (!u || !u.ok) throw new Error("Bajado en el PC, pero no se pudo subir a Drive: " + ((u && u.error) || "error"));
+    archivos.push({ nombre: base(med), drive: u.id, mb: Math.round((u.tam || 0) / 104857.6) / 10, tipo: (base(med).split(".").pop() || "").toLowerCase() });
+  }
+  if (archivos.length === 1 && r.mb) archivos[0].mb = r.mb;
   let mini = null;
   if (r.mini) { const m = await fs().redesDriveSubir(token, r.mini, nombrePerfil(perfil)).catch(() => null); if (m && m.ok) mini = m.id; }
-  return { archivo: { nombre: base(med), drive: u.id, mb: r.mb || Math.round((u.tam || 0) / 104857.6) / 10, tipo: (base(med).split(".").pop() || "").toLowerCase() }, mini };
+  // (4.61.0) archivo = el primero (lo que ya leían las versiones de antes); archivos = todos, si es una publicación de fotos
+  return { archivo: archivos[0], archivos: archivos.length > 1 ? archivos : null, fotos: meds.filter(a => FOTO.test(a)).length, mini };
 }
+/** Los ids de Drive de una entrada (para borrarlos). */
+const idsDrive = (it) => [it.mini, ...((it.archivos && it.archivos.length ? it.archivos : [it.archivo]).map(a => a && a.drive))].filter(Boolean);
 const datosDe = (r) => ({ titulo: r.titulo || null, red: r.red || null, cuenta: r.cuenta || null, texto: r.texto || "", publicado: r.publicado || null,
   musica: r.musica || null, aviso: r.aviso || null, calidad: r.calidad || null, enPC: base((r.archivos || [])[0]) });
 
@@ -104,16 +113,16 @@ async function limpiar(perfil, d) {
   const resto = items.filter(it => !quitar.includes(it)).sort((a, b) => Date.parse(b.fecha || 0) - Date.parse(a.fecha || 0));
   quitar = quitar.concat(resto.slice(60).filter(it => it.estado === "listo" || it.estado === "error"));
   if (!quitar.length) return;
-  const conDrive = quitar.some(it => (it.archivo && it.archivo.drive) || it.mini);
+  const conDrive = quitar.some(it => idsDrive(it).length);
   const token = conDrive ? await tokenDrive(perfil).catch(() => null) : null;
   if (conDrive && !token) return;
   // (un archivo con el mismo nombre se sube encima: si otro de la lista lo usa, no se borra)
-  const usados = new Set(items.filter(it => !quitar.includes(it)).flatMap(it => [it.archivo && it.archivo.drive, it.mini]).filter(Boolean));
+  const usados = new Set(items.filter(it => !quitar.includes(it)).flatMap(idsDrive));
   const hechos = [];
   for (const it of quitar) {
     let ok = true;
-    for (const id of [it.archivo && it.archivo.drive, it.mini]) {
-      if (!id || usados.has(id)) continue;
+    for (const id of idsDrive(it)) {
+      if (usados.has(id)) continue;
       const r = await fs().redesDriveBorrar(token, id).catch(e => ({ error: e.message }));
       if (!r || !r.ok) ok = false;
     }
