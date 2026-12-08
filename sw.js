@@ -11,8 +11,15 @@ self.addEventListener("push", (e) => {
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || "./";
+  const url = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
+  const ruta = new URL(url).pathname;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
+    // (9-12) RandomFood/Fit/Cash: a SU ventana, y que abra lo del aviso (?abrir=…); si no hay ninguna abierta, se abre
+    if (/(food|fit|cash)\.html$/.test(ruta)) {
+      const suya = cs.find((c) => new URL(c.url).pathname === ruta);
+      if (suya) { suya.postMessage({ aviso: url }); return suya.focus(); }
+      return self.clients.openWindow(url);
+    }
     for (const c of cs) if ("focus" in c) return c.focus();
     return self.clients.openWindow(url);
   }));
