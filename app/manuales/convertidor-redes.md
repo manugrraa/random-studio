@@ -125,3 +125,9 @@ queda) y **lo bajado en el PC también sube a Drive**.
   empresa): sin ella baja al disco pero no puede subir a Drive y lo dice en el error.
 - En el iPhone, «Guardar en el móvil» necesita un segundo toque después de «Bajar al móvil» (Safari solo deja abrir la
   hoja de compartir justo tras un toque).
+- **4.65.1 (8-12), «No se pudo: Bajado en el PC, pero no se pudo subir a Drive: No existe C:\RandomStudio\Datos\Perfiles\reachit-telepizzajaen\Descargas\…»**:
+  el archivo sí estaba bajado. `redesDestinoValido` (main.cjs) solo aceptaba `E:\A RdeRandom` y las Descargas de
+  Windows, y en el Ordenador las Descargas del perfil viven en `C:\RandomStudio\Datos\Perfiles\…`. Por eso la subida a
+  Drive lo rechazaba y la miniatura no salía. Ahora `redesRaices()` también acepta las Descargas y los Brutos del perfil
+  activo y del perfil del convertidor (`PERFILES_REDES`), estén donde estén. Se comparan rutas resueltas sin mayúsculas
+  y con el separador, así que un `..` no se escapa. Lo que falló así se arregla con «Reintentar» en el móvil.
