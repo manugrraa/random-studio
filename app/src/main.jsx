@@ -8,6 +8,7 @@ import { CashApp } from "./cash/CashApp";
 import { FitApp } from "./fit/FitApp";   // (1-12) RandomFit: su gimnasio
 import { EntradaApp } from "./entrada_app";
 import { FitEntrada } from "./fit/entrada";   // (2-12) RandomFit compartido: Manu como siempre; los demás, con su Google   // (1-12) RandomCash y RandomFit, aparte: sin pantalla de perfiles
+import { FoodEntrada } from "./food/entrada";   // (8-12) RandomFood: red social de comida (food.html)
 import { PERFILES, PantallaBloqueo, PantallaPerfiles, comprobarAcceso, entrarEnPerfil, usarPerfilPuesto, esSegundaVentana, perfilPrincipal, perfilSegundaGuardado, olvidarPerfilSegunda, fotoPerfil } from "./perfiles";
 import { AvisoActualizacion, publicarSiToca } from "./actualizar";
 import { ponerRedMovil } from "./red_movil";   // (4.49.0) en el móvil, lo del PC que se escape avisa en vez de no hacer nada
@@ -54,15 +55,22 @@ try {
   else if (sessionStorage.getItem("rf_app") === "1" && /[?&#](code|access_token|state|error)=/.test(location.search + location.hash)) esFit = true;   // vuelta de Google
   else sessionStorage.removeItem("rf_app");
 } catch (e) {}
+// 8-12: RandomFood (red social de comida), igual: #food en el PC y food.html en el móvil
+let esFood = location.hash === "#food" || /food\.html$/i.test(location.pathname);
+try {
+  if (esFood) sessionStorage.setItem("rfo_app", "1");
+  else if (sessionStorage.getItem("rfo_app") === "1" && /[?&#](code|access_token|state|error)=/.test(location.search + location.hash)) esFood = true;   // vuelta de Google
+  else sessionStorage.removeItem("rfo_app");
+} catch (e) {}
 // (1-12) Cash y Fit ponen ellos el hueco de la barra del iPhone (cabecera pegajosa, barras de abajo): el body no lo suma otra vez
-if (esCash || esFit) document.documentElement.classList.add("rs-app-aparte");
+if (esCash || esFit || esFood) document.documentElement.classList.add("rs-app-aparte");
 const q = new URLSearchParams(location.search);
 if (esChat || ((esCash || esFit) && q.get("perfil"))) usarPerfilPuesto(q.get("perfil"));     // (el perfil de la ventana principal: su sesión de YouTube)
 // vuelta de Google al pedir entrar con una cuenta (pantalla de perfiles)
 const codigoEntrar = q.get("state") === "rs_entrar" ? q.get("code") : null;
 // (2-12) RandomFit / RandomCash: Google vuelve a la raíz; se deja la dirección en su página (fit.html / cash.html). Si no,
 // al recargar se abría RandomStudio (él: «le he dado a actualizar y me ha llevado a Random Studio, sin fit.html»)
-const paginaApp = esFit ? "fit.html" : esCash ? "cash.html" : null;
+const paginaApp = esFit ? "fit.html" : esCash ? "cash.html" : esFood ? "food.html" : null;
 if (codigoEntrar) history.replaceState(null, "", paginaApp && !location.hash && !/\.html$/i.test(location.pathname) ? location.pathname.replace(/[^/]*$/, paginaApp) : location.pathname);
 // vuelta de Google dentro de un perfil (o la renovación silenciosa en un iframe): directo a la app, que recoge el token
 const vueltaGoogle = !codigoEntrar && (/access_token=|[?&#]code=|error=/.test(location.hash + location.search) || window.self !== window.top);
@@ -72,7 +80,7 @@ iniciarActualizarWeb({ saltarArranque: !!codigoEntrar || vueltaGoogle });
 // (4-12, 4.44.0) la SEGUNDA VENTANA (doble ventana, solo en el PC): otro perfil a la vez. No arranca nada de fondo (ya lo hace
 // la principal), no toca el perfil «de siempre» ni el de volver tras actualizar, y no puede abrir el perfil de la principal
 // (los dos se pisarían los datos). Si la principal se pasa al perfil de esta, esta vuelve a elegir.
-const esSegunda = esSegundaVentana() && !esEditor && !esChat && !esCash && !esFit;
+const esSegunda = esSegundaVentana() && !esEditor && !esChat && !esCash && !esFit && !esFood;
 if (esSegunda) try {
   document.title = "RandomStudio · 2.ª ventana";
   window.studioFS && window.studioFS.onPerfilPrincipal && window.studioFS.onPerfilPrincipal((d) => {
@@ -180,4 +188,5 @@ document.addEventListener("touchstart", () => {}, { passive: true });   // iOS: 
 const entradaApp = (app, hijo) => <EntradaApp app={app} codigo={codigoEntrar}>{hijo}</EntradaApp>;
 ReactDOM.createRoot(document.getElementById("root")).render(esEditor ? <EditorApp/> : esChat ? <ChatApp/>
   : esCash ? (q.get("perfil") ? <CashApp/> : entradaApp("cash", <CashApp/>))
+  : esFood ? <FoodEntrada codigo={codigoEntrar} />
   : esFit ? <FitEntrada codigo={codigoEntrar} conPerfil={!!q.get("perfil")} /> : esSegunda ? <InicioSegunda/> : <Inicio/>);

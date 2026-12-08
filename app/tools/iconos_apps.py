@@ -1,4 +1,4 @@
-"""Iconos de RandomStudio, RandomCash y RandomFit con el mismo diseño (1-12).
+"""Iconos de RandomStudio, RandomCash, RandomFit y RandomFood con el mismo diseño (1-12).
 Él: «que los dos logos pongan la R en medio, como la de RandomStudio, con la misma tipografía, cambiando solo el color, y
 el símbolo en la esquina inferior derecha… y el de RandomStudio estilo cuadrado, con el filo dorado igual que la R».
 
@@ -9,9 +9,9 @@ import os, sys
 from PIL import Image, ImageDraw, ImageFont
 
 FUENTE = r"C:\Windows\Fonts\arialbd.ttf"     # la de la R del Studio (Arial Bold)
-ORO, VERDE, NARANJA = (212, 175, 55), (34, 197, 94), (255, 122, 26)
+ORO, VERDE, NARANJA, ROJO = (212, 175, 55), (34, 197, 94), (255, 122, 26), (255, 77, 61)
 FONDO = (0, 0, 0)
-APPS = {"studio": ORO, "cash": VERDE, "fit": NARANJA}
+APPS = {"studio": ORO, "cash": VERDE, "fit": NARANJA, "food": ROJO}   # food: 8-12 (RandomFood)
 
 # variantes: grosor del filo, dónde va (0 = pegado al borde), tamaño del símbolo, color del símbolo, radio de las esquinas
 VARIANTES = {
@@ -42,6 +42,14 @@ def _simbolo(d, app, cx, cy, s, color):
             for (dx, ph, pw) in ((.36, 1.0, .16), (.18, .72, .14)):
                 px = cx + lado * w * dx
                 d.rounded_rectangle([px - w * pw / 2, cy - h * ph / 2, px + w * pw / 2, cy + h * ph / 2], radius=w * .03, fill=color)
+    elif app == "food":                                      # tenedor
+        w, h = s * .62, s * 1.05
+        top = cy - h / 2; diente = h * .36; g = w * .15
+        for i in range(4):
+            x = cx - w / 2 + g / 2 + i * (w - g) / 3
+            d.rounded_rectangle([x - g / 2, top, x + g / 2, top + diente + g], radius=g / 2, fill=color)
+        d.rounded_rectangle([cx - w / 2, top + diente, cx + w / 2, top + diente + h * .16], radius=h * .07, fill=color)
+        d.rounded_rectangle([cx - w * .13, top + diente + h * .1, cx + w * .13, cy + h / 2], radius=w * .13, fill=color)
 
 
 def icono(app, v, tam, fondo_lleno=True):
@@ -58,7 +66,7 @@ def icono(app, v, tam, fondo_lleno=True):
         # en la esquina inferior derecha, dentro del filo y sin tocar la pata de la R (que acaba en ~0,72 del ancho)
         s = T * v["simbolo"]
         dentro = 1 - v["dentro"] - v["filo"] - .035
-        w = s * (1.15 if app == "fit" else .75); h = s * (.7 if app == "fit" else 1)
+        w = s * (1.15 if app == "fit" else .62 if app == "food" else .75); h = s * (.7 if app == "fit" else 1.05 if app == "food" else 1)
         cx = max(T * .735 + w / 2, T * dentro - w / 2); cy = T * dentro - h / 2
         _simbolo(d, app, cx, cy, s, (255, 255, 255, 255) if v["color_simbolo"] == "blanco" else color + (255,))
     return im.resize((tam, tam), Image.LANCZOS)
@@ -98,15 +106,15 @@ def bocetos(salida):
     print("ok", salida)
 
 
-def escribir(k):
+def escribir(k, solo=None):
     """Los iconos de verdad. Él eligió la D el 1-12 (filo redondeado)."""
     import base64, io, re
     v = VARIANTES[k]
     app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     raiz = os.path.dirname(app_dir)
     build = os.path.join(app_dir, "build")
-    pref = {"studio": "icono", "cash": "cash", "fit": "fit"}
-    for app in APPS:
+    pref = {"studio": "icono", "cash": "cash", "fit": "fit", "food": "food"}
+    for app in (solo or APPS):
         icono(app, v, 180, fondo_lleno=True).save(os.path.join(raiz, pref[app] + "-180.png"))   # iPhone: sin transparencia
         for t in (192, 512):
             icono(app, v, t, fondo_lleno=False).save(os.path.join(raiz, pref[app] + "-" + str(t) + ".png"))
@@ -119,6 +127,8 @@ def escribir(k):
             grande = icono(app, v, 256, fondo_lleno=False)
             grande.save(os.path.join(build, nombre + ".ico"), sizes=[(t, t) for t in tams],
                         append_images=[icono(app, v, t, fondo_lleno=False) for t in tams[:-1]])
+    if solo and "studio" not in solo:
+        print("ok: variante", k, solo); return
     # el icono del iPhone del Studio va incrustado en app/index.html (la build de un solo archivo)
     html = os.path.join(app_dir, "index.html")
     b = io.BytesIO(); icono("studio", v, 180, fondo_lleno=True).save(b, "PNG", optimize=True)
@@ -133,4 +143,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "bocetos":
         bocetos(sys.argv[2])
     else:
-        escribir(sys.argv[1])
+        escribir(sys.argv[1], sys.argv[2].split(",") if len(sys.argv) > 2 else None)   # p. ej. «D food»: solo esa app

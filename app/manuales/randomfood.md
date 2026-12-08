@@ -1,0 +1,111 @@
+# RandomFood
+
+Red social de comida de Manu con Claudia (y quien él acepte). Haces foto a lo que comes, lo puntúas por criterios y, en un grupo, cada uno pone su nota y sale la media. Empezó el 8-12 (4.63.0).
+
+Va aparte del Studio, igual que RandomCash y RandomFit:
+- en el móvil: `food.html`;
+- en el PC: `#food`.
+
+Nunca se mete en el menú del Studio.
+
+## Dónde está cada cosa
+
+| Qué | Dónde |
+|---|---|
+| Entrada (Google, crear perfil, esperando aprobación) | `src/food/entrada.jsx` |
+| La app (pestañas, Inicio, Registro, Grupos, Perfil, Admin, ruleta) | `src/food/FoodApp.jsx` |
+| Subir comida, poner nota, buscar sitio | `src/food/subir.jsx` |
+| Ficha de una comida (fotos, notas, media, comentarios) | `src/food/comida.jsx` |
+| Criterios, pesos, colores y frases de las notas | `src/food/criterios.js` |
+| Avatares Open Peeps y su editor | `src/food/avatar.jsx` |
+| Llamadas al servidor, fotos, caché y sitios | `src/food/api.js` |
+| Piezas de interfaz e iconos | `src/food/ui.jsx` |
+| Simulación para probar sin servidor (solo en desarrollo) | `src/food/falsa.js` |
+| Servidor (todas las acciones) | `rderandom-backend/api/food.js` |
+| Fotos en R2 | `rderandom-backend/cloudflare/food_fotos.mjs` |
+| Tablas | Supabase, `food_*` (RLS activado y sin políticas: solo el servidor lee y escribe) |
+| Iconos | `python tools/iconos_apps.py D food` crea `food-180/192/512.png` y `build/food.ico` |
+| Página del móvil | `tools/publicar.mjs` crea `food.html`, que usa `food.webmanifest` |
+
+## Reglas
+
+### Entrar
+- Se entra con Google.
+- Las cuentas nuevas quedan **pendientes** hasta que Manu las aprueba en Admin.
+- El dueño (`rderandom22`) entra aprobado y verificado.
+- Una cuenta pendiente solo puede llamar a `yo`, `perfil_guardar` y `borrar_cuenta`.
+
+### Nota
+- Va de 0 a 10, con deslizadores de 0,5 en 0,5.
+- Es una media ponderada de estos criterios:
+
+| Criterio | Peso |
+|---|---|
+| Sabor | ×3 |
+| Textura | ×1,5 |
+| Punto | ×1,5 |
+| Presentación | ×1 |
+| Cantidad | ×1 |
+| Calidad-precio (solo bar o calle) | ×1,5 |
+
+- Aparte va el sello «¿Lo repetirías?»: Sí o sí, Quizá o Nunca más.
+
+### Colores de la nota
+| Nota | Color |
+|---|---|
+| Menos de 5 | Rojo |
+| De 5 a menos de 7 | Naranja |
+| De 7 a menos de 8,5 | Verde |
+| De 8,5 a menos de 9 | Verde intenso |
+| 9 o más | Dorado (TOP) |
+
+El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
+
+### Nota a ciegas
+- En un grupo no ves las notas de los demás ni la media hasta que pones la tuya.
+- Si dos notas se separan 3 puntos o más, sale «¡No estáis de acuerdo!».
+
+### Visibilidad
+Se elige al subir cada comida: «Mi grupo», «Todos» o «Solo yo».
+
+### Fotos
+- Nunca pasan por Supabase (tiene un tope de 5 GB al mes).
+- El móvil las comprime a dos JPEG: 1600 px con calidad 0,82, y 480 px con calidad 0,78.
+- Se suben a R2 con un PUT a `/api/food/foto/<id>.jpg` y `<id>_p.jpg`.
+- Se sirven públicas con caché de un año. Los ids son aleatorios.
+
+### Sitios
+- La búsqueda usa OpenStreetMap (Nominatim) y espera 750 ms después de teclear.
+- «Estoy aquí» busca con Overpass los locales a menos de 150 m.
+- Cada sitio enlaza a la búsqueda de Google Maps.
+
+## Probar sin servidor
+- `http://localhost:5198/?foodfalsa=1#food` entra como Manu.
+- Añade `&como=claudia` para ser Claudia, o `&como=nuevo` para alguien que acaba de entrar.
+- Los datos se guardan en `localStorage` (`rfo_falsa_db`). Para empezar de cero, borra esa clave.
+- La simulación solo se carga en desarrollo y no va en la build. Compruébalo con `grep rfo_falsa_db dist/index.html`, que no debe encontrar nada.
+
+## Lo que hace Manu (una sola vez)
+1. Activa R2 en el panel de Cloudflare.
+2. Crea el bucket:
+   ```powershell
+   npx wrangler@4.169.1 r2 bucket create randomfood-fotos
+   ```
+3. Despliega el Worker:
+   ```powershell
+   npx wrangler@4.169.1 deploy --config "E:\A RdeRandom\RandomStudio\rderandom-backend\cloudflare\wrangler.toml"
+   ```
+4. Si el OAuth de Google sigue en modo «Testing», añade el correo de Claudia como usuario de prueba.
+
+Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier despliegue falla hasta que exista el bucket.
+
+## Ojo con…
+- **main.jsx (8-12).** El bloque de `esFood` acabó por error DENTRO del `try` de `esFit` y la app entera se quedó en negro («esFood is not defined»). Cada app aparte lleva su propio `try {} catch {}`.
+- **Editor de avatar.** Pinta decenas de miniaturas en cada toque. `svgAvatar` guarda los dibujos ya hechos (`CACHE`) y las imágenes no llevan `loading="lazy"`, que las hacía parpadear en blanco.
+
+## Siguientes fases (ideas aceptadas en el plan)
+- Mapa con los sitios.
+- Lista «Queremos probar».
+- Recetas que mejoran con el tiempo (la nota de cada vez).
+- «Compatibilidad» entre dos personas: en qué coincidís.
+- Avisos (push) cuando alguien sube algo a tu grupo.
