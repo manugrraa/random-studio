@@ -7,7 +7,7 @@
 import React from "react";
 import { api, borrarFotos, buscarSitios, prepararFoto, sitiosCerca, subirFoto } from "./api";
 import { ETIQUETAS, REPETIR, TIPOS, colorNota, criteriosDe, criteriosIniciales, fmtNota, fraseNota, notaDe } from "./criterios";
-import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Ventana, estiloInput, hoyISO } from "./ui";
+import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Ventana, estiloInput, hoyISO, toque } from "./ui";
 const { useState, useEffect, useRef } = React;
 
 /** Los deslizadores de la nota (también se usan en «Poner mi nota»). */
@@ -71,6 +71,8 @@ export function BuscarSitio({ valor, onCambio, tipo }) {
     }, 750);
     return () => clearTimeout(t.current);
   }, [texto]);
+  // (9-12) elegir: se cancela la búsqueda en marcha (si no, su resultado podía volver a pintar la lista) y se cierra el teclado
+  const elegirSitio = (s) => { clearTimeout(t.current); setRes([]); setTexto(""); setEstado(""); try { document.activeElement && document.activeElement.blur(); } catch (e) {} onCambio(s); };
   const aqui = () => {
     if (!navigator.geolocation) return setEstado("Este dispositivo no deja saber dónde estás");
     setEstado("Mirando dónde estás…");
@@ -92,10 +94,10 @@ export function BuscarSitio({ valor, onCambio, tipo }) {
       {tipo !== "casa" && <Boton peque icono="gps" onClick={aqui} style={{ flex: "none" }}>Estoy aquí</Boton>}
     </div>
     {estado && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{estado}</div>}
-    {res.map(s => <button key={s.osm + s.nombre} type="button" onClick={() => { onCambio(s); setRes([]); setTexto(""); }} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderRadius: 10, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left", minHeight: 44 }}>
+    {res.map(s => <button key={s.osm + s.nombre} type="button" {...toque(() => elegirSitio(s))} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderRadius: 10, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left", minHeight: 48, touchAction: "manipulation", width: "100%", color: "var(--text)" }}>
       <Ic n="pin" tam={16} color="var(--text-3)" /><div style={{ minWidth: 0 }}><div style={{ fontWeight: 700, fontSize: 14 }}>{s.nombre}</div>
         <div style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[s.direccion, s.ciudad].filter(Boolean).join(" · ")}</div></div></button>)}
-    {texto.trim().length >= 2 && <Boton peque onClick={() => { onCambio({ nombre: texto.trim(), ...(cerca || {}) }); setTexto(""); setRes([]); }} style={{ alignSelf: "flex-start" }}>Poner «{texto.trim().slice(0, 30)}»</Boton>}
+    {texto.trim().length >= 2 && <button type="button" {...toque(() => elegirSitio({ nombre: texto.trim(), ...(cerca || {}) }))} style={{ alignSelf: "flex-start", minHeight: 40, padding: "8px 14px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text)", fontWeight: 700, fontSize: 13.5, touchAction: "manipulation" }}>Poner «{texto.trim().slice(0, 30)}»</button>}
   </div>;
 }
 
@@ -114,8 +116,12 @@ export function Subir({ yo, grupos, comida, idea, onCerrar, onHecho }) {
   const [precio, setPrecio] = useState(comida && comida.precio != null ? String(comida.precio).replace(".", ",") : "");
   const [etiquetas, setEtiquetas] = useState((comida && comida.etiquetas) || []);
   const [texto, setTexto] = useState((comida && comida.texto) || "");
+  // (9-12) él: «aunque se suba en el grupo, se debe poder elegir que esa foto la vea todo el mundo y la nota que le
+  // hemos dado entre los dos… pero nadie más puede opinar a no ser que esté en el grupo». Dos preguntas aparte:
+  // de qué grupo es (el grupo la puntúa) y quién la ve (solo el grupo o todos). Sin grupo: todos o solo yo.
   const [visibilidad, setVis] = useState((comida && comida.visibilidad) || (grupos.length ? "grupo" : "todos"));
-  const [grupo, setGrupo] = useState((comida && comida.grupo_id) || (grupos.find(g => g.id === ultimoGrupo) || grupos[0] || {}).id || "");
+  const [grupo, setGrupoSel] = useState(comida ? (comida.visibilidad === "yo" ? "" : comida.grupo_id || "") : ((grupos.find(g => g.id === ultimoGrupo) || grupos[0] || {}).id || ""));
+  const setGrupo = (g) => { setGrupoSel(g); setVis(v => g ? (v === "yo" ? "grupo" : v) : (v === "grupo" ? "todos" : v)); };
   const [cr, setCr] = useState(crInicial);
   const [conNota, setConNota] = useState(!editar);
   const [repetir, setRepetir] = useState(null);
@@ -135,6 +141,7 @@ export function Subir({ yo, grupos, comida, idea, onCerrar, onHecho }) {
     if (!fotos.length) return setError("Falta la foto");
     if (!plato.trim()) return setError("Escribe qué es (el plato)");
     if (visibilidad === "grupo" && !grupo) return setError("Elige el grupo (o crea uno en Grupos)");
+    const grupoFinal = visibilidad === "yo" ? null : grupo || null;
     try {
       const listas = [];
       for (let i = 0; i < fotos.length; i++) {
@@ -143,10 +150,10 @@ export function Subir({ yo, grupos, comida, idea, onCerrar, onHecho }) {
         else listas.push({ id: f.id, w: f.w, h: f.h });
       }
       setOcupado("Guardando…");
-      const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas, texto, visibilidad, grupo_id: visibilidad === "grupo" ? grupo : null, fotos: listas,
+      const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas, texto, visibilidad, grupo_id: grupoFinal, fotos: listas,
         mi_nota: conNota ? { criterios: cr, repetir } : undefined, idea_id: !editar && idea ? idea.id : undefined });
       if (r.quitadas && r.quitadas.length) borrarFotos(r.quitadas);
-      try { if (visibilidad === "grupo") localStorage.setItem("rfo_grupo", grupo); } catch (e) {}
+      try { if (grupoFinal) localStorage.setItem("rfo_grupo", grupoFinal); } catch (e) {}
       onHecho(r.id);
     } catch (e) { setError(e.message || String(e)); setOcupado(""); }
   };
@@ -182,12 +189,19 @@ export function Subir({ yo, grupos, comida, idea, onCerrar, onHecho }) {
         <Boton peque disabled={!nueva.trim()} onClick={() => { setEtiquetas(x => [...new Set([...x, nueva.trim().toLowerCase()])].slice(0, 8)); setNueva(""); }}>Añadir</Boton></div>
     </Campo>
     <Campo etiqueta={tipo === "casa" ? "Receta o notas (opcional)" : "Notas (opcional)"}><textarea value={texto} maxLength={1500} rows={3} onChange={e => setTexto(e.target.value)} placeholder={tipo === "casa" ? "Ingredientes, pasos, lo que cambiaríais…" : "Lo que pedisteis, el servicio…"} style={{ ...estiloInput, resize: "vertical" }} /></Campo>
+    <Campo etiqueta="¿Con qué grupo?">
+      {grupos.length
+        ? <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <Chip on={!grupo} onClick={() => setGrupo("")}>Sin grupo</Chip>
+            {grupos.map(g => <Chip key={g.id} on={grupo === g.id} color={g.color || ROJO} onClick={() => setGrupo(g.id)}>{g.nombre}</Chip>)}</div>
+        : <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Aún no tienes grupos (se crean en la pestaña Grupos).</span>}
+    </Campo>
     <Campo etiqueta="¿Quién lo ve?">
-      <Seg opciones={[{ id: "grupo", nombre: "Mi grupo", icono: "grupos" }, { id: "todos", nombre: "Todos", icono: "mundo" }, { id: "yo", nombre: "Solo yo", icono: "candado" }]} valor={visibilidad} onCambio={setVis} />
-      {visibilidad === "grupo" && (grupos.length
-        ? <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{grupos.map(g => <Chip key={g.id} on={grupo === g.id} color={g.color || ROJO} onClick={() => setGrupo(g.id)}>{g.nombre}</Chip>)}</div>
-        : <span style={{ fontSize: 12.5, color: "#FBBF24" }}>Aún no tienes grupos: créalo en la pestaña Grupos o elige «Todos».</span>)}
-      <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-3)" }}>{visibilidad === "grupo" ? "Solo lo ve tu grupo, y cada uno pone su nota: sale la media." : visibilidad === "todos" ? "Lo ve toda la gente de RandomFood." : "Solo lo ves tú."}</span>
+      <Seg opciones={grupo ? [{ id: "grupo", nombre: "Solo el grupo", icono: "grupos" }, { id: "todos", nombre: "Todo el mundo", icono: "mundo" }]
+        : [{ id: "todos", nombre: "Todo el mundo", icono: "mundo" }, { id: "yo", nombre: "Solo yo", icono: "candado" }]} valor={visibilidad} onCambio={setVis} />
+      <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-3)", lineHeight: 1.45 }}>{grupo
+        ? (visibilidad === "todos" ? "Lo ve todo el mundo, con la nota del grupo. Solo el grupo puede puntuarlo; los demás pueden dar me gusta y comentar." : "Solo lo ve el grupo. Cada uno pone su nota y sale la media.")
+        : (visibilidad === "todos" ? "Lo ve toda la gente de RandomFood." : "Solo lo ves tú.")}</span>
     </Campo>
     {!editar && <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 4, borderTop: "1px solid var(--border)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, paddingTop: 10 }}>

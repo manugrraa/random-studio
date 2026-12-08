@@ -13,7 +13,8 @@ import React from "react";
 import { api, cacheGuardar, cacheLeer, ENLACE, salir as salirCuenta, borrarFotos } from "./api";
 import { TIPOS, colorNota, desacuerdo, esTop, fmtNota, repetirDe, tipoDe } from "./criterios";
 import { Avatar, EditorAvatar, Nombre, Verificado } from "./avatar";
-import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros } from "./ui";
+import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros, TirarParaActualizar } from "./ui";
+import { MisReportes, AdminReportes } from "./reportes";
 import { Subir } from "./subir";
 import { FichaComida } from "./comida";
 import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
@@ -42,6 +43,7 @@ const CSS = `
 .rfo-filtros{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
 .rfo-filtros::-webkit-scrollbar{display:none}
 input[type=range].rfo-rango{-webkit-appearance:auto}
+@keyframes rfo-girar{to{transform:rotate(360deg)}}
 `;
 
 export function FoodApp({ yo, onYo, onSalir }) {
@@ -51,6 +53,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
   const [mas, setMas] = useState(false), [fichaIdea, setFichaIdea] = useState(null), [editIdea, setEditIdea] = useState(null);
   const [cargando, setCargando] = useState(true), [error, setError] = useState("");
   const [ficha, setFicha] = useState(null), [subir, setSubir] = useState(null), [perfilDe, setPerfilDe] = useState(null), [pendientesAdmin, setPendAdmin] = useState(0);
+  const [refresco, setRefresco] = useState(0);   // (9-12) tirar hacia abajo: las pestañas con datos propios (Perfil, Grupos, Admin) vuelven a cargar
   const cargar = useCallback(async () => {
     try {
       const [r, ri] = await Promise.all([api("comidas"), api("ideas").catch(() => null)]);
@@ -59,7 +62,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
     }
     catch (e) { if (e.sesion) return onSalir(); setError(e.message || String(e)); }
     setCargando(false);
-    if (esAdmin) api("admin_resumen").then(r => setPendAdmin(r.resumen.pendientes || 0)).catch(() => {});
+    if (esAdmin) api("admin_resumen").then(r => setPendAdmin((r.resumen.pendientes || 0) + (r.resumen.reportes || 0))).catch(() => {});
   }, [esAdmin]);
   useEffect(() => {
     cargar();
@@ -76,6 +79,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
   const abrirIdea = (i) => setFichaIdea(i.id), nuevaIdea = (grupo) => setEditIdea({ grupo: grupo || null });
   const comun = { datos, yo: yoU, abrir, ir, setPerfilDe, abrirIdea, nuevaIdea };
   const idea = fichaIdea && (datos.ideas || []).find(i => i.id === fichaIdea);
+  const actualizar = useCallback(async () => { setCargando(true); setRefresco(n => n + 1); await cargar(); }, [cargar]);
   return <div className="rfo-app">
     <style>{CSS}</style>
     <header className="rfo-cab">
@@ -85,12 +89,15 @@ export function FoodApp({ yo, onYo, onSalir }) {
       <Avatar u={yoU} tam={32} onClick={() => setVista("perfil")} />
     </header>
     <main className="rfo-cuerpo">
+      <TirarParaActualizar onActualizar={actualizar} />
       {error && <div style={{ fontSize: 13, color: "#F87171", padding: "8px 12px", borderRadius: 10, background: "rgba(248,113,113,.1)" }}>{error}</div>}
+      <React.Fragment key={refresco}>
       {vista === "inicio" && <Inicio {...comun} pendientes={pendientes} />}
       {vista === "registro" && <Registro {...comun} />}
       {vista === "grupos" && <Grupos {...comun} recargar={cargar} />}
       {vista === "perfil" && <Perfil {...comun} id={yoU.id} propio onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} esAdmin={esAdmin} />}
       {vista === "admin" && esAdmin && <Admin dueno={!!yo.dueno} yoId={yo.usuario.id} onCambio={cargar} />}
+      </React.Fragment>
     </main>
     <nav className="rfo-abajo">
       {vistas.map(v => <button key={v.id} type="button" className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)} aria-label={v.nombre}>
@@ -418,6 +425,7 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
     </div>}
     {subidas.length > 0 && <div className="rfo-rejilla">{subidas.map(c => <button key={c.id} type="button" onClick={() => abrir(c)} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0 }}>
       <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} /><span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={c.nota_media} tam={32} oculta={c.a_ciegas} /></span></button>)}</div>}
+    {propio && <MisReportes />}
     {propio && <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 6 }}>
       <Boton icono="compartir" onClick={() => setInicio(true)}>Ponla en tu pantalla de inicio</Boton>
       <Boton icono="salir" onClick={onSalir}>Cerrar sesión</Boton>
@@ -468,8 +476,11 @@ function Admin({ dueno, yoId, onCambio }) {
   useEffect(() => { cargar(); }, []);
   const hacer = async (accion, d) => { setError(""); try { await api(accion, d); await cargar(); onCambio && onCambio(); } catch (e) { setError(e.message); } };
   const lista = gente.filter(u => filtro === "todas" || u.estado === filtro);
+  const [parte, setParte] = useState("personas");
   return <>
     <b style={{ fontSize: 20 }}>Administración</b>
+    <Seg opciones={[{ id: "personas", nombre: "Personas" + (r && r.pendientes ? " (" + r.pendientes + ")" : "") }, { id: "reportes", nombre: "Reportes" + (r && r.reportes ? " (" + r.reportes + ")" : "") }]} valor={parte} onCambio={setParte} />
+    {parte === "reportes" ? <AdminReportes onCambio={() => { cargar(); onCambio && onCambio(); }} /> : <>
     {r && <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 8 }}>
       {[["Personas", r.aprobadas], ["Esperando", r.pendientes], ["Comidas", r.comidas], ["Esta semana", r.semana], ["Notas", r.notas], ["Grupos", r.grupos]].map(([k, v]) =>
         <div key={k} style={{ padding: "10px 6px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", textAlign: "center" }}>
@@ -497,5 +508,6 @@ function Admin({ dueno, yoId, onCambio }) {
         {dueno && u.estado === "aprobado" && <Boton peque onClick={() => hacer("admin_hacer", { id: u.id, si: !u.admin })}>{u.admin ? "Quitar admin" : "Hacer admin"}</Boton>}
       </div>}
     </div>)}
+    </>}
   </>;
 }
