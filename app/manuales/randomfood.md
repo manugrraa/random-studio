@@ -90,6 +90,16 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - iPhone: el icono de inicio no comparte sesión con Safari. Al instalar, `prepararLlave()` añade `?llave=` (un solo uso, 24 h, tabla `food_llaves`) y la app instalada la canjea (`llave_canjear`), sin volver a entrar.
 - Barra de abajo: la app es una caja de 100dvh; solo se desplaza `<main data-scroll-app>`. Nunca volver a `position: fixed` sobre el `body`.
 
+### Avatares centrados, «Editar avatar» y notas propias en el perfil (10-12, 4.75.0)
+- Avatares (`montar` en `avatar.jsx`). Él: «el torso… está más a la izquierda que a la derecha… situando primero la cabeza en medio y luego… el torso, para que quede centrado». El cuerpo de Open Peeps está de tres cuartos: el cuello en x 398 y los hombros de 65 a 627. Medido píxel a píxel, la cabeza también cae en x ≈ 398.
+- Se lleva x 398 al centro y el cuerpo se rehace simétrico: su mitad izquierda y la misma en espejo.
+- La unión va con `mask` y no con `clip-path`: el recorte dejaba una raya de piel en el pecho. Va a todos los avatares a la vez, porque se guarda la elección y no el dibujo.
+- Fuera «Girar» (él: «no le vamos a dar la opción de girar»). Un `flip` guardado se ignora.
+- Editar perfil: arriba, el avatar con un botón «Editar avatar» al lado. Abre otra ventana con el editor (Al azar, galería y pestañas) y «Listo». Se guarda con «Guardar» del perfil.
+- Notas en el perfil (`notaSuya` en `Perfil`). Él: «yo le di un 8,3 y la media es un 9… en mi top que salga la nota que yo le doy… al darle a la imagen ya sale la media».
+- En la cuadrícula (Publicaciones y Cocinado) y en «Tu top / Su top» va la nota que puso ESA persona; sin nota suya, no hay bola.
+- El top se ordena por su nota, entre lo que subió y lo que cocinó. La ficha del plato sigue con la media de todos.
+
 ### Barra de abajo pegada al borde y cruz del visor (9-12, 4.74.1)
 - Él: «la barra fija de abajo… que se pegue lo más abajo posible, un poquito por encima de la raya del iPhone… el color que no difiera; ahora hay un huecazo… para cada dispositivo».
 - Causa: en la app del icono del iPhone (iOS 26) el sistema da a la página menos alto que la pantalla (le resta la barra de estado) y abajo quedaba un hueco de otro color.
@@ -321,3 +331,4 @@ Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier 
 
 ## Siguientes fases (ideas aceptadas en el plan)
 - Recetas que mejoran con el tiempo (la nota de cada vez).
+- (10-12) **Cuentas de restaurante** (él: «para la checklist… iniciar sesión como restaurante… sería increíble»). Un restaurante crea su grupo, la gente sube sus platos y cada uno pone su nota y comentarios, como reseñas. Para ser restaurante y anunciarse habría que pagar: es el lado de negocio de la app. Sin empezar; hay que diseñarlo con él antes.
