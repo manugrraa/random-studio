@@ -22,6 +22,7 @@ import { FichaComida, HechoPor } from "./comida";
 import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
 import { MapaComidas } from "./mapa";
 import { PanelAvisos, DescubrirGrupos, porResponderDe } from "./avisos";
+import { PantallaInicio, invitar } from "./instalar";
 const { useState, useEffect, useMemo, useCallback } = React;
 
 const VISTAS = [
@@ -33,10 +34,13 @@ const VISTAS = [
   { id: "admin", nombre: "Admin", icono: "escudo", soloAdmin: true },
 ];
 const CSS = `
-.rfo-app{min-height:100dvh;background:var(--bg,#09090B);color:var(--text);font-family:Inter,system-ui,sans-serif}
-.rfo-cab{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:rgba(9,9,11,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
-.rfo-cuerpo{max-width:720px;margin:0 auto;padding:14px 14px calc(96px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
-.rfo-abajo{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:space-around;align-items:stretch;background:rgba(14,14,17,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--border);padding:6px 4px max(6px,calc(env(safe-area-inset-bottom,0px) - 12px))}
+html.rfo-html,html.rfo-html body{height:100%;overflow:hidden;overscroll-behavior:none}
+html.rfo-html #root{height:100%}
+.rfo-app{height:100%;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg,#09090B);color:var(--text);font-family:Inter,system-ui,sans-serif}
+.rfo-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
+.rfo-cab{position:relative;flex:none;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:rgba(9,9,11,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.rfo-cuerpo{max-width:720px;margin:0 auto;padding:14px 14px 28px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.rfo-abajo{position:relative;flex:none;z-index:30;display:flex;justify-content:space-around;align-items:stretch;background:rgba(14,14,17,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--border);padding:6px 4px max(6px,calc(env(safe-area-inset-bottom,0px) - 12px))}
 .rfo-abajo button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;font-size:10.5px;font-weight:700;color:var(--text-3);position:relative}
 .rfo-abajo button.on{color:${ROJO}}
 .rfo-abajo .mas{width:46px;height:34px;border-radius:12px;background:${ROJO};color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(255,77,61,.4)}
@@ -74,7 +78,11 @@ export function FoodApp({ yo, onYo, onSalir }) {
     document.addEventListener("visibilitychange", v);
     return () => document.removeEventListener("visibilitychange", v);
   }, [cargar]);
-  useEffect(() => { try { localStorage.setItem("rfo_vista", vista); } catch (e) {} window.scrollTo(0, 0); }, [vista]);
+  useEffect(() => { try { localStorage.setItem("rfo_vista", vista); } catch (e) {} const s = document.querySelector("[data-scroll-app]"); if (s) s.scrollTop = 0; }, [vista]);
+  // (9-12) él: «la barra de abajo, que esté fija, porque a veces se buguea y se desfija». Ya no es «fixed»: la app es una
+  // columna de alto fijo (cabecera · contenido que se desliza · barra) y el documento no se mueve nunca. En el iPhone,
+  // al cerrar el teclado o con el rebote, lo «fixed» se quedaba a media pantalla.
+  useEffect(() => { document.documentElement.classList.add("rfo-html"); return () => document.documentElement.classList.remove("rfo-html"); }, []);
   // (9-12) al tocar un aviso del móvil: food.html?abrir=c:<comida> | g:<grupo> | avisos (al abrir la app, o con ella ya abierta)
   useEffect(() => {
     const abrirAviso = (url) => {
@@ -116,7 +124,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
       </button>
       <Avatar u={yoU} tam={32} onClick={() => setVista("perfil")} />
     </header>
-    <main className="rfo-cuerpo">
+    <main className="rfo-scroll" data-scroll-app><div className="rfo-cuerpo">
       <TirarParaActualizar onActualizar={actualizar} />
       {error && <div style={{ fontSize: 13, color: "#F87171", padding: "8px 12px", borderRadius: 10, background: "rgba(248,113,113,.1)" }}>{error}</div>}
       <React.Fragment key={refresco}>
@@ -126,7 +134,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
       {vista === "perfil" && <Perfil {...comun} id={yoU.id} propio onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} esAdmin={esAdmin} />}
       {vista === "admin" && esAdmin && <Admin dueno={!!yo.dueno} yoId={yo.usuario.id} onCambio={cargar} />}
       </React.Fragment>
-    </main>
+    </div></main>
     <nav className="rfo-abajo">
       {vistas.map(v => <button key={v.id} type="button" className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)} aria-label={v.nombre}>
         {v.id === "subir" ? <span className="mas"><Ic n="mas" tam={22} grueso={2.6} /></span> : <Ic n={v.icono} tam={22} />}
@@ -472,7 +480,7 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
       {u.usuario && <span style={{ fontSize: 14, color: "var(--text-3)", marginTop: -4 }}>@{u.usuario}</span>}
       {u.bio && <span style={{ fontSize: 14, color: "var(--text-2)", maxWidth: 360, lineHeight: 1.45 }}>{u.bio}</span>}
       {propio && <div style={{ display: "flex", gap: 8, marginTop: 4 }}><Boton peque icono="lapiz" onClick={() => setEditar(true)}>Editar perfil</Boton>
-        <Boton peque icono="compartir" onClick={() => { const t = { title: "RandomFood", text: "Entra en RandomFood con tu Google y te acepto:", url: ENLACE }; if (navigator.share) navigator.share(t).catch(() => {}); else navigator.clipboard && navigator.clipboard.writeText(ENLACE); }}>Invitar</Boton></div>}
+        <Boton peque icono="compartir" onClick={invitar}>Invitar</Boton></div>}
       {!propio && id !== yo.id && otro && !otro.error && <Boton peque tipo={avisarme ? "normal" : "rojo"} disabled={ocupadoAv} onClick={cambiarAvisos} style={{ marginTop: 4 }}>
         <Ic n="campana" tam={15} relleno={avisarme} />{avisarme ? "Te aviso cuando suba" : "Avisarme cuando suba"}</Boton>}
     </div>
@@ -532,16 +540,6 @@ function BorrarCuenta({ onCerrar, onHecho }) {
     {error && <span style={{ fontSize: 13, color: "#F87171" }}>{error}</span>}
   </div>;
 }
-function PantallaInicio({ onCerrar }) {
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const pasos = ios ? ["Ábrela en Safari (food.html).", "Toca Compartir (en los iPhone nuevos está dentro de los tres puntos).", "«Añadir a pantalla de inicio» → «Añadir»."]
-    : ["Ábrela en Chrome.", "Toca los tres puntos de arriba a la derecha.", "«Añadir a pantalla de inicio» o «Instalar aplicación»."];
-  return <Ventana titulo="En tu pantalla de inicio" onCerrar={onCerrar} ancho={440}>
-    {pasos.map((p, i) => <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}><b style={{ width: 28, height: 28, borderRadius: "50%", background: ROJO, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{i + 1}</b><span style={{ fontSize: 14.5, lineHeight: 1.5, paddingTop: 3 }}>{p}</span></div>)}
-    {ios && <span style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.5 }}>La app del icono guarda la sesión aparte de Safari: la primera vez hay que volver a entrar con Google.</span>}
-  </Ventana>;
-}
-
 /* ───────────── Admin ───────────── */
 function Admin({ dueno, yoId, onCambio }) {
   const [r, setR] = useState(null), [gente, setGente] = useState([]), [filtro, setFiltro] = useState("pendiente"), [error, setError] = useState("");

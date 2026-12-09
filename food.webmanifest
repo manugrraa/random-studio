@@ -1,14 +1,19 @@
 {
+  "id": "./food.html",
   "name": "RandomFood",
   "short_name": "RandomFood",
-  "start_url": "./food.html",
+  "description": "Fotos de lo que comes, notas con tu gente y lo que merece repetirse.",
+  "start_url": "./food.html?pwa=1",
   "scope": "./",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#09090B",
   "theme_color": "#09090B",
   "lang": "es",
+  "categories": ["food", "lifestyle", "social"],
   "icons": [
     { "src": "food-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "food-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "food-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "food-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

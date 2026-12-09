@@ -9,6 +9,7 @@ import { api, canjear, cuenta, entrarGoogle, salir } from "./api";
 import { Boton, Campo, Entrada, Logo, ROJO } from "./ui";
 import { EditorAvatar, avatarAlAzar } from "./avatar";
 import { FoodApp } from "./FoodApp";
+import { usarLlave } from "./instalar";
 const { useState, useEffect } = React;
 
 const pantalla = { minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, padding: "calc(24px + env(safe-area-inset-top, 0px)) 22px calc(24px + env(safe-area-inset-bottom, 0px))", background: "var(--bg, #09090B)", textAlign: "center", fontFamily: "Inter, system-ui, sans-serif", color: "var(--text)", boxSizing: "border-box" };
@@ -32,8 +33,12 @@ export function FoodEntrada({ codigo }) {
     // (solo en vite) ?foodfalsa=1: un servidor de mentira para probar la interfaz sin cuenta (food/falsa.js)
     if (import.meta.env.DEV && new URLSearchParams(location.search).get("foodfalsa")) { import("./falsa").then(m => { m.instalar(); mirar(); }); return; }
     let social = false; try { social = sessionStorage.getItem("rfo_social") === "1"; } catch (e) {}
-    if (codigo && social) { setOcupado(true); canjear(codigo).then(mirar).catch(e => { setError(e.message); setFase("entrar"); }).finally(() => setOcupado(false)); return; }
-    if (cuenta()) mirar(); else setFase("entrar");
+    // (9-12) Google vuelve a la raíz (index.html, con el manifiesto de RandomStudio): se recarga food.html de verdad para que
+    // «Instalar» / «Añadir a pantalla de inicio» sea RandomFood y no RandomStudio
+    const aFood = () => { if (!window.__rfoHtml && !(window.studioFS) && !import.meta.env.DEV) { location.replace(location.pathname.replace(/[^/]*$/, "food.html")); return true; } return false; };
+    if (codigo && social) { setOcupado(true); canjear(codigo).then(() => { if (!aFood()) mirar(); }).catch(e => { setError(e.message); setFase("entrar"); }).finally(() => setOcupado(false)); return; }
+    // (9-12) el icono del iPhone, la primera vez: entra con la llave que dejó Safari (food/instalar.jsx)
+    usarLlave().then(() => { if (cuenta()) mirar(); else setFase("entrar"); });
   }, []);
   useEffect(() => {
     if (fase !== "pendiente") return;
