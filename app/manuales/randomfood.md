@@ -112,6 +112,9 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - La tabla es `food_reportes`. Hay un tope de 15 reportes por hora y persona. Archivo: `src/food/reportes.jsx`.
 - **Para mí:** los fallos que manden se leen en Supabase con `select * from food_reportes where estado <> 'resuelto'`.
 
+### Nota a ciegas: confirmada y también en Ideas (9-12, 4.69.1)
+Él pidió (sin saber que ya existía) que «a los del grupo que les quede por poner nota no les salga la nota de los demás, para que no se sugestionen; cuando la pongan, ya la ven». Ya funcionaba (`vestir` › `a_ciegas`: sin media ni notas ajenas). Faltaba **Ideas**: la idea cocinada enseñaba la media del plato; ahora `ideas` devuelve `a_ciegas` y sale «Hecha · te falta tu nota».
+
 ### La campana: «Por responder» y «Avisos» (9-12, 4.69.0)
 Él: «que los avisos y solicitudes salgan en un registro o en un sitio que no sean amontonadas en la pestaña de inicio. Algo más ordenado».
 - Inicio y Grupos ya no llevan tarjetas de solicitudes. Todo está en la campana (`PanelAvisos`), con dos pestañas:

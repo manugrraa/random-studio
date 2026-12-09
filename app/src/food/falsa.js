@@ -153,7 +153,8 @@ function resolver(db, yo, accion, b) {
     case "comida_borrar": db.comidas = db.comidas.filter(c => c.id !== b.id); db.ideas.forEach(i => { if (i.comida_id === b.id) i.comida_id = null; }); return { fotos: [] };
     case "ideas": { const gs = misGrupos(), gids = gs.map(g => g.id);
       const is = db.ideas.filter(i => i.usuario_id === yo || (i.grupo_id && gids.includes(i.grupo_id))).sort((a, c) => a.creado < c.creado ? 1 : -1)
-        .map(i => { const c = i.comida_id && db.comidas.find(x => x.id === i.comida_id); return { ...i, comida: c ? { nota_media: c.nota_media, foto: c.fotos[0] } : null }; });
+        .map(i => { const c = i.comida_id && db.comidas.find(x => x.id === i.comida_id); const ciegas = c && punt(c, gs).includes(yo) && !db.notas.some(n => n.comida_id === c.id && n.usuario_id === yo);
+          return { ...i, comida: c ? { nota_media: ciegas ? null : c.nota_media, a_ciegas: !!ciegas, foto: c.fotos[0] } : null }; });
       return { ideas: is, grupos: gs, usuarios: usuarios([...is.map(i => i.usuario_id), ...gs.flatMap(g => g.miembros), yo]) }; }
     case "idea_guardar": { if (!b.titulo) err("Ponle un nombre a la idea");
       const fila = { tipo: b.tipo || "casa", titulo: b.titulo, texto: b.texto || null, fotos: b.fotos || [], sitio: b.sitio || null, grupo_id: b.grupo_id || null, etiquetas: b.etiquetas || [] };
