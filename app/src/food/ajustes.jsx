@@ -142,6 +142,21 @@ const Apartado = ({ t }) => <b style={{ fontSize: 12, color: "var(--text-3)", te
 /* (4.72.0) Él: «los ajustes estarán dentro del perfil… arriba a la derecha una barra o un desplegable como Instagram…
  * cuenta, editar perfil… privacidad y base legal… y configuración, y dentro de configuración, privacidad y todas esas
  * cosas». El botón ≡ del perfil abre este menú; cada fila abre su página dentro de la misma ventana (con «atrás»). */
+/** (4.75.1) Medidas de la pantalla, para arreglar la barra de abajo en cada móvil con una captura de aquí. */
+function DatosPantalla() {
+  const [t, setT] = useState("");
+  useEffect(() => {
+    const p = document.createElement("div");
+    p.style.cssText = "position:fixed;left:0;top:0;width:0;visibility:hidden;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)";
+    document.body.appendChild(p);
+    const cs = getComputedStyle(p), app = document.querySelector(".rfo-app"), r = app ? app.getBoundingClientRect() : null, vv = window.visualViewport;
+    setT(["ventana " + innerWidth + "×" + innerHeight, "pantalla " + screen.width + "×" + screen.height, vv ? "visible " + Math.round(vv.height) : "",
+      "seguro " + parseFloat(cs.paddingTop) + "/" + parseFloat(cs.paddingBottom), r ? "app " + Math.round(r.top) + "-" + Math.round(r.bottom) : "",
+      "doc " + document.documentElement.scrollHeight, (navigator.standalone || matchMedia("(display-mode: standalone)").matches) ? "icono" : "navegador"].filter(Boolean).join(" · "));
+    p.remove();
+  }, []);
+  return <span style={{ fontSize: 11, color: "var(--text-3)", fontVariantNumeric: "tabular-nums", opacity: .7 }}>{t}</span>;
+}
 const VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
 const TITULOS = { menu: "Ajustes y actividad", config: "Configuración y privacidad", avisos: "Avisos", bloqueadas: "Cuentas bloqueadas", archivo: "Archivo",
   conectar: "Conectar la app del icono", reportes: "Reportar un problema", normas: "Normas de la comunidad", acerca: "Acerca de RandomFood", ...Object.fromEntries(Object.entries(LEGAL).map(([k, v]) => ["legal_" + k, v.titulo])) };
@@ -230,6 +245,7 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "10px 0" }}><b style={{ fontSize: 22, fontWeight: 900 }}>RandomFood</b><span style={{ color: "var(--text-3)" }}>{VERSION ? "Versión " + VERSION : ""}</span></div>
       <span style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>Hecha por Manu (RandomStudio). Contacto: <a href={"mailto:" + CONTACTO} style={{ color: ROJO, fontWeight: 700, overflowWrap: "anywhere" }}>{CONTACTO}</a></span>
       <span style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.5 }}>Avatares: Open Peeps de Pablo Stanley (CC0). Mapas: © colaboradores de OpenStreetMap (ODbL).</span>
+      <DatosPantalla />
     </>
     : Legal ? <Legal /> : null}
     {(error || ok) && <div style={{ position: "sticky", bottom: 0, fontSize: 13, fontWeight: 700, color: error ? "#F87171" : "#4ADE80", padding: 6, textAlign: "center", background: "var(--bg, #09090B)" }}>{error || ok}</div>}

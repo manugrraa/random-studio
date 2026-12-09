@@ -22,7 +22,7 @@ import { FichaComida, HechoPor } from "./comida";
 import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
 import { MapaComidas } from "./mapa";
 import { PanelAvisos, DescubrirGrupos, porResponderDe } from "./avisos";
-import { invitar, llaveAutomatica, esIOS, instalada } from "./instalar";
+import { invitar, llaveAutomatica } from "./instalar";
 import { TarjetaComida, Visor } from "./feed";
 import { Ajustes, BotonesSeguir, ListaSeguidores, EnlacesPerfil, EditorEnlaces, Normas } from "./ajustes";
 import { IconoGrupo, EditorIcono } from "./icono";
@@ -37,10 +37,9 @@ const VISTAS = [
   { id: "admin", nombre: "Admin", icono: "escudo", soloAdmin: true },
 ];
 const CSS = `
-html.rfo-html,html.rfo-html body{height:100%;overflow:hidden;overscroll-behavior:none;background:#0E0E11}
-html.rfo-html #root{height:100%}
-html.rfo-html .rf-fondo-ventana{bottom:calc(0px - var(--rfo-hueco,0px)) !important}
-.rfo-app{position:fixed;top:0;left:0;right:0;height:100%;height:var(--rfo-alto,100dvh);display:flex;flex-direction:column;overflow:hidden;background:var(--bg,#09090B);color:var(--text);font-family:Inter,system-ui,sans-serif}
+html.rfo-html{height:auto;min-height:calc(100% + env(safe-area-inset-top,0px));overscroll-behavior:none;background:#0E0E11}
+html.rfo-html body{margin:0;overscroll-behavior:none;background:#0E0E11}
+.rfo-app{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg,#09090B);color:var(--text);font-family:Inter,system-ui,sans-serif}
 .rfo-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
 .rfo-cab{position:relative;flex:none;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:rgba(9,9,11,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
 .rfo-cuerpo{max-width:720px;margin:0 auto;padding:14px 14px 28px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
@@ -91,25 +90,13 @@ export function FoodApp({ yo, onYo, onSalir }) {
   // columna de alto fijo (cabecera · contenido que se desliza · barra) y el documento no se mueve nunca. En el iPhone,
   // al cerrar el teclado o con el rebote, lo «fixed» se quedaba a media pantalla.
   useEffect(() => { document.documentElement.classList.add("rfo-html"); return () => document.documentElement.classList.remove("rfo-html"); }, []);
-  // (4.74.0) Él: «la barra de abajo… que se pegue lo más abajo posible… un poquito por encima de la raya del iPhone… y que
-  // el color no difiera; ahora hay un huecazo… para cada dispositivo». En la app del icono del iPhone (iOS 26) el sistema da
-  // a la página menos alto que la pantalla (le resta la barra de estado) y abajo quedaba un hueco de otro color. Ahí se usa
-  // el alto real de la pantalla; en el resto (Android, navegadores, PC) el alto que da el navegador. La barra es de un
-  // color sólido que llega hasta el borde, y sus botones quedan justo encima de la raya / la barra de gestos (zona segura).
-  useEffect(() => {
-    const raiz = document.documentElement;
-    const medir = () => {
-      const vh = window.innerHeight;
-      let alto = vh;
-      if (esIOS() && instalada()) { const vertical = window.matchMedia("(orientation: portrait)").matches, s = window.screen;
-        alto = Math.max(vh, vertical ? Math.max(s.width, s.height) : Math.min(s.width, s.height)); }
-      raiz.style.setProperty("--rfo-alto", alto + "px");
-      raiz.style.setProperty("--rfo-hueco", Math.max(0, alto - vh) + "px");
-    };
-    medir();
-    window.addEventListener("resize", medir); window.addEventListener("orientationchange", medir);
-    return () => { window.removeEventListener("resize", medir); window.removeEventListener("orientationchange", medir); raiz.style.removeProperty("--rfo-alto"); raiz.style.removeProperty("--rfo-hueco"); };
-  }, []);
+  /* (4.74.0-4.75.1) Él: «la barra de abajo… que se pegue lo más abajo posible… un poquito por encima de la raya del iPhone…
+   * el color que no difiera… para cada dispositivo». En la app del icono del iPhone (iOS 26, barra de estado translúcida) la
+   * página mide la zona segura de arriba (~59 pt) de menos: lo fijado abajo quedaba más arriba (4.73, «huecazo») y lo que
+   * se estiraba con el alto de la pantalla no se pintaba (4.75, barra cortada: html con overflow hidden no deja crecer el
+   * documento). Remedio, el mismo que RandomFit (FitApp.jsx): el documento crece esa zona segura
+   * (`min-height: calc(100% + env(safe-area-inset-top))`) y la app es una caja fija pegada a los cuatro bordes. Donde no
+   * hay fallo (Safari, Android, PC) la zona segura de arriba es 0 y no cambia nada. Diagnóstico en ≡ › Acerca de. */
   // (9-12) al tocar un aviso del móvil: food.html?abrir=c:<comida> | g:<grupo> | avisos (al abrir la app, o con ella ya abierta)
   useEffect(() => {
     const abrirAviso = (url) => {
