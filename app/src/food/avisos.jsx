@@ -6,7 +6,9 @@
  *    solicitudes que siguen pendientes. Al abrirla, todo queda leído.
  *  - TarjetaPush: activar los avisos en este móvil (push), probarlos y quitarlos.
  *  - Invitaciones: en Grupos, las que te han hecho y lo que has pedido tú.
- *  - DescubrirGrupos: los grupos públicos (entras sin esperar) y los privados que admiten solicitudes. */
+ *  - DescubrirGrupos: los grupos públicos (entras sin esperar) y los privados que admiten solicitudes.
+ *  - EtiquetasPendientes (9-12): en Inicio, los platos en los que te han puesto como «Hecho por» y aún no has
+ *    aceptado. Él: «Claudia tiene que aceptar aparecer en esa publicación… primero tiene que aceptarse y luego ya sale». */
 import React from "react";
 import { api, estadoPush, activarPush, quitarPush, esIphone, enPantallaInicio } from "./api";
 import { Avatar } from "./avatar";
@@ -38,7 +40,9 @@ function frase(a, us, comidas, grupos) {
     case "aceptado": return <>{quien} te ha aceptado en {g}. Ya estás dentro.</>;
     case "comentario": return <>{quien} ha comentado «{plato}»: {a.texto}</>;
     case "respuesta": return <>{quien} te ha respondido: {a.texto}</>;
-    case "hecho_por": return <>{quien} dice que <b style={{ color: "#FACC15" }}>«{plato}» lo hiciste tú</b>.</>;
+    case "hecho_por": return <>{quien} dice que <b style={{ color: "#FACC15" }}>«{plato}» lo hiciste tú</b>. Si aceptas, sales en la foto.</>;
+    case "hecho_por_si": return <>{quien} ha aceptado salir como quien hizo «{plato}».</>;
+    case "hecho_por_no": return <>{quien} no ha querido salir en «{plato}». Se ha quitado la etiqueta.</>;
     default: return <>{a.texto || "Aviso"}</>;
   }
 }
@@ -53,6 +57,11 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio })
     setOcupado("");
   };
   const pendiente = (sid) => d && d.solicitudes.find(s => s.id === sid);
+  const etiqueta = async (cid, si) => {
+    setOcupado(cid); setError("");
+    try { await api("hecho_por_responder", { id: cid, si }); await cargar(); onCambio(); } catch (e) { setError(e.message); }
+    setOcupado("");
+  };
   const ir = (a) => {
     if (a.comida_id && d.comidas[a.comida_id]) return onComida(a.comida_id);
     if (a.grupo_id && ["unido", "aceptado", "solicitud"].includes(a.tipo)) return onGrupo(a.grupo_id);
@@ -73,6 +82,9 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio })
                 <Boton peque tipo="rojo" disabled={ocupado === s.id} onClick={() => responder(s.id, true)}>Aceptar</Boton>
                 <Boton peque disabled={ocupado === s.id} onClick={() => responder(s.id, false)}>Rechazar</Boton></div>}
               {!s && (a.tipo === "invitacion" || a.tipo === "solicitud") && <span style={{ fontSize: 12, color: "var(--text-3)" }}>Ya respondida</span>}
+              {a.tipo === "hecho_por" && c && c.etiqueta_pendiente && <div style={{ display: "flex", gap: 8 }} onClick={e => e.stopPropagation()}>
+                <Boton peque tipo="rojo" disabled={ocupado === a.comida_id} onClick={() => etiqueta(a.comida_id, true)}>Aceptar</Boton>
+                <Boton peque disabled={ocupado === a.comida_id} onClick={() => etiqueta(a.comida_id, false)}>No salir</Boton></div>}
             </div>
             {c && c.foto && <Foto foto={c.foto} peque style={{ width: 44, height: 44, borderRadius: 8, flex: "none" }} />}
           </div>; })}
@@ -151,6 +163,26 @@ export function DescubrirGrupos({ onCambio }) {
       {g.invitado ? <Boton peque tipo="rojo" disabled={ocupado === g.id} onClick={() => pedir(g)}>Aceptar invitación</Boton>
         : g.pedida ? <Boton peque tipo="nada" disabled={ocupado === g.id} onClick={() => cancelar(g)}>Pedida · Cancelar</Boton>
         : <Boton peque tipo={g.publico ? "rojo" : "normal"} disabled={ocupado === g.id} onClick={() => pedir(g)}>{g.publico ? "Unirme" : "Pedir entrar"}</Boton>}
+    </div>)}
+    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
+  </div>;
+}
+
+/** (9-12) En Inicio: «¿Lo hiciste tú?». Hasta que aceptas, la etiqueta no la ve nadie más que tú y quien subió el plato. */
+export function EtiquetasPendientes({ comidas, usuarios, yoId, onCambio, onAbrir }) {
+  const [ocupado, setOcupado] = useState(""), [error, setError] = useState("");
+  const mias = comidas.filter(c => c.hecho_por_id === yoId && !c.hecho_por_ok && c.usuario_id !== yoId);
+  if (!mias.length) return null;
+  const responder = async (c, si) => { setOcupado(c.id); setError(""); try { await api("hecho_por_responder", { id: c.id, si }); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    {mias.map(c => <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 14, background: "rgba(250,204,21,.07)", border: "1px solid rgba(250,204,21,.35)" }}>
+      <button type="button" onClick={() => onAbrir(c)} style={{ padding: 0, flex: "none", borderRadius: 10, overflow: "hidden", width: 52, height: 52 }}><Foto foto={c.fotos[0]} peque style={{ width: 52, height: 52 }} /></button>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+        <span style={{ fontSize: 13.5, lineHeight: 1.4, color: "var(--text-2)" }}><b style={{ color: "var(--text)" }}>{nom(usuarios[c.usuario_id])}</b> dice que <b style={{ color: "#FACC15" }}>«{c.plato}»</b> lo hiciste tú. ¿Sales en la foto?</span>
+        <div style={{ display: "flex", gap: 8 }}>
+          <Boton peque tipo="rojo" disabled={ocupado === c.id} onClick={() => responder(c, true)}>Aceptar</Boton>
+          <Boton peque disabled={ocupado === c.id} onClick={() => responder(c, false)}>No salir</Boton></div>
+      </div>
     </div>)}
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </div>;
