@@ -96,7 +96,7 @@ export function FichaIdea({ idea, usuarios, yo, esAdmin, grupos, onCerrar, onEdi
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         <Chip icono={i.tipo}>{(TIPOS.find(t => t.id === i.tipo) || {}).nombre}</Chip>
         <Chip icono={g ? "grupos" : "candado"} color={g ? g.color || ROJO : undefined} on={!!g}>{g ? g.nombre : "Solo mía"}</Chip>
-        {hecha && <Chip on color="#4ADE80" icono="check">{i.comida && i.comida.nota_media != null ? "Hecha · " + fmtNota(i.comida.nota_media) : "Hecha"}</Chip>}
+        {hecha && <Chip on color="#4ADE80" icono="check">{i.comida && i.comida.a_ciegas ? "Hecha · te falta tu nota" : i.comida && i.comida.nota_media != null ? "Hecha · " + fmtNota(i.comida.nota_media) : "Hecha"}</Chip>}
       </div>
     </div>
     {i.sitio && <a href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([i.sitio.nombre, i.sitio.direccion, i.sitio.ciudad].filter(Boolean).join(", "))} target="_blank" rel="noopener noreferrer"
