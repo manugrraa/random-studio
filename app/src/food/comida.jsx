@@ -16,17 +16,34 @@ const { useState, useEffect, useRef } = React;
 
 /** (9-12) «Hecho por»: la cuenta de quien lo cocinó (con su @) o su nombre si aún no tiene cuenta. `enFoto`: la línea
  *  corta que va encima de la foto en Inicio. */
-export function HechoPor({ c, us, onPerfil, enFoto }) {
+export function HechoPor({ c, us, onPerfil, enFoto, yoId, onCambio }) {
+  const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   if (!c || (!c.hecho_por_id && !c.hecho_por_nombre)) return null;
   const u = c.hecho_por_id ? us[c.hecho_por_id] : null;
   const ir = u && onPerfil ? (e) => { if (e) e.stopPropagation(); onPerfil(u.id); } : undefined;
+  // (9-12) sin aceptar no sale en la foto; en la ficha, quien la subió ve que está pendiente y la persona etiquetada decide
+  const pendiente = !!c.hecho_por_id && !c.hecho_por_ok;
+  if (enFoto && pendiente) return null;
+  const responder = async (si) => { setOcupado(true); setError(""); try { await api("hecho_por_responder", { id: c.id, si }); onCambio && onCambio(); } catch (e) { setError(e.message); setOcupado(false); } };
+  const soyYo = yoId && c.hecho_por_id === yoId && c.usuario_id !== yoId;
+  if (pendiente) return <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "10px 12px", borderRadius: 12, background: "rgba(250,204,21,.07)", border: "1px dashed rgba(250,204,21,.45)" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <Avatar u={u} tam={30} onClick={ir} />
+      <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.4, color: "var(--text-2)" }}>{soyYo
+        ? <><b style={{ color: "var(--text)" }}>{(us[c.usuario_id] || {}).nombre || "Alguien"}</b> dice que esto lo hiciste tú. ¿Sales en la foto?</>
+        : <>Pendiente: falta que <b style={{ color: "var(--text)" }}>{u ? (u.usuario ? "@" + u.usuario : u.nombre) : "esa persona"}</b> acepte salir como quien lo hizo. Hasta entonces no lo ve nadie más.</>}</span>
+    </div>
+    {soyYo && <div style={{ display: "flex", gap: 8 }}><Boton peque tipo="rojo" disabled={ocupado} onClick={() => responder(true)}>Aceptar</Boton><Boton peque disabled={ocupado} onClick={() => responder(false)}>No salir</Boton></div>}
+    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
+  </div>;
   if (enFoto) return <div onClick={ir} style={{ fontSize: 13, opacity: .95, display: "flex", alignItems: "center", gap: 5, marginTop: 3, fontWeight: 700 }}>
     <Ic n="olla" tam={13} />Hecho por {u ? (u.usuario ? "@" + u.usuario : u.nombre) : c.hecho_por_nombre}</div>;
   return <div onClick={ir} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "rgba(250,204,21,.07)", border: "1px solid rgba(250,204,21,.3)", cursor: ir ? "pointer" : "default" }}>
     {u ? <Avatar u={u} tam={34} /> : <span style={{ width: 34, height: 34, flex: "none", borderRadius: "50%", background: "var(--card-2, #1c1c20)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, color: "#FACC15" }}>{String(c.hecho_por_nombre || "?").slice(0, 1).toUpperCase()}</span>}
     <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 12, color: "var(--text-3)" }}>Hecho por</div>
       {u ? <Nombre u={u} tam={14.5} conUsuario /> : <b style={{ fontSize: 14.5 }}>{c.hecho_por_nombre} <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-3)" }}>(aún sin cuenta)</span></b>}</div>
-    <Ic n="olla" tam={20} color="#FACC15" />
+    {soyYo ? <button type="button" disabled={ocupado} onClick={(e) => { e.stopPropagation(); if (window.confirm("¿Quitarte de este plato? Dejarás de salir como quien lo hizo.")) responder(false); }}
+      style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", padding: "6px 4px", flex: "none" }}>Quitarme</button> : <Ic n="olla" tam={20} color="#FACC15" />}
   </div>;
 }
 
@@ -93,7 +110,7 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
         {c.visibilidad === "todos" && <Chip icono="mundo">Todos</Chip>}
         <span style={{ fontSize: 13, color: "var(--text-3)" }}>{fechaCorta(c.fecha)}{c.precio != null ? " · " + euros(c.precio) : ""}</span>
       </div>
-      <HechoPor c={c} us={us} onPerfil={onPerfil} />
+      <HechoPor c={c} us={us} onPerfil={onPerfil} yoId={yo && yo.id} onCambio={() => { cargar(); onCambio && onCambio(); }} />
       {c.sitio && <a href={enlaceMapa(c.sitio) || undefined} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text)", textDecoration: "none" }}>
         <Ic n="pin" color={ROJO} /><div style={{ minWidth: 0, flex: 1 }}><div style={{ fontWeight: 800 }}>{c.sitio.nombre}</div>
           {(c.sitio.direccion || c.sitio.ciudad) && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{[c.sitio.direccion, c.sitio.ciudad].filter(Boolean).join(" · ")}</div>}</div>

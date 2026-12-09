@@ -129,7 +129,9 @@ function QuienLoHizo({ valor, onCambio, yo, miembros, usuarios }) {
         style={{ alignSelf: "flex-start", minHeight: 40, padding: "8px 14px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text)", fontWeight: 700, fontSize: 13.5, touchAction: "manipulation" }}>
         Poner «{q.trim().replace(/^@/, "").slice(0, 30)}» (aún no tiene cuenta)</button>}
     </div>}
-    <span style={{ fontSize: 12, color: "var(--text-3)", lineHeight: 1.45 }}>Sale en la foto como «Hecho por…» y en su perfil. Si aún no tiene cuenta, pon su nombre; cuando entre, cambia la comida y etiquétalo.</span>
+    <span style={{ fontSize: 12, color: "var(--text-3)", lineHeight: 1.45 }}>{valor && valor.id && valor.id !== yo.id
+      ? "Le llegará un aviso y tiene que aceptar: hasta entonces no sale en la foto ni en su perfil."
+      : "Sale en la foto como «Hecho por…» y en su perfil. Si aún no tiene cuenta, pon su nombre; cuando entre, cambia la comida y etiquétalo (tendrá que aceptar)."}</span>
   </div>;
 }
 

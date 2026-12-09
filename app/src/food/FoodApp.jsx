@@ -21,7 +21,7 @@ import { Subir } from "./subir";
 import { FichaComida, HechoPor } from "./comida";
 import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
 import { MapaComidas } from "./mapa";
-import { PanelAvisos, Invitaciones, DescubrirGrupos } from "./avisos";
+import { PanelAvisos, Invitaciones, DescubrirGrupos, EtiquetasPendientes } from "./avisos";
 const { useState, useEffect, useMemo, useCallback } = React;
 
 const VISTAS = [
@@ -119,7 +119,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
       <TirarParaActualizar onActualizar={actualizar} />
       {error && <div style={{ fontSize: 13, color: "#F87171", padding: "8px 12px", borderRadius: 10, background: "rgba(248,113,113,.1)" }}>{error}</div>}
       <React.Fragment key={refresco}>
-      {vista === "inicio" && <Inicio {...comun} pendientes={pendientes} />}
+      {vista === "inicio" && <Inicio {...comun} pendientes={pendientes} recargar={cargar} />}
       {vista === "registro" && <Registro {...comun} />}
       {vista === "grupos" && <Grupos {...comun} recargar={cargar} grupoIr={grupoIr} onGrupoIr={() => setGrupoIr(null)} />}
       {vista === "perfil" && <Perfil {...comun} id={yoU.id} propio onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} esAdmin={esAdmin} />}
@@ -151,7 +151,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
 }
 
 /* ───────────── Inicio ───────────── */
-function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe }) {
+function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, recargar }) {
   const [ruleta, setRuleta] = useState(false);
   const lista = datos.comidas;
   if (!lista.length) return <>
@@ -160,6 +160,7 @@ function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe }) {
       {!datos.grupos.length && <Boton icono="grupos" onClick={() => ir("grupos")}>Crear un grupo</Boton>}
     </Vacio></>;
   return <>
+    <EtiquetasPendientes comidas={lista} usuarios={datos.usuarios} yoId={yo.id} onCambio={recargar} onAbrir={abrir} />
     {pendientes.length > 0 && <button type="button" onClick={() => abrir(pendientes[0])} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "rgba(255,77,61,.1)", border: "1px solid rgba(255,77,61,.4)", textAlign: "left", color: "var(--text)" }}>
       <Foto foto={pendientes[0].fotos[0]} peque style={{ width: 46, height: 46, borderRadius: 10, flex: "none" }} />
       <div style={{ flex: 1, minWidth: 0 }}><b style={{ color: ROJO }}>{pendientes.length === 1 ? "Te falta 1 nota" : "Te faltan " + pendientes.length + " notas"}</b>
@@ -461,7 +462,7 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
   const top = [...conNota].sort((a, b) => b.nota_media - a.nota_media).slice(0, 5);
   const casa = subidas.filter(c => c.tipo === "casa").length;
   // (9-12) lo que ha cocinado (lo subiera quien lo subiera)
-  const hechas = propio ? datos.comidas.filter(c => c.hecho_por_id === id) : ((otro && otro.hechas) || []);
+  const hechas = propio ? datos.comidas.filter(c => c.hecho_por_id === id && c.hecho_por_ok) : ((otro && otro.hechas) || []);
   if (!u) return <Vacio texto={otro && otro.error ? "No se pudo abrir este perfil." : "Cargando…"} icono="perfil" />;
   return <>
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, textAlign: "center" }}>
