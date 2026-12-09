@@ -90,6 +90,14 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - iPhone: el icono de inicio no comparte sesión con Safari. Al instalar, `prepararLlave()` añade `?llave=` (un solo uso, 24 h, tabla `food_llaves`) y la app instalada la canjea (`llave_canjear`), sin volver a entrar.
 - Barra de abajo: la app es una caja de 100dvh; solo se desplaza `<main data-scroll-app>`. Nunca volver a `position: fixed` sobre el `body`.
 
+### El icono entra sin contraseña (9-12, 4.73.0)
+- Él: «añadí el marcador a la pantalla de inicio y no salen mis cuentas de Google; tengo que meter el correo y la contraseña» (y sospechaba que en Chrome igual). Causa: en el iPhone la app del icono guarda su sesión aparte del navegador (Safari o Chrome, da igual), y la llave de la 4.70.0 solo se ponía al abrir los pasos de «Ponla en tu pantalla de inicio».
+- **Llave automática** (`llaveAutomatica()` en `instalar.jsx`, se arranca en `FoodApp`): en cualquier navegador del iPhone con sesión, la dirección lleva siempre `?llave=…` y se renueva cada 10 min mientras se mira (`anterior` borra la vieja). Así da igual cómo se añada el icono.
+- La llave guarda la **IP** de quien la creó (`food_llaves.ip`) y `llave_canjear` solo la acepta desde la misma red (IPv4 exacta o el /64 de una IPv6). Si alguien copia el enlace, en otra conexión no sirve.
+- **Código de 8 letras** (sin 0/O/1/I) para cuando falle o para otro móvil: ≡ › «Conectar la app del icono» (`ConectarIcono`, `codigo_crear`, 15 min, un uso, columna `food_llaves.codigo`). En la pantalla de entrar, «Entrar con un código» (`ConCodigo` en `entrada.jsx`; en el icono sale ya abierto) → `codigo_canjear`.
+- La sesión que se pasa es la de Google (su refresh token se puede usar en dos sitios a la vez; no rota).
+- Android: la app instalada comparte la sesión con Chrome; si aun así pidiera entrar, sirve el código.
+
 ### Perfil, menú ≡, base legal, filtro y denuncias (9-12, 4.72.0)
 - **Perfil**: dos pestañas, «Publicaciones» (la cuadrícula: solo lo que ha subido esa persona, nunca lo que otros suben a sus grupos) y «Cocinado» (siempre visible: los platos con `hecho_por_id` = esa persona y `hecho_por_ok`, los subiera quien los subiera).
 - **Cuenta privada que no sigues**: en vez de cerrarse del todo, enseña lo que ha subido a los grupos que compartís (`perfil_de` en el servidor: `deja()` = no bloqueado y, si está cerrado, `grupo_id` dentro de `ctx.gids`; `falsa.js` lo copia). Si no hay nada compartido, el candado de siempre.

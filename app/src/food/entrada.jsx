@@ -9,7 +9,7 @@ import { api, canjear, cuenta, entrarGoogle, salir } from "./api";
 import { Boton, Campo, Entrada, Logo, ROJO } from "./ui";
 import { EditorAvatar, avatarAlAzar } from "./avatar";
 import { FoodApp } from "./FoodApp";
-import { usarLlave } from "./instalar";
+import { usarLlave, usarCodigo, instalada } from "./instalar";
 const { useState, useEffect } = React;
 
 const pantalla = { minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, padding: "calc(24px + env(safe-area-inset-top, 0px)) 22px calc(24px + env(safe-area-inset-bottom, 0px))", background: "var(--bg, #09090B)", textAlign: "center", fontFamily: "Inter, system-ui, sans-serif", color: "var(--text)", boxSizing: "border-box" };
@@ -78,7 +78,25 @@ export function FoodEntrada({ codigo }) {
         {ocupado ? "Un momento…" : "Entrar con Google"}</button>
       <div style={{ fontSize: 12, color: "var(--text-3)", maxWidth: 300 }}>Solo se usa tu nombre y tu correo. Nada de tu Google se publica.</div>
       {error && <div style={{ fontSize: 13, color: "#F87171", maxWidth: 320, lineHeight: 1.5 }}>{error}</div>}
+      <ConCodigo abierto={instalada()} onDentro={mirar} />
     </div>);
+}
+
+/** (4.73.0) Entrar con el código de 8 letras que se ve en el navegador con la sesión abierta (≡ › Conectar la app del icono).
+ *  En el icono de la pantalla de inicio sale abierto: allí Google no conoce tus cuentas y pediría la contraseña. */
+function ConCodigo({ abierto, onDentro }) {
+  const [ver, setVer] = useState(!!abierto), [cod, setCod] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const limpio = cod.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const entrar = async () => { setOcupado(true); setError(""); try { await usarCodigo(limpio); await onDentro(); } catch (e) { setError(e.message); } setOcupado(false); };
+  if (!ver) return <button onClick={() => setVer(true)} style={{ fontSize: 13.5, color: "var(--text-2)", textDecoration: "underline", marginTop: 6 }}>¿Ya tienes la sesión abierta en otro sitio? Entra con un código</button>;
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 330, marginTop: 10, padding: 14, borderRadius: 16, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left" }}>
+    <b style={{ fontSize: 15 }}>Entrar con un código</b>
+    <span style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5 }}>Abre RandomFood en el navegador donde ya entraste (Safari, Chrome o el PC), ve a <b>Perfil › ≡ › Conectar la app del icono</b> y escribe aquí el código.</span>
+    <Entrada value={cod} onChange={e => setCod(e.target.value)} placeholder="ABCD 2345" autoCapitalize="characters" autoComplete="one-time-code" spellCheck={false}
+      onKeyDown={e => { if (e.key === "Enter" && limpio.length === 8) entrar(); }} style={{ fontSize: 22, letterSpacing: 3, textAlign: "center", fontWeight: 800, textTransform: "uppercase" }} />
+    <Boton tipo="rojo" disabled={ocupado || limpio.length !== 8} onClick={entrar}>{ocupado ? "Entrando…" : "Entrar"}</Boton>
+    {error && <span style={{ fontSize: 13, color: "#F87171", lineHeight: 1.45 }}>{error}</span>}
+  </div>;
 }
 
 /** El perfil la primera vez: nombre y usuario, después el avatar. */

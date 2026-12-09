@@ -59,13 +59,65 @@ export async function usarLlave() {
 }
 
 /** En Safari: pone la llave en la dirección para que el icono entre solo. */
+let llaveViva = null, llaveHora = 0;
 async function prepararLlave() {
   const c = cuenta();
   if (!c || !c.refresh_token || falsa()) return false;
-  const r = await api("llave_crear", { sesion: { refresh_token: c.refresh_token } });
+  const r = await api("llave_crear", { sesion: { refresh_token: c.refresh_token }, anterior: llaveViva });
+  llaveViva = r.llave; llaveHora = Date.now();
   const q = new URLSearchParams(location.search); q.set("llave", r.llave);
   history.replaceState(null, "", location.pathname.replace(/[^/]*$/, "food.html") + "?" + q + location.hash);
   return true;
+}
+
+/* (4.73.0) Él: «añadí el marcador a la pantalla de inicio y no salen mis cuentas de Google; tengo que meter el correo y la
+ * contraseña». La llave solo se ponía al abrir «Ponla en tu pantalla de inicio»; si se añadía directamente desde el
+ * menú del navegador, el icono no traía nada. Ahora, en cualquier navegador del iPhone (Safari, Chrome…) con la sesión
+ * abierta, la dirección lleva SIEMPRE una llave fresca (se renueva cada 10 min mientras miras; la vieja se borra).
+ * El servidor solo la acepta desde la misma conexión. Devuelve la función para pararlo. */
+export function llaveAutomatica() {
+  if (typeof document === "undefined" || !esIOS() || instalada() || falsa()) return () => {};
+  const toca = () => { if (document.visibilityState === "visible" && Date.now() - llaveHora > 10 * 60000) prepararLlave().catch(() => {}); };
+  toca();
+  document.addEventListener("visibilitychange", toca);
+  const t = setInterval(toca, 60000);
+  return () => { clearInterval(t); document.removeEventListener("visibilitychange", toca); };
+}
+
+/** (4.73.0) Entrar con el código de 8 letras que se ve en otro sitio con la sesión abierta (≡ › Conectar la app del icono). */
+export async function usarCodigo(codigo) {
+  const { YT_BACKEND } = await import("../datos");
+  const r = await fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "codigo_canjear", codigo }), signal: AbortSignal.timeout(20000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.sesion || !j.sesion.refresh_token) throw new Error(j.error || "No se pudo entrar con ese código");
+  localStorage.setItem("rfo_cuenta", JSON.stringify({ access_token: null, refresh_token: j.sesion.refresh_token, expires_at: 0 }));
+}
+
+/** (4.73.0) ≡ › Conectar la app del icono: el código para entrar sin contraseña en el icono o en otro dispositivo. */
+export function ConectarIcono() {
+  const [cod, setCod] = useState(null), [error, setError] = useState(""), [hasta, setHasta] = useState(0), [, tic] = useState(0);
+  const sacar = async () => {
+    setError(""); setCod(null);
+    try {
+      if (falsa()) { setCod("PRUEBA23"); setHasta(Date.now() + 15 * 60000); return; }
+      const c = cuenta();
+      if (!c || !c.refresh_token) throw new Error("Esta sesión no se puede pasar: cierra sesión y vuelve a entrar con Google aquí.");
+      const r = await api("codigo_crear", { sesion: { refresh_token: c.refresh_token } });
+      setCod(r.codigo); setHasta(Date.now() + (r.caduca_min || 15) * 60000);
+    } catch (e) { setError(e.message); }
+  };
+  useEffect(() => { sacar(); const t = setInterval(() => tic(n => n + 1), 1000); return () => clearInterval(t); }, []);
+  const queda = Math.max(0, hasta - Date.now()), mm = Math.floor(queda / 60000), ss = Math.floor(queda / 1000) % 60;
+  return <>
+    <span style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>Si el icono de la pantalla de inicio (u otro móvil) te pide entrar con Google, toca allí <b>«Entrar con un código»</b> y escribe este:</span>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "18px 10px", borderRadius: 16, background: "var(--card)", border: "1px solid var(--border)" }}>
+      <b style={{ fontSize: 34, fontWeight: 900, letterSpacing: 4, fontVariantNumeric: "tabular-nums", fontFamily: "ui-monospace, Menlo, monospace" }}>{cod ? cod.slice(0, 4) + " " + cod.slice(4) : "· · · ·"}</b>
+      {cod && <span style={{ fontSize: 12.5, color: queda ? "var(--text-3)" : "#F87171" }}>{queda ? "Caduca en " + mm + ":" + String(ss).padStart(2, "0") + " · sirve una vez" : "Ha caducado"}</span>}
+    </div>
+    <Boton onClick={sacar}>Sacar otro código</Boton>
+    <Nota>No se lo des a nadie: con él se entra en tu cuenta. Si lo ve alguien, saca otro (el anterior sigue valiendo hasta que caduque o se use).</Nota>
+    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
+  </>;
 }
 
 const Paso = ({ n, children }) => <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
@@ -77,8 +129,8 @@ const Nota = ({ children, color }) => <div style={{ fontSize: 12.5, color: color
 /** «Ponla en tu pantalla de inicio»: el instalador y los pasos de cada móvil. */
 export function PantallaInicio({ onCerrar }) {
   const nav = navegador(), puede = usePuedeInstalar();
-  const [llave, setLlave] = useState(nav === "safari" ? "preparando" : ""), [hecho, setHecho] = useState("");
-  useEffect(() => { if (nav === "safari" && !instalada()) prepararLlave().then(ok => setLlave(ok ? "lista" : "no")).catch(() => setLlave("no")); }, []);
+  const [llave, setLlave] = useState(esIOS() && !instalada() ? "preparando" : ""), [hecho, setHecho] = useState("");
+  useEffect(() => { if (esIOS() && !instalada()) prepararLlave().then(ok => setLlave(ok ? "lista" : "no")).catch(() => setLlave("no")); }, []);
   const instalar = async () => { if (!aviso) return; aviso.prompt(); const r = await aviso.userChoice.catch(() => null); if (r && r.outcome === "accepted") setHecho("Instalada. Ya la tienes en tu pantalla de inicio."); aviso = null; };
   const copiar = () => { try { navigator.clipboard.writeText("https://manugrraa.github.io/random-studio/food.html"); setHecho("Enlace copiado: pégalo en " + (esIOS() ? "Safari" : "Chrome") + "."); } catch (e) {} };
   let cuerpo;

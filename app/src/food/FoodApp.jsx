@@ -22,7 +22,7 @@ import { FichaComida, HechoPor } from "./comida";
 import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
 import { MapaComidas } from "./mapa";
 import { PanelAvisos, DescubrirGrupos, porResponderDe } from "./avisos";
-import { invitar } from "./instalar";
+import { invitar, llaveAutomatica } from "./instalar";
 import { TarjetaComida, Visor } from "./feed";
 import { Ajustes, BotonesSeguir, ListaSeguidores, EnlacesPerfil, EditorEnlaces, Normas } from "./ajustes";
 import { IconoGrupo, EditorIcono } from "./icono";
@@ -58,6 +58,8 @@ input[type=range].rfo-rango{-webkit-appearance:auto}
 
 export function FoodApp({ yo, onYo, onSalir }) {
   const esAdmin = !!(yo && yo.admin);
+  // (4.73.0) en el navegador del iPhone, la dirección lleva siempre una llave para que el icono entre sin contraseña
+  useEffect(() => llaveAutomatica(), []);
   const [vista, setVista] = useState(() => { try { return localStorage.getItem("rfo_vista") || "inicio"; } catch (e) { return "inicio"; } });
   const [datos, setDatos] = useState(() => ({ ideas: [], ...(cacheLeer() || { comidas: [], grupos: [], usuarios: {} }) }));
   const [mas, setMas] = useState(false), [fichaIdea, setFichaIdea] = useState(null), [editIdea, setEditIdea] = useState(null);
