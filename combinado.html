@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>RandomFood · Plato combinado (variantes)</title>
+<style>
+/* (10-12) Prueba de variantes del «plato combinado» para que Manu elija. No es parte de la app. */
+*{box-sizing:border-box;margin:0}
+html,body{background:#09090B;color:#FAFAFA;font-family:system-ui,-apple-system,"SF Pro Text",Inter,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding:calc(12px + env(safe-area-inset-top)) 0 calc(24px + env(safe-area-inset-bottom))}
+.cab{padding:0 14px 10px}
+.cab h1{font-size:20px;font-weight:900}.cab h1 span{color:#FF4D3D}
+.cab p{font-size:13px;color:#A1A1AA;margin-top:4px;line-height:1.45}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:6px 14px 4px;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;min-height:36px;padding:7px 13px;border-radius:999px;font:700 13px system-ui;background:#18181B;color:#D4D4D8;border:1px solid #27272A}
+.tabs button.on{background:#FF4D3D;border-color:#FF4D3D;color:#fff}
+.ej{padding-top:2px}.ej button{min-height:30px;font-size:12px}
+.desc{padding:8px 14px 12px;font-size:13px;color:#A1A1AA;line-height:1.45;min-height:56px}
+.desc b{color:#FAFAFA}
+.tarjeta{margin:0 12px;border-radius:18px;overflow:hidden;background:#111114;border:1px solid #27272A;max-width:480px}
+@media(min-width:520px){.tarjeta{margin:0 auto}}
+.quien{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.quien i{width:36px;height:36px;border-radius:50%;background:#FDF2B0;display:block;flex:none}
+.quien b{font-size:14px}.quien small{display:block;font-size:12px;color:#71717A}
+.foto{position:relative;aspect-ratio:4/5;background:#000;overflow:hidden;touch-action:pan-y}
+.pista{position:absolute;inset:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.pista::-webkit-scrollbar{display:none}
+.pista img{flex:none;width:100%;height:100%;object-fit:cover;scroll-snap-align:center;scroll-snap-stop:always;user-select:none;-webkit-user-drag:none}
+.sombra{position:absolute;left:0;right:0;bottom:0;height:52%;background:linear-gradient(to top,rgba(0,0,0,.86),rgba(0,0,0,.45) 55%,transparent);pointer-events:none}
+.cont{position:absolute;top:10px;left:10px;padding:4px 9px;border-radius:8px;background:rgba(0,0,0,.55);font:800 12.5px system-ui;font-variant-numeric:tabular-nums;pointer-events:none}
+.bola{position:absolute;top:10px;right:10px;width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(10,10,12,.82);border:2.5px solid #4ADE80;color:#4ADE80;font:900 19px system-ui;font-variant-numeric:tabular-nums;pointer-events:none;transition:border-color .25s,color .25s}
+.puntos{position:absolute;bottom:8px;left:0;right:0;display:flex;justify-content:center;gap:5px;pointer-events:none}
+.puntos i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.4);transition:all .2s}
+.puntos i.on{background:#fff;width:16px;border-radius:3px}
+.titulos{position:absolute;left:16px;right:16px;bottom:26px;height:92px;pointer-events:none;overflow:visible}
+.t{position:absolute;left:0;right:0;bottom:30px;font-size:24px;line-height:1.15;color:#fff;transform-origin:left bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;will-change:transform,opacity,filter}
+.sitio{position:absolute;left:16px;bottom:24px;font-size:13px;color:#D4D4D8;pointer-events:none}
+.pie{display:flex;gap:16px;padding:10px 14px 14px;color:#A1A1AA;font-size:13px}
+/* variante C: lista con notas en la portada */
+.lista{position:absolute;left:16px;right:16px;bottom:24px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.lista .fila{display:flex;align-items:center;gap:8px;font-size:14px;color:#E4E4E7;will-change:transform,opacity}
+.lista .fila em{font-style:normal;margin-left:auto;font-weight:900;font-variant-numeric:tabular-nums;color:#4ADE80}
+/* variante D: pestañas arriba */
+.pest{position:absolute;top:10px;left:10px;right:74px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;pointer-events:auto}
+.pest::-webkit-scrollbar{display:none}
+.pest button{flex:none;padding:6px 11px;border-radius:999px;background:rgba(0,0,0,.5);color:#E4E4E7;border:1px solid rgba(255,255,255,.18);font:700 12.5px system-ui;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:all .25s}
+.pest button.on{background:#fff;color:#111;border-color:#fff}
+.creditos{max-width:480px;margin:14px auto 0;padding:0 14px;font-size:10.5px;color:#52525B;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="cab">
+  <h1>Random<span>Food</span> · Plato combinado</h1>
+  <p>Desliza las fotos de la tarjeta. Cambia de variante arriba y prueba los dos ejemplos. Dime cuál te gusta (o qué mezclarías).</p>
+</div>
+<div class="tabs" id="variantes"></div>
+<div class="tabs ej" id="ejemplos"></div>
+<div class="desc" id="desc"></div>
+<div class="tarjeta">
+  <div class="quien"><i></i><div><b>Manu</b><small id="sitio">@manu · Hoy</small></div></div>
+  <div class="foto" id="foto">
+    <div class="pista" id="pista"></div>
+    <div class="sombra"></div>
+    <div id="capa"></div>
+    <div class="puntos" id="puntos"></div>
+  </div>
+  <div class="pie"><span>Me gusta</span><span>Comentar</span><span style="margin-left:auto">Bar</span></div>
+</div>
+<p class="creditos">Fotos de Wikimedia Commons: «Two sandwiches» (CC BY-SA 3.0); «Smoked salmon &amp; cream cheese &amp; fresh herbs sandwich» (CC0); «Roast beef and cheddar cheese sandwich» (CC0); «Sushi platter, Nikko, Japan» (CC BY-SA 4.0); «Nigiri Sushi» (CC BY 2.0); «Makizushi2» (CC0); «Sashimi of São Paulo» (CC BY-SA 4.0).</p>
+<script>
+const W = "https://thumb.wikimedia.org/wikipedia/commons/thumb/";
+const EJEMPLOS = {
+  bocadillos: { sitio: "Cafetería El Jamón · Córdoba", platos: [
+    { t: "Plato combinado", f: "https://upload.wikimedia.org/wikipedia/commons/2/2c/Two_sandwiches.jpg", n: 8.1 },
+    { t: "Bocadillo de salmón con Filadelfia", f: W + "8/82/Smoked_salmon_%26_cream_cheese_%26_fresh_herbs_sandwich_%28toasted%29_-_Leman_Tea_Room_2025-08-07.jpg/960px-Smoked_salmon_%26_cream_cheese_%26_fresh_herbs_sandwich_%28toasted%29_-_Leman_Tea_Room_2025-08-07.jpg", n: 8.8 },
+    { t: "Bocadillo de cabeza de cerdo con cheddar", f: W + "f/f5/Roast_beef_and_cheddar_cheese_sandwich_on_homemade_bread_-_Massachusetts.jpg/960px-Roast_beef_and_cheddar_cheese_sandwich_on_homemade_bread_-_Massachusetts.jpg", n: 7.4 } ] },
+  sushi: { sitio: "Sushi Kai · Jaén", platos: [
+    { t: "Surtido de sushi", f: W + "0/00/Sushi_platter%2C_Nikko%2C_Japan.jpg/960px-Sushi_platter%2C_Nikko%2C_Japan.jpg", n: 8.4 },
+    { t: "Nigiri de salmón", f: W + "c/c5/Nigiri_Sushi_%2825966163204%29.jpg/960px-Nigiri_Sushi_%2825966163204%29.jpg", n: 9.2 },
+    { t: "Maki de pepino", f: W + "0/03/Makizushi2.jpg/960px-Makizushi2.jpg", n: 6.9 },
+    { t: "Sashimi variado", f: W + "3/30/Sashimi_of_S%C3%A3o_Paulo.jpg/960px-Sashimi_of_S%C3%A3o_Paulo.jpg", n: 9.0 } ] },
+};
+const VARIANTES = {
+  A: { nombre: "A · Contador", desc: "<b>La que describiste.</b> El título de la foto que ves, grande, en negrita y blanco; debajo, el siguiente pequeño y borroso. Al deslizar, el título sube y se desvanece y el de abajo pasa a primer plano siguiendo tu dedo. Hacia atrás, al revés." },
+  B: { nombre: "B · Rueda", desc: "<b>Como la rueda de la hora del iPhone.</b> Igual que la A, pero también se ve el anterior arriba (difuminado) y los títulos giran como un rodillo al deslizar." },
+  C: { nombre: "C · Con notas", desc: "<b>La A con las notas.</b> En la portada sale la lista de lo que lleva el combinado con la nota de cada cosa; al deslizar, la lista se recoge y queda el contador con la nota de ese plato arriba a la derecha." },
+  D: { nombre: "D · Pestañas", desc: "<b>Otra idea.</b> Los nombres van arriba como pestañas (se puede tocar una para saltar) y abajo el título de la foto entra deslizándose de lado con la foto." },
+};
+let variante = "A", ejemplo = "bocadillos";
+const $ = (id) => document.getElementById(id);
+const color = (n) => n >= 9 ? "#FACC15" : n >= 8 ? "#4ADE80" : n >= 6.5 ? "#A3E635" : n >= 5 ? "#FBBF24" : "#F87171";
+const fmt = (n) => n.toFixed(1).replace(".", ",");
+function botones(id, obj, val, alCambiar) {
+  $(id).innerHTML = Object.entries(obj).map(([k, v]) => `<button data-k="${k}" class="${k === val ? "on" : ""}">${v.nombre}</button>`).join("");
+  $(id).onclick = (e) => { const b = e.target.closest("button"); if (b) alCambiar(b.dataset.k); };
+}
+EJEMPLOS.bocadillos.nombre = "Ejemplo: 2 bocadillos"; EJEMPLOS.sushi.nombre = "Ejemplo: surtido de sushi";
+function pintar() {
+  botones("variantes", VARIANTES, variante, (k) => { variante = k; pintar(); });
+  botones("ejemplos", EJEMPLOS, ejemplo, (k) => { ejemplo = k; pintar(); });
+  $("desc").innerHTML = VARIANTES[variante].desc;
+  const P = EJEMPLOS[ejemplo].platos;
+  $("pista").innerHTML = P.map(p => `<img src="${p.f}" alt="" draggable="false">`).join("");
+  $("pista").scrollLeft = 0;
+  $("puntos").innerHTML = P.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("");
+  let capa = `<span class="cont" id="cont">1/${P.length}</span><span class="bola" id="bola">${fmt(P[0].n)}</span>`;
+  if (variante === "D") capa = `<div class="pest" id="pest">${P.map((p, i) => `<button data-i="${i}" class="${i ? "" : "on"}">${i ? p.t : "Todo"}</button>`).join("")}</div><span class="bola" id="bola">${fmt(P[0].n)}</span>`;
+  capa += `<div class="titulos" id="titulos">${P.map(p => `<div class="t">${p.t}</div>`).join("")}</div>`;
+  $("sitio").textContent = "@manu · Hoy · " + EJEMPLOS[ejemplo].sitio;
+  if (variante === "C") capa += `<div class="lista" id="lista">${P.slice(1).map(p => `<div class="fila"><span>${p.t}</span><em style="color:${color(p.n)}">${fmt(p.n)}</em></div>`).join("")}</div>`;
+  $("capa").innerHTML = capa;
+  // cada título encoge la letra lo justo para caber entero (de 24 px a 16 px como mucho)
+  document.querySelectorAll("#titulos .t").forEach(el => { el.style.fontWeight = 800; el.style.fontSize = "24px";
+    if (el.scrollWidth > el.clientWidth) el.style.fontSize = Math.max(16, Math.floor(24 * el.clientWidth / el.scrollWidth)) + "px"; });
+  if (variante === "D") $("pest").onclick = (e) => { const b = e.target.closest("button"); if (b) $("pista").scrollTo({ left: b.dataset.i * $("pista").clientWidth, behavior: "smooth" }); };
+  mover();
+}
+const lim = (x, a, b) => Math.max(a, Math.min(b, x));
+function mover() {
+  const pista = $("pista"), P = EJEMPLOS[ejemplo].platos, p = pista.scrollLeft / (pista.clientWidth || 1), k = Math.round(p);
+  const ts = [...document.querySelectorAll("#titulos .t")], H = 34;
+  ts.forEach((el, i) => {
+    const d = i - p; let y = 0, s = 1, o = 1, b = 0, w = 800, x = 0, rot = 0, col = 255;
+    if (variante === "A" || variante === "C") {
+      // 0 = en primer plano; 1 = debajo, pequeño y borroso; <0 = sube y se va; >1 = aún no se ve
+      y = d * H; s = d > 0 ? 1 - 0.3 * Math.min(d, 1) : 1; b = d > 0 ? 2.2 * Math.min(d, 1) : -d * 3;
+      o = d < 0 ? lim(1 + d * 1.6, 0, 1) : d <= 1 ? 1 - 0.45 * d : lim(0.55 - (d - 1) * 1.1, 0, 1);
+      w = 800 - 350 * lim(d, 0, 1); col = 255 - 70 * lim(d, 0, 1);
+      if (variante === "C" && i === 0) { o = lim(1 - p * 2, 0, 1); y -= (P.length - 1) * 30 * (1 - lim(p, 0, 1)); }   // la portada va encima de la lista
+      if (variante === "C" && i > 0) { o *= lim(p * 1.6, 0, 1); }       // en la portada solo la lista
+    } else if (variante === "B") {
+      y = d * (H - 4); rot = -d * 32; s = 1 - 0.22 * Math.min(Math.abs(d), 1.4); b = Math.abs(d) * 1.8;
+      o = lim(1 - Math.abs(d) * 0.5, 0, 1) * (Math.abs(d) > 2 ? 0 : 1); w = 800 - 380 * lim(Math.abs(d), 0, 1); col = 255 - 75 * lim(Math.abs(d), 0, 1);
+    } else {   // D: el título viaja de lado con la foto
+      x = -d * 70; o = lim(1 - Math.abs(d) * 1.4, 0, 1); b = Math.abs(d) * 2;
+    }
+    el.style.transform = `translate(${x}px, ${y}px) scale(${s})` + (rot ? ` perspective(300px) rotateX(${rot}deg)` : "");
+    el.style.opacity = o; el.style.filter = b > 0.05 ? `blur(${b.toFixed(2)}px)` : "none";
+    el.style.fontWeight = Math.round(w); el.style.color = `rgb(${col},${col},${col + 4 > 255 ? 255 : col + 4})`;
+  });
+  const lista = $("lista");
+  if (lista) [...lista.children].forEach((f, i) => { const q = lim(p * 1.8 - i * 0.12, 0, 1); f.style.opacity = 1 - q; f.style.transform = `translateY(${q * 18}px)`; });
+  const i = lim(k, 0, P.length - 1);
+  if ($("cont")) $("cont").textContent = (i + 1) + "/" + P.length;
+  const bola = $("bola"); bola.textContent = fmt(P[i].n); bola.style.borderColor = bola.style.color = color(P[i].n);
+  [...$("puntos").children].forEach((d, j) => d.classList.toggle("on", j === i));
+  const pest = $("pest");
+  if (pest) [...pest.children].forEach((b, j) => { b.classList.toggle("on", j === i); if (j === i && pest.dataset.i !== String(i)) { pest.dataset.i = i; b.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" }); } });
+}
+$("pista").addEventListener("scroll", () => requestAnimationFrame(mover), { passive: true });
+window.addEventListener("resize", mover);
+pintar();
+</script>
+</body>
+</html>
