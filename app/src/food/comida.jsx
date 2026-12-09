@@ -12,6 +12,7 @@ import { colorNota, criteriosDe, desacuerdo, fmtNota, repetirDe, tipoDe } from "
 import { Avatar, Nombre, Verificado } from "./avatar";
 import { Boton, Chip, Entrada, Foto, Ic, NotaGrande, ROJO, Ventana, euros, fechaCorta } from "./ui";
 import { PonerNota } from "./subir";
+import { Denunciar } from "./reportes";
 const { useState, useEffect, useRef } = React;
 
 /** (9-12) «Hecho por»: la cuenta de quien lo cocinó (con su @) o su nombre si aún no tiene cuenta. `enFoto`: la línea
@@ -49,7 +50,7 @@ export function HechoPor({ c, us, onPerfil, enFoto, yoId, onCambio }) {
 
 export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onPerfil }) {
   const [d, setD] = useState(null), [error, setError] = useState(""), [notaAbierta, setNotaAbierta] = useState(false);
-  const [foto, setFoto] = useState(0), [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(false), [borrar, setBorrar] = useState(false);
+  const [foto, setFoto] = useState(0), [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(false), [borrar, setBorrar] = useState(false), [denunciar, setDenunciar] = useState(false);
   const [respondiendo, setResp] = useState(null);   // el comentario al que se responde
   const caja = useRef(null);
   const cargar = () => api("comida", { id }).then(setD).catch(e => setError(e.message));
@@ -151,7 +152,9 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
         {(mio || esAdmin) && (borrar
           ? <><Boton peque tipo="peligro" onClick={quitar}>Sí, borrar</Boton><Boton peque onClick={() => setBorrar(false)}>No</Boton></>
           : <Boton peque tipo="peligro" icono="basura" onClick={() => setBorrar(true)}>Borrar</Boton>)}
+        {!mio && <Boton peque tipo="nada" icono="bandera" onClick={() => setDenunciar(true)} style={{ color: "var(--text-3)" }}>Denunciar</Boton>}
       </div>
+      {denunciar && <Denunciar comida={c} onCerrar={() => setDenunciar(false)} />}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <b style={{ fontSize: 14 }}>Comentarios{d.comentarios.length ? " (" + d.comentarios.length + ")" : ""}</b>
         {!d.comentarios.length && <span style={{ fontSize: 13, color: "var(--text-3)" }}>Aún no hay comentarios.</span>}

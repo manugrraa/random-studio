@@ -211,8 +211,10 @@ function resolver(db, yo, accion, b) {
       if (accion === "perfil_de") { const p = db.usuarios[b.id]; if (!p || (bloq(b.id) && !yoBloqueo(b.id))) err("No existe");
         const soyYo = b.id === yo, r = rel(yo, b.id), suya = rel(b.id, yo), yoLo = yoBloqueo(b.id);
         const cerrado = !soyYo && (yoLo || (p.privado && !(r && r.aceptado)));
-        const mias = cerrado ? [] : vestir(cs.filter(c => c.usuario_id === b.id && (soyYo || publicada(c))));
-        const hechas = cerrado ? [] : vestir(cs.filter(c => c.hecho_por_id === b.id && c.hecho_por_ok && publicada(c)));
+        // (4.72.0) cerrada: solo lo que ha subido a los grupos que compartimos
+        const gids = gs.map(g => g.id), deja = (c) => !yoLo && (!cerrado || (!!c.grupo_id && gids.includes(c.grupo_id)));
+        const mias = vestir(cs.filter(c => c.usuario_id === b.id && (soyYo || publicada(c)) && deja(c)));
+        const hechas = vestir(cs.filter(c => c.hecho_por_id === b.id && c.hecho_por_ok && publicada(c) && deja(c)));
         return { comidas: mias, hechas, grupos: gs, usuarios: usuarios([...mias.flatMap(c => [...c.puntuadores, c.hecho_por_id]), ...hechas.map(c => c.usuario_id), ...gs.flatMap(g => g.miembros), yo]), perfil: p, cerrado, bloqueado: yoLo,
           n_subidas: db.comidas.filter(c => c.usuario_id === b.id && publicada(c)).length, seguidores: db.seguidores.filter(x => x.aceptado && x.seguido_id === b.id).length, siguiendo: db.seguidores.filter(x => x.aceptado && x.seguidor_id === b.id).length,
           estado: r ? (r.aceptado ? "si" : "pendiente") : "no", avisos_activos: !!(r && r.avisar), te_sigue: !!(suya && suya.aceptado), grupos_info: gInfo(mias.map(c => c.grupo_id)) }; }
@@ -278,7 +280,11 @@ function resolver(db, yo, accion, b) {
       if (!p || c.usuario_id !== p.usuario_id) avisar([c.usuario_id], { tipo: "comentario", de_id: yo, comida_id: b.id, texto: b.texto });
       return {}; }
     case "like_comentario": db.comLikes = db.comLikes.filter(l => !(l.cid === b.cid && l.usuario_id === yo)); if (b.si) db.comLikes.push({ cid: b.cid, usuario_id: yo }); return {};
-    case "reporte_crear": db.reportes.unshift({ id: nuevoId(), usuario_id: yo, tipo: b.tipo, texto: b.texto, estado: "abierto", respuesta: null, creado: new Date().toISOString() }); return {};
+    case "reporte_crear": { db.reportes.unshift({ id: nuevoId(), usuario_id: yo, tipo: b.tipo, texto: b.texto, comida_id: b.comida_id || null, reportado_id: b.reportado_id || null, estado: "abierto", respuesta: null, creado: new Date().toISOString() });
+      // (4.72.0) tres denunciantes distintos ocultan la publicación hasta que la revise un administrador
+      if (b.tipo === "contenido" && b.comida_id) { const c = db.comidas.find(x => x.id === b.comida_id), n = new Set(db.reportes.filter(r => r.tipo === "contenido" && r.estado === "abierto" && r.comida_id === b.comida_id).map(r => r.usuario_id)).size;
+        if (c && (c.moderacion || "ok") === "ok" && n >= 3) { c.moderacion = "revisar"; c.moderacion_motivo = "denunciada por " + n + " personas"; } }
+      return {}; }
     case "mis_reportes": return { reportes: db.reportes.filter(r => r.usuario_id === yo) };
     case "admin_reportes": return { reportes: db.reportes, usuarios: usuarios(db.reportes.map(r => r.usuario_id)) };
     case "admin_reporte": { const r = db.reportes.find(x => x.id === b.id); if (r) { if (b.estado) r.estado = b.estado; if (b.respuesta != null) r.respuesta = b.respuesta || null; } return {}; }

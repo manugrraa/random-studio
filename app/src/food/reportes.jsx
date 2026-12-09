@@ -14,7 +14,7 @@ export const TIPOS_REPORTE = [
   { id: "error", nombre: "Algo falla" }, { id: "queja", nombre: "Queja" }, { id: "idea", nombre: "Idea" }, { id: "otro", nombre: "Otro" },
 ];
 const ESTADOS = { abierto: { nombre: "Enviado", color: "#FBBF24" }, visto: { nombre: "Visto", color: "#60A5FA" }, resuelto: { nombre: "Resuelto", color: "#22C55E" } };
-const nombreTipo = (t) => (TIPOS_REPORTE.find(x => x.id === t) || TIPOS_REPORTE[3]).nombre;
+const nombreTipo = (t) => t === "contenido" ? "Denuncia" : (TIPOS_REPORTE.find(x => x.id === t) || TIPOS_REPORTE[3]).nombre;
 
 function Estado({ e }) {
   const x = ESTADOS[e] || ESTADOS.abierto;
@@ -57,6 +57,33 @@ function NuevoReporte({ onCerrar, onHecho }) {
     </Campo>
     <span style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Lo ve el administrador. Cuando lo mire o lo arregle, lo verás aquí mismo, en tu perfil.</span>
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
+  </Ventana>;
+}
+
+/* (4.72.0) Denunciar una publicación o un perfil. Él: «más vale prevenir que curar». Avisa a los administradores y, si
+ * tres personas distintas denuncian la misma publicación, se oculta sola hasta que un administrador la revise. */
+export const MOTIVOS_DENUNCIA = ["Desnudos o sexo", "Violencia o algo desagradable", "Odio o acoso", "Spam o engaño", "Se hace pasar por otra persona", "No es comida ni tiene que ver", "Otra cosa"];
+export function Denunciar({ comida, reportado, nombre, onCerrar }) {
+  const [motivo, setMotivo] = useState(""), [texto, setTexto] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [hecho, setHecho] = useState(false);
+  const enviar = async () => {
+    setOcupado(true); setError("");
+    const que = comida ? "Publicación «" + (comida.plato || "") + "»" : "Perfil de " + (nombre || reportado);
+    try { await api("reporte_crear", { tipo: "contenido", texto: que + " · " + motivo + (texto.trim() ? " · " + texto.trim() : ""), comida_id: comida ? comida.id : null, reportado_id: comida ? comida.usuario_id : reportado }); setHecho(true); }
+    catch (e) { setError(e.message); setOcupado(false); }
+  };
+  return <Ventana titulo={comida ? "Denunciar publicación" : "Denunciar perfil"} onCerrar={onCerrar} ancho={480}
+    pie={hecho ? <Boton tipo="rojo" onClick={onCerrar} style={{ flex: 1 }}>Hecho</Boton>
+      : <><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado || !motivo} onClick={enviar} style={{ flex: 2 }}>{ocupado ? "Enviando…" : "Denunciar"}</Boton></>}>
+    {hecho ? <span style={{ fontSize: 14, lineHeight: 1.55, color: "var(--text-2)" }}>Gracias. Lo revisará un administrador. No se le dice a nadie que lo has denunciado. Si no quieres verle, también puedes bloquearle desde su perfil.</span> : <>
+      <Campo etiqueta="¿Qué pasa?">
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{MOTIVOS_DENUNCIA.map(m => <Chip key={m} on={motivo === m} onClick={() => setMotivo(m)}>{m}</Chip>)}</div>
+      </Campo>
+      <Campo etiqueta="Algo más (si quieres)">
+        <textarea value={texto} maxLength={600} rows={3} onChange={e => setTexto(e.target.value)} style={{ ...estiloInput, resize: "vertical" }} />
+      </Campo>
+      <span style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Es anónimo para la otra persona. Si varias personas denuncian la misma publicación, se oculta hasta que un administrador la mire.</span>
+      {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
+    </>}
   </Ventana>;
 }
 
