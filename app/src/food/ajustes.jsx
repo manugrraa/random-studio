@@ -5,7 +5,8 @@
 import React from "react";
 import { api, borrarFotos } from "./api";
 import { Avatar, Nombre } from "./avatar";
-import { Boton, Campo, Entrada, Ic, ROJO, Seg, Ventana } from "./ui";
+import { Boton, Campo, Entrada, Ic, ROJO, Seg, Vacio, Ventana } from "./ui";
+import { CONTACTO, LEGAL } from "./legal";
 import { TarjetaPush } from "./avisos";
 import { MisReportes } from "./reportes";
 import { PantallaInicio } from "./instalar";
@@ -23,12 +24,15 @@ export const NORMAS = [
   ["Si algo no va", "Repórtalo desde Ajustes › Reportar. Quien se salte las normas puede perder la cuenta."],
 ];
 export function Normas({ onCerrar }) {
-  return <Ventana titulo="Normas de la comunidad" onCerrar={onCerrar} ancho={480}>
+  return <Ventana titulo="Normas de la comunidad" onCerrar={onCerrar} ancho={480}><TextoNormas /></Ventana>;
+}
+function TextoNormas() {
+  return <>
     <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>RandomFood es para enseñar lo que comes y puntuarlo con tu gente. Para que siga siendo un sitio agradable:</span>
     {NORMAS.map(([t, x], i) => <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
       <b style={{ width: 26, height: 26, borderRadius: "50%", background: "rgba(255,77,61,.14)", color: ROJO, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", fontSize: 13 }}>{i + 1}</b>
       <div style={{ fontSize: 14, lineHeight: 1.45 }}><b>{t}</b><div style={{ color: "var(--text-2)", fontSize: 13.5 }}>{x}</div></div></div>)}
-  </Ventana>;
+  </>;
 }
 
 /* ───── Seguir ───── */
@@ -135,8 +139,21 @@ const Fila = ({ titulo, sub, children, onClick }) => <div onClick={onClick} role
   <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14.5, fontWeight: 700 }}>{titulo}</div>{sub && <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.4 }}>{sub}</div>}</div>{children}</div>;
 const Apartado = ({ t }) => <b style={{ fontSize: 12, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: .6, marginTop: 10 }}>{t}</b>;
 
-export function Ajustes({ yo, onCerrar, onYo, onSalir, onPerfil }) {
-  const [a, setA] = useState(null), [error, setError] = useState(""), [ok, setOk] = useState(""), [normas, setNormas] = useState(false), [inicio, setInicio] = useState(false), [reportes, setReportes] = useState(false), [borrar, setBorrar] = useState(false);
+/* (4.72.0) Él: «los ajustes estarán dentro del perfil… arriba a la derecha una barra o un desplegable como Instagram…
+ * cuenta, editar perfil… privacidad y base legal… y configuración, y dentro de configuración, privacidad y todas esas
+ * cosas». El botón ≡ del perfil abre este menú; cada fila abre su página dentro de la misma ventana (con «atrás»). */
+const VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
+const TITULOS = { menu: "Ajustes y actividad", config: "Configuración y privacidad", avisos: "Avisos", bloqueadas: "Cuentas bloqueadas", archivo: "Archivo",
+  reportes: "Reportar un problema", normas: "Normas de la comunidad", acerca: "Acerca de RandomFood", ...Object.fromEntries(Object.entries(LEGAL).map(([k, v]) => ["legal_" + k, v.titulo])) };
+const PADRE = { config: "menu", avisos: "config", bloqueadas: "config", archivo: "menu", reportes: "menu", normas: "menu", acerca: "menu", legal_privacidad: "menu", legal_terminos: "menu", legal_aviso: "menu" };
+const FilaMenu = ({ ic, titulo, sub, onClick, valor, color }) => <button type="button" onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 2px", width: "100%", textAlign: "left", color: color || "var(--text)", borderBottom: "1px solid var(--border)" }}>
+  {ic && <Ic n={ic} tam={22} color={color || "var(--text-2)"} />}
+  <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{titulo}</span>{sub && <span style={{ display: "block", fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.4 }}>{sub}</span>}</span>
+  {valor != null && <span style={{ fontSize: 13.5, color: "var(--text-3)" }}>{valor}</span>}
+  {!color && <Ic n="der" tam={16} color="var(--text-3)" />}</button>;
+
+export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchivo = 0, empezar = "menu" }) {
+  const [pag, setPag] = useState(empezar), [a, setA] = useState(null), [error, setError] = useState(""), [ok, setOk] = useState(""), [inicio, setInicio] = useState(false), [borrar, setBorrar] = useState(false);
   useEffect(() => { api("ajustes").then(setA).catch(e => setError(e.message)); }, []);
   const guardar = async (cambio) => {
     setError(""); const antes = a;
@@ -146,41 +163,78 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onPerfil }) {
   };
   const desbloquear = async (p) => { await api("bloquear", { id: p.id, si: false }).catch(() => {}); setA(x => ({ ...x, bloqueados: x.bloqueados.filter(b => b.id !== p.id) })); };
   const aj = (a && a.ajustes) || {}, av = aj.avisos || {};
-  return <Ventana titulo="Ajustes" onCerrar={onCerrar} ancho={520}>
-    {!a ? <span style={{ color: "var(--text-3)" }}>{error || "Cargando…"}</span> : <>
-      <Apartado t="Privacidad" />
-      <Fila titulo="Cuenta privada" sub={a.privado ? "Solo te ven quienes aceptes. Lo que subas a un grupo lo decide el grupo." : "Cualquiera ve lo que subes y te puede seguir sin pedirlo."}>
+  const atras = PADRE[pag];
+  const titulo = <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
+    {atras && <button type="button" aria-label="Atrás" onClick={() => setPag(atras)} style={{ padding: "2px 6px 2px 0", color: "var(--text)" }}><Ic n="izq" tam={22} /></button>}
+    <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{TITULOS[pag] || "Ajustes"}</span></span>;
+  const esperar = !a && ["config", "avisos", "bloqueadas"].includes(pag);
+  const Legal = pag.startsWith("legal_") ? LEGAL[pag.slice(6)].C : null;
+  return <Ventana titulo={titulo} onCerrar={onCerrar} ancho={520}>
+    {esperar ? <span style={{ color: "var(--text-3)" }}>{error || "Cargando…"}</span>
+    : pag === "menu" ? <>
+      <Apartado t="Tu cuenta" />
+      <FilaMenu ic="lapiz" titulo="Editar perfil" sub="Nombre, usuario, avatar, descripción y enlaces" onClick={onEditar} />
+      <FilaMenu ic="archivo" titulo="Archivo" sub="Lo archivado, lo que espera aprobación y lo que está en revisión" valor={nArchivo || null} onClick={() => setPag("archivo")} />
+      <Apartado t="Configuración" />
+      <FilaMenu ic="ajustes" titulo="Configuración y privacidad" sub="Cuenta privada, comentarios, me gusta, bloqueos, avisos y tu cuenta" onClick={() => setPag("config")} />
+      <FilaMenu ic="casa" titulo="Ponla en tu pantalla de inicio" sub="Como una app: a pantalla completa y con avisos" onClick={() => setInicio(true)} />
+      <Apartado t="Ayuda" />
+      <FilaMenu ic="escudo" titulo="Normas de la comunidad" onClick={() => setPag("normas")} />
+      <FilaMenu ic="bandera" titulo="Reportar un problema o una idea" sub="Lo lee el administrador" onClick={() => setPag("reportes")} />
+      <Apartado t="Base legal" />
+      <FilaMenu ic="candado" titulo="Política de privacidad" onClick={() => setPag("legal_privacidad")} />
+      <FilaMenu ic="libro" titulo="Términos de uso" onClick={() => setPag("legal_terminos")} />
+      <FilaMenu ic="info" titulo="Aviso legal y cookies" onClick={() => setPag("legal_aviso")} />
+      <FilaMenu ic="tenedor" titulo="Acerca de RandomFood" valor={VERSION ? "v" + VERSION : null} onClick={() => setPag("acerca")} />
+      <div style={{ height: 6 }} />
+      <FilaMenu ic="salir" titulo="Cerrar sesión" color="#F87171" onClick={onSalir} />
+    </>
+    : pag === "config" ? <>
+      <Apartado t="Privacidad de la cuenta" />
+      <Fila titulo="Cuenta privada" sub={a.privado ? "Solo te ven quienes aceptes. Lo que subas a un grupo lo ve su gente, según el grupo." : "Cualquiera ve lo que subes y te puede seguir sin pedirlo."}>
         <Interruptor on={a.privado} onCambio={(v) => guardar({ privado: v })} /></Fila>
+      <Apartado t="Interacciones" />
       <Fila titulo="Ocultar los me gusta" sub="Nadie más ve cuántos me gusta tienen tus fotos; tú sí.">
         <Interruptor on={!!aj.ocultar_likes} onCambio={(v) => guardar({ ajustes: { ocultar_likes: v } })} /></Fila>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "11px 2px", borderBottom: "1px solid var(--border)" }}>
         <div><div style={{ fontSize: 14.5, fontWeight: 700 }}>Quién puede comentar</div><div style={{ fontSize: 12.5, color: "var(--text-3)" }}>En todo lo que subes (también se apaga foto a foto al subirla).</div></div>
         <Seg opciones={[{ id: "todos", nombre: "Todos" }, { id: "seguidores", nombre: "Seguidores" }, { id: "nadie", nombre: "Nadie" }]} valor={aj.comentarios || "todos"} onCambio={(v) => guardar({ ajustes: { comentarios: v } })} />
       </div>
-      <Fila titulo={"Cuentas bloqueadas" + (a.bloqueados.length ? " (" + a.bloqueados.length + ")" : "")} sub="No ven lo tuyo, no te siguen, no comentan ni te avisan. Se bloquea desde su perfil." />
-      {a.bloqueados.map(p => <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 10, paddingLeft: 4 }}><Avatar u={p} tam={30} /><span style={{ flex: 1, minWidth: 0 }}><Nombre u={p} tam={13.5} conUsuario /></span><Boton peque tipo="nada" onClick={() => desbloquear(p)}>Desbloquear</Boton></div>)}
-
+      <FilaMenu ic="x" titulo="Cuentas bloqueadas" valor={a.bloqueados.length || null} onClick={() => setPag("bloqueadas")} />
       <Apartado t="Avisos" />
+      <FilaMenu ic="campana" titulo="Avisos" sub="Qué te llega al móvil y a la campana" onClick={() => setPag("avisos")} />
+      <Apartado t="Tu cuenta" />
+      <FilaMenu ic="lapiz" titulo="Editar perfil" onClick={onEditar} />
+      {!yo.dueno && yo.id !== "dueno" && (borrar ? <BorrarCuenta onCerrar={() => setBorrar(false)} onHecho={onSalir} />
+        : <Fila titulo="Borrar mi cuenta" sub="Se borra todo lo tuyo y no se puede deshacer" onClick={() => setBorrar(true)}><Ic n="basura" color="#F87171" /></Fila>)}
+    </>
+    : pag === "bloqueadas" ? <>
+      <span style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.45 }}>No ven lo tuyo, no te siguen, no comentan ni te avisan. No se les avisa. Se bloquea desde el «···» de su perfil.</span>
+      {!a.bloqueados.length && <Vacio icono="candado" texto="No has bloqueado a nadie." />}
+      {a.bloqueados.map(p => <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar u={p} tam={36} /><span style={{ flex: 1, minWidth: 0 }}><Nombre u={p} tam={14} conUsuario /></span><Boton peque onClick={() => desbloquear(p)}>Desbloquear</Boton></div>)}
+    </>
+    : pag === "avisos" ? <>
       <TarjetaPush />
       {AVISOS_TXT.map(([k, t, s]) => <Fila key={k} titulo={t} sub={s}><Interruptor on={av[k] !== false} onCambio={(v) => guardar({ ajustes: { avisos: { [k]: v } } })} /></Fila>)}
       <span style={{ fontSize: 12, color: "var(--text-3)" }}>Lo que apagues no te llega ni al móvil ni a la campana. Lo que espera tu respuesta (invitaciones, solicitudes) sale siempre.</span>
-
-      <Apartado t="La app" />
-      <Fila titulo="Ponla en tu pantalla de inicio" sub="Como una app: a pantalla completa y con avisos" onClick={() => setInicio(true)}><Ic n="der" /></Fila>
-      <Fila titulo="Normas de la comunidad" onClick={() => setNormas(true)}><Ic n="der" /></Fila>
-      <Fila titulo="Reportar un problema o una idea" sub="Lo lee el administrador" onClick={() => setReportes(!reportes)}><Ic n={reportes ? "abajo" : "der"} /></Fila>
-      {reportes && <MisReportes />}
-
-      <Apartado t="Cuenta" />
-      <Fila titulo="Cerrar sesión" onClick={onSalir}><Ic n="salir" /></Fila>
-      {!yo.dueno && yo.id !== "dueno" && (borrar ? <BorrarCuenta onCerrar={() => setBorrar(false)} onHecho={onSalir} />
-        : <Fila titulo="Borrar mi cuenta" sub="Se borra todo lo tuyo y no se puede deshacer" onClick={() => setBorrar(true)}><Ic n="basura" color="#F87171" /></Fila>)}
-      {(error || ok) && <div style={{ position: "sticky", bottom: 0, fontSize: 13, fontWeight: 700, color: error ? "#F87171" : "#4ADE80", padding: 6, textAlign: "center", background: "var(--bg, #09090B)" }}>{error || ok}</div>}
-    </>}
-    {normas && <Normas onCerrar={() => setNormas(false)} />}
+    </>
+    : pag === "archivo" ? <>
+      <span style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Solo lo ves tú: lo que has archivado, lo que espera que un administrador del grupo lo apruebe y lo que el filtro ha parado hasta que lo revise un administrador.</span>
+      {nArchivo ? archivo : <Vacio icono="archivo" texto="No tienes nada en el archivo." />}
+    </>
+    : pag === "reportes" ? <MisReportes />
+    : pag === "normas" ? <TextoNormas />
+    : pag === "acerca" ? <>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "10px 0" }}><b style={{ fontSize: 22, fontWeight: 900 }}>RandomFood</b><span style={{ color: "var(--text-3)" }}>{VERSION ? "Versión " + VERSION : ""}</span></div>
+      <span style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>Hecha por Manu (RandomStudio). Contacto: <a href={"mailto:" + CONTACTO} style={{ color: ROJO, fontWeight: 700, overflowWrap: "anywhere" }}>{CONTACTO}</a></span>
+      <span style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.5 }}>Avatares: Open Peeps de Pablo Stanley (CC0). Mapas: © colaboradores de OpenStreetMap (ODbL).</span>
+    </>
+    : Legal ? <Legal /> : null}
+    {(error || ok) && <div style={{ position: "sticky", bottom: 0, fontSize: 13, fontWeight: 700, color: error ? "#F87171" : "#4ADE80", padding: 6, textAlign: "center", background: "var(--bg, #09090B)" }}>{error || ok}</div>}
     {inicio && <PantallaInicio onCerrar={() => setInicio(false)} />}
   </Ventana>;
 }
+
 function BorrarCuenta({ onCerrar, onHecho }) {
   const [t, setT] = useState(""), [error, setError] = useState("");
   const borrar = async () => { try { const r = await api("borrar_cuenta", { confirmar: "BORRAR" }); await borrarFotos(r.fotos); onHecho(); } catch (e) { setError(e.message); } };

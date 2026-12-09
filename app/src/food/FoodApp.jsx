@@ -16,7 +16,7 @@ import { api, cacheGuardar, cacheLeer, salir as salirCuenta, borrarFotos } from 
 import { TIPOS, colorNota, desacuerdo, esTop, fmtNota, repetirDe, tipoDe } from "./criterios";
 import { Avatar, EditorAvatar, Nombre, Verificado } from "./avatar";
 import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros, TirarParaActualizar } from "./ui";
-import { MisReportes, AdminReportes } from "./reportes";
+import { MisReportes, AdminReportes, Denunciar } from "./reportes";
 import { Subir } from "./subir";
 import { FichaComida, HechoPor } from "./comida";
 import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
@@ -522,7 +522,7 @@ function Compatibilidad({ g, cs, usuarios, abrir }) {
 
 /* ───────────── Perfil ───────────── */
 function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIdea, nuevaIdea, setPerfilDe, onGrupo }) {
-  const [otro, setOtro] = useState(null), [editar, setEditar] = useState(false), [ajustes, setAjustes] = useState(false), [lista, setLista] = useState(null), [menu, setMenu] = useState(false), [parte, setParte] = useState("subidas");
+  const [otro, setOtro] = useState(null), [editar, setEditar] = useState(false), [ajustes, setAjustes] = useState(false), [lista, setLista] = useState(null), [menu, setMenu] = useState(false), [parte, setParte] = useState("subidas"), [denunciar, setDenunciar] = useState(false);
   const [n, setN] = useState(0);
   // (9-12) el perfil de cualquiera (también el mío, para los contadores de seguidores) viene del servidor
   useEffect(() => { api("perfil_de", { id }).then(setOtro).catch(() => setOtro({ error: true })); }, [id, n]);
@@ -539,7 +539,7 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
   const cerrado = !propio && otro && otro.cerrado;
   const bloquear = async (si) => { if (si && !window.confirm("¿Bloquear a " + ((u && (u.nombre || "@" + u.usuario)) || "esta cuenta") + "? No verá lo tuyo, no te seguirá ni te comentará. No se le avisa.")) return; setMenu(false); await api("bloquear", { id, si }).catch(() => {}); setN(x => x + 1); };
   if (!u) return <Vacio texto={otro && otro.error ? "No se pudo abrir este perfil." : "Cargando…"} icono="perfil" />;
-  const rejilla = (cs, borde) => <div className="rfo-rejilla">{cs.map(c => <button key={c.id} type="button" onClick={() => abrir(c)} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0, border: borde || "none" }}>
+  const rejilla = (cs, borde, alAbrir) => <div className="rfo-rejilla">{cs.map(c => <button key={c.id} type="button" onClick={() => { alAbrir && alAbrir(); abrir(c); }} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0, border: borde || "none" }}>
     <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} /><span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={c.nota_media} tam={32} oculta={c.a_ciegas} /></span>
     {(c.archivada || c.aprobada === false || (c.moderacion || "ok") !== "ok") && <span style={{ position: "absolute", left: 4, bottom: 4, fontSize: 10.5, fontWeight: 800, padding: "2px 6px", borderRadius: 6, background: "rgba(0,0,0,.7)", color: "#FBBF24" }}>{c.archivada ? "Archivada" : c.aprobada === false ? "Por aprobar" : "En revisión"}</span>}</button>)}</div>;
   const contador = (k, v, fn) => <button type="button" onClick={fn} disabled={!fn} style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "2px 6px", color: "var(--text)", minWidth: 64 }}>
@@ -548,9 +548,10 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
   const verLista = (l) => (!cerrado ? () => setLista(l) : undefined);
   return <>
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, textAlign: "center", position: "relative" }}>
-      {propio ? <button type="button" aria-label="Ajustes" onClick={() => setAjustes(true)} style={{ position: "absolute", right: 0, top: 0, padding: 8, color: "var(--text-2)" }}><Ic n="ajustes" tam={24} /></button>
+      {propio ? <button type="button" aria-label="Ajustes y actividad" onClick={() => setAjustes(true)} style={{ position: "absolute", right: 0, top: 0, padding: 8, color: "var(--text)" }}><Ic n="menu" tam={26} /></button>
         : id !== yo.id && <button type="button" aria-label="Más opciones" onClick={() => setMenu(!menu)} style={{ position: "absolute", right: 0, top: 0, padding: 8, color: "var(--text-2)", fontSize: 22, fontWeight: 900, lineHeight: 1 }}>···</button>}
       {menu && <div style={{ position: "absolute", right: 0, top: 40, zIndex: 5, display: "flex", flexDirection: "column", padding: 6, borderRadius: 12, background: "var(--card-2, #1c1c20)", border: "1px solid var(--border)", boxShadow: "0 10px 30px rgba(0,0,0,.5)" }}>
+        <Boton tipo="nada" onClick={() => { setMenu(false); setDenunciar(true); }}>Denunciar</Boton>
         <Boton tipo="nada" onClick={() => bloquear(!(otro && otro.bloqueado))} style={{ color: "#F87171" }}>{otro && otro.bloqueado ? "Desbloquear" : "Bloquear"}</Boton></div>}
       <Avatar u={u} tam={104} />
       <span style={{ display: "flex", alignItems: "center", gap: 6 }}><Nombre u={u} tam={21} />{u.privado && <Ic n="candado" tam={15} color="var(--text-3)" />}</span>
@@ -567,8 +568,10 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
       {!propio && id !== yo.id && otro && !otro.error && !otro.bloqueado && <BotonesSeguir id={id} info={otro} onCambio={() => setN(x => x + 1)} />}
     </div>
     {otro && otro.bloqueado ? <Vacio icono="candado" texto="Has bloqueado esta cuenta."><Boton onClick={() => bloquear(false)}>Desbloquear</Boton></Vacio>
-    : cerrado ? <Vacio icono="candado" texto={"Esta cuenta es privada. " + (otro.estado === "pendiente" ? "Cuando acepte tu solicitud verás lo que sube." : "Síguela para ver lo que sube.")} />
+    : cerrado && !subidas.length && !hechas.length ? <Vacio icono="candado" texto={"Esta cuenta es privada. " + (otro.estado === "pendiente" ? "Cuando acepte tu solicitud verás lo que sube." : "Síguela para ver lo que sube.")} />
     : <>
+    {cerrado && <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", fontSize: 13, color: "var(--text-2)", lineHeight: 1.45 }}>
+      <Ic n="candado" tam={18} color="var(--text-3)" /><span>Cuenta privada. Ves solo lo que ha subido a los grupos que compartís{otro.estado === "pendiente" ? "; cuando acepte tu solicitud verás el resto." : "."}</span></div>}
     {propio && <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 8 }}>
       {[["En casa", subidas.filter(c => c.tipo === "casa").length], ["Nota que pones", fmtNota(mediaQuePone)]].map(([k, v]) =>
         <div key={k} style={{ padding: "10px 8px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", textAlign: "center" }}>
@@ -583,13 +586,16 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
         <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.plato}</div><div style={{ fontSize: 12, color: "var(--text-3)" }}>{c.sitio ? c.sitio.nombre : tipoDe(c.tipo).largo} · {fechaCorta(c.fecha)}</div></div>
         <BolaNota nota={c.nota_media} tam={40} sombra={false} /></button>)}
     </div>}
-    <Seg opciones={[{ id: "subidas", nombre: "Subidas", icono: "registro" }, ...(hechas.length ? [{ id: "hechas", nombre: "Cocinado (" + hechas.length + ")", icono: "olla" }] : []), ...(archivadas.length ? [{ id: "archivadas", nombre: "Archivadas (" + archivadas.length + ")", icono: "candado" }] : [])]} valor={parte} onCambio={setParte} />
-    {parte === "hechas" && hechas.length ? rejilla(hechas, "2px solid rgba(250,204,21,.45)")
-      : parte === "archivadas" && archivadas.length ? <>{<span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Solo las ves tú: las archivadas, las que esperan aprobación en un grupo y las que revisa un administrador.</span>}{rejilla(archivadas)}</>
+    {/* (4.72.0) Él: «un apartado de publicaciones… la cuadrícula principal, y luego un apartado como cocinado… todos los
+        platos hechos por ti, en los que estás etiquetado». Lo archivado va al menú ≡ › Archivo. */}
+    <Seg opciones={[{ id: "subidas", nombre: "Publicaciones", icono: "rejilla" }, { id: "hechas", nombre: "Cocinado" + (hechas.length ? " (" + hechas.length + ")" : ""), icono: "olla" }]} valor={parte} onCambio={setParte} />
+    {parte === "hechas" ? (hechas.length ? rejilla(hechas) : <Vacio icono="olla" texto={propio ? "Cuando alguien suba un plato y diga que lo hiciste tú (o lo subas tú diciendo quién lo hizo), saldrá aquí." : "Aún no hay platos cocinados por esta persona."} />)
       : subidas.length ? rejilla(subidas) : <Vacio texto={propio ? "Aún no has subido nada." : "Aún no ha subido nada."} />}
     </>}
     {editar && <EditarPerfil u={yo} onCerrar={() => setEditar(false)} onHecho={(nu) => { setEditar(false); onYo(nu); setN(x => x + 1); }} />}
-    {ajustes && <Ajustes yo={yo} onCerrar={() => setAjustes(false)} onYo={(nu) => { onYo(nu); setN(x => x + 1); }} onSalir={onSalir} />}
+    {ajustes && <Ajustes yo={yo} onCerrar={() => setAjustes(false)} onYo={(nu) => { onYo(nu); setN(x => x + 1); }} onSalir={onSalir}
+      onEditar={() => { setAjustes(false); setEditar(true); }} nArchivo={archivadas.length} archivo={rejilla(archivadas, null, () => setAjustes(false))} />}
+    {denunciar && <Denunciar reportado={id} nombre={u.nombre || "@" + u.usuario} onCerrar={() => setDenunciar(false)} />}
     {lista && <ListaSeguidores id={id} lista={lista} propio={propio} onCerrar={() => setLista(null)} onPerfil={(pid) => { setLista(null); setPerfilDe && setPerfilDe(pid); }} />}
   </>;
 }

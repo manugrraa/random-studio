@@ -90,11 +90,29 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - iPhone: el icono de inicio no comparte sesión con Safari. Al instalar, `prepararLlave()` añade `?llave=` (un solo uso, 24 h, tabla `food_llaves`) y la app instalada la canjea (`llave_canjear`), sin volver a entrar.
 - Barra de abajo: la app es una caja de 100dvh; solo se desplaza `<main data-scroll-app>`. Nunca volver a `position: fixed` sobre el `body`.
 
+### Perfil, menú ≡, base legal, filtro y denuncias (9-12, 4.72.0)
+- **Perfil**: dos pestañas, «Publicaciones» (la cuadrícula: solo lo que ha subido esa persona, nunca lo que otros suben a sus grupos) y «Cocinado» (siempre visible: los platos con `hecho_por_id` = esa persona y `hecho_por_ok`, los subiera quien los subiera).
+- **Cuenta privada que no sigues**: en vez de cerrarse del todo, enseña lo que ha subido a los grupos que compartís (`perfil_de` en el servidor: `deja()` = no bloqueado y, si está cerrado, `grupo_id` dentro de `ctx.gids`; `falsa.js` lo copia). Si no hay nada compartido, el candado de siempre.
+- **Menú ≡** (arriba a la derecha de tu perfil, sustituye a la rueda): `Ajustes` en `ajustes.jsx` es ahora un menú con páginas y «atrás»:
+  - Tu cuenta: Editar perfil, Archivo (lo archivado, por aprobar y en revisión; antes era una pestaña del perfil).
+  - Configuración: «Configuración y privacidad» (cuenta privada; interacciones: ocultar me gusta y quién comenta; cuentas bloqueadas; avisos; editar perfil; borrar cuenta) y «Ponla en tu pantalla de inicio».
+  - Ayuda: Normas, Reportar.
+  - Base legal (`src/food/legal.jsx`): Política de privacidad (RGPD/LOPDGDD), Términos de uso, Aviso legal y cookies (LSSI), Acerca de (versión). Responsable: Manu; contacto `rderandom.colaboraciones@gmail.com` (él lo dio para esto). Si cambia qué se guarda o con quién, hay que cambiar estos textos. Edad mínima 14.
+  - Cerrar sesión.
+- **Filtro de fotos** (`revisarFotos()` en el servidor). Él: «si el filtro falla o tarda, la foto no debe pasar… no debe dar falsos positivos». Ahora:
+  - Dos modelos a la vez sobre la foto grande: `@cf/meta/llama-4-scout-17b-16e-instruct` y `@cf/mistralai/mistral-small-3.1-24b-instruct` (Gemma 3 no está permitido en la cuenta). Cada uno contesta JSON con descripción, categoría y confianza.
+  - Se para si uno ve algo grave (desnudo, sexual, menores, gore, autolesión) con ≥ 50 %, o violencia, armas, drogas u odio con ≥ 70 %, o si los dos la marcan. «otro» de uno solo no la para (Mistral lo usaba ante comida rara).
+  - **Cierra en caso de fallo**: un reintento por modelo; si no hay respuesta clara, tarda más de 25 s o no está la foto, queda en revisión para un admin.
+  - Las fotos de las Ideas también pasan el filtro; allí no hay revisión: si no pasa, no se guarda.
+  - Calibrado el 9-12 con las 16 fotos reales de R2 y casos de Wikimedia (carne cruda, morcilla, chorizo, ostras, tartar, sashimi, plátano, cerveza, despiece, cuchillo de carnicero): 0 falsos positivos; paradas Venus de Botticelli (desnudo), una Glock (armas) y una foto de porros. 2-4 s por foto.
+- **Denunciar** (`Denunciar` en `reportes.jsx`): en la ficha de una publicación ajena y en el «···» de un perfil. Va a `food_reportes` con `tipo = contenido`, `comida_id` y `reportado_id` (columna nueva). Avisa a los admins (`denuncia`, `denuncia_perfil`). Con **3 denunciantes distintos** abiertos, la publicación pasa sola a `moderacion = revisar` y sale en Admin › Fotos.
+- «Te faltan N notas» (banner rojo de Inicio): cuenta las publicaciones de tus grupos en las que aún no has puesto tu nota a ciegas, y también lo que has subido tú sin tu nota. Al tocarlo abre la primera.
+
 ### Privacidad, seguir y ajustes (9-12, 4.71.0)
 - **Perfil público o privado** (`food_usuarios.privado`, por defecto público). Privado: solo te ven quienes aceptes; tu perfil sale cerrado con candado.
 - **Seguir** (`food_seguidores`: seguidor, seguido, `aceptado`, `avisar`). Público: entras al momento. Privado: solicitud, que se acepta en la campana › «Por responder». Al pasar a público se aceptan las que esperaban.
 - **«Avisarme cuando suba»** al lado de «Seguir» (`seguir_avisar`). En una cuenta pública también te hace seguirle.
-- **Ajustes** (rueda en tu perfil, `src/food/ajustes.jsx`): privada, ocultar los me gusta (los ve solo el dueño: `likes: null`), quién comenta (todos / seguidores / nadie), cuentas bloqueadas, avisos por tipo (apagados no llegan ni a la campana ni al móvil; lo que espera respuesta sale siempre), pantalla de inicio, normas, reportar, cerrar sesión y borrar cuenta.
+- **Ajustes** (desde la 4.72.0, menú ≡ del perfil; ver arriba): privada, ocultar los me gusta (los ve solo el dueño: `likes: null`), quién comenta (todos / seguidores / nadie), cuentas bloqueadas, avisos por tipo (apagados no llegan ni a la campana ni al móvil; lo que espera respuesta sale siempre), pantalla de inicio, normas, reportar, cerrar sesión y borrar cuenta.
 - **Bloquear** desde el «···» del perfil (`food_bloqueos`): no ve lo tuyo, se rompe el seguimiento, no comenta ni te avisa.
 - **Normas de la comunidad** (`NORMAS` en `ajustes.jsx`; también `?abrir=normas`).
 - **Descripción y enlaces** (Editar perfil). La descripción no admite URLs. Enlaces: Instagram, TikTok, YouTube, X, web y teléfono (máx. 6). El servidor los filtra (`enlacesLimpios`): redes por usuario, webs solo `https`, sin acortadores y pasando por el DNS familiar de Cloudflare (si lo bloquea, fuera).
@@ -105,7 +123,7 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
   - Mi perfil: la ve todo el mundo (perfil público) o tus seguidores (privado).
   - Grupo público: la ve todo el mundo; la puntúa el grupo y los demás dan me gusta y comentan. Grupo privado: solo el grupo.
 - `visibilidad` queda derivada (`grupo` si tiene grupo, si no `todos`). «Solo yo» pasa a ser **archivar**.
-- Lo no publicado (`archivada`, `aprobada=false`, `moderacion≠ok`) no sale en Inicio; su dueño lo ve en su perfil, apartado «Archivadas».
+- Lo no publicado (`archivada`, `aprobada=false`, `moderacion≠ok`) no sale en Inicio; su dueño lo ve en ≡ › Archivo (hasta la 4.71.0, pestaña «Archivadas»).
 - La regla está en `puedeVer()` del servidor; `falsa.js` la copia.
 
 ### Grupos: visible, acceso, admins y permisos (4.71.0)
@@ -122,7 +140,7 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - El círculo de la nota abre una hoja con la media, tu nota, tu comentario y el desglose.
 - Comentarios desplegables debajo de la tarjeta. «Hecho por @x» se puede tocar. La insignia de verificado sale una vez, junto al @.
 
-### Filtro de fotos con IA (4.71.0)
+### Filtro de fotos con IA (4.71.0; en la 4.72.0 cambia, ver arriba)
 - Al subir, `revisarFotos()` pasa cada foto nueva (la pequeña, de R2) por Workers AI (`@cf/meta/llama-4-scout-17b-16e-instruct`, enlace `AI` en `wrangler.toml`) con `PREGUNTA_FILTRO`: desnudos, sexo, gore, violencia… Una persona con un plato en la mano está bien.
 - Si la marca: `moderacion=revision`, solo la ve su dueño y llega aviso a los admins de la app. Se revisa en Admin › Fotos: «Está bien, publicar» o «Borrar» (se le avisa y se borran las fotos de R2).
 - Si el modelo falla o tarda más de 20 s, la foto pasa (no se bloquea a nadie por un fallo).

@@ -53,6 +53,8 @@ function frase(a, us, comidas, grupos) {
     case "no_aprobada": return <>No han publicado «{plato}» en {g}. La tienes en tu perfil, archivada.</>;
     case "admin_grupo": return <>{quien} te ha hecho administrador de {g}.</>;
     case "moderacion": return <>El filtro de fotos ha parado «{plato}» de {quien}. <span style={{ color: ROJO, fontWeight: 700 }}>Revísala en Admin.</span></>;
+    case "denuncia": return <>{quien} ha denunciado «{plato}». <span style={{ color: ROJO, fontWeight: 700 }}>Míralo en Admin › Reportes.</span></>;
+    case "denuncia_perfil": return <>{quien} ha denunciado un perfil. <span style={{ color: ROJO, fontWeight: 700 }}>Míralo en Admin › Reportes.</span></>;
     case "moderacion_borrada": return <>Hemos quitado «{plato}»: no cumple las normas de la comunidad.</>;
     default: return <>{a.texto || "Aviso"}</>;
   }
@@ -81,7 +83,7 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
   const seguidor = (id, si) => hacer("s" + id, () => api("seguir_responder", { id, si }));
   const aprobar = (cid, si) => hacer("a" + cid, () => api("grupo_aprobar", { id: cid, si }));
   const ir = (a) => {
-    if (a.tipo === "moderacion" && onAdmin) return onAdmin();
+    if ((a.tipo === "moderacion" || a.tipo === "denuncia" || a.tipo === "denuncia_perfil") && onAdmin) return onAdmin();
     if (["seguidor", "deja_seguir", "solicitud_seguir", "seguir_aceptado"].includes(a.tipo) && a.de_id) return onPerfil(a.de_id);
     if (a.comida_id && d.comidas[a.comida_id]) return onComida(a.comida_id);
     if (a.grupo_id && ["unido", "aceptado", "solicitud", "invitacion"].includes(a.tipo)) return onGrupo(a.grupo_id);
