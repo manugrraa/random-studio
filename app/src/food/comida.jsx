@@ -9,7 +9,7 @@
 import React from "react";
 import { api, borrarFotos, enlaceMapa } from "./api";
 import { colorNota, criteriosDe, desacuerdo, fmtNota, repetirDe, tipoDe } from "./criterios";
-import { Avatar, Nombre } from "./avatar";
+import { Avatar, Nombre, Verificado } from "./avatar";
 import { Boton, Chip, Entrada, Foto, Ic, NotaGrande, ROJO, Ventana, euros, fechaCorta } from "./ui";
 import { PonerNota } from "./subir";
 const { useState, useEffect, useRef } = React;
@@ -37,7 +37,7 @@ export function HechoPor({ c, us, onPerfil, enFoto, yoId, onCambio }) {
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </div>;
   if (enFoto) return <div onClick={ir} style={{ fontSize: 13, opacity: .95, display: "flex", alignItems: "center", gap: 5, marginTop: 3, fontWeight: 700 }}>
-    <Ic n="olla" tam={13} />Hecho por {u ? (u.usuario ? "@" + u.usuario : u.nombre) : c.hecho_por_nombre}</div>;
+    <Ic n="olla" tam={13} />Hecho por {u ? <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>{u.usuario ? "@" + u.usuario : u.nombre}{u.verificado && <Verificado tam={14} />}</span> : c.hecho_por_nombre}</div>;
   return <div onClick={ir} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "rgba(250,204,21,.07)", border: "1px solid rgba(250,204,21,.3)", cursor: ir ? "pointer" : "default" }}>
     {u ? <Avatar u={u} tam={34} /> : <span style={{ width: 34, height: 34, flex: "none", borderRadius: "50%", background: "var(--card-2, #1c1c20)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, color: "#FACC15" }}>{String(c.hecho_por_nombre || "?").slice(0, 1).toUpperCase()}</span>}
     <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 12, color: "var(--text-3)" }}>Hecho por</div>
@@ -57,7 +57,7 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
   const c = d && d.comida, us = (d && d.usuarios) || {};
   const like = async () => {
     const si = !c.megusta;
-    setD(x => ({ ...x, comida: { ...x.comida, megusta: si, likes: x.comida.likes + (si ? 1 : -1) } }));
+    setD(x => ({ ...x, comida: { ...x.comida, megusta: si, likes: x.comida.likes == null ? null : x.comida.likes + (si ? 1 : -1) } }));
     try { await api("like", { id: c.id, si }); onCambio && onCambio(); } catch (e) { cargar(); }
   };
   const comentar = async () => {
@@ -65,6 +65,9 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
     setEnviando(true);
     try { await api("comentar", { id: c.id, texto: texto.trim(), respuesta_a: respondiendo ? respondiendo.id : undefined }); setTexto(""); setResp(null); await cargar(); onCambio && onCambio(); } catch (e) { setError(e.message); }
     setEnviando(false);
+  };
+  const archivar = async () => {
+    try { await api("comida_archivar", { id: c.id, si: !c.archivada }); await cargar(); onCambio && onCambio(); } catch (e) { setError(e.message); }
   };
   const quitar = async () => {
     try { const r = await api("comida_borrar", { id: c.id }); borrarFotos(r.fotos); onCambio && onCambio(); onCerrar(); } catch (e) { setError(e.message); }
@@ -87,14 +90,14 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
   const principales = d ? d.comentarios.filter(m => !m.respuesta_a) : [];
   const respuestasDe = (id) => d.comentarios.filter(m => m.respuesta_a === id);
   return <Ventana titulo={c ? c.plato : "Cargando…"} onCerrar={onCerrar} ancho={560}
-    pie={c && <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
+    pie={c && (!c.puedo_comentar ? <span style={{ fontSize: 13, color: "var(--text-3)", width: "100%", textAlign: "center" }}>{c.comentarios_cerrados ? "Los comentarios están desactivados" : "Solo sus seguidores pueden comentar"}</span> : <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
       {respondiendo && <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-3)" }}>
         <Ic n="responder" tam={14} /><span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Respondiendo a <b style={{ color: "var(--text-2)" }}>{(us[respondiendo.usuario_id] || {}).nombre || "un comentario"}</b></span>
         <button type="button" onClick={() => { setResp(null); setTexto(""); }} style={{ color: "var(--text-3)", padding: 4, fontWeight: 700 }}>Cancelar</button></div>}
       <div style={{ display: "flex", gap: 8, width: "100%" }}>
         <input ref={caja} value={texto} maxLength={500} placeholder={respondiendo ? "Escribe tu respuesta…" : "Escribe un comentario…"} onChange={e => setTexto(e.target.value)} onKeyDown={e => { if (e.key === "Enter") comentar(); }}
           style={{ flex: 1, minWidth: 0, height: 42, padding: "0 12px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)", fontSize: 16, outline: "none", boxSizing: "border-box" }} />
-        <Boton tipo="rojo" peque disabled={enviando || !texto.trim()} onClick={comentar} style={{ flex: "none" }}>Enviar</Boton></div></div>}>
+        <Boton tipo="rojo" peque disabled={enviando || !texto.trim()} onClick={comentar} style={{ flex: "none" }}>Enviar</Boton></div></div>)}>
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
     {!c ? (!error && <div style={{ color: "var(--text-3)", padding: 20, textAlign: "center" }}>Cargando…</div>) : <>
       <div style={{ position: "relative", margin: "0 -16px" }}>
@@ -106,8 +109,9 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         <Chip on icono={c.tipo}>{tipoDe(c.tipo).largo}</Chip>
-        {c.visibilidad === "yo" && <Chip icono="candado">Solo yo</Chip>}
-        {c.visibilidad === "todos" && <Chip icono="mundo">Todos</Chip>}
+        {c.archivada && <Chip icono="candado">Archivada</Chip>}
+        {c.moderacion && c.moderacion !== "ok" && <Chip icono="reloj" color="#FBBF24" on>En revisión</Chip>}
+        {c.aprobada === false && <Chip icono="reloj" color="#FBBF24" on>Por aprobar</Chip>}
         <span style={{ fontSize: 13, color: "var(--text-3)" }}>{fechaCorta(c.fecha)}{c.precio != null ? " · " + euros(c.precio) : ""}</span>
       </div>
       <HechoPor c={c} us={us} onPerfil={onPerfil} yoId={yo && yo.id} onCambio={() => { cargar(); onCambio && onCambio(); }} />
@@ -138,11 +142,12 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
       {!!(c.etiquetas || []).length && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{c.etiquetas.map(t => <span key={t} style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 999, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text-2)" }}>#{t}</span>)}</div>}
       {c.texto && <div style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-wrap", color: "var(--text-2)" }}>{c.texto}</div>}
       <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--text-3)" }}>
-        <Avatar u={us[c.usuario_id]} tam={26} onClick={() => onPerfil && onPerfil(c.usuario_id)} /><span>Subida por <Nombre u={us[c.usuario_id]} tam={13} /></span>
+        <Avatar u={us[c.usuario_id]} tam={26} onClick={() => onPerfil && onPerfil(c.usuario_id)} /><span role="button" onClick={() => onPerfil && onPerfil(c.usuario_id)} style={{ cursor: "pointer", display: "inline-flex", gap: 4, alignItems: "center", minWidth: 0 }}>Subida por <Nombre u={us[c.usuario_id]} tam={13} conUsuario /></span>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <Boton peque onClick={like} style={{ color: c.megusta ? ROJO : undefined }}><Ic n="corazon" tam={16} relleno={c.megusta} color={c.megusta ? ROJO : "currentColor"} />{c.likes || ""} Me gusta</Boton>
-        {mio && <Boton peque icono="lapiz" onClick={() => onEditar(c)}>Cambiar</Boton>}
+        <Boton peque onClick={like} style={{ color: c.megusta ? ROJO : undefined }}><Ic n="corazon" tam={16} relleno={c.megusta} color={c.megusta ? ROJO : "currentColor"} />{c.likes == null ? "" : c.likes || ""} Me gusta</Boton>
+        {mio && <Boton peque icono="lapiz" onClick={() => onEditar(c)}>Editar</Boton>}
+        {mio && <Boton peque icono="candado" onClick={archivar}>{c.archivada ? "Desarchivar" : "Archivar"}</Boton>}
         {(mio || esAdmin) && (borrar
           ? <><Boton peque tipo="peligro" onClick={quitar}>Sí, borrar</Boton><Boton peque onClick={() => setBorrar(false)}>No</Boton></>
           : <Boton peque tipo="peligro" icono="basura" onClick={() => setBorrar(true)}>Borrar</Boton>)}
@@ -151,9 +156,9 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
         <b style={{ fontSize: 14 }}>Comentarios{d.comentarios.length ? " (" + d.comentarios.length + ")" : ""}</b>
         {!d.comentarios.length && <span style={{ fontSize: 13, color: "var(--text-3)" }}>Aún no hay comentarios.</span>}
         {principales.map(m => <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <Comentario m={m} u={us[m.usuario_id]} puedeBorrar={m.usuario_id === yo.id || esAdmin} onLike={() => likeCom(m)} onResponder={() => responder(m)} onBorrar={() => borrarCom(m)} onPerfil={onPerfil} />
+          <Comentario m={m} u={us[m.usuario_id]} puedeBorrar={m.usuario_id === yo.id || mio || esAdmin} onLike={() => likeCom(m)} onResponder={() => responder(m)} onBorrar={() => borrarCom(m)} onPerfil={onPerfil} />
           {respuestasDe(m.id).map(r => <div key={r.id} style={{ paddingLeft: 40 }}>
-            <Comentario m={r} u={us[r.usuario_id]} peque puedeBorrar={r.usuario_id === yo.id || esAdmin} onLike={() => likeCom(r)} onResponder={() => responder(r)} onBorrar={() => borrarCom(r)} onPerfil={onPerfil} /></div>)}
+            <Comentario m={r} u={us[r.usuario_id]} peque puedeBorrar={r.usuario_id === yo.id || mio || esAdmin} onLike={() => likeCom(r)} onResponder={() => responder(r)} onBorrar={() => borrarCom(r)} onPerfil={onPerfil} /></div>)}
         </div>)}
       </div>
     </>}
@@ -162,7 +167,7 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
 }
 
 /** Un comentario: avatar, nombre, texto y debajo «Me gusta» (con cuántos) y «Responder». */
-function Comentario({ m, u, peque, puedeBorrar, onLike, onResponder, onBorrar, onPerfil }) {
+export function Comentario({ m, u, peque, puedeBorrar, onLike, onResponder, onBorrar, onPerfil }) {
   const [seguro, setSeguro] = useState(false);
   return <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
     <Avatar u={u} tam={peque ? 26 : 30} onClick={() => onPerfil && u && onPerfil(u.id)} />
