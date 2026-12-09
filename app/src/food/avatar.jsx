@@ -47,31 +47,34 @@ function deSemilla(s) {
   return { head: de(OPCIONES.head.slice(0, 40), 0), face: de(OPCIONES.face.slice(0, 12), 3), facialHair: "", accessories: "", skinColor: de(OPCIONES.skinColor, 5), headContrastColor: de(OPCIONES.headContrastColor.slice(0, 7), 7),
     clothingColor: de(OPCIONES.clothingColor, 9), backgroundColor: de(OPCIONES.backgroundColor.slice(0, 8), 11) };
 }
-/* (8-12, 4.65.2) Él: «la cabeza siempre tiene que estar centrada… aunque el pelo o los accesorios se salgan del círculo;
- * un poquito más chiquitita para que se vea el accesorio». En Open Peeps (lienzo de 704) la cabeza cae a la derecha y abajo
- * (los rasgos van de x 368 a 552 y de y 300 a 492). Se lleva el centro de la cabeza (CABEZA, medido a ojo con calvos,
- * afros, sombreros y melenas) al centro del lienzo y se dibuja al 80 %. DiceBear escala, luego voltea y luego desplaza:
- * si está girado, el desplazamiento en x va al revés. */
-const LIENZO = 704, CABEZA = [428, 372], ESCALA = 80;
-function centrar(o) {
-  const k = ESCALA / 100, d = (v) => Math.round(k * (v - LIENZO / 2) / LIENZO * 100);   // (DiceBear solo admite enteros)
-  o.scale = ESCALA;
-  o.translateX = o.flip ? d(CABEZA[0]) : -d(CABEZA[0]);
-  o.translateY = -d(CABEZA[1]);
-  return o;
+/* (8-12, 4.65.2) Él: «la cabeza siempre tiene que estar centrada… un poquito más chiquitita para que se vea el accesorio».
+ * (10-12, 4.75.0) Él: «el torso… no está centrado… no veo que haya el mismo hueco por la derecha que por la izquierda…
+ * situando primero la cabeza en medio y luego… el torso, para que quede centrado». En Open Peeps (lienzo de 704) el cuerpo
+ * está de tres cuartos: el cuello cae en x 398, pero los hombros van de 65 a 627 (más hacia la izquierda). Medido píxel a
+ * píxel: el centro de masa de la cabeza (calvos, rapados, cortos) también cae en x ≈ 398. Así que EJE = 398 es el eje de la
+ * persona: se lleva al centro del lienzo, se dibuja al 80 % y el cuerpo se rehace simétrico (su mitad izquierda, hasta el
+ * eje y 3 px más; con máscara y no con recorte, que el recorte deja asomar la piel de debajo de la ropa en la unión, y la misma mitad en espejo a la derecha). La cabeza, la cara, la barba y las gafas no se tocan. Sin «Girar». */
+const EJE = 398, ALTO = 372, ESCALA = 0.8;
+function montar(svg) {
+  const i = svg.indexOf('<g fill-rule="evenodd" clip-rule="evenodd">'), j = svg.indexOf("</g>", i) + 4, fin = svg.lastIndexOf("</g></svg>");
+  if (i < 0 || fin < j) return svg;
+  const cuerpo = svg.slice(i, j), resto = svg.slice(j, fin);
+  return svg.slice(0, i) + '<defs><mask id="rfoMitad" maskUnits="userSpaceOnUse" x="-1000" y="-1000" width="4000" height="4000"><rect x="-400" y="-400" width="' + (EJE + 403) + '" height="1600" fill="#fff"/></mask></defs>'
+    + '<g transform="translate(352 352) scale(' + ESCALA + ') translate(' + (-EJE) + ' ' + (-ALTO) + ')">'
+    + '<g mask="url(#rfoMitad)">' + cuerpo + '</g><g transform="translate(' + (2 * EJE) + ' 0) scale(-1 1)"><g mask="url(#rfoMitad)">' + cuerpo + '</g></g>'
+    + resto + '</g>' + svg.slice(fin);
 }
 // (los dibujos ya hechos se guardan: el editor pinta decenas de miniaturas en cada toque)
 const CACHE = new Map();
 export function svgAvatar(a, semilla) {
   const v = { ...deSemilla(semilla), ...(a || {}) };
   const o = { seed: "x", head: [v.head], face: [v.face], skinColor: [v.skinColor], headContrastColor: [v.headContrastColor], clothingColor: [v.clothingColor], backgroundColor: [v.backgroundColor],
-    maskProbability: 0, facialHairProbability: v.facialHair ? 100 : 0, accessoriesProbability: v.accessories ? 100 : 0, flip: !!v.flip };
+    maskProbability: 0, facialHairProbability: v.facialHair ? 100 : 0, accessoriesProbability: v.accessories ? 100 : 0 };
   if (v.facialHair) o.facialHair = [v.facialHair];
   if (v.accessories) o.accessories = [v.accessories];
-  centrar(o);
   const k = JSON.stringify(o);
   let r = CACHE.get(k);
-  if (!r) { r = createAvatar(openPeeps, o).toDataUri(); if (CACHE.size > 600) CACHE.clear(); CACHE.set(k, r); }
+  if (!r) { r = "data:image/svg+xml;utf8," + encodeURIComponent(montar(createAvatar(openPeeps, o).toString())); if (CACHE.size > 600) CACHE.clear(); CACHE.set(k, r); }
   return r;
 }
 
@@ -115,10 +118,7 @@ export function EditorAvatar({ valor, onCambio, semilla }) {
   return <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
     <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14 }}>
       <img src={svgAvatar(v, semilla)} alt="" style={{ width: 132, height: 132, borderRadius: "50%", boxShadow: "0 6px 24px rgba(0,0,0,.35)" }} />
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <Boton peque icono="dado" onClick={() => onCambio(avatarAlAzar())}>Al azar</Boton>
-        <Boton peque onClick={() => poner("flip", !v.flip)}>Girar</Boton>
-      </div>
+      <Boton peque icono="dado" onClick={() => onCambio(avatarAlAzar())}>Al azar</Boton>
     </div>
     <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2, scrollbarWidth: "none" }}>
       {Object.keys(NOMBRES).map(k => <button key={k} type="button" onClick={() => setParte(k)} style={{ flex: "none", minHeight: 34, padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 700,
@@ -127,7 +127,7 @@ export function EditorAvatar({ valor, onCambio, semilla }) {
     {parte === "galeria" ? <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Elige uno que se te parezca y retócalo en las otras pestañas.</span>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(64px, 1fr))", gridAutoRows: "max-content", alignContent: "start", gap: 8, maxHeight: 300, overflowY: "auto", padding: 2 }}>
-          {galeria.map((a, k) => <button key={k} type="button" onClick={() => onCambio({ ...a, flip: !!v.flip })} aria-label={"Avatar " + (k + 1)}
+          {galeria.map((a, k) => <button key={k} type="button" onClick={() => onCambio(a)} aria-label={"Avatar " + (k + 1)}
             style={{ display: "block", width: "100%", borderRadius: "50%", padding: 0, overflow: "hidden", lineHeight: 0, border: "3px solid " + (igual(a) ? ROJO : "transparent"), background: "transparent" }}>
             <Miniatura v={a} semilla={semilla} redondo /></button>)}
         </div>

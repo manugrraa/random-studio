@@ -554,15 +554,20 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
   const archivadas = propio ? todas.filter(c => c.archivada || c.aprobada === false || (c.moderacion || "ok") !== "ok") : [];
   const misNotas = propio ? datos.comidas.filter(c => c.mia).map(c => c.mia.nota) : [];
   const mediaQuePone = misNotas.length ? misNotas.reduce((s, x) => s + x, 0) / misNotas.length : null;
-  const conNota = subidas.filter(c => c.nota_media != null);
-  const top = [...conNota].sort((a, b) => b.nota_media - a.nota_media).slice(0, 5);
   // (9-12) lo que ha cocinado (lo subiera quien lo subiera)
   const hechas = propio ? datos.comidas.filter(c => c.hecho_por_id === id && c.hecho_por_ok && !c.archivada) : ((otro && otro.hechas) || []);
+  /* (10-12, 4.75.0) Él: «en el perfil no [tiene que] salir la nota media… yo le di un 8,3 y la media es un 9… en mi top que
+   * salga la nota que yo le doy y en mi perfil… solo las notas que yo le doy… al darle a la imagen ya sale la media».
+   * En la cuadrícula y en el top de un perfil va la nota que puso ESA persona (sin nota suya, sin bola); la ficha del
+   * plato sigue con la media. El top se ordena por su nota, entre lo que ha subido y lo que ha cocinado. */
+  const notaSuya = (c) => { const x = (c.notas || []).find(n => n.usuario_id === id); return x ? Number(x.nota) : null; };
+  const top = [...new Map([...subidas, ...hechas].map(c => [c.id, c])).values()].filter(c => !c.a_ciegas && notaSuya(c) != null)
+    .sort((a, b) => notaSuya(b) - notaSuya(a)).slice(0, 5);
   const cerrado = !propio && otro && otro.cerrado;
   const bloquear = async (si) => { if (si && !window.confirm("¿Bloquear a " + ((u && (u.nombre || "@" + u.usuario)) || "esta cuenta") + "? No verá lo tuyo, no te seguirá ni te comentará. No se le avisa.")) return; setMenu(false); await api("bloquear", { id, si }).catch(() => {}); setN(x => x + 1); };
   if (!u) return <Vacio texto={otro && otro.error ? "No se pudo abrir este perfil." : "Cargando…"} icono="perfil" />;
   const rejilla = (cs, borde, alAbrir) => <div className="rfo-rejilla">{cs.map(c => <button key={c.id} type="button" onClick={() => { alAbrir && alAbrir(); abrir(c); }} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0, border: borde || "none" }}>
-    <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} /><span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={c.nota_media} tam={32} oculta={c.a_ciegas} /></span>
+    <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} />{(c.a_ciegas || notaSuya(c) != null) && <span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={notaSuya(c)} tam={32} oculta={c.a_ciegas} /></span>}
     {(c.archivada || c.aprobada === false || (c.moderacion || "ok") !== "ok") && <span style={{ position: "absolute", left: 4, bottom: 4, fontSize: 10.5, fontWeight: 800, padding: "2px 6px", borderRadius: 6, background: "rgba(0,0,0,.7)", color: "#FBBF24" }}>{c.archivada ? "Archivada" : c.aprobada === false ? "Por aprobar" : "En revisión"}</span>}</button>)}</div>;
   const contador = (k, v, fn) => <button type="button" onClick={fn} disabled={!fn} style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "2px 6px", color: "var(--text)", minWidth: 64 }}>
     <b style={{ fontSize: 18, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>{v}</b><span style={{ fontSize: 12, color: "var(--text-3)" }}>{k}</span></button>;
@@ -602,15 +607,17 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
     {propio && <Ideas ideas={(datos.ideas || []).filter(i => !i.grupo_id && i.usuario_id === yo.id)} usuarios={datos.usuarios} titulo="Tus ideas" onNueva={() => nuevaIdea(null)} onAbrir={abrirIdea}
       vacio="Guarda aquí lo que te apetece cocinar o probar algún día: una captura, el enlace de un reel… Solo las ves tú." />}
     {top.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <b style={{ fontSize: 15 }}>{propio ? "Tu top" : "Su top"}</b>
+      <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}><b style={{ fontSize: 15 }}>{propio ? "Tu top" : "Su top"}</b>
+        <span style={{ fontSize: 12, color: "var(--text-3)" }}>{propio ? "con tus notas" : "con sus notas"}</span></span>
       {top.map((c, i) => <button key={c.id} type="button" onClick={() => abrir(c)} style={{ display: "flex", alignItems: "center", gap: 10, padding: 8, borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left", color: "var(--text)" }}>
         <b style={{ width: 18, color: i === 0 ? "#FACC15" : "var(--text-3)" }}>{i + 1}</b><Foto foto={c.fotos[0]} peque style={{ width: 46, height: 46, borderRadius: 8, flex: "none" }} />
         <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.plato}</div><div style={{ fontSize: 12, color: "var(--text-3)" }}>{c.sitio ? c.sitio.nombre : tipoDe(c.tipo).largo} · {fechaCorta(c.fecha)}</div></div>
-        <BolaNota nota={c.nota_media} tam={40} sombra={false} /></button>)}
+        <BolaNota nota={notaSuya(c)} tam={40} sombra={false} /></button>)}
     </div>}
     {/* (4.72.0) Él: «un apartado de publicaciones… la cuadrícula principal, y luego un apartado como cocinado… todos los
         platos hechos por ti, en los que estás etiquetado». Lo archivado va al menú ≡ › Archivo. */}
     <Seg opciones={[{ id: "subidas", nombre: "Publicaciones", icono: "rejilla" }, { id: "hechas", nombre: "Cocinado" + (hechas.length ? " (" + hechas.length + ")" : ""), icono: "olla" }]} valor={parte} onCambio={setParte} />
+    <span style={{ fontSize: 12, color: "var(--text-3)", marginTop: -6 }}>{propio ? "Cada foto lleva tu nota. Dentro de cada plato, la media de todos." : "Cada foto lleva su nota. Dentro de cada plato, la media de todos."}</span>
     {parte === "hechas" ? (hechas.length ? rejilla(hechas) : <Vacio icono="olla" texto={propio ? "Cuando alguien suba un plato y diga que lo hiciste tú (o lo subas tú diciendo quién lo hizo), saldrá aquí." : "Aún no hay platos cocinados por esta persona."} />)
       : subidas.length ? rejilla(subidas) : <Vacio texto={propio ? "Aún no has subido nada." : "Aún no ha subido nada."} />}
     </>}
@@ -623,10 +630,18 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
 }
 function EditarPerfil({ u, onCerrar, onHecho }) {
   const [nombre, setNombre] = useState(u.nombre || ""), [usuario, setUsuario] = useState(u.usuario || ""), [bio, setBio] = useState(u.bio || ""), [avatar, setAvatar] = useState(u.avatar || null), [enlaces, setEnlaces] = useState(u.enlaces || []);
-  const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [conAvatar, setConAvatar] = useState(false);
   const guardar = async () => { setOcupado(true); setError(""); try { const r = await api("perfil_guardar", { nombre: nombre.trim(), usuario, bio, avatar, enlaces }); onHecho(r.usuario); } catch (e) { setError(e.message); setOcupado(false); } };
   return <Ventana titulo="Editar perfil" onCerrar={onCerrar} ancho={540} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado || !nombre.trim() || !/^[a-z0-9_.]{3,20}$/.test(usuario)} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Comprobando…" : "Guardar"}</Boton></>}>
-    <EditorAvatar valor={avatar} onCambio={setAvatar} semilla={u.id} />
+    {/* (10-12, 4.75.0) Él: «en editar perfil… debe haber un botón para editar el avatar… al lado del avatar, y luego ya
+        que cuando le das… te salga lo de al azar»; primero nombre, usuario, descripción y enlaces. Se guarda con el perfil. */}
+    <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+      <Avatar u={{ id: u.id, avatar }} tam={76} />
+      <Boton icono="lapiz" onClick={() => setConAvatar(true)}>Editar avatar</Boton>
+    </div>
+    {conAvatar && <Ventana titulo="Editar avatar" onCerrar={() => setConAvatar(false)} ancho={540} pie={<Boton tipo="rojo" onClick={() => setConAvatar(false)} style={{ flex: 1 }}>Listo</Boton>}>
+      <EditorAvatar valor={avatar} onCambio={setAvatar} semilla={u.id} />
+    </Ventana>}
     <Campo etiqueta="Nombre"><Entrada value={nombre} maxLength={40} onChange={e => setNombre(e.target.value)} /></Campo>
     <Campo etiqueta="Nombre de usuario"><Entrada value={usuario} maxLength={20} autoCapitalize="none" autoCorrect="off" onChange={e => setUsuario(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ""))} /></Campo>
     <Campo etiqueta="Descripción (opcional)"><textarea value={bio} maxLength={160} rows={3} placeholder="Fan de la pizza con piña…" onChange={e => setBio(e.target.value)} style={{ ...estiloInput, resize: "vertical" }} /></Campo>
