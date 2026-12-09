@@ -18,6 +18,10 @@ Nunca se mete en el menú del Studio.
 | Ficha de una comida (fotos, notas, media, comentarios con me gusta y respuestas) | `src/food/comida.jsx` |
 | Reportes (Perfil y Admin) | `src/food/reportes.jsx` |
 | Avisos (la campana), push, invitaciones y «Descubrir grupos» | `src/food/avisos.jsx` |
+| Inicio estilo Instagram (tarjeta, visor, hoja de la nota) | `src/food/feed.jsx` |
+| Ajustes, seguir, enlaces del perfil y normas | `src/food/ajustes.jsx` |
+| Iconos de grupo y su editor | `src/food/icono.jsx` |
+| Pantalla de inicio, llave del iPhone e invitación | `src/food/instalar.jsx` |
 | Al tocar un aviso del móvil | `sw.js` (raíz de random-studio, el mismo del Studio) |
 | Ideas: lista, ficha, apuntar y el menú del «+» | `src/food/ideas.jsx` |
 | Mapa de sitios (Registro › Mapa) | `src/food/mapa.jsx` |
@@ -80,7 +84,54 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - En un grupo no ves las notas de los demás ni la media hasta que pones la tuya.
 - Si dos notas se separan 3 puntos o más, sale «¡No estáis de acuerdo!».
 
-### Visibilidad
+### Pantalla de inicio, llave del iPhone y barra fija (9-12, 4.70.0)
+- `src/food/instalar.jsx`: tutorial por navegador, botón «Instalar RandomFood» (Android, `beforeinstallprompt`) y la invitación (`TEXTO_INVITACION`, con emoji y el enlace en su propia línea; `food-og.png` es la imagen al compartir).
+- Android: tras entrar con Google se vuelve a `food.html` (`aFood()` en `entrada.jsx`), y el manifiesto solo va en `food.html`. Antes el acceso directo abría el Studio.
+- iPhone: el icono de inicio no comparte sesión con Safari. Al instalar, `prepararLlave()` añade `?llave=` (un solo uso, 24 h, tabla `food_llaves`) y la app instalada la canjea (`llave_canjear`), sin volver a entrar.
+- Barra de abajo: la app es una caja de 100dvh; solo se desplaza `<main data-scroll-app>`. Nunca volver a `position: fixed` sobre el `body`.
+
+### Privacidad, seguir y ajustes (9-12, 4.71.0)
+- **Perfil público o privado** (`food_usuarios.privado`, por defecto público). Privado: solo te ven quienes aceptes; tu perfil sale cerrado con candado.
+- **Seguir** (`food_seguidores`: seguidor, seguido, `aceptado`, `avisar`). Público: entras al momento. Privado: solicitud, que se acepta en la campana › «Por responder». Al pasar a público se aceptan las que esperaban.
+- **«Avisarme cuando suba»** al lado de «Seguir» (`seguir_avisar`). En una cuenta pública también te hace seguirle.
+- **Ajustes** (rueda en tu perfil, `src/food/ajustes.jsx`): privada, ocultar los me gusta (los ve solo el dueño: `likes: null`), quién comenta (todos / seguidores / nadie), cuentas bloqueadas, avisos por tipo (apagados no llegan ni a la campana ni al móvil; lo que espera respuesta sale siempre), pantalla de inicio, normas, reportar, cerrar sesión y borrar cuenta.
+- **Bloquear** desde el «···» del perfil (`food_bloqueos`): no ve lo tuyo, se rompe el seguimiento, no comenta ni te avisa.
+- **Normas de la comunidad** (`NORMAS` en `ajustes.jsx`; también `?abrir=normas`).
+- **Descripción y enlaces** (Editar perfil). La descripción no admite URLs. Enlaces: Instagram, TikTok, YouTube, X, web y teléfono (máx. 6). El servidor los filtra (`enlacesLimpios`): redes por usuario, webs solo `https`, sin acortadores y pasando por el DNS familiar de Cloudflare (si lo bloquea, fuera).
+- No hay mensajes privados (decisión de él).
+
+### Quién ve qué (4.71.0, sustituye a «Visibilidad»)
+- Ya no se elige foto a foto. Al subir solo se elige **dónde**: «Mi perfil» o uno de tus grupos, y debajo se explica quién la verá.
+  - Mi perfil: la ve todo el mundo (perfil público) o tus seguidores (privado).
+  - Grupo público: la ve todo el mundo; la puntúa el grupo y los demás dan me gusta y comentan. Grupo privado: solo el grupo.
+- `visibilidad` queda derivada (`grupo` si tiene grupo, si no `todos`). «Solo yo» pasa a ser **archivar**.
+- Lo no publicado (`archivada`, `aprobada=false`, `moderacion≠ok`) no sale en Inicio; su dueño lo ve en su perfil, apartado «Archivadas».
+- La regla está en `puedeVer()` del servidor; `falsa.js` la copia.
+
+### Grupos: visible, acceso, admins y permisos (4.71.0)
+- **Visible** (`publico` / `privado`) y **acceso** (`abierto` / `solicitud` / `invitacion`) van por separado. A «Solo invitación» nadie puede pedir entrar.
+- **Coronas**: el creador lleva la dorada y no se le puede echar ni quitar; los admins (`food_miembros.rol = admin`) llevan la negra. Si el creador sale, la dorada pasa al admin más antiguo (o al miembro más antiguo).
+- **Permisos** (`food_grupos.permisos`, base en `PERMISOS_BASE`): quién publica (todos / con aprobación / solo admins), quién invita, quién acepta solicitudes (por defecto admins), quién apunta ideas, quién cambia nombre e icono. Los admins pueden todo.
+- **Aprobación**: con «con aprobación», lo que sube un no-admin queda `aprobada=false`, avisa a los admins y sale en la ficha del grupo y en «Por responder». Si no se aprueba vuelve a su dueño archivada y sin grupo.
+- **Icono del grupo** (`src/food/icono.jsx`): 16 dibujos estilo Open Peeps o las caras de la gente del grupo, con variantes y fondos.
+- Tocar el grupo en la cabecera de una foto: si estás dentro se abre; si no, su ficha (`grupo_info`) para unirte o pedirlo.
+
+### Inicio estilo Instagram (4.71.0, `src/food/feed.jsx`)
+- Cabecera: el grupo (icono y nombre) con «subido por @x» debajo, o la persona si es de su perfil.
+- Fotos que se deslizan. Un toque abre el visor a pantalla completa (fondo desenfocado y oscuro; se cierra deslizando hacia abajo). Doble toque da me gusta con el corazón.
+- El círculo de la nota abre una hoja con la media, tu nota, tu comentario y el desglose.
+- Comentarios desplegables debajo de la tarjeta. «Hecho por @x» se puede tocar. La insignia de verificado sale una vez, junto al @.
+
+### Filtro de fotos con IA (4.71.0)
+- Al subir, `revisarFotos()` pasa cada foto nueva (la pequeña, de R2) por Workers AI (`@cf/meta/llama-4-scout-17b-16e-instruct`, enlace `AI` en `wrangler.toml`) con `PREGUNTA_FILTRO`: desnudos, sexo, gore, violencia… Una persona con un plato en la mano está bien.
+- Si la marca: `moderacion=revision`, solo la ve su dueño y llega aviso a los admins de la app. Se revisa en Admin › Fotos: «Está bien, publicar» o «Borrar» (se le avisa y se borran las fotos de R2).
+- Si el modelo falla o tarda más de 20 s, la foto pasa (no se bloquea a nadie por un fallo).
+- En `falsa.js`, un plato llamado «prueba filtro» simula la parada.
+
+### Avisos nuevos (4.71.0)
+like, seguidor, deja_seguir (solo en perfiles públicos), solicitud_seguir, seguir_aceptado, por_aprobar, aprobada, no_aprobada, admin_grupo, moderacion, moderacion_borrada. Cada uno tiene categoría (`CATEGORIA` en el servidor) para poder apagarlo en Ajustes.
+
+### Visibilidad (hasta 4.70.0)
 - Al subir hay dos preguntas (4.66.0):
   - **¿Con qué grupo?** «Sin grupo» o uno de tus grupos. El grupo es quien la puntúa.
   - **¿Quién lo ve?** Con grupo: «Solo el grupo» o «Todo el mundo». Sin grupo: «Todo el mundo» o «Solo yo».
@@ -212,7 +263,7 @@ Se calcula en el móvil con las notas que ya llegan. Las notas a ciegas no cuent
 
 ## Probar sin servidor
 - `http://localhost:5198/?foodfalsa=1#food` entra como Manu.
-- Añade `&como=claudia` para ser Claudia, `&como=luis` para Luis, o `&como=nuevo` para alguien que acaba de entrar.
+- Añade `&como=claudia` para ser Claudia (cuenta privada en la base de prueba), `&como=luis` para Luis, o `&como=nuevo` para alguien que acaba de entrar.
 - Los datos se guardan en `localStorage` (`rfo_falsa_db`). Para empezar de cero, borra esa clave.
 - La simulación solo se carga en desarrollo y no va en la build. Compruébalo con `grep rfo_falsa_db dist/index.html`, que no debe encontrar nada.
 

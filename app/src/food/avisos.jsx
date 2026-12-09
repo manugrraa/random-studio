@@ -12,6 +12,7 @@ import React from "react";
 import { api, estadoPush, activarPush, quitarPush, esIphone, enPantallaInicio } from "./api";
 import { Avatar } from "./avatar";
 import { Boton, Entrada, Foto, Ic, ROJO, Seg, Vacio, Ventana } from "./ui";
+import { IconoGrupo } from "./icono";
 const { useState, useEffect } = React;
 
 export function hace(ts) {
@@ -42,6 +43,17 @@ function frase(a, us, comidas, grupos) {
     case "hecho_por": return <>{quien} dice que <b style={{ color: "#FACC15" }}>«{plato}» lo hiciste tú</b>. Si aceptas, sales en la foto.</>;
     case "hecho_por_si": return <>{quien} ha aceptado salir como quien hizo «{plato}».</>;
     case "hecho_por_no": return <>{quien} no ha querido salir en «{plato}». Se ha quitado la etiqueta.</>;
+    case "like": return <>A {quien} le gusta tu «{plato}».</>;
+    case "seguidor": return <>{quien} ha empezado a seguirte.</>;
+    case "deja_seguir": return <>{quien} ha dejado de seguirte.</>;
+    case "solicitud_seguir": return <>{quien} quiere seguirte.</>;
+    case "seguir_aceptado": return <>{quien} ha aceptado tu solicitud. Ya ves lo que sube.</>;
+    case "por_aprobar": return <>{quien} quiere publicar «{plato}» en {g}. <span style={{ color: ROJO, fontWeight: 700 }}>Apruébala o recházala.</span></>;
+    case "aprobada": return <>Han publicado tu «{plato}» en {g}.</>;
+    case "no_aprobada": return <>No han publicado «{plato}» en {g}. La tienes en tu perfil, archivada.</>;
+    case "admin_grupo": return <>{quien} te ha hecho administrador de {g}.</>;
+    case "moderacion": return <>El filtro de fotos ha parado «{plato}» de {quien}. <span style={{ color: ROJO, fontWeight: 700 }}>Revísala en Admin.</span></>;
+    case "moderacion_borrada": return <>Hemos quitado «{plato}»: no cumple las normas de la comunidad.</>;
     default: return <>{a.texto || "Aviso"}</>;
   }
 }
@@ -51,12 +63,12 @@ function frase(a, us, comidas, grupos) {
  *  - Por responder: lo que espera una respuesta, por apartados (te han etiquetado · te invitan a grupos · quieren
  *    entrar en tus grupos) y, al final, lo que has mandado tú y aún no han contestado (con «Cancelar»).
  *  - Avisos: el registro de lo que ha pasado, del más nuevo al más viejo, por días; con los avisos del móvil. */
-export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, yoId }) {
+export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, yoId, grupos, onAdmin }) {
   const [d, setD] = useState(null), [error, setError] = useState(""), [ocupado, setOcupado] = useState(""), [pest, setPest] = useState(null);
   const cargar = () => api("avisos").then(r => { setD(r); return r; }).catch(e => setError(e.message));
   useEffect(() => { cargar().then(r => {
     if (!r) return;
-    setPest(p => p || (porResponderDe(r, yoId).total ? "responder" : "avisos"));
+    setPest(p => p || (porResponderDe(r, yoId, grupos).total ? "responder" : "avisos"));
     if (r.avisos.some(a => !a.leido)) api("avisos_leidos").then(onCambio).catch(() => {});
   }); }, []);
   const hacer = async (clave, fn) => {
@@ -66,12 +78,16 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
   };
   const solicitud = (sid, si) => hacer(sid, () => api("solicitud_responder", { sid, si }));
   const etiqueta = (cid, si) => hacer(cid, () => api("hecho_por_responder", { id: cid, si }));
+  const seguidor = (id, si) => hacer("s" + id, () => api("seguir_responder", { id, si }));
+  const aprobar = (cid, si) => hacer("a" + cid, () => api("grupo_aprobar", { id: cid, si }));
   const ir = (a) => {
+    if (a.tipo === "moderacion" && onAdmin) return onAdmin();
+    if (["seguidor", "deja_seguir", "solicitud_seguir", "seguir_aceptado"].includes(a.tipo) && a.de_id) return onPerfil(a.de_id);
     if (a.comida_id && d.comidas[a.comida_id]) return onComida(a.comida_id);
     if (a.grupo_id && ["unido", "aceptado", "solicitud", "invitacion"].includes(a.tipo)) return onGrupo(a.grupo_id);
     if (a.de_id) return onPerfil(a.de_id);
   };
-  const p = d ? porResponderDe(d, yoId) : null;
+  const p = d ? porResponderDe(d, yoId, grupos) : null;
   const gi = (d && d.grupos_info) || {}, us = (d && d.usuarios) || {};
   const nombreGrupo = (s) => (s.grupo && s.grupo.nombre) || (gi[s.grupo_id] && gi[s.grupo_id].nombre) || "un grupo";
   const colorGrupo = (s) => (s.grupo && s.grupo.color) || (gi[s.grupo_id] && gi[s.grupo_id].color) || ROJO;
@@ -81,6 +97,16 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
     {!d ? <span style={{ fontSize: 13, color: "var(--text-3)" }}>Cargando…</span>
       : pest === "responder" ? <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         {!p.total && !p.enviadas && <Vacio icono="invitar" texto="No tienes nada por responder. Aquí saldrán las invitaciones a grupos, quien quiera entrar en los tuyos y los platos en los que te pongan como «Hecho por»." />}
+        {p.seguir.length > 0 && <Apartado titulo="Quieren seguirte" ayuda="Tu cuenta es privada: si aceptas, verán lo que subes.">
+          {p.seguir.map(x => <Fila key={x.id} izq={<Avatar u={us[x.id]} tam={36} onClick={() => onPerfil(x.id)} />}
+            texto={<><b style={{ color: "var(--text)" }}>{nom(us[x.id])}</b>{us[x.id] && us[x.id].usuario ? " (@" + us[x.id].usuario + ")" : ""} quiere seguirte.</>}
+            botones={<><Boton peque tipo="rojo" disabled={ocupado === "s" + x.id} onClick={() => seguidor(x.id, true)}>Aceptar</Boton><Boton peque disabled={ocupado === "s" + x.id} onClick={() => seguidor(x.id, false)}>Rechazar</Boton></>} />)}
+        </Apartado>}
+        {p.porAprobar.length > 0 && <Apartado titulo="Por aprobar en tus grupos" ayuda="Eres administrador: decide si se publica. Si no, vuelve a quien la subió, archivada.">
+          {p.porAprobar.map(c => <Fila key={c.id} color={(gi[c.grupo_id] || {}).color} izq={<FotoPlato c={c} onClick={() => onComida(c.id)} />}
+            texto={<><b style={{ color: "var(--text)" }}>{nom(us[c.usuario_id])}</b> quiere publicar <b style={{ color: "var(--text)" }}>«{c.plato}»</b> en <b style={{ color: "var(--text)" }}>{(gi[c.grupo_id] || {}).nombre || "tu grupo"}</b>.</>}
+            botones={<><Boton peque tipo="rojo" disabled={ocupado === "a" + c.id} onClick={() => aprobar(c.id, true)}>Publicar</Boton><Boton peque disabled={ocupado === "a" + c.id} onClick={() => aprobar(c.id, false)}>No publicar</Boton></>} />)}
+        </Apartado>}
         {p.etiquetas.length > 0 && <Apartado titulo="Dicen que lo hiciste tú" ayuda="Si aceptas, sales en la foto como «Hecho por» y en tu perfil. Si no, se quita.">
           {p.etiquetas.map(c => <Fila key={c.id} izq={<FotoPlato c={c} onClick={() => onComida(c.id)} />}
             texto={<><b style={{ color: "var(--text)" }}>{nom(us[c.usuario_id])}</b> dice que <b style={{ color: "#FACC15" }}>«{c.plato}»</b> lo hiciste tú.</>}
@@ -91,7 +117,7 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
             texto={<><b style={{ color: "var(--text)" }}>{nom(us[s.de_id])}</b> te invita a <b style={{ color: "var(--text)" }}>{nombreGrupo(s)}</b>.</>}
             botones={<><Boton peque tipo="rojo" disabled={ocupado === s.id} onClick={() => solicitud(s.id, true)}>Aceptar</Boton><Boton peque disabled={ocupado === s.id} onClick={() => solicitud(s.id, false)}>Rechazar</Boton></>} />)}
         </Apartado>}
-        {p.quieren.length > 0 && <Apartado titulo="Quieren entrar en tus grupos" ayuda="Lo puede aceptar cualquiera del grupo.">
+        {p.quieren.length > 0 && <Apartado titulo="Quieren entrar en tus grupos" ayuda="Los aceptan los administradores del grupo (o todos, si el grupo lo permite).">
           {p.quieren.map(s => <Fila key={s.id} color={colorGrupo(s)} izq={<Avatar u={us[s.usuario_id]} tam={36} onClick={() => onPerfil(s.usuario_id)} />}
             texto={<><b style={{ color: "var(--text)" }}>{nom(us[s.usuario_id])}</b> quiere entrar en <b style={{ color: "var(--text)" }}>{nombreGrupo(s)}</b>.</>}
             botones={<><Boton peque tipo="rojo" disabled={ocupado === s.id} onClick={() => solicitud(s.id, true)}>Aceptar</Boton><Boton peque disabled={ocupado === s.id} onClick={() => solicitud(s.id, false)}>No</Boton></>} />)}
@@ -128,15 +154,19 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
 }
 
 /** Lo que espera respuesta (el mismo cálculo para el número de la campana). */
-export function porResponderDe(d, yoId) {
+export function porResponderDe(d, yoId, grupos) {
   const ss = d.solicitudes || [];
   const invitaciones = ss.filter(s => s.tipo === "invitacion" && s.usuario_id === yoId);
-  const quieren = ss.filter(s => s.tipo === "solicitud" && s.usuario_id !== yoId);
+  // (9-12) las solicitudes de entrar, solo a quien puede aceptarlas (admins, o todos si el grupo lo permite)
+  const puedeAceptar = (gid) => { const g = (grupos || d.grupos || []).find(x => x.id === gid); return !g || !g.permisos || g.permisos.aceptar === "todos" || g.creado_por === yoId || (g.admins || []).includes(yoId); };
+  const quieren = ss.filter(s => s.tipo === "solicitud" && s.usuario_id !== yoId && puedeAceptar(s.grupo_id));
+  const seguir = d.seguir || [], porAprobar = d.por_aprobar && Array.isArray(d.por_aprobar) ? d.por_aprobar : [];
+  const extra = Array.isArray(d.seguir) ? seguir.length + porAprobar.length : (d.seguir_pendientes || 0) + (typeof d.por_aprobar === "number" ? d.por_aprobar : 0);
   const pedidas = ss.filter(s => s.tipo === "solicitud" && s.usuario_id === yoId);
   const invitados = ss.filter(s => s.tipo === "invitacion" && s.usuario_id !== yoId && s.de_id === yoId);
   const etiquetas = d.etiquetas || [], etiquetadas = d.etiquetas_enviadas || [];
-  return { invitaciones, quieren, pedidas, invitados, etiquetas, etiquetadas,
-    total: invitaciones.length + quieren.length + etiquetas.length, enviadas: pedidas.length + invitados.length + etiquetadas.length };
+  return { invitaciones, quieren, pedidas, invitados, etiquetas, etiquetadas, seguir, porAprobar,
+    total: invitaciones.length + quieren.length + etiquetas.length + extra, enviadas: pedidas.length + invitados.length + etiquetadas.length };
 }
 function Apartado({ titulo, ayuda, children }) {
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -208,17 +238,19 @@ export function DescubrirGrupos({ onCambio }) {
     <div style={{ position: "relative" }}><span style={{ position: "absolute", left: 11, top: 13, color: "var(--text-3)" }}><Ic n="buscar" tam={18} /></span>
       <Entrada value={q} placeholder="Buscar un grupo" onChange={e => setQ(e.target.value)} style={{ paddingLeft: 38 }} /></div>
     {r && !gs.length && <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{q ? "Ningún grupo con ese nombre." : "No hay más grupos abiertos por ahora."}</span>}
-    {gs.map(g => <div key={g.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", borderLeft: "5px solid " + (g.color || ROJO) }}>
+    {gs.map(g => <div key={g.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
+      <IconoGrupo g={g} usuarios={r.usuarios} tam={44} />
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
         <b style={{ fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.nombre}</b>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ display: "flex" }}>{g.miembros.slice(0, 5).map((id, i) => <Avatar key={id} u={r.usuarios[id]} tam={24} style={{ marginLeft: i ? -7 : 0, border: "2px solid var(--card)" }} />)}</span>
-          <span style={{ fontSize: 12, color: "var(--text-3)", display: "inline-flex", alignItems: "center", gap: 4 }}><Ic n={g.publico ? "mundo" : "candado"} tam={12} />{g.publico ? "Público" : "Privado"} · {g.miembros.length} {g.miembros.length === 1 ? "persona" : "personas"}</span>
+          <span style={{ fontSize: 12, color: "var(--text-3)", display: "inline-flex", alignItems: "center", gap: 4 }}><Ic n={g.visible === "publico" ? "mundo" : "candado"} tam={12} />{g.visible === "publico" ? "Público" : "Privado"} · {g.acceso === "abierto" ? "Abierto" : g.acceso === "invitacion" ? "Solo invitación" : "Con solicitud"} · {g.miembros.length} {g.miembros.length === 1 ? "persona" : "personas"}</span>
         </div>
       </div>
       {g.invitado ? <Boton peque tipo="rojo" disabled={ocupado === g.id} onClick={() => pedir(g)}>Aceptar invitación</Boton>
         : g.pedida ? <Boton peque tipo="nada" disabled={ocupado === g.id} onClick={() => cancelar(g)}>Pedida · Cancelar</Boton>
-        : <Boton peque tipo={g.publico ? "rojo" : "normal"} disabled={ocupado === g.id} onClick={() => pedir(g)}>{g.publico ? "Unirme" : "Pedir entrar"}</Boton>}
+        : g.acceso === "invitacion" ? <span style={{ fontSize: 12, color: "var(--text-3)", textAlign: "right", maxWidth: 90 }}>Solo por invitación</span>
+        : <Boton peque tipo={g.acceso === "abierto" ? "rojo" : "normal"} disabled={ocupado === g.id} onClick={() => pedir(g)}>{g.acceso === "abierto" ? "Unirme" : "Pedir entrar"}</Boton>}
     </div>)}
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </div>;

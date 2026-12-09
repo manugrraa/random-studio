@@ -153,9 +153,12 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   // (9-12) él: «aunque se suba en el grupo, se debe poder elegir que esa foto la vea todo el mundo y la nota que le
   // hemos dado entre los dos… pero nadie más puede opinar a no ser que esté en el grupo». Dos preguntas aparte:
   // de qué grupo es (el grupo la puntúa) y quién la ve (solo el grupo o todos). Sin grupo: todos o solo yo.
-  const [visibilidad, setVis] = useState((comida && comida.visibilidad) || (grupos.length ? "grupo" : "todos"));
-  const [grupo, setGrupoSel] = useState(comida ? (comida.visibilidad === "yo" ? "" : comida.grupo_id || "") : ((grupos.find(g => g.id === ultimoGrupo) || grupos[0] || {}).id || ""));
-  const setGrupo = (g) => { setGrupoSel(g); setVis(v => g ? (v === "yo" ? "grupo" : v) : (v === "grupo" ? "todos" : v)); };
+  // (9-12) ya no se elige quién lo ve foto a foto: él: «grupo público: todas sus fotos son públicas; grupo privado:
+  // privadas… perfil público: todas tus fotos públicas; privado: solo tus seguidores». Lo decide el grupo o tu perfil.
+  const puedoPublicar = (g) => !g.permisos || g.permisos.publicar !== "admins" || (g.admins || []).includes(yo.id) || g.creado_por === yo.id;
+  const conAprobacion = (g) => g && g.permisos && g.permisos.publicar === "aprobacion" && !(g.admins || []).includes(yo.id) && g.creado_por !== yo.id;
+  const [grupo, setGrupo] = useState(comida ? (comida.grupo_id || "") : ((grupos.filter(puedoPublicar).find(g => g.id === ultimoGrupo) || grupos.filter(puedoPublicar)[0] || {}).id || ""));
+  const [sinComentarios, setSinComentarios] = useState(!!(comida && comida.sin_comentarios));
   const [hechoPor, setHechoPor] = useState(() => comida && comida.hecho_por_id ? { id: comida.hecho_por_id } : comida && comida.hecho_por_nombre ? { nombre: comida.hecho_por_nombre } : null);
   const [cr, setCr] = useState(crInicial);
   const [conNota, setConNota] = useState(!editar);
@@ -175,8 +178,7 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
     setError("");
     if (!fotos.length) return setError("Falta la foto");
     if (!plato.trim()) return setError("Escribe qué es (el plato)");
-    if (visibilidad === "grupo" && !grupo) return setError("Elige el grupo (o crea uno en Grupos)");
-    const grupoFinal = visibilidad === "yo" ? null : grupo || null;
+    const grupoFinal = grupo || null;
     try {
       const listas = [];
       for (let i = 0; i < fotos.length; i++) {
@@ -185,11 +187,13 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         else listas.push({ id: f.id, w: f.w, h: f.h });
       }
       setOcupado("Guardando…");
-      const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas, texto, visibilidad, grupo_id: grupoFinal, fotos: listas,
+      const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas, texto, grupo_id: grupoFinal, sin_comentarios: sinComentarios, fotos: listas,
         hecho_por: tipo === "casa" && hechoPor ? hechoPor : null,
         mi_nota: conNota ? { criterios: cr, repetir } : undefined, idea_id: !editar && idea ? idea.id : undefined });
       if (r.quitadas && r.quitadas.length) borrarFotos(r.quitadas);
       try { if (grupoFinal) localStorage.setItem("rfo_grupo", grupoFinal); } catch (e) {}
+      if (r.en_revision) window.alert("El filtro de fotos ha parado esta foto. Un administrador la revisará; mientras, solo la ves tú.");
+      else if (r.aprobada === false) window.alert("Enviada. En este grupo, un administrador la aprueba antes de que se publique.");
       onHecho(r.id);
     } catch (e) { setError(e.message || String(e)); setOcupado(""); }
   };
@@ -227,20 +231,16 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         <Boton peque disabled={!nueva.trim()} onClick={() => { setEtiquetas(x => [...new Set([...x, nueva.trim().toLowerCase()])].slice(0, 8)); setNueva(""); }}>Añadir</Boton></div>
     </Campo>
     <Campo etiqueta={tipo === "casa" ? "Receta o notas (opcional)" : "Notas (opcional)"}><textarea value={texto} maxLength={1500} rows={3} onChange={e => setTexto(e.target.value)} placeholder={tipo === "casa" ? "Ingredientes, pasos, lo que cambiaríais…" : "Lo que pedisteis, el servicio…"} style={{ ...estiloInput, resize: "vertical" }} /></Campo>
-    <Campo etiqueta="¿Con qué grupo?">
-      {grupos.length
-        ? <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <Chip on={!grupo} onClick={() => setGrupo("")}>Sin grupo</Chip>
-            {grupos.map(g => <Chip key={g.id} on={grupo === g.id} color={g.color || ROJO} onClick={() => setGrupo(g.id)}>{g.nombre}</Chip>)}</div>
-        : <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Aún no tienes grupos (se crean en la pestaña Grupos).</span>}
+    <Campo etiqueta="¿Dónde la subes?">
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <Chip on={!grupo} onClick={() => setGrupo("")}>Mi perfil</Chip>
+        {grupos.map(g => <Chip key={g.id} on={grupo === g.id} color={g.color || ROJO} onClick={() => puedoPublicar(g) ? setGrupo(g.id) : setError("En «" + g.nombre + "» solo publican los administradores")}>{g.nombre}</Chip>)}</div>
+      <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-3)", lineHeight: 1.45, display: "flex", gap: 6 }}><Ic n={(grupo ? (grupos.find(g => g.id === grupo) || {}).visible === "publico" : !yo.privado) ? "mundo" : "candado"} tam={14} />
+        <span>{grupo ? ((grupos.find(g => g.id === grupo) || {}).visible === "publico" ? "Grupo público: la ve todo el mundo. La puntúa el grupo; los demás pueden dar me gusta y comentar." : "Grupo privado: solo la ve el grupo. Cada uno pone su nota y sale la media.")
+          : yo.privado ? "Tu perfil es privado: la ven tus seguidores." : "Tu perfil es público: la ve todo el mundo."}
+        {conAprobacion(grupos.find(g => g.id === grupo)) ? " Antes la aprueba un administrador del grupo." : ""}</span></span>
     </Campo>
-    <Campo etiqueta="¿Quién lo ve?">
-      <Seg opciones={grupo ? [{ id: "grupo", nombre: "Solo el grupo", icono: "grupos" }, { id: "todos", nombre: "Todo el mundo", icono: "mundo" }]
-        : [{ id: "todos", nombre: "Todo el mundo", icono: "mundo" }, { id: "yo", nombre: "Solo yo", icono: "candado" }]} valor={visibilidad} onCambio={setVis} />
-      <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-3)", lineHeight: 1.45 }}>{grupo
-        ? (visibilidad === "todos" ? "Lo ve todo el mundo, con la nota del grupo. Solo el grupo puede puntuarlo; los demás pueden dar me gusta y comentar." : "Solo lo ve el grupo. Cada uno pone su nota y sale la media.")
-        : (visibilidad === "todos" ? "Lo ve toda la gente de RandomFood." : "Solo lo ves tú.")}</span>
-    </Campo>
+    <Chip on={sinComentarios} icono="comentario" onClick={() => setSinComentarios(!sinComentarios)}>{sinComentarios ? "Comentarios desactivados" : "Desactivar comentarios"}</Chip>
     {!editar && <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 4, borderTop: "1px solid var(--border)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, paddingTop: 10 }}>
         <b style={{ fontSize: 16, flex: 1 }}>Tu nota</b>
