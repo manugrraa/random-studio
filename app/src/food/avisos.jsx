@@ -2,17 +2,16 @@
  * grupo sube una foto… cuando haya que puntuar nota… activar las notificaciones para cuando Claudia suba fotos… no puedas
  * meter a la gente en un grupo sin permiso: solicitud de unión y te la tienen que aceptar, o del revés… grupos públicos o
  * privados… permitir solicitudes o no».
- *  - PanelAvisos: la campana de arriba. Lo último que te ha pasado (60), con «Aceptar / Rechazar» en invitaciones y
- *    solicitudes que siguen pendientes. Al abrirla, todo queda leído.
+ *  - PanelAvisos: la campana de arriba, con dos pestañas: «Por responder» (todo lo que espera respuesta, por apartados)
+ *    y «Avisos» (el registro, por días). Al abrirla, todo queda leído.
  *  - TarjetaPush: activar los avisos en este móvil (push), probarlos y quitarlos.
- *  - Invitaciones: en Grupos, las que te han hecho y lo que has pedido tú.
  *  - DescubrirGrupos: los grupos públicos (entras sin esperar) y los privados que admiten solicitudes.
- *  - EtiquetasPendientes (9-12): en Inicio, los platos en los que te han puesto como «Hecho por» y aún no has
- *    aceptado. Él: «Claudia tiene que aceptar aparecer en esa publicación… primero tiene que aceptarse y luego ya sale». */
+ *  Las etiquetas «hecho por» también se aceptan aquí. Él: «Claudia tiene que aceptar aparecer en esa publicación… primero
+ *  tiene que aceptarse y luego ya sale». Y: «que los avisos y solicitudes salgan en un registro… algo más ordenado». */
 import React from "react";
 import { api, estadoPush, activarPush, quitarPush, esIphone, enPantallaInicio } from "./api";
 import { Avatar } from "./avatar";
-import { Boton, Entrada, Foto, Ic, ROJO, Vacio, Ventana } from "./ui";
+import { Boton, Entrada, Foto, Ic, ROJO, Seg, Vacio, Ventana } from "./ui";
 const { useState, useEffect } = React;
 
 export function hace(ts) {
@@ -47,49 +46,129 @@ function frase(a, us, comidas, grupos) {
   }
 }
 
-export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio }) {
-  const [d, setD] = useState(null), [error, setError] = useState(""), [ocupado, setOcupado] = useState("");
+/** (9-12) Él: «que los avisos y solicitudes salgan en un registro… algo más ordenado», no amontonados en Inicio.
+ *  La campana tiene dos pestañas:
+ *  - Por responder: lo que espera una respuesta, por apartados (te han etiquetado · te invitan a grupos · quieren
+ *    entrar en tus grupos) y, al final, lo que has mandado tú y aún no han contestado (con «Cancelar»).
+ *  - Avisos: el registro de lo que ha pasado, del más nuevo al más viejo, por días; con los avisos del móvil. */
+export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, yoId }) {
+  const [d, setD] = useState(null), [error, setError] = useState(""), [ocupado, setOcupado] = useState(""), [pest, setPest] = useState(null);
   const cargar = () => api("avisos").then(r => { setD(r); return r; }).catch(e => setError(e.message));
-  useEffect(() => { cargar().then(r => { if (r && r.avisos.some(a => !a.leido)) api("avisos_leidos").then(onCambio).catch(() => {}); }); }, []);
-  const responder = async (sid, si) => {
-    setOcupado(sid); setError("");
-    try { await api("solicitud_responder", { sid, si }); await cargar(); onCambio(); } catch (e) { setError(e.message); }
+  useEffect(() => { cargar().then(r => {
+    if (!r) return;
+    setPest(p => p || (porResponderDe(r, yoId).total ? "responder" : "avisos"));
+    if (r.avisos.some(a => !a.leido)) api("avisos_leidos").then(onCambio).catch(() => {});
+  }); }, []);
+  const hacer = async (clave, fn) => {
+    setOcupado(clave); setError("");
+    try { await fn(); await cargar(); onCambio(); } catch (e) { setError(e.message); }
     setOcupado("");
   };
-  const pendiente = (sid) => d && d.solicitudes.find(s => s.id === sid);
-  const etiqueta = async (cid, si) => {
-    setOcupado(cid); setError("");
-    try { await api("hecho_por_responder", { id: cid, si }); await cargar(); onCambio(); } catch (e) { setError(e.message); }
-    setOcupado("");
-  };
+  const solicitud = (sid, si) => hacer(sid, () => api("solicitud_responder", { sid, si }));
+  const etiqueta = (cid, si) => hacer(cid, () => api("hecho_por_responder", { id: cid, si }));
   const ir = (a) => {
     if (a.comida_id && d.comidas[a.comida_id]) return onComida(a.comida_id);
-    if (a.grupo_id && ["unido", "aceptado", "solicitud"].includes(a.tipo)) return onGrupo(a.grupo_id);
+    if (a.grupo_id && ["unido", "aceptado", "solicitud", "invitacion"].includes(a.tipo)) return onGrupo(a.grupo_id);
     if (a.de_id) return onPerfil(a.de_id);
   };
+  const p = d ? porResponderDe(d, yoId) : null;
+  const gi = (d && d.grupos_info) || {}, us = (d && d.usuarios) || {};
+  const nombreGrupo = (s) => (s.grupo && s.grupo.nombre) || (gi[s.grupo_id] && gi[s.grupo_id].nombre) || "un grupo";
+  const colorGrupo = (s) => (s.grupo && s.grupo.color) || (gi[s.grupo_id] && gi[s.grupo_id].color) || ROJO;
   return <Ventana titulo="Avisos" onCerrar={onCerrar} ancho={560}>
-    <TarjetaPush />
+    <Seg opciones={[{ id: "responder", nombre: "Por responder" + (p && p.total ? " · " + p.total : ""), icono: "invitar" }, { id: "avisos", nombre: "Avisos", icono: "campana" }]} valor={pest || "avisos"} onCambio={setPest} />
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
     {!d ? <span style={{ fontSize: 13, color: "var(--text-3)" }}>Cargando…</span>
-      : !d.avisos.length ? <Vacio icono="campana" texto="Aún no tienes avisos. Aquí saldrá cuando alguien de tus grupos suba algo, te toque poner nota, te inviten a un grupo o te comenten." />
-      : <div style={{ display: "flex", flexDirection: "column" }}>
-        {d.avisos.map(a => { const s = a.solicitud_id && pendiente(a.solicitud_id), c = a.comida_id && d.comidas[a.comida_id];
-          return <div key={a.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 4px", borderBottom: "1px solid var(--border)", background: a.leido ? "transparent" : "rgba(255,77,61,.06)" }}>
-            <Avatar u={d.usuarios[a.de_id]} tam={38} onClick={() => a.de_id && onPerfil(a.de_id)} />
-            <div onClick={() => ir(a)} style={{ flex: 1, minWidth: 0, cursor: "pointer", display: "flex", flexDirection: "column", gap: 6 }}>
-              <span style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--text-2)", overflowWrap: "anywhere" }}>{frase(a, d.usuarios, d.comidas, d.grupos_info)} <span style={{ color: "var(--text-3)", fontSize: 12 }}>· {hace(a.creado)}</span></span>
-              {s && <div style={{ display: "flex", gap: 8 }} onClick={e => e.stopPropagation()}>
-                <Boton peque tipo="rojo" disabled={ocupado === s.id} onClick={() => responder(s.id, true)}>Aceptar</Boton>
-                <Boton peque disabled={ocupado === s.id} onClick={() => responder(s.id, false)}>Rechazar</Boton></div>}
-              {!s && (a.tipo === "invitacion" || a.tipo === "solicitud") && <span style={{ fontSize: 12, color: "var(--text-3)" }}>Ya respondida</span>}
-              {a.tipo === "hecho_por" && c && c.etiqueta_pendiente && <div style={{ display: "flex", gap: 8 }} onClick={e => e.stopPropagation()}>
-                <Boton peque tipo="rojo" disabled={ocupado === a.comida_id} onClick={() => etiqueta(a.comida_id, true)}>Aceptar</Boton>
-                <Boton peque disabled={ocupado === a.comida_id} onClick={() => etiqueta(a.comida_id, false)}>No salir</Boton></div>}
-            </div>
-            {c && c.foto && <Foto foto={c.foto} peque style={{ width: 44, height: 44, borderRadius: 8, flex: "none" }} />}
-          </div>; })}
+      : pest === "responder" ? <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        {!p.total && !p.enviadas && <Vacio icono="invitar" texto="No tienes nada por responder. Aquí saldrán las invitaciones a grupos, quien quiera entrar en los tuyos y los platos en los que te pongan como «Hecho por»." />}
+        {p.etiquetas.length > 0 && <Apartado titulo="Dicen que lo hiciste tú" ayuda="Si aceptas, sales en la foto como «Hecho por» y en tu perfil. Si no, se quita.">
+          {p.etiquetas.map(c => <Fila key={c.id} izq={<FotoPlato c={c} onClick={() => onComida(c.id)} />}
+            texto={<><b style={{ color: "var(--text)" }}>{nom(us[c.usuario_id])}</b> dice que <b style={{ color: "#FACC15" }}>«{c.plato}»</b> lo hiciste tú.</>}
+            botones={<><Boton peque tipo="rojo" disabled={ocupado === c.id} onClick={() => etiqueta(c.id, true)}>Aceptar</Boton><Boton peque disabled={ocupado === c.id} onClick={() => etiqueta(c.id, false)}>No salir</Boton></>} />)}
+        </Apartado>}
+        {p.invitaciones.length > 0 && <Apartado titulo="Te invitan a un grupo">
+          {p.invitaciones.map(s => <Fila key={s.id} color={colorGrupo(s)} izq={<Avatar u={us[s.de_id]} tam={36} onClick={() => onPerfil(s.de_id)} />}
+            texto={<><b style={{ color: "var(--text)" }}>{nom(us[s.de_id])}</b> te invita a <b style={{ color: "var(--text)" }}>{nombreGrupo(s)}</b>.</>}
+            botones={<><Boton peque tipo="rojo" disabled={ocupado === s.id} onClick={() => solicitud(s.id, true)}>Aceptar</Boton><Boton peque disabled={ocupado === s.id} onClick={() => solicitud(s.id, false)}>Rechazar</Boton></>} />)}
+        </Apartado>}
+        {p.quieren.length > 0 && <Apartado titulo="Quieren entrar en tus grupos" ayuda="Lo puede aceptar cualquiera del grupo.">
+          {p.quieren.map(s => <Fila key={s.id} color={colorGrupo(s)} izq={<Avatar u={us[s.usuario_id]} tam={36} onClick={() => onPerfil(s.usuario_id)} />}
+            texto={<><b style={{ color: "var(--text)" }}>{nom(us[s.usuario_id])}</b> quiere entrar en <b style={{ color: "var(--text)" }}>{nombreGrupo(s)}</b>.</>}
+            botones={<><Boton peque tipo="rojo" disabled={ocupado === s.id} onClick={() => solicitud(s.id, true)}>Aceptar</Boton><Boton peque disabled={ocupado === s.id} onClick={() => solicitud(s.id, false)}>No</Boton></>} />)}
+        </Apartado>}
+        {p.enviadas > 0 && <Apartado titulo="Lo que has mandado tú" ayuda="Esperando a que contesten.">
+          {p.pedidas.map(s => <Fila key={s.id} color={colorGrupo(s)} izq={<Ic n="grupos" tam={22} color="var(--text-3)" />}
+            texto={<>Has pedido entrar en <b style={{ color: "var(--text)" }}>{nombreGrupo(s)}</b>.</>}
+            botones={<Boton peque tipo="nada" disabled={ocupado === s.id} onClick={() => solicitud(s.id, false)}>Cancelar</Boton>} />)}
+          {p.invitados.map(s => <Fila key={s.id} color={colorGrupo(s)} izq={<Avatar u={us[s.usuario_id]} tam={36} onClick={() => onPerfil(s.usuario_id)} />}
+            texto={<>Invitación a <b style={{ color: "var(--text)" }}>{nom(us[s.usuario_id])}</b> para <b style={{ color: "var(--text)" }}>{nombreGrupo(s)}</b>.</>}
+            botones={<Boton peque tipo="nada" disabled={ocupado === s.id} onClick={() => solicitud(s.id, false)}>Cancelar</Boton>} />)}
+          {p.etiquetadas.map(c => <Fila key={c.id} izq={<FotoPlato c={c} onClick={() => onComida(c.id)} />}
+            texto={<>«{c.plato}»: falta que <b style={{ color: "var(--text)" }}>{nom(us[c.hecho_por_id])}</b> acepte salir como quien lo hizo.</>} />)}
+        </Apartado>}
+      </div>
+      : <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <TarjetaPush />
+        {!d.avisos.length ? <Vacio icono="campana" texto="Aún no tienes avisos. Aquí saldrá cuando alguien de tus grupos suba algo, te toque poner nota, te inviten a un grupo o te comenten." />
+          : porDias(d.avisos).map(([dia, lista]) => <div key={dia} style={{ display: "flex", flexDirection: "column" }}>
+            <b style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".04em", padding: "4px 4px 2px" }}>{dia}</b>
+            {lista.map(a => { const c = a.comida_id && d.comidas[a.comida_id];
+              const espera = (a.solicitud_id && d.solicitudes.some(s => s.id === a.solicitud_id)) || (a.tipo === "hecho_por" && c && c.etiqueta_pendiente);
+              return <div key={a.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 4px", borderBottom: "1px solid var(--border)", background: a.leido ? "transparent" : "rgba(255,77,61,.06)" }}>
+                <Avatar u={us[a.de_id]} tam={36} onClick={() => a.de_id && onPerfil(a.de_id)} />
+                <div onClick={() => ir(a)} style={{ flex: 1, minWidth: 0, cursor: "pointer", display: "flex", flexDirection: "column", gap: 4 }}>
+                  <span style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--text-2)", overflowWrap: "anywhere" }}>{frase(a, us, d.comidas, gi)} <span style={{ color: "var(--text-3)", fontSize: 12 }}>· {hace(a.creado)}</span></span>
+                  {espera && <button type="button" onClick={e => { e.stopPropagation(); setPest("responder"); }} style={{ alignSelf: "flex-start", fontSize: 12.5, fontWeight: 800, color: ROJO, padding: "2px 0" }}>Responder en «Por responder»</button>}
+                </div>
+                {c && c.foto && <Foto foto={c.foto} peque style={{ width: 44, height: 44, borderRadius: 8, flex: "none" }} />}
+              </div>; })}
+          </div>)}
       </div>}
   </Ventana>;
+}
+
+/** Lo que espera respuesta (el mismo cálculo para el número de la campana). */
+export function porResponderDe(d, yoId) {
+  const ss = d.solicitudes || [];
+  const invitaciones = ss.filter(s => s.tipo === "invitacion" && s.usuario_id === yoId);
+  const quieren = ss.filter(s => s.tipo === "solicitud" && s.usuario_id !== yoId);
+  const pedidas = ss.filter(s => s.tipo === "solicitud" && s.usuario_id === yoId);
+  const invitados = ss.filter(s => s.tipo === "invitacion" && s.usuario_id !== yoId && s.de_id === yoId);
+  const etiquetas = d.etiquetas || [], etiquetadas = d.etiquetas_enviadas || [];
+  return { invitaciones, quieren, pedidas, invitados, etiquetas, etiquetadas,
+    total: invitaciones.length + quieren.length + etiquetas.length, enviadas: pedidas.length + invitados.length + etiquetadas.length };
+}
+function Apartado({ titulo, ayuda, children }) {
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div><b style={{ fontSize: 14.5 }}>{titulo}</b>{ayuda && <div style={{ fontSize: 12, color: "var(--text-3)", lineHeight: 1.4 }}>{ayuda}</div>}</div>
+    {children}
+  </div>;
+}
+function Fila({ izq, texto, botones, color }) {
+  return <div style={{ display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", ...(color ? { borderLeft: "5px solid " + color } : {}) }}>
+    {izq}
+    <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+      <span style={{ fontSize: 13.5, lineHeight: 1.4, color: "var(--text-2)", overflowWrap: "anywhere" }}>{texto}</span>
+      {botones && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{botones}</div>}
+    </div>
+  </div>;
+}
+function FotoPlato({ c, onClick }) {
+  return <button type="button" onClick={onClick} aria-label={c.plato} style={{ padding: 0, flex: "none", width: 48, height: 48, borderRadius: 10, overflow: "hidden" }}>
+    {c.foto ? <Foto foto={c.foto} peque style={{ width: 48, height: 48 }} /> : <Ic n="olla" tam={22} color="#FACC15" />}</button>;
+}
+/** Los avisos agrupados por día: Hoy, Ayer, y luego la fecha. */
+function porDias(avisos) {
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const grupos = [];
+  for (const a of [...avisos].sort((x, y) => Date.parse(y.creado) - Date.parse(x.creado))) {
+    const f = new Date(a.creado); f.setHours(0, 0, 0, 0);
+    const dias = Math.round((hoy - f) / 86400000);
+    const dia = dias <= 0 ? "Hoy" : dias === 1 ? "Ayer" : dias < 7 ? f.toLocaleDateString("es-ES", { weekday: "long" }) : f.toLocaleDateString("es-ES", { day: "numeric", month: "long" });
+    const g = grupos.find(x => x[0] === dia);
+    if (g) g[1].push(a); else grupos.push([dia, [a]]);
+  }
+  return grupos;
 }
 
 /** Activar los avisos en este móvil. */
@@ -117,30 +196,7 @@ export function TarjetaPush() {
   </div>;
 }
 
-/** En Grupos: las invitaciones que te han hecho y las solicitudes que has mandado tú. */
-export function Invitaciones({ solicitudes, usuarios, yoId, onCambio, onPerfil }) {
-  const [ocupado, setOcupado] = useState(""), [error, setError] = useState("");
-  const mias = solicitudes.filter(s => s.usuario_id === yoId);
-  if (!mias.length) return null;
-  const responder = async (s, si) => { setOcupado(s.id); setError(""); try { await api("solicitud_responder", { sid: s.id, si }); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
-  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-    {mias.map(s => { const g = s.grupo || {};
-      return <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 14, background: s.tipo === "invitacion" ? "rgba(255,77,61,.08)" : "var(--card)", border: "1px solid " + (s.tipo === "invitacion" ? "rgba(255,77,61,.4)" : "var(--border)"), borderLeft: "5px solid " + (g.color || ROJO) }}>
-        {s.tipo === "invitacion" && <Avatar u={usuarios[s.de_id]} tam={34} onClick={() => onPerfil(s.de_id)} />}
-        <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.4, color: "var(--text-2)" }}>
-          {s.tipo === "invitacion" ? <><b style={{ color: "var(--text)" }}>{nom(usuarios[s.de_id])}</b> te invita a <b style={{ color: "var(--text)" }}>{g.nombre || "un grupo"}</b></>
-            : <>Has pedido entrar en <b style={{ color: "var(--text)" }}>{g.nombre || "un grupo"}</b>. Falta que alguien de dentro te acepte.</>}
-        </div>
-        {s.tipo === "invitacion" ? <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <Boton peque tipo="rojo" disabled={ocupado === s.id} onClick={() => responder(s, true)}>Aceptar</Boton>
-          <Boton peque disabled={ocupado === s.id} onClick={() => responder(s, false)}>Rechazar</Boton></div>
-          : <Boton peque tipo="nada" disabled={ocupado === s.id} onClick={() => responder(s, false)}>Cancelar</Boton>}
-      </div>; })}
-    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
-  </div>;
-}
-
-/** Descubrir grupos: públicos (entras sin esperar) y privados que admiten solicitudes (las acepta alguien de dentro). */
+/** Grupos para descubrir: los públicos (entras sin esperar) y los privados que admiten solicitudes. */
 export function DescubrirGrupos({ onCambio }) {
   const [q, setQ] = useState(""), [r, setR] = useState(null), [ocupado, setOcupado] = useState(""), [error, setError] = useState(""), [n, setN] = useState(0);
   useEffect(() => { const t = setTimeout(() => api("grupos_buscar", { q }).then(setR).catch(e => setError(e.message)), q ? 350 : 0); return () => clearTimeout(t); }, [q, n]);
@@ -163,26 +219,6 @@ export function DescubrirGrupos({ onCambio }) {
       {g.invitado ? <Boton peque tipo="rojo" disabled={ocupado === g.id} onClick={() => pedir(g)}>Aceptar invitación</Boton>
         : g.pedida ? <Boton peque tipo="nada" disabled={ocupado === g.id} onClick={() => cancelar(g)}>Pedida · Cancelar</Boton>
         : <Boton peque tipo={g.publico ? "rojo" : "normal"} disabled={ocupado === g.id} onClick={() => pedir(g)}>{g.publico ? "Unirme" : "Pedir entrar"}</Boton>}
-    </div>)}
-    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
-  </div>;
-}
-
-/** (9-12) En Inicio: «¿Lo hiciste tú?». Hasta que aceptas, la etiqueta no la ve nadie más que tú y quien subió el plato. */
-export function EtiquetasPendientes({ comidas, usuarios, yoId, onCambio, onAbrir }) {
-  const [ocupado, setOcupado] = useState(""), [error, setError] = useState("");
-  const mias = comidas.filter(c => c.hecho_por_id === yoId && !c.hecho_por_ok && c.usuario_id !== yoId);
-  if (!mias.length) return null;
-  const responder = async (c, si) => { setOcupado(c.id); setError(""); try { await api("hecho_por_responder", { id: c.id, si }); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
-  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-    {mias.map(c => <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 14, background: "rgba(250,204,21,.07)", border: "1px solid rgba(250,204,21,.35)" }}>
-      <button type="button" onClick={() => onAbrir(c)} style={{ padding: 0, flex: "none", borderRadius: 10, overflow: "hidden", width: 52, height: 52 }}><Foto foto={c.fotos[0]} peque style={{ width: 52, height: 52 }} /></button>
-      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-        <span style={{ fontSize: 13.5, lineHeight: 1.4, color: "var(--text-2)" }}><b style={{ color: "var(--text)" }}>{nom(usuarios[c.usuario_id])}</b> dice que <b style={{ color: "#FACC15" }}>«{c.plato}»</b> lo hiciste tú. ¿Sales en la foto?</span>
-        <div style={{ display: "flex", gap: 8 }}>
-          <Boton peque tipo="rojo" disabled={ocupado === c.id} onClick={() => responder(c, true)}>Aceptar</Boton>
-          <Boton peque disabled={ocupado === c.id} onClick={() => responder(c, false)}>No salir</Boton></div>
-      </div>
     </div>)}
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </div>;

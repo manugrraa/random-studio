@@ -112,6 +112,14 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - La tabla es `food_reportes`. Hay un tope de 15 reportes por hora y persona. Archivo: `src/food/reportes.jsx`.
 - **Para mí:** los fallos que manden se leen en Supabase con `select * from food_reportes where estado <> 'resuelto'`.
 
+### La campana: «Por responder» y «Avisos» (9-12, 4.69.0)
+Él: «que los avisos y solicitudes salgan en un registro o en un sitio que no sean amontonadas en la pestaña de inicio. Algo más ordenado».
+- Inicio y Grupos ya no llevan tarjetas de solicitudes. Todo está en la campana (`PanelAvisos`), con dos pestañas:
+  - **Por responder · N**: por apartados: «Dicen que lo hiciste tú» (etiquetas), «Te invitan a un grupo», «Quieren entrar en tus grupos» y, al final, «Lo que has mandado tú» (lo que pediste, a quién invitaste y las etiquetas que pusiste sin aceptar, con «Cancelar»). Se abre en esta pestaña si hay algo pendiente.
+  - **Avisos**: el registro por días (Hoy, Ayer, el día de la semana, la fecha), con los avisos del móvil arriba. Lo que sigue pendiente lleva «Responder en «Por responder»».
+- El número rojo de la campana = lo que espera tu respuesta (invitaciones + solicitudes a tus grupos + etiquetas); si no hay nada, los avisos sin leer. `comidas` devuelve `etiquetas_pendientes` y `avisos` devuelve `etiquetas` y `etiquetas_enviadas`. `porResponderDe()` (avisos.jsx) hace la cuenta.
+- En Grupos queda solo una línea «Tienes N invitaciones o solicitudes por responder» que abre la campana. Dentro de cada grupo siguen sus solicitudes, que van con ese grupo.
+
 ### Hecho por (9-12, 4.68.0)
 Él: «que se pueda poner por quién está hecho… el @ del usuario… el pollo lo ha hecho José, que no tiene cuenta; cuando tenga, lo podré etiquetar».
 - Solo en comidas **de casa**. Al subir o cambiar: «¿Quién lo ha hecho?» con chips «Yo», la gente del grupo elegido y «Otra persona» (busca una cuenta o pone un nombre suelto: «Poner «José» (aún no tiene cuenta)»).
@@ -120,7 +128,7 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - Etiquetar a una cuenta le manda un aviso («dice que «plato» lo hiciste tú»). Quien lo cocinó **siempre puede ver ese plato**, aunque sea de un grupo en el que no está o de «Solo yo» (`puedeVer` y el filtro de `comidas`).
 - Para etiquetar a José cuando tenga cuenta: quien la subió le da a «Cambiar» en la comida y lo busca en «Otra persona».
 - **Hay que aceptar (4.68.1).** Él: «Claudia tiene que aceptar aparecer en esa publicación… primero tiene que aceptarse y luego ya sale». `food_comidas.hecho_por_ok`: etiquetarte a ti mismo = aceptado; a otra cuenta = pendiente (si cambias la comida y sigue la misma persona que ya aceptó, sigue aceptado). Mientras está pendiente no sale en la foto, ni en su perfil, ni lo ve nadie más que quien la subió («Pendiente: falta que @x acepte…» en la ficha) y la persona etiquetada (`vestir` le quita `hecho_por_id` al resto).
-- Dónde se acepta: tarjetas amarillas arriba de Inicio («Manu dice que «X» lo hiciste tú. ¿Sales en la foto?» · Aceptar / No salir), la campana (mismos botones en el aviso) y la ficha del plato. Después, en la ficha, «Quitarme» para dejar de salir. Acción `hecho_por_responder { id, si }`; a quien la subió le llega «ha aceptado» (con push) o «no ha querido salir» (sin push). Los nombres sin cuenta (José) salen directamente.
+- Dónde se acepta: en la campana, pestaña «Por responder» (desde 4.69.0; antes eran tarjetas en Inicio) y en la ficha del plato. Después, en la ficha, «Quitarme» para dejar de salir. Acción `hecho_por_responder { id, si }`; a quien la subió le llega «ha aceptado» (con push) o «no ha querido salir» (sin push). Los nombres sin cuenta (José) salen directamente.
 
 ### Avisos, invitaciones y grupos públicos o privados (9-12, 4.67.0)
 Él: «que haya notificaciones… cuando alguien del grupo sube una foto… cuando haya que puntuar nota… activar las notificaciones para cuando Claudia suba fotos… no puedas meter a la gente en un grupo sin permiso… grupos públicos o privados… permitir solicitudes o no».

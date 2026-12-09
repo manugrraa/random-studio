@@ -21,7 +21,7 @@ import { Subir } from "./subir";
 import { FichaComida, HechoPor } from "./comida";
 import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
 import { MapaComidas } from "./mapa";
-import { PanelAvisos, Invitaciones, DescubrirGrupos, EtiquetasPendientes } from "./avisos";
+import { PanelAvisos, DescubrirGrupos, porResponderDe } from "./avisos";
 const { useState, useEffect, useMemo, useCallback } = React;
 
 const VISTAS = [
@@ -61,7 +61,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
   const cargar = useCallback(async () => {
     try {
       const [r, ri] = await Promise.all([api("comidas"), api("ideas").catch(() => null)]);
-      setDatos(prev => { const d = { comidas: r.comidas, grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [], solicitudes: r.solicitudes || [], sin_leer: r.sin_leer || 0 }; cacheGuardar(d); return d; });
+      setDatos(prev => { const d = { comidas: r.comidas, grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [], solicitudes: r.solicitudes || [], sin_leer: r.sin_leer || 0, etiquetas_pendientes: r.etiquetas_pendientes || 0 }; cacheGuardar(d); return d; });
       setError("");
     }
     catch (e) { if (e.sesion) return onSalir(); setError(e.message || String(e)); }
@@ -95,8 +95,9 @@ export function FoodApp({ yo, onYo, onSalir }) {
   const ir = (v) => { if (v === "subir") return setMas(true); setVista(v); };
   const yoU = { ...(yo.usuario || {}), ...(datos.usuarios[yo.usuario.id] || {}), ...yo.usuario };
   const pendientes = datos.comidas.filter(c => c.me_toca && !c.mia);
-  const sols = datos.solicitudes || [];
-  const porResponder = sols.filter(s => (s.tipo === "invitacion" && s.usuario_id === yo.usuario.id) || (s.tipo === "solicitud" && s.usuario_id !== yo.usuario.id)).length;
+  // (9-12) la campana: en rojo lo que espera tu respuesta (invitaciones, solicitudes y etiquetas); si no hay, los avisos sin leer
+  const porResponder = porResponderDe(datos, yo.usuario.id).total + (datos.etiquetas_pendientes || 0);
+  const numCampana = porResponder || datos.sin_leer || 0;
   const abrir = (c) => setFicha(c.id);
   const vistas = VISTAS.filter(v => !v.soloAdmin || esAdmin);
   const abrirIdea = (i) => setFichaIdea(i.id), nuevaIdea = (grupo) => setEditIdea({ grupo: grupo || null });
@@ -111,7 +112,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
       {cargando && <span style={{ fontSize: 12, color: "var(--text-3)" }}>Actualizando…</span>}
       <button type="button" aria-label="Avisos" onClick={() => setAvisos(true)} style={{ position: "relative", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text)" }}>
         <Ic n="campana" tam={23} />
-        {datos.sin_leer > 0 && <span style={{ position: "absolute", top: 3, right: 2, minWidth: 17, height: 17, borderRadius: 9, background: ROJO, color: "#fff", fontSize: 10.5, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px", border: "2px solid #09090B" }}>{datos.sin_leer > 9 ? "9+" : datos.sin_leer}</span>}
+        {numCampana > 0 && <span style={{ position: "absolute", top: 3, right: 2, minWidth: 17, height: 17, borderRadius: 9, background: ROJO, color: "#fff", fontSize: 10.5, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px", border: "2px solid #09090B" }}>{numCampana > 9 ? "9+" : numCampana}</span>}
       </button>
       <Avatar u={yoU} tam={32} onClick={() => setVista("perfil")} />
     </header>
@@ -119,9 +120,9 @@ export function FoodApp({ yo, onYo, onSalir }) {
       <TirarParaActualizar onActualizar={actualizar} />
       {error && <div style={{ fontSize: 13, color: "#F87171", padding: "8px 12px", borderRadius: 10, background: "rgba(248,113,113,.1)" }}>{error}</div>}
       <React.Fragment key={refresco}>
-      {vista === "inicio" && <Inicio {...comun} pendientes={pendientes} recargar={cargar} />}
+      {vista === "inicio" && <Inicio {...comun} pendientes={pendientes} />}
       {vista === "registro" && <Registro {...comun} />}
-      {vista === "grupos" && <Grupos {...comun} recargar={cargar} grupoIr={grupoIr} onGrupoIr={() => setGrupoIr(null)} />}
+      {vista === "grupos" && <Grupos {...comun} recargar={cargar} onAbrirAvisos={() => setAvisos(true)} grupoIr={grupoIr} onGrupoIr={() => setGrupoIr(null)} />}
       {vista === "perfil" && <Perfil {...comun} id={yoU.id} propio onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} esAdmin={esAdmin} />}
       {vista === "admin" && esAdmin && <Admin dueno={!!yo.dueno} yoId={yo.usuario.id} onCambio={cargar} />}
       </React.Fragment>
@@ -132,7 +133,6 @@ export function FoodApp({ yo, onYo, onSalir }) {
         {v.id !== "subir" && <span>{v.nombre}</span>}
         {v.id === "inicio" && pendientes.length > 0 && <span className="punto">{pendientes.length}</span>}
         {v.id === "admin" && pendientesAdmin > 0 && <span className="punto">{pendientesAdmin}</span>}
-        {v.id === "grupos" && porResponder > 0 && <span className="punto">{porResponder}</span>}
       </button>)}
     </nav>
     {ficha && <FichaComida id={ficha} yo={yoU} esAdmin={esAdmin} onCerrar={() => setFicha(null)} onCambio={cargar} onPerfil={(id) => { setFicha(null); setPerfilDe(id); }}
@@ -144,14 +144,14 @@ export function FoodApp({ yo, onYo, onSalir }) {
     {editIdea && <EditarIdea idea={editIdea.idea} grupos={datos.grupos} grupoInicial={editIdea.grupo} onCerrar={() => setEditIdea(null)}
       onHecho={(id) => { setEditIdea(null); cargar().then(() => setFichaIdea(id)); }} />}
     {subir && <Subir yo={yoU} grupos={datos.grupos} usuarios={datos.usuarios} comida={subir.comida} idea={subir.idea} onCerrar={() => setSubir(null)} onHecho={(id) => { setSubir(null); cargar(); setVista("inicio"); if (id) setFicha(id); }} />}
-    {avisos && <PanelAvisos onCerrar={() => setAvisos(false)} onCambio={cargar}
+    {avisos && <PanelAvisos yoId={yo.usuario.id} onCerrar={() => setAvisos(false)} onCambio={cargar}
       onComida={(id) => { setAvisos(false); setFicha(id); }} onGrupo={(id) => { setAvisos(false); setVista("grupos"); setGrupoIr(id); }} onPerfil={(id) => { setAvisos(false); setPerfilDe(id); }} />}
     {perfilDe && <Ventana titulo="Perfil" onCerrar={() => setPerfilDe(null)} ancho={620}><Perfil {...comun} id={perfilDe} abrir={(c) => { setPerfilDe(null); abrir(c); }} /></Ventana>}
   </div>;
 }
 
 /* ───────────── Inicio ───────────── */
-function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, recargar }) {
+function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe }) {
   const [ruleta, setRuleta] = useState(false);
   const lista = datos.comidas;
   if (!lista.length) return <>
@@ -160,7 +160,6 @@ function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, recargar }) {
       {!datos.grupos.length && <Boton icono="grupos" onClick={() => ir("grupos")}>Crear un grupo</Boton>}
     </Vacio></>;
   return <>
-    <EtiquetasPendientes comidas={lista} usuarios={datos.usuarios} yoId={yo.id} onCambio={recargar} onAbrir={abrir} />
     {pendientes.length > 0 && <button type="button" onClick={() => abrir(pendientes[0])} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "rgba(255,77,61,.1)", border: "1px solid rgba(255,77,61,.4)", textAlign: "left", color: "var(--text)" }}>
       <Foto foto={pendientes[0].fotos[0]} peque style={{ width: 46, height: 46, borderRadius: 10, flex: "none" }} />
       <div style={{ flex: 1, minWidth: 0 }}><b style={{ color: ROJO }}>{pendientes.length === 1 ? "Te falta 1 nota" : "Te faltan " + pendientes.length + " notas"}</b>
@@ -289,13 +288,15 @@ function Registro({ datos, yo, abrir, abrirIdea }) {
 
 /* ───────────── Grupos ───────────── */
 const COLORES_GRUPO = ["#FF4D3D", "#FB923C", "#FACC15", "#4ADE80", "#2DD4BF", "#60A5FA", "#A78BFA", "#F472B6"];
-function Grupos({ datos, yo, abrir, recargar, setPerfilDe, abrirIdea, nuevaIdea, grupoIr, onGrupoIr, esAdmin }) {
+function Grupos({ datos, yo, abrir, recargar, setPerfilDe, abrirIdea, nuevaIdea, grupoIr, onGrupoIr, esAdmin, onAbrirAvisos }) {
   const [nuevo, setNuevo] = useState(false), [abierto, setAbierto] = useState(null);
+  const pr = porResponderDe(datos, yo.id), porInvitacion = pr.invitaciones.length + pr.quieren.length;   // (9-12) se responden en la campana
   // (9-12) desde un aviso: abrir ese grupo (si ya estás dentro)
   useEffect(() => { if (grupoIr && datos.grupos.some(x => x.id === grupoIr)) { setAbierto(grupoIr); onGrupoIr(); } }, [grupoIr, datos.grupos]);
   const g = abierto && datos.grupos.find(x => x.id === abierto);
   return <>
-    <Invitaciones solicitudes={datos.solicitudes || []} usuarios={datos.usuarios} yoId={yo.id} onCambio={recargar} onPerfil={setPerfilDe} />
+    {porInvitacion > 0 && <button type="button" onClick={onAbrirAvisos} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text)", textAlign: "left" }}>
+      <Ic n="invitar" tam={20} color={ROJO} /><span style={{ flex: 1, fontSize: 13.5 }}>{porInvitacion === 1 ? "Tienes 1 invitación o solicitud por responder" : "Tienes " + porInvitacion + " invitaciones o solicitudes por responder"}</span><Ic n="der" /></button>}
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}><b style={{ fontSize: 20, flex: 1 }}>Tus grupos</b><Boton tipo="rojo" peque icono="mas" onClick={() => setNuevo(true)}>Nuevo grupo</Boton></div>
     <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>En un grupo, lo que sube uno lo puntúan todos y sale la media. Nadie entra sin permiso: se invita o se pide entrar, y la otra parte acepta.</span>
     {!datos.grupos.length && <Vacio icono="grupos" texto="Aún no estás en ningún grupo."><Boton tipo="rojo" icono="mas" onClick={() => setNuevo(true)}>Crear el primero</Boton></Vacio>}
