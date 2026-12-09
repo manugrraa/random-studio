@@ -90,6 +90,13 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - iPhone: el icono de inicio no comparte sesión con Safari. Al instalar, `prepararLlave()` añade `?llave=` (un solo uso, 24 h, tabla `food_llaves`) y la app instalada la canjea (`llave_canjear`), sin volver a entrar.
 - Barra de abajo: la app es una caja de 100dvh; solo se desplaza `<main data-scroll-app>`. Nunca volver a `position: fixed` sobre el `body`.
 
+### Barra de abajo pegada al borde y cruz del visor (9-12, 4.74.1)
+- Él: «la barra fija de abajo… que se pegue lo más abajo posible, un poquito por encima de la raya del iPhone… el color que no difiera; ahora hay un huecazo… para cada dispositivo».
+- Causa: en la app del icono del iPhone (iOS 26) el sistema da a la página menos alto que la pantalla (le resta la barra de estado) y abajo quedaba un hueco de otro color.
+- Arreglo (`FoodApp`, efecto «medir»): `.rfo-app` es `position: fixed` arriba con alto `--rfo-alto` (el html y el body siguen al 100 %, para que la página nunca se pueda arrastrar); `--rfo-alto` = alto real. En el iPhone instalado, el de la pantalla (`screen`); en todo lo demás, `innerHeight`. `--rfo-hueco` = lo que falta, y las ventanas (`.rf-fondo-ventana`, también el visor) bajan eso para llegar al borde.
+- La barra es de un color sólido (`#0E0E11`, igual que el fondo del `html`) hasta el borde. Sus botones quedan encima de la zona segura: `max(8px, safe-area-inset-bottom − 10px)`. En Android con barra de gestos vale lo mismo (`env()`); sin ella, 8 px.
+- Visor de fotos (`Visor` en `feed.jsx`): cruz grande arriba a la izquierda (antes pequeña y semitransparente a la derecha) y contador «2 / 3» a la derecha. Deslizar hacia abajo sigue cerrando.
+
 ### El icono entra sin contraseña (9-12, 4.73.0)
 - Él: «añadí el marcador a la pantalla de inicio y no salen mis cuentas de Google; tengo que meter el correo y la contraseña» (y sospechaba que en Chrome igual). Causa: en el iPhone la app del icono guarda su sesión aparte del navegador (Safari o Chrome, da igual), y la llave de la 4.70.0 solo se ponía al abrir los pasos de «Ponla en tu pantalla de inicio».
 - **Llave automática** (`llaveAutomatica()` en `instalar.jsx`, se arranca en `FoodApp`): en cualquier navegador del iPhone con sesión, la dirección lleva siempre `?llave=…` y se renueva cada 10 min mientras se mira (`anterior` borra la vieja). Así da igual cómo se añada el icono.
