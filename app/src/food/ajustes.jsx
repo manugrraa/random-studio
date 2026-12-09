@@ -9,7 +9,7 @@ import { Boton, Campo, Entrada, Ic, ROJO, Seg, Vacio, Ventana } from "./ui";
 import { CONTACTO, LEGAL } from "./legal";
 import { TarjetaPush } from "./avisos";
 import { MisReportes } from "./reportes";
-import { PantallaInicio } from "./instalar";
+import { PantallaInicio, ConectarIcono } from "./instalar";
 const { useState, useEffect } = React;
 
 /* ───── Las normas de la comunidad ───── */
@@ -144,8 +144,8 @@ const Apartado = ({ t }) => <b style={{ fontSize: 12, color: "var(--text-3)", te
  * cosas». El botón ≡ del perfil abre este menú; cada fila abre su página dentro de la misma ventana (con «atrás»). */
 const VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
 const TITULOS = { menu: "Ajustes y actividad", config: "Configuración y privacidad", avisos: "Avisos", bloqueadas: "Cuentas bloqueadas", archivo: "Archivo",
-  reportes: "Reportar un problema", normas: "Normas de la comunidad", acerca: "Acerca de RandomFood", ...Object.fromEntries(Object.entries(LEGAL).map(([k, v]) => ["legal_" + k, v.titulo])) };
-const PADRE = { config: "menu", avisos: "config", bloqueadas: "config", archivo: "menu", reportes: "menu", normas: "menu", acerca: "menu", legal_privacidad: "menu", legal_terminos: "menu", legal_aviso: "menu" };
+  conectar: "Conectar la app del icono", reportes: "Reportar un problema", normas: "Normas de la comunidad", acerca: "Acerca de RandomFood", ...Object.fromEntries(Object.entries(LEGAL).map(([k, v]) => ["legal_" + k, v.titulo])) };
+const PADRE = { conectar: "menu", config: "menu", avisos: "config", bloqueadas: "config", archivo: "menu", reportes: "menu", normas: "menu", acerca: "menu", legal_privacidad: "menu", legal_terminos: "menu", legal_aviso: "menu" };
 const FilaMenu = ({ ic, titulo, sub, onClick, valor, color }) => <button type="button" onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 2px", width: "100%", textAlign: "left", color: color || "var(--text)", borderBottom: "1px solid var(--border)" }}>
   {ic && <Ic n={ic} tam={22} color={color || "var(--text-2)"} />}
   <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{titulo}</span>{sub && <span style={{ display: "block", fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.4 }}>{sub}</span>}</span>
@@ -178,6 +178,7 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
       <Apartado t="Configuración" />
       <FilaMenu ic="ajustes" titulo="Configuración y privacidad" sub="Cuenta privada, comentarios, me gusta, bloqueos, avisos y tu cuenta" onClick={() => setPag("config")} />
       <FilaMenu ic="casa" titulo="Ponla en tu pantalla de inicio" sub="Como una app: a pantalla completa y con avisos" onClick={() => setInicio(true)} />
+      <FilaMenu ic="enlace" titulo="Conectar la app del icono" sub="Un código para entrar en el icono o en otro móvil sin poner tu contraseña" onClick={() => setPag("conectar")} />
       <Apartado t="Ayuda" />
       <FilaMenu ic="escudo" titulo="Normas de la comunidad" onClick={() => setPag("normas")} />
       <FilaMenu ic="bandera" titulo="Reportar un problema o una idea" sub="Lo lee el administrador" onClick={() => setPag("reportes")} />
@@ -222,6 +223,7 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
       <span style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Solo lo ves tú: lo que has archivado, lo que espera que un administrador del grupo lo apruebe y lo que el filtro ha parado hasta que lo revise un administrador.</span>
       {nArchivo ? archivo : <Vacio icono="archivo" texto="No tienes nada en el archivo." />}
     </>
+    : pag === "conectar" ? <ConectarIcono />
     : pag === "reportes" ? <MisReportes />
     : pag === "normas" ? <TextoNormas />
     : pag === "acerca" ? <>
