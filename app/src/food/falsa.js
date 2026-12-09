@@ -106,7 +106,10 @@ function resolver(db, yo, accion, b) {
       return { grupos: gs, usuarios: usuarios(gs.flatMap(g => g.miembros)) }; }
     case "avisos": { const as = db.avisos.filter(a => a.usuario_id === yo).slice(0, 60), ss = pendientes(misGrupos());
       return { avisos: as, comidas: Object.fromEntries(db.comidas.filter(c => as.some(a => a.comida_id === c.id)).map(c => [c.id, { plato: c.plato, foto: c.fotos[0], etiqueta_pendiente: c.hecho_por_id === yo && !c.hecho_por_ok }])),
-        grupos_info: Object.fromEntries(db.grupos.map(g => [g.id, g])), solicitudes: ss, usuarios: usuarios([...as.map(a => a.de_id), ...ss.flatMap(s => [s.usuario_id, s.de_id])]) }; }
+        grupos_info: Object.fromEntries(db.grupos.map(g => [g.id, g])), solicitudes: ss,
+        etiquetas: db.comidas.filter(c => c.hecho_por_id === yo && !c.hecho_por_ok && c.usuario_id !== yo).map(c => ({ ...c, foto: c.fotos[0] })),
+        etiquetas_enviadas: db.comidas.filter(c => c.usuario_id === yo && c.hecho_por_id && !c.hecho_por_ok).map(c => ({ ...c, foto: c.fotos[0] })),
+        usuarios: usuarios([...as.map(a => a.de_id), ...ss.flatMap(s => [s.usuario_id, s.de_id]), ...db.comidas.flatMap(c => [c.usuario_id, c.hecho_por_id])]) }; }
     case "hecho_por_responder": { const c = db.comidas.find(x => x.id === b.id); if (!c || c.hecho_por_id !== yo) err("Esa etiqueta ya no está");
       const antesOk = c.hecho_por_ok; if (b.si) c.hecho_por_ok = true; else { c.hecho_por_id = null; c.hecho_por_ok = false; }
       if (c.usuario_id !== yo && (b.si || !antesOk)) avisar([c.usuario_id], { tipo: b.si ? "hecho_por_si" : "hecho_por_no", de_id: yo, comida_id: c.id, texto: c.plato });
@@ -126,7 +129,7 @@ function resolver(db, yo, accion, b) {
       const v = vestir(cs, gs);
       const ss = pendientes(gs);
       return { comidas: v, grupos: gs, usuarios: usuarios([...v.flatMap(c => [...c.puntuadores, c.hecho_por_id]), ...(hechas || []).map(c => c.usuario_id), ...gs.flatMap(g => g.miembros), yo, ...ss.flatMap(s => [s.usuario_id, s.de_id])]),
-        ...(accion === "perfil_de" ? { hechas, perfil: db.usuarios[b.id], avisos_activos: db.seguir.some(s => s.usuario_id === yo && s.de_id === b.id) } : { solicitudes: ss, sin_leer: db.avisos.filter(a => a.usuario_id === yo && !a.leido).length }) };
+        ...(accion === "perfil_de" ? { hechas, perfil: db.usuarios[b.id], avisos_activos: db.seguir.some(s => s.usuario_id === yo && s.de_id === b.id) } : { solicitudes: ss, sin_leer: db.avisos.filter(a => a.usuario_id === yo && !a.leido).length, etiquetas_pendientes: db.comidas.filter(c => c.hecho_por_id === yo && !c.hecho_por_ok && c.usuario_id !== yo).length }) };
     }
     case "comida": { const gs = misGrupos(), c = db.comidas.find(x => x.id === b.id); if (!c) err("No existe"); const [v] = vestir([c], gs); const cms = db.comentarios.filter(x => x.comida_id === c.id);
       const cl = db.comLikes || [];
