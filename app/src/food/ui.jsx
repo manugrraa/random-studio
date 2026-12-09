@@ -147,12 +147,13 @@ export function TirarParaActualizar({ onActualizar }) {
   const ref = useRef({ y0: null, activo: false, girando: false, tirado: 0 });
   useEffect(() => {
     const r = ref.current, UMBRAL = 70;
+    const arriba = () => { const s = document.querySelector("[data-scroll-app]"); return s ? s.scrollTop : window.scrollY; };
     const bloqueado = (t) => document.querySelector(".rf-fondo-ventana") || (t && t.closest && t.closest(".leaflet-container, input, textarea, [data-sin-tirar]"));
-    const ini = (e) => { if (r.girando || window.scrollY > 0 || e.touches.length !== 1 || bloqueado(e.target)) { r.y0 = null; return; } r.y0 = e.touches[0].clientY; r.activo = false; };
+    const ini = (e) => { if (r.girando || arriba() > 0 || e.touches.length !== 1 || bloqueado(e.target)) { r.y0 = null; return; } r.y0 = e.touches[0].clientY; r.activo = false; };
     const mover = (e) => {
       if (r.y0 == null) return;
       const d = e.touches[0].clientY - r.y0;
-      if (d <= 0 || window.scrollY > 0) { if (r.activo) { r.activo = false; r.tirado = 0; setTirado(0); } return; }
+      if (d <= 0 || arriba() > 0) { if (r.activo) { r.activo = false; r.tirado = 0; setTirado(0); } return; }
       r.activo = true; r.tirado = Math.min(120, d * 0.5); setTirado(r.tirado);
       if (e.cancelable) e.preventDefault();
     };
