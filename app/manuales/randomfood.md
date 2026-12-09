@@ -90,6 +90,13 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - iPhone: el icono de inicio no comparte sesión con Safari. Al instalar, `prepararLlave()` añade `?llave=` (un solo uso, 24 h, tabla `food_llaves`) y la app instalada la canjea (`llave_canjear`), sin volver a entrar.
 - Barra de abajo: la app es una caja de 100dvh; solo se desplaza `<main data-scroll-app>`. Nunca volver a `position: fixed` sobre el `body`.
 
+### Barra de abajo (otra vez) y entrada solo con tokens nuestros (10-12, 4.75.1)
+- La barra salía CORTADA en el icono del iPhone. En 4.75 la caja medía el alto de `screen`, pero iOS no pinta por debajo de `innerHeight` (unos 59 pt menos) si el html tiene `overflow: hidden`.
+- Ahora va con el remedio de RandomFit: `html.rfo-html{height:auto;min-height:calc(100% + env(safe-area-inset-top))}` y `.rfo-app` fija a los cuatro bordes. Fuera el efecto «medir», `--rfo-alto` y `--rfo-hueco`.
+- En ≡ › Acerca de sale una línea de medidas (ventana, pantalla, visible, zona segura, app, documento, icono o navegador). Si la barra vuelve a fallar en un móvil, pedirle una captura de esa línea ANTES de tocar nada.
+- Servidor, análisis de Fable (C1): `cuentaGoogle` ahora exige que el token sea de nuestro cliente (`tokeninfo`, aud/azp = `GOOGLE_CLIENT_ID`). Antes valía el token de cualquier web con «Entrar con Google». Copia del anterior en `food.js.bak_c1`.
+- El análisis completo de Fable 5.2 (cliente, servidor y mercado) está en `E:/A RdeRandom/RandomClon/tmp_analisis/` (fable_cliente.md, fable_servidor.md, fable_mercado.md).
+
 ### Avatares centrados, «Editar avatar» y notas propias en el perfil (10-12, 4.75.0)
 - Avatares (`montar` en `avatar.jsx`). Él: «el torso… está más a la izquierda que a la derecha… situando primero la cabeza en medio y luego… el torso, para que quede centrado». El cuerpo de Open Peeps está de tres cuartos: el cuello en x 398 y los hombros de 65 a 627. Medido píxel a píxel, la cabeza también cae en x ≈ 398.
 - Se lleva x 398 al centro y el cuerpo se rehace simétrico: su mitad izquierda y la misma en espejo.
@@ -331,4 +338,14 @@ Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier 
 
 ## Siguientes fases (ideas aceptadas en el plan)
 - Recetas que mejoran con el tiempo (la nota de cada vez).
-- (10-12) **Cuentas de restaurante** (él: «para la checklist… iniciar sesión como restaurante… sería increíble»). Un restaurante crea su grupo, la gente sube sus platos y cada uno pone su nota y comentarios, como reseñas. Para ser restaurante y anunciarse habría que pagar: es el lado de negocio de la app. Sin empezar; hay que diseñarlo con él antes.
+- (10-12) **Cuentas de restaurante** (él: «para la checklist… iniciar sesión como restaurante… sería increíble»). Un restaurante crea su grupo, la gente sube sus platos y cada uno pone su nota y comentarios, como reseñas. Sin empezar; hay que diseñarlo con él antes. Lo que él fijó el 10-12:
+  - Suscripción: **9,99 €/mes, IVA incluido**. Los **100 primeros** restaurantes que se apunten: **4,99 €/mes, IVA incluido**.
+  - **Vídeos publicitarios** de los restaurantes dentro de la app (cómo y dónde, por ver).
+  - **Su carta**: pueden subir sus platos. **Cada plato cuesta 1 €** (una carta de 30 platos, 30 €).
+  - **Servicio de subirles la carta** (se contrata desde la app y nos llega un mensaje a nosotros). Nos mandan por correo su carta o la web de su carta y las imágenes; nosotros la adaptamos y subimos todos los platos. Precio por tamaño de carta: **1-30 platos, 30 €; 31-50, 40 €; 51-70, 50 €; 71 o más, 60 €**.
+- (10-12) **Plato combinado** (lo siguiente tras el análisis de Fable; él quiere ver VARIANTES y elegir). Una foto con varias comidas (dos bocadillos, un surtido de sushi…) es un «plato combinado»:
+  - Portada: la foto de todo junto, con el título «Plato combinado» por defecto (se puede cambiar).
+  - Luego una foto por cada comida (puede repetir la portada), cada una con su título y **su propia nota**.
+  - En el carrusel, el título de la foto que ves va en grande, en negrita y blanco; debajo, medio borroso o difuminado, el nombre de la siguiente.
+  - Al deslizar a la siguiente, el título actual sube y se desvanece, y el de abajo sube a primer plano en negrita, como un contador; debajo asoma el siguiente. Al volver a la izquierda, al revés: el anterior baja y vuelve a ser subtítulo.
+  - En la última foto solo queda su nombre. Al pasar de la portada, ya no se ve «Plato combinado».
