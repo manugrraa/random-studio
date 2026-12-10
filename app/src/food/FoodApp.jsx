@@ -39,7 +39,16 @@ const VISTAS = [
 ];
 const CSS = `
 html.rfo-html{height:auto;min-height:calc(100% + env(safe-area-inset-top,0px));overscroll-behavior:none;background:#0E0E11}
-html.rfo-html body{margin:0;overscroll-behavior:none;background:#0E0E11}
+html.rfo-html body{margin:0;overscroll-behavior:none;background:#0E0E11;overflow-wrap:anywhere}
+/* (Food 0.19.0, análisis de pruebas) una palabra larguísima sin espacios (un nombre, un enlace, «jajajaja…») se parte en
+ * vez de salirse de la pantalla; lo que va en una línea con «…» sigue igual (nowrap no parte). Los nombres en árabe o
+ * hebreo van aislados para que no le den la vuelta a lo que tienen al lado («· Siguiendo», «@usuario»). */
+html.rfo-html span,html.rfo-html bdi{unicode-bidi:isolate}
+/* (Food 0.19.0, accesibilidad) el gris de los textos secundarios (#6E6E75) daba 3,6:1 sobre el fondo; WCAG 2.2 AA pide 4,5:1.
+ * Con #8E8E96 da 5,3:1 sobre las ventanas y 6:1 sobre el fondo. Solo en RandomFood. */
+html.rfo-html{--text-3:#8E8E96}
+/* (Food 0.19.0, accesibilidad) con teclado o lector de pantalla se ve dónde está el foco (con el dedo no sale) */
+html.rfo-html :is(button,a,[role=button],[tabindex]):focus-visible{outline:2px solid #FF6250;outline-offset:2px}
 .rfo-app{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;overflow:hidden;background:radial-gradient(130% 30% at 50% -4%,rgba(255,90,61,.09),transparent 70%),#0A0A0C;color:var(--text);font-family:Inter,system-ui,sans-serif}
 .rfo-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
 .rfo-cab{position:relative;flex:none;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:rgba(10,10,12,.82);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-bottom:.5px solid rgba(255,255,255,.08)}
@@ -712,7 +721,7 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
         <Boton tipo="nada" onClick={() => { setMenu(false); setDenunciar(true); }}>Denunciar</Boton>
         <Boton tipo="nada" onClick={() => bloquear(!(otro && otro.bloqueado))} style={{ color: "#F87171" }}>{otro && otro.bloqueado ? "Desbloquear" : "Bloquear"}</Boton></div>}
       <Avatar u={u} tam={104} />
-      <span style={{ display: "flex", alignItems: "center", gap: 6 }}><Nombre u={u} tam={21} />{u.privado && <Ic n="candado" tam={15} color="var(--text-3)" />}</span>
+      <span style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: "100%", minWidth: 0 }}><Nombre u={u} tam={21} />{u.privado && <Ic n="candado" tam={15} color="var(--text-3)" />}</span>
       {u.usuario && <span style={{ fontSize: 14, color: "var(--text-3)", marginTop: -4 }}>@{u.usuario}</span>}
       <div style={{ display: "flex", justifyContent: "center", gap: 4 }}>
         {contador("Subidas", otro && otro.n_subidas != null ? otro.n_subidas : subidas.length)}
