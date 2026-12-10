@@ -178,3 +178,11 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
   - Si el proyecto aún no está en Drive (el montador apagado o sin la 4.47.7), avisa en vez de abrir otro.
   - Probado en el portátil con dos proyectos reales disfrazados con rutas de otro equipo: vuelven idénticos. La voz se rehace y, sin el clip, se quita.
   - Falta aún: «Ver vídeo» y «Abrir carpeta» de un vídeo montado en otro equipo apuntan al mp4 de ESE equipo.
+
+- **9-12 (solo servidor), «en el móvil: la sesión de Google caducó / No se pudo completar el inicio de sesión con Google» en Carental/MDM**:
+  desde la 4.12.0 `firmar()` (src/seguridad.js) añade `X-Perfil` a todas las peticiones firmadas de un perfil de empresa
+  o de negocio. `/api/auth/exchange`, `/api/auth/refresh` y `/api/youtube/upload` (también `cloudflare/youtube_upload.mjs`)
+  no lo tenían en su `Access-Control-Allow-Headers`, así que en la web del móvil el navegador cortaba la petición en la
+  comprobación previa: el registro del Worker muestra el OPTIONS 204 sin el POST. El PC no lo nota porque Electron no
+  aplica CORS. Por eso el móvil nunca renovaba la sesión y tampoco podía volver a entrar. Ahora las tres rutas usan
+  `CABECERAS` de `lib/seguridad.js`. Cualquier cabecera nueva va SIEMPRE en `CABECERAS` y nunca en listas propias.

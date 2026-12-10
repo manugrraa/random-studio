@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- (10-12-2026) Propuestas de logos para RandomStudio, RandomCash, RandomEditor, RandomFit y MDM Studio.
+     Él: «vamos a encargarnos de mejorar todos los logotipos… y de MDM Studio vamos a crearle también un logo».
+     Misma construcción que el logo de RandomFood (tools/marca_food.html, C1): una R de trazo redondo en blanco sobre un
+     cuadrado con degradado, y el símbolo de cada app metido en la propia R. Abrir en el navegador; ?solo=S1 enseña uno. -->
+<html><head><meta charset="utf-8"><title>Logos de las apps</title>
+<style>
+  body{margin:0;background:#0b0b0d;color:#e5e5e5;font-family:Inter,Segoe UI,sans-serif;padding:28px}
+  h1{font-size:22px;margin:0 0 4px} p.sub{color:#9a9aa2;margin:0 0 22px;font-size:14px}
+  .app{margin:0 0 26px} .app h2{font-size:16px;margin:0 0 10px;display:flex;gap:10px;align-items:baseline}
+  .app h2 small{color:#8a8a92;font-weight:400;font-size:13px}
+  .fila{display:flex;gap:22px;flex-wrap:wrap}
+  .op{background:#141417;border:1px solid #232328;border-radius:16px;padding:14px;width:250px}
+  .op .k{font-weight:800;font-size:15px} .op .t{color:#9a9aa2;font-size:12.5px;margin:2px 0 10px;min-height:32px}
+  .tams{display:flex;gap:12px;align-items:flex-end}
+  .tams svg{display:block}
+  .movil{margin-top:12px;display:flex;gap:10px;align-items:center;background:linear-gradient(135deg,#1d2a44,#3a2347);border-radius:12px;padding:10px}
+  .movil span{font-size:10.5px;color:#ddd;text-align:center;display:block;margin-top:3px}
+</style></head><body>
+<h1>Logos de las apps · propuestas</h1>
+<p class="sub">Todos con la misma construcción que el de RandomFood (R de trazo redondo en blanco sobre el color de la app). Cada uno en dos fondos: de color (como RandomFood) y negro con filo (como los de ahora), en grande y a 48 y 32 px.</p>
+<div id="hoja"></div>
+<script>
+const W = 44;
+let TINTA = "#fff";                                   // blanco sobre color, o el color de la app sobre negro
+const L = (d, g = W) => `<path d="${d}" fill="none" stroke="${TINTA}" stroke-width="${g}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const F = (d) => `<path d="${d}" fill="${TINTA}"/>`;
+const PALO = "M176,118 V394", PANZA = "M176,118 H278 A72,72 0 0 1 278,262 H176", PATA = "M268,262 L344,394";
+const R = (sin = {}) => (sin.palo ? "" : L(PALO)) + (sin.panza ? "" : L(PANZA)) + (sin.pata ? "" : L(PATA));
+const EURO = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${TINTA}"/><text x="${cx}" y="${cy + r * .52}" font-family="Arial" font-weight="700" font-size="${r * 1.55}" text-anchor="middle" fill="__FONDO__">€</text>`;
+const COLORES = {
+  studio: ["#F6D365", "#C9962B"], cash: ["#34D399", "#059669"], editor: ["#A78BFA", "#6D28D9"],
+  fit: ["#FFA24C", "#F0590E"], mdm: ["#3B82F6", "#1E3A8A"], mdm2: ["#2DD4BF", "#0F766E"],
+};
+const APPS = [
+  { id: "studio", nombre: "RandomStudio", txt: "dorado, el de siempre", ops: [
+    { k: "S1", t: "Un botón de play dentro de la panza de la R.", c: "studio", g: () => R() + F("M252,152 L252,228 L314,190 Z") },
+    { k: "S2", t: "Claqueta: tres rayas encima de la R.", c: "studio", g: () => `<g transform="translate(0,14)">${R()}</g>` + L("M156,74 H200", 22) + L("M238,74 H282", 22) + L("M320,74 H356", 22) },
+    { k: "S3", t: "La R sola, limpia (la de ahora, redibujada).", c: "studio", g: () => R() },
+  ]},
+  { id: "cash", nombre: "RandomCash", txt: "verde", ops: [
+    { k: "C1", t: "Una moneda con el € dentro de la panza.", c: "cash", g: () => R() + EURO(272, 190, 44) },
+    { k: "C2", t: "Una moneda (aro) dentro de la panza.", c: "cash", g: () => R() + `<circle cx="274" cy="190" r="36" fill="none" stroke="${TINTA}" stroke-width="18"/>` },
+    { k: "C3", t: "La R con la moneda del € abajo a la derecha.", c: "cash", g: () => `<g transform="translate(-34,-14)">${R()}</g>` + EURO(392, 392, 60) },
+  ]},
+  { id: "editor", nombre: "RandomEditor", txt: "morado (nuevo)", ops: [
+    { k: "E1", t: "Un corte en diagonal atraviesa la R.", c: "editor", g: () => `<defs><mask id="corte__ID__"><rect width="512" height="512" fill="#fff"/><path d="M96,330 L430,150" stroke="#000" stroke-width="26"/></mask></defs><g mask="url(#corte__ID__)">${R()}</g>` },
+    { k: "E2", t: "La R sobre tres pistas de clips.", c: "editor", g: () => `<g transform="translate(0,-30)">${R()}</g>` + L("M120,430 H206", 24) + L("M240,430 H300", 24) + L("M334,430 H392", 24) },
+    { k: "E3", t: "Un play pequeño en la panza y una pista debajo.", c: "editor", g: () => `<g transform="translate(0,-26)">${R()}</g>` + F("M254,132 L254,196 L306,164 Z") + L("M140,432 H372", 22) + `<rect x="296" y="404" width="12" height="56" rx="6" fill="${TINTA}"/>` },
+  ]},
+  { id: "fit", nombre: "RandomFit", txt: "naranja", ops: [
+    { k: "F1", t: "Una mancuerna dentro de la panza.", c: "fit", g: () => R() + L("M240,190 H312", 14) + `<rect x="236" y="164" width="16" height="52" rx="6" fill="${TINTA}"/><rect x="300" y="164" width="16" height="52" rx="6" fill="${TINTA}"/>` },
+    { k: "F2", t: "El palo de la R es una mancuerna de pie.", c: "fit", g: () => R({ palo: 1 }) + L("M176,150 V362", 34) + `<rect x="132" y="96" width="88" height="40" rx="14" fill="${TINTA}"/><rect x="132" y="376" width="88" height="40" rx="14" fill="${TINTA}"/>` },
+    { k: "F3", t: "La R con una mancuerna abajo a la derecha.", c: "fit", g: () => `<g transform="translate(-22,-10)">${R()}</g>` + `<g transform="translate(378 386) rotate(-35)">` + L("M-46,0 H46", 14) + `<rect x="-62" y="-30" width="22" height="60" rx="8" fill="${TINTA}"/><rect x="40" y="-30" width="22" height="60" rx="8" fill="${TINTA}"/></g>` },
+  ]},
+  { id: "mdm", nombre: "MDM Studio", txt: "su propia marca: la M", ops: [
+    { k: "M1", t: "Una M de trazo redondo, en azul.", c: "mdm", g: () => L("M128,388 V140 L256,300 L384,140 V388") },
+    { k: "M2", t: "La M con un botón de play en el hueco de arriba, en turquesa.", c: "mdm2", g: () => L("M128,388 V140 L256,300 L384,140 V388") + F("M238,132 L238,196 L290,164 Z") },
+    { k: "M3", t: "«MDM» con las mismas letras de trazo.", c: "mdm", g: () => L("M92,330 V190 L140,262 L188,190 V330", 26) + L("M226,190 V330 H252 A64,70 0 0 0 252,190 Z", 26) + L("M346,330 V190 L394,262 L442,190 V330", 26) },
+  ]},
+];
+let n = 0;
+function svg(c, gen, tam, negro) {
+  const id = "g" + (n++), [a, b] = COLORES[c];
+  TINTA = negro ? `url(#${id})` : "#fff";
+  const g = gen().replace(/__ID__/g, id).replace(/__FONDO__/g, negro ? "#0B0B0D" : b);
+  const fondo = negro ? `<rect width="512" height="512" rx="112" fill="#0B0B0D"/><rect x="18" y="18" width="476" height="476" rx="96" fill="none" stroke="url(#${id})" stroke-width="12"/>` : `<rect width="512" height="512" rx="112" fill="url(#${id})"/>`;
+  return `<svg width="${tam}" height="${tam}" viewBox="0 0 512 512"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="512" y2="512"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>${fondo}${g}</svg>`;
+}
+const solo = new URLSearchParams(location.search).get("solo");
+document.getElementById("hoja").innerHTML = APPS.map(a => `<div class="app"><h2>${a.nombre} <small>${a.txt}</small></h2><div class="fila">${a.ops.filter(o => !solo || o.k === solo).map(o =>
+  `<div class="op"><div class="k">${o.k}</div><div class="t">${o.t}</div><div class="tams">${svg(o.c, o.g, 104)}${svg(o.c, o.g, 104, 1)}</div>
+  <div class="tams" style="margin-top:8px">${svg(o.c, o.g, 48)}${svg(o.c, o.g, 32)}<span style="width:14px"></span>${svg(o.c, o.g, 48, 1)}${svg(o.c, o.g, 32, 1)}</div></div>`).join("")}</div></div>`).join("");
+</script></body></html>

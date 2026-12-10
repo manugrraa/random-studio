@@ -1,5 +1,6 @@
 import React from "react";
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
+import { logoSvg } from "./marca_apps";
 import { AgentView } from "./agente";
 import { RankingView } from "./ranking";
 import { DirectosView, ClipsView } from "./clon";
@@ -1297,9 +1298,7 @@ export function App() {
             boxShadow:"12px 0 40px rgba(0,0,0,0.5)"
           }}>
             <div style={{display:"flex",alignItems:"center",gap:11,padding:"4px 16px 16px",borderBottom:"1px solid var(--border)"}}>
-              <div className="grad-gold" style={{width:34,height:34,borderRadius:9,display:"flex",alignItems:"center",justifyContent:"center",color:"#000"}}>
-                <span style={{fontFamily:"'Sora'",fontWeight:800,fontSize:16}}>R</span>
-              </div>
+              <div style={{width:34,height:34,flex:"none"}} dangerouslySetInnerHTML={{__html: logoSvg("studio", 34)}} />
               <div>
                 <div style={{fontFamily:"'Sora'",fontWeight:700,fontSize:14.5}}>Random<span className="gold-text">Studio</span></div>
                 <div style={{fontSize:10,color:"var(--text-3)"}}>Gestor de contenido</div>
