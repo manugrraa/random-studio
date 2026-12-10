@@ -15,7 +15,7 @@ import { FASES, FichaVideo, Ideas, Videos, faseDe, fechaCorta, negociosDeVista, 
 import { Calendario, EnlaceCalendario, grabacionesDeVista, useGrabaciones, ESTADOS_GRAB } from "./calendario";
 import { HISTORIAL, VERSION_MDM } from "./version";
 import { Reportes, Tareas, TareasInicio, useReportes, useTareas } from "./trabajo";
-import { AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
+import { useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
   Selector, Tarjeta, Titulo, VERDE, Ventana, avisoClave, hace, Grupo } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
@@ -33,9 +33,11 @@ min-width:0;max-width:100%;width:100%;min-height:44px;text-align:left;line-heigh
 input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value,
 input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.25em}
 input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8);cursor:pointer}
-@media (pointer:coarse){.leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px;font-size:20px}}`;
+@media (pointer:coarse){.leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px;font-size:20px}
+button[title="Cerrar"]{min-width:42px;min-height:42px;display:inline-grid;place-items:center;margin:-6px -6px -6px 0}}`;
 
 export function MdmApp({ datos, setDatos, recargar, onSalir }) {
+  useAlVolver(recargar);   // (0.8.3) los negocios, el equipo y los permisos, al día al volver a la app
   const pc = useAncho() >= 900;
   const yo = datos.usuario, admin = yo.rol === "admin";
   const [sec, setSec0] = useState(() => guardado("rmdm_sec", "inicio"));
@@ -175,7 +177,7 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
       return <Tarjeta>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
           <div style={{ fontWeight: 800, fontSize: 15.5 }}>Grabaciones hoy y mañana</div>
-          <button onClick={() => setSec("calendario")} style={{ background: "none", border: "none", color: AMARILLO, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Calendario</button></div>
+          <button onClick={() => setSec("calendario")} style={ENLACE_TXT}>Calendario</button></div>
         <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
           {proximas.map(g => { const n = datos.negocios.find(x => x.id === g.negocio), d = new Date(g.inicio), e = ESTADOS_GRAB.find(x => x.id === g.estado);
             const esHoy = d.toDateString() === new Date().toDateString();
@@ -198,7 +200,8 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
             const fI = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
             const toca = negocios.filter(n => (n.dias_subida || []).includes(d.getDay()) || videos.some(v => v.negocio === n.id && v.fecha_subida === fI)).map(n => {
               const v = videos.find(x => x.negocio === n.id && x.fecha_subida === fI); return { n, v }; });
-            return <div key={d.getTime()} style={{ borderRadius: 11, padding: "7px 3px 8px", minHeight: 78, display: "flex", flexDirection: "column", alignItems: "center", gap: 5,
+            return <button type="button" key={d.getTime()} onClick={() => setSec("videos")} aria-label={dia.c + " " + d.getDate() + ": " + (toca.length ? toca.map(({ n, v }) => n.nombre + (v ? ", " + v.titulo : ", sin vídeo")).join("; ") : "nada") + ". Abrir Vídeos"}
+              style={{ borderRadius: 11, padding: "7px 3px 8px", minHeight: 78, display: "flex", flexDirection: "column", alignItems: "center", gap: 5, cursor: "pointer", fontFamily: "inherit", color: "var(--text)",
               background: esHoy ? AMARILLO_SUAVE : "rgba(255,255,255,.03)", border: "1px solid " + (esHoy ? "rgba(250,204,21,.45)" : "var(--border)"), opacity: pasado ? .55 : 1 }}>
               <div style={{ fontSize: 11, fontWeight: 800, color: esHoy ? AMARILLO : "var(--text-3)" }}>{dia.c}</div>
               <div style={{ fontSize: 15, fontWeight: 800 }}>{d.getDate()}</div>
@@ -206,14 +209,14 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
                 {toca.map(({ n, v }) => <span key={n.id} title={n.nombre + ": " + (v ? v.titulo + " (" + faseDe(v.fase).n.toLowerCase() + ")" : "sin vídeo")}
                   style={{ width: 10, height: 10, borderRadius: "50%", background: v ? faseDe(v.fase).c : "transparent", border: "2px solid " + (n.color || "#A1A1AA"), boxSizing: "border-box",
                     outline: v && tarde(v, hoyI) ? "2px solid " + ROJO : "none", outlineOffset: 1 }} />)}</div>
-            </div>; })}
+            </button>; })}
         </div>}
       {negocios.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", marginTop: 12 }}>
         {negocios.map(n => <span key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--text-2)" }}>
           <span style={{ width: 10, height: 10, borderRadius: "50%", border: "2px solid " + (n.color || "#A1A1AA"), boxSizing: "border-box" }} />{n.nombre} · {(n.dias_subida || []).length}/sem</span>)}</div>}
       {negocios.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", marginTop: 8, fontSize: 11.5, color: "var(--text-3)" }}>
         {FASES.map(f => <span key={f.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 7, height: 7, borderRadius: "50%", background: f.c }} />{f.n}</span>)}</div>}
-      <div style={{ marginTop: 10 }}><button onClick={() => setSec("videos")} style={{ background: "none", border: "none", padding: 0, color: AMARILLO, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Ver el plan de vídeos</button></div>
+      <div style={{ marginTop: 10 }}><button onClick={() => setSec("videos")} style={ENLACE_TXT}>Ver el plan de vídeos</button></div>
     </Tarjeta>
     {vanTarde.length > 0 && <Tarjeta style={{ borderColor: "rgba(248,113,113,.4)" }}>
       <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 10, color: ROJO }}>Van tarde</div>
@@ -227,15 +230,15 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
       </div></Tarjeta>}
     {huecosLibres.length > 0 && cont.videos && <Tarjeta>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
-        <div style={{ fontWeight: 800, fontSize: 15.5 }}>Días sin vídeo esta semana</div>
-        <button onClick={() => setSec("videos")} style={{ background: "none", border: "none", color: AMARILLO, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Rellenar</button></div>
+        <div style={{ fontWeight: 800, fontSize: 15.5 }}>Días sin vídeo (próximos 7 días)</div>
+        <button onClick={() => setSec("videos")} style={ENLACE_TXT}>Rellenar</button></div>
       <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5 }}>{huecosLibres.slice(0, 8).map(h => h.n.nombre + " el " + fechaCorta(h.f)).join(" · ")}{huecosLibres.length > 8 ? " y " + (huecosLibres.length - 8) + " más" : ""}</div>
     </Tarjeta>}
     {abierto && cont.videos.find(v => v.id === abierto) && <FichaVideo v={cont.videos.find(v => v.id === abierto)} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setAbierto(null)} />}
     {pasos.length > 0 && <Tarjeta>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
         <div style={{ fontWeight: 800, fontSize: 15.5 }}>Captación: toca hoy</div>
-        <button onClick={() => setSec("captacion")} style={{ background: "none", border: "none", color: AMARILLO, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Ver todo</button></div>
+        <button onClick={() => setSec("captacion")} style={ENLACE_TXT}>Ver todo</button></div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {pasos.slice(0, 6).map(x => <button key={x.id} onClick={() => setSec("captacion")} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", background: "rgba(255,255,255,.03)", border: "1px solid var(--border)",
           borderRadius: 11, padding: "9px 11px", color: "var(--text)", fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>
@@ -389,9 +392,9 @@ function Nichos({ datos, setDatos, aviso }) {
         <Boton peque tipo="nada" onClick={() => setEditando(null)}>Cancelar</Boton></> : <>
         <span style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>{x.nombre}</span>
         <span style={{ fontSize: 12, color: "var(--text-3)" }}>{uso(x.id)} {uso(x.id) === 1 ? "negocio" : "negocios"}</span>
-        <button onClick={() => setEditando({ id: x.id, nombre: x.nombre })} aria-label="Cambiar nombre" style={{ background: "none", border: "none", color: "var(--text-3)", padding: 6, cursor: "pointer" }}><Ic n="lapiz" tam={16} /></button>
-        <button onClick={() => { if (confirm("¿Borrar el nicho «" + x.nombre + "»?" + (uso(x.id) ? " Sus negocios se quedan sin nicho." : ""))) hacer("nicho_borrar", { id: x.id }, "Nicho borrado"); }} aria-label="Borrar"
-          style={{ background: "none", border: "none", color: "var(--text-3)", padding: 6, cursor: "pointer" }}><Ic n="basura" tam={16} /></button></>}
+        <button onClick={() => setEditando({ id: x.id, nombre: x.nombre })} aria-label="Cambiar nombre" style={{ background: "none", border: "none", color: "var(--text-3)", padding: 10, margin: -4, cursor: "pointer" }}><Ic n="lapiz" tam={16} /></button>
+        <button onClick={() => { if (confirm("¿Borrar el nicho «" + x.nombre + "»?" + (uso(x.id) ? " Sus negocios se quedan sin nicho." : "") + " Sus ideas pasan al Archivo.")) hacer("nicho_borrar", { id: x.id }, "Nicho borrado"); }} aria-label="Borrar"
+          style={{ background: "none", border: "none", color: "var(--text-3)", padding: 10, margin: -4, cursor: "pointer" }}><Ic n="basura" tam={16} /></button></>}
     </div>)}
     <div style={{ display: "flex", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
       <Entrada value={nuevo} onChange={e => setNuevo(e.target.value)} placeholder="Nicho nuevo (talleres, gimnasios…)" style={{ padding: "9px 11px" }}
@@ -460,10 +463,12 @@ function NuevoUsuario({ datos, setDatos, aviso, onCerrar, onCreado }) {
     setOcupado(true); setError("");
     try {
       const r = await api("usuario_crear", { nombre: f.nombre, usuario: f.usuario, clave: f.clave, rol: f.rol, color: f.color, email: f.email });
-      let negocios = datos.negocios;
-      for (const id of f.ven) { const n = negocios.find(x => x.id === id); const r2 = await api("negocio_guardar", { id, ven: [...(n.ven || []), r.id] }); negocios = r2.negocios; }
+      // (0.8.3) el usuario ya existe: si luego falla darle algún negocio, se avisa pero la ventana se cierra igual
+      // (antes se quedaba abierta y al reintentar salía «Ese usuario ya existe»)
+      let negocios = datos.negocios, fallo = null;
+      for (const id of f.ven) { try { const n = negocios.find(x => x.id === id); const r2 = await api("negocio_guardar", { id, ven: [...(n.ven || []), r.id] }); negocios = r2.negocios; } catch (e) { fallo = e; } }
       setDatos({ ...datos, negocios });
-      aviso(f.nombre + " ya puede entrar en MDM Studio con @" + f.usuario);
+      aviso(fallo ? f.nombre + " está creado, pero no se le han podido abrir todos los negocios: ábreselos en su ficha (" + fallo.message + ")" : f.nombre + " ya puede entrar en MDM Studio con @" + f.usuario);
       await onCreado();
     } catch (e) { setError(e.message); }
     setOcupado(false);
@@ -482,7 +487,7 @@ function NuevoUsuario({ datos, setDatos, aviso, onCerrar, onCreado }) {
             <Interruptor si={f.ven.includes(n.id)} onCambio={si => pon("ven", si ? [...f.ven, n.id] : f.ven.filter(x => x !== n.id))} /></div>)}
         </div></Grupo>
       <Grupo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 28, height: 28, borderRadius: "50%", background: c, cursor: "pointer",
+        {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 36, height: 36, borderRadius: "50%", background: c, cursor: "pointer",
           border: f.color === c ? "3px solid #fff" : "2px solid transparent" }} />)}</div></Grupo>
       <Campo etiqueta="Rol"><Selector value={f.rol} onChange={e => pon("rol", e.target.value)}><option value="miembro">Equipo: ve los negocios que le abras</option><option value="admin">Administrador: lo ve y lo cambia todo</option></Selector></Campo>
       <Campo etiqueta="Correo de Google (opcional)" ayuda="Si lo pones, también podrá entrar con ese Google."><Entrada type="email" value={f.email} onChange={e => pon("email", e.target.value)} autoCapitalize="none" /></Campo>
@@ -516,7 +521,7 @@ function FichaUsuario({ u, yo, datos, setDatos, aviso, onCambio, onCerrar }) {
         <Campo etiqueta="Usuario para entrar"><Entrada value={f.usuario} onChange={e => pon("usuario", sinAcentos(e.target.value))} autoCapitalize="none" autoCorrect="off" /></Campo>
       </div>
       <Grupo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 28, height: 28, borderRadius: "50%", background: c, cursor: "pointer",
+        {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 36, height: 36, borderRadius: "50%", background: c, cursor: "pointer",
           border: f.color === c ? "3px solid #fff" : "2px solid transparent" }} />)}</div></Grupo>
       {!soyYo && !esDueno && <>
         <Campo etiqueta="Rol"><Selector value={f.rol} onChange={e => pon("rol", e.target.value)}><option value="miembro">Equipo: ve los negocios que le abras</option><option value="admin">Administrador: lo ve y lo cambia todo</option></Selector></Campo>

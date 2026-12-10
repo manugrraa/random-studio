@@ -52,6 +52,8 @@ export function instalar() {
       Object.assign(r, { audio: "x", audio_tipo: blob.type, audio_seg: Math.round(seg || 0), estado: "listo", transcripcion: "(Servidor de mentira) Aquí saldría lo que dijiste, palabra por palabra, transcrito con Whisper.",
         resumen: seg > 40 ? "- Punto importante 1 del audio.\n- Punto importante 2.\nTareas: lo que quede por hacer." : null, actualizado: new Date().toISOString() });
       guardar(d); return r; },
+    retranscribir: async (id) => { await espera(1200); const d = leer(); const r = (d.reportes || []).find(x => x.id === id); if (!r) throw fallo("Ese reporte no existe", 404);
+      Object.assign(r, { estado: "listo", error: null, transcripcion: r.transcripcion || "Transcripción de prueba.", resumen: r.resumen || null }); escribir(d); return r; },
     urlAudio: async (id) => { await espera(); if (!_audios[id]) throw fallo("Ese audio ya no está (en el servidor de mentira se pierde al recargar)", 404); return _audios[id]; },
     cuenta: () => localStorage.getItem(K_YO) ? { access_token: "falsa" } : null,
     salir: () => localStorage.removeItem(K_YO),
@@ -79,7 +81,8 @@ export function instalar() {
       const fin = (x = {}) => { guardar(d); return { success: true, ...x }; };
       switch (accion) {
         case "yo": return { success: true, usuario: { ...pub(yo), email: yo.email, google: yo.id === "dueno", tiene_clave: !!d.claves[yo.id] }, negocios: negocios(), nichos: d.nichos, equipo: d.usuarios.map(pub) };
-        case "mi_clave": if (String(b.nueva || "").length < 4) throw fallo("La contraseña tiene que tener al menos 4 caracteres"); d.claves[yo.id] = { clave: b.nueva, fallos: 0, cambiado: new Date().toISOString(), debil: b.nueva.length < 8 }; return fin();
+        case "mi_clave": if (d.claves[yo.id] && yo.id !== "dueno" && b.actual !== d.claves[yo.id].clave) throw fallo("La contraseña actual no es esa");
+          if (String(b.nueva || "").length < 4) throw fallo("La contraseña tiene que tener al menos 4 caracteres"); d.claves[yo.id] = { clave: b.nueva, fallos: 0, cambiado: new Date().toISOString(), debil: b.nueva.length < 8 }; return fin();
         case "negocio_guardar": { soloAdmin(); const n = d.negocios.find(x => x.id === b.id); if (!n) throw fallo("Ese negocio no es de MDM", 404);
           for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "color", "dias_subida", "notas", "ven"]) if (k in b) n[k] = b[k];
           if (b.nombre && b.nombre.trim().length >= 2) n.nombre = b.nombre.trim(); return fin({ negocios: negocios() }); }
@@ -125,7 +128,7 @@ export function instalar() {
           for (const k of ["nicho", "titulo", "gancho", "guion", "formato", "a_camara", "referencia", "etiquetas", "notas", "estado"]) if (k in b) i[k] = b[k] === "" ? null : b[k];
           i.actualizado = ahora; return fin({ idea: i }); }
         case "idea_borrar": if (d.videos.some(v => v.idea === b.id)) throw fallo("Ya se ha usado en algún vídeo: archívala en vez de borrarla", 409); d.ideas = d.ideas.filter(x => x.id !== b.id); return fin();
-        case "idea_saltar": { const n = d.negocios.find(x => x.id === b.negocio); n.saltadas = [...new Set([...(n.saltadas || []), b.idea])]; return fin({ negocios: negocios() }); }
+        case "idea_saltar": { const n = d.negocios.find(x => x.id === b.negocio); n.saltadas = b.quitar ? (n.saltadas || []).filter(x => x !== b.idea) : [...new Set([...(n.saltadas || []), b.idea])]; return fin({ negocios: negocios() }); }
         case "siguiente_idea": { const n = d.negocios.find(x => x.id === b.negocio); return { success: true, candidatas: candidatasF(n, b.fecha, d.ideas, d.videos.filter(v => v.id !== b.excepto)).slice(0, 8).map(c => ({ idea: c.idea.id, usos: c.usos, dist: isFinite(c.dist) ? c.dist : null })) }; }
         case "video_guardar": { const ahora = new Date().toISOString(); let v = b.id && d.videos.find(x => x.id === b.id);
           const negId = v ? v.negocio : b.negocio; if (!negocios().some(n => n.id === negId)) throw fallo("No tienes acceso a ese negocio", 403);

@@ -4,6 +4,29 @@ import React from "react";
 import { logoSvg } from "../marca_apps";
 export { Ventana, Campo, Entrada, estiloInput, Selector } from "../fit/ui";
 
+/** (0.8.3) Enlace de texto («Ver todo», «Apuntar una»…): se ve igual, pero se toca en 36 px de alto. */
+export const ENLACE_TXT = { background: "none", border: "none", color: "#FACC15", fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", padding: "10px 6px", margin: "-10px -6px", minHeight: 36 };
+/** (0.8.3) Volver a cargar al volver a la app (en el iPhone, desde la pantalla de inicio no hay botón de recargar):
+ * si ha estado escondida más de 30 s, o cuando alguien lanza «mdm-recargar». Así lo que apunta Dani le sale a Manu. */
+export function useAlVolver(cargar) {
+  React.useEffect(() => {
+    let oculta = 0;
+    const vis = () => { if (document.hidden) oculta = Date.now(); else if (oculta && Date.now() - oculta > 30000) { oculta = 0; cargar(); } };
+    const ya = () => cargar();
+    document.addEventListener("visibilitychange", vis); window.addEventListener("mdm-recargar", ya);
+    return () => { document.removeEventListener("visibilitychange", vis); window.removeEventListener("mdm-recargar", ya); };
+  }, [cargar]);
+}
+/** Lo que sale mientras carga un apartado; si falla, el error con «Reintentar». */
+export function ErrorCarga({ error, onReintentar }) {
+  if (!error) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>Cargando…</div>;
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10, alignItems: "flex-start", padding: 14, borderRadius: 14, border: "1px solid rgba(248,113,113,.35)", background: "rgba(248,113,113,.07)" }}>
+    <div style={{ fontSize: 14, lineHeight: 1.45 }}>No se ha podido cargar: {error}</div>
+    {onReintentar && <Boton peque onClick={onReintentar}>Reintentar</Boton>}</div>;
+}
+/** (0.8.3) Si alguien del equipo ve ese negocio: Manu y los admins siempre; el resto, si está en su «ven». (Quien no es admin
+ * no recibe los «ven»: entonces no se filtra y el servidor decide.) Sin negocio, todos. */
+export const veNegocio = (u, neg) => !neg || u.rol === "admin" || u.id === "dueno" || !Array.isArray(neg.ven) || neg.ven.includes(u.id);
 export const AMARILLO = "#FACC15", AMARILLO_SUAVE = "rgba(250,204,21,0.13)", VERDE = "#22C55E", ROJO = "#F87171", AZUL = "#60A5FA";
 /** Días de la semana: 0 = domingo (como Date.getDay), pero se enseñan empezando en lunes. */
 export const DIAS = [{ d: 1, c: "L", n: "Lunes" }, { d: 2, c: "M", n: "Martes" }, { d: 3, c: "X", n: "Miércoles" }, { d: 4, c: "J", n: "Jueves" },
@@ -59,7 +82,7 @@ export function Boton({ children, onClick, tipo = "normal", disabled, style, tit
     normal: { background: "rgba(255,255,255,.07)", color: "var(--text)", border: "1px solid rgba(255,255,255,.1)" },
     nada: { background: "transparent", color: "var(--text-2)", border: "1px solid transparent" } }[tipo];
   return <button type={type} onClick={onClick} disabled={disabled} title={title}
-    style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: 999, padding: peque ? "7px 13px" : "11px 18px", fontSize: peque ? 13 : 14.5,
+    style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: 999, padding: peque ? "7px 13px" : "11px 18px", fontSize: peque ? 13 : 14.5, minHeight: peque ? 36 : 44, boxSizing: "border-box",
       fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.5 : 1, whiteSpace: "nowrap", fontFamily: "inherit", ...t, ...style }}>
     {icono && <Ic n={icono} tam={peque ? 15 : 17} />}{children}</button>;
 }
@@ -96,8 +119,9 @@ export function Aviso({ children, tipo = "aviso" }) {
 }
 export function Interruptor({ si, onCambio, disabled }) {
   return <button type="button" role="switch" aria-checked={!!si} disabled={disabled} onClick={() => onCambio(!si)}
-    style={{ width: 44, height: 26, borderRadius: 999, padding: 3, border: "none", background: si ? AMARILLO : "rgba(255,255,255,.14)", cursor: disabled ? "default" : "pointer", flex: "none", opacity: disabled ? .5 : 1 }}>
-    <span style={{ display: "block", width: 20, height: 20, borderRadius: "50%", background: si ? "#111" : "#fff", transform: si ? "translateX(18px)" : "none", transition: "transform .15s" }} /></button>;
+    style={{ width: 50, height: 40, margin: "-7px -3px", padding: "7px 3px", border: "none", background: "none", cursor: disabled ? "default" : "pointer", flex: "none", opacity: disabled ? .5 : 1 }}>
+    <span style={{ display: "block", width: 44, height: 26, boxSizing: "border-box", borderRadius: 999, padding: 3, background: si ? AMARILLO : "rgba(255,255,255,.14)" }}>
+    <span style={{ display: "block", width: 20, height: 20, borderRadius: "50%", background: si ? "#111" : "#fff", transform: si ? "translateX(18px)" : "none", transition: "transform .15s" }} /></span></button>;
 }
 /** Fecha corta y relativa («hace 3 h», «ayer», «8 dic»). */
 export function hace(iso) {

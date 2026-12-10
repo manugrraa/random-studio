@@ -80,6 +80,15 @@ export async function subirAudio(id, blob, seg) {
   if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j.reporte;
 }
+/** (0.8.3) Volver a pasar a texto un audio que ya está subido (si Whisper falló). */
+export async function retranscribir(id) {
+  if (falsa()) return falsa().retranscribir(id);
+  const tk = await token();
+  const r = await fetch(YT_BACKEND + "/api/mdm/audio?otra=1&id=" + encodeURIComponent(id), { method: "POST", headers: tk ? { Authorization: "Bearer " + tk } : {}, signal: AbortSignal.timeout(180000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return j.reporte;
+}
 /** (0.7) Para escucharlo: el audio como enlace local (el servidor pide la sesión, que un <audio> no sabe mandar). */
 export async function urlAudio(id) {
   if (falsa()) return falsa().urlAudio(id);

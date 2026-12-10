@@ -2,10 +2,10 @@
  *  - Usuario y contraseña (Dani y los que dé de alta Manu en Equipo) o «Entrar con Google» (Manu, el administrador).
  *  - Google vuelve a la raíz con el código: main.jsx lo trae aquí gracias a sessionStorage «rmdm_app». */
 import React from "react";
-import { api, canjear, cuenta, entrarConClave, entrarGoogle, salir } from "./api";
+import { api, cacheGuardar, cacheLeer, canjear, cuenta, entrarConClave, entrarGoogle, salir } from "./api";
 import { Aviso, Boton, Campo, Entrada, Ic, Logo, LogoMarca } from "./ui";
 import { MdmApp } from "./MdmApp";
-const { useState, useEffect } = React;
+const { useState, useEffect, useRef, useCallback } = React;
 
 const pantalla = { minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16,
   padding: "calc(24px + env(safe-area-inset-top, 0px)) 22px calc(24px + env(safe-area-inset-bottom, 0px))", background: "var(--bg, #09090B)",
@@ -15,13 +15,17 @@ export function MdmEntrada({ codigo }) {
   const [fase, setFase] = useState("cargando");   // cargando | entrar | dentro
   const [datos, setDatos] = useState(null), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
   const [usuario, setUsuario] = useState(""), [clave, setClave] = useState(""), [ver, setVer] = useState(false);
-  const mirar = async () => {
-    try { const r = await api("yo"); setDatos(r); setFase("dentro"); }
+  // (0.8.3) un corte de red ya no te saca a la pantalla de entrar: si ya estabas dentro te quedas como estabas, y al
+  // abrir sin cobertura (en una grabación) entra con lo último que se cargó
+  const dentro = useRef(false);
+  const mirar = useCallback(async () => {
+    try { const r = await api("yo"); cacheGuardar(r); setDatos(r); setFase("dentro"); dentro.current = true; }
     catch (e) {
-      if (e.sesion || e.codigo === 401 || e.codigo === 403) { salir(); setError(e.codigo === 401 && !e.message.startsWith("Inicia") ? e.message : e.codigo === 403 ? e.message : ""); setFase("entrar"); }
-      else { setError(e.message || String(e)); setFase("entrar"); }
+      if (e.sesion || e.codigo === 401 || e.codigo === 403) { salir(); cacheGuardar(null); dentro.current = false; setError(e.codigo === 401 && !e.message.startsWith("Inicia") ? e.message : e.codigo === 403 ? e.message : ""); setFase("entrar"); }
+      else if (dentro.current) { /* ya dentro: se queda como está */ }
+      else { const c = cacheLeer(); if (c && c.usuario) { setDatos(c); setFase("dentro"); dentro.current = true; } else { setError(e.message || String(e)); setFase("entrar"); } }
     }
-  };
+  }, []);
   useEffect(() => {
     document.title = "MDM Studio";
     if (import.meta.env.DEV && new URLSearchParams(location.search).get("mdmfalsa")) { import("./falsa").then(m => { m.instalar(); if (cuenta()) mirar(); else setFase("entrar"); }); return; }
@@ -51,7 +55,7 @@ export function MdmEntrada({ codigo }) {
     catch (x) { setError(x.message || String(x)); }
     setOcupado(false);
   };
-  if (fase === "dentro" && datos) return <MdmApp datos={datos} setDatos={setDatos} recargar={mirar} onSalir={() => { salir(); setDatos(null); setFase("entrar"); }} />;
+  if (fase === "dentro" && datos) return <MdmApp datos={datos} setDatos={setDatos} recargar={mirar} onSalir={() => { salir(); cacheGuardar(null); dentro.current = false; setDatos(null); setFase("entrar"); }} />;
   if (fase === "cargando") return <div style={pantalla}><LogoMarca tam={88} /><Logo tam={22} /></div>;
   return <div style={pantalla}>
     <LogoMarca tam={84} />
