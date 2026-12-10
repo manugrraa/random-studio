@@ -19,12 +19,12 @@ body{padding:calc(12px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-i
 .cab0 p{font-size:12.5px;color:#A1A1AA;margin-top:4px;line-height:1.45}
 .elige{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 6px;scrollbar-width:none;max-width:460px;margin:0 auto;position:sticky;top:0;z-index:50;background:#050506}
 .elige::-webkit-scrollbar{display:none}
-.elige button{flex:none;min-height:36px;padding:7px 12px;border-radius:999px;font:700 13px system-ui;background:#18181B;color:#D4D4D8;border:1px solid #27272A}
+.elige button{flex:none;min-height:36px;padding:7px 12px;border-radius:999px;font:700 13px system-ui,-apple-system,sans-serif;background:#18181B;color:#D4D4D8;border:1px solid #27272A}
 .elige button.on{background:#FAFAFA;border-color:#FAFAFA;color:#09090B}
 .que{max-width:460px;margin:0 auto;padding:4px 16px 12px;font-size:13px;color:#A1A1AA;line-height:1.5;min-height:58px}
 .que b{color:#FAFAFA}
 .pasar{display:flex;gap:8px;max-width:460px;margin:12px auto 0;padding:0 14px}
-.pasar button{flex:1;min-height:44px;border-radius:12px;background:#18181B;border:1px solid #27272A;font:800 14px system-ui;color:#FAFAFA}
+.pasar button{flex:1;min-height:44px;border-radius:12px;background:#18181B;border:1px solid #27272A;font:800 14px system-ui,-apple-system,sans-serif;color:#FAFAFA}
 
 /* ───────── la «app» de muestra (estilo 0 = el actual) ───────── */
 .app{--bg:#09090B;--card:#18181B;--card2:#1C1C20;--borde:#27272A;--t1:#FAFAFA;--t2:#D4D4D8;--t3:#71717A;--ac:#FF4D3D;--acs:rgba(255,77,61,.14);--gr:2;
@@ -323,6 +323,66 @@ body{padding:calc(12px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-i
 [data-e="7"] .abajo button.on{color:#fff}
 [data-e="7"] .abajo button.on svg{background:var(--ac);border-radius:50%;padding:5px;width:34px;height:34px;border:2px solid #fff;margin-top:-6px;transform:rotate(-8deg)}
 [data-e="7"] .abajo .mas span.m{border-radius:50%;width:50px;height:50px;background:var(--amarillo);color:#1A1410;border:3px solid #fff;box-shadow:0 4px 0 rgba(0,0,0,.5);transform:rotate(8deg);margin-top:-14px}
+
+/* ───────── 8 · Mezcla: el actual + Cristal, afinado para el iPhone ─────────
+ * Reglas para que en Safari del iPhone no salgan cuadros ni brillos raros (su captura de la barra):
+ *  - dentro de una superficie con desenfoque (backdrop-filter) NADA lleva filter, transition de transform/opacity ni will-change:
+ *    WebKit los pinta en una capa aparte sin el desenfoque detrás y se ve un cuadro oscuro alrededor del icono;
+ *  - sin halos de color (box-shadow de color o drop-shadow): las sombras son negras y cortas;
+ *  - el desenfoque solo en lo que flota (cabecera, barra, hojas, la bola de la nota), nunca en las tarjetas del feed. */
+.app[data-e="8"]{--bg:#0A0A0C;--card:#141417;--card2:rgba(255,255,255,.06);--borde:rgba(255,255,255,.07);--t2:#D4D4D8;--t3:#7C7C86;--ac:#FF4D3D;--acs:rgba(255,77,61,.14);--gr:1.9;
+  overflow:clip;background:radial-gradient(130% 38% at 50% -6%,rgba(255,90,61,.10),transparent 70%),#0A0A0C}
+[data-e="8"] .cab{position:sticky;top:52px;z-index:20;background:rgba(10,10,12,.82);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);border-bottom:.5px solid rgba(255,255,255,.08)}
+[data-e="8"] .ib{border-radius:50%;background:rgba(255,255,255,.06)}
+[data-e="8"] .badge{border:2px solid #0A0A0C;top:1px;right:0}
+[data-e="8"] .pest{gap:4px;margin:12px auto 0;padding:4px;width:max-content;border-radius:999px;background:rgba(255,255,255,.05);border:.5px solid rgba(255,255,255,.07)}
+[data-e="8"] .pest button{border:0;padding:7px 18px;border-radius:999px;font-size:14.5px}
+[data-e="8"] .pest button.on{background:rgba(255,255,255,.11);box-shadow:inset 0 .5px 0 rgba(255,255,255,.16)}
+[data-e="8"] .post,[data-e="8"] .ctrl{border-radius:24px;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02));border:.5px solid rgba(255,255,255,.08);box-shadow:inset 0 .5px 0 rgba(255,255,255,.07)}
+[data-e="8"] .foto{margin:0 8px;border-radius:18px}
+[data-e="8"] .foto .tit{font-size:20px}
+[data-e="8"] .bola{background:rgba(12,12,14,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:2px solid #4ADE80;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+[data-e="8"] .acc{padding:8px 8px 0}
+[data-e="8"] .sello{border:0;background:rgba(74,222,128,.13);border-radius:999px;padding:3px 9px}
+[data-e="8"] .btn{border-radius:999px;font-weight:700}
+[data-e="8"] .btn.pri{background:linear-gradient(180deg,#FF6250,#EE3B2D);border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 4px 12px rgba(0,0,0,.35)}
+[data-e="8"] .btn.sec{background:rgba(255,255,255,.07);border:.5px solid rgba(255,255,255,.12);box-shadow:inset 0 .5px 0 rgba(255,255,255,.08)}
+[data-e="8"] .btn.nada{color:var(--t2)}
+[data-e="8"] .seg{border-radius:999px;padding:4px;background:rgba(255,255,255,.05);border:.5px solid rgba(255,255,255,.07)}
+[data-e="8"] .seg button{border-radius:999px}
+[data-e="8"] .seg button.on{background:rgba(255,255,255,.11);color:#fff;box-shadow:inset 0 .5px 0 rgba(255,255,255,.16)}
+[data-e="8"] .chip{background:rgba(255,255,255,.05);border:.5px solid rgba(255,255,255,.1)}
+[data-e="8"] .chip.on{background:var(--acs);border-color:rgba(255,77,61,.45);color:#FF8A7D}
+[data-e="8"] .tog{background:rgba(255,255,255,.14);transition:background .2s}
+[data-e="8"] .tog i{box-shadow:0 1px 3px rgba(0,0,0,.3)}
+[data-e="8"] .aviso{border-radius:20px;background:rgba(255,77,61,.09);border:.5px solid rgba(255,77,61,.35)}
+[data-e="8"] .aviso .mini{border-radius:12px}
+/* la barra flota sobre lo que hay detrás (se ve borroso al pasar), sin halos */
+[data-e="8"] .abajo{position:sticky;bottom:10px;z-index:20;margin:0 10px 10px;border-radius:26px;padding:6px 4px;
+  background:rgba(20,20,24,.9);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
+  border:.5px solid rgba(255,255,255,.1);box-shadow:inset 0 .5px 0 rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.45)}
+[data-e="8"] .abajo button{gap:2px;color:#7C7C86;padding:4px 2px}
+[data-e="8"] .abajo button svg{box-sizing:content-box;padding:3px 14px;border-radius:999px}
+[data-e="8"] .abajo button.on{color:#fff}
+[data-e="8"] .abajo button.on svg{background:rgba(255,255,255,.1)}
+[data-e="8"] .abajo .mas span.m{width:50px;height:38px;border-radius:999px;background:linear-gradient(180deg,#FF6250,#EE3B2D);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+[data-e="8"] .abajo .mas span.m svg{padding:0;background:none}
+[data-e="8"] .hoja{border-radius:28px 28px 0 0;background:rgba(24,24,28,.95);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);border:.5px solid rgba(255,255,255,.1);border-bottom:0}
+[data-e="8"] .hoja .tarj{border-radius:18px;background:rgba(255,255,255,.05);border:.5px solid rgba(255,255,255,.08)}
+[data-e="8"] .hoja .x{background:rgba(255,255,255,.08);border-radius:50%}
+/* hoja de la nota (en todos los estilos; se abre tocando la nota) */
+.velo{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center}
+.velo.on{display:flex}
+.hoja{width:min(430px,100%);background:var(--card);border-top:1px solid var(--borde);border-radius:20px 20px 0 0;padding:8px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;color:var(--t1)}
+.hoja .barrita{align-self:center;width:38px;height:5px;border-radius:3px;background:var(--t3);opacity:.5}
+.hoja .cab2{display:flex;align-items:center;justify-content:space-between}.hoja .cab2 b{font-size:18px}
+.hoja .x{width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:var(--t2);--ic:18px}
+.hoja .tarj{border:1px solid var(--borde);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:7px}
+.hoja .q{display:flex;align-items:center;gap:8px;font-weight:800}.hoja .q .av{width:28px;height:28px}.hoja .q .n{margin-left:auto;font-size:22px;font-weight:900;color:#4ADE80}
+.hoja .cr{display:grid;grid-template-columns:96px 1fr 34px;align-items:center;gap:8px;font-size:12.5px;color:var(--t2)}
+.hoja .cr i{height:6px;border-radius:3px;background:rgba(255,255,255,.08);position:relative;overflow:hidden}
+.hoja .cr i::after{content:"";position:absolute;inset:0;width:var(--v);border-radius:3px;background:var(--c,#4ADE80)}
+.hoja .cr span{text-align:right;font-weight:800;color:var(--c,#4ADE80)}
 </style>
 </head>
 <body>
@@ -382,6 +442,19 @@ body{padding:calc(12px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-i
     <button><svg viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 13.6a6.5 6.5 0 0 1 3.5 6.4"/></svg><span>Grupos</span></button>
     <button><svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 8 0 0 1 16 0"/></svg><span>Perfil</span></button>
   </nav>
+  <div class="velo" id="velo"><div class="hoja" role="dialog" aria-label="La nota">
+    <span class="barrita"></span>
+    <div class="cab2"><b>Arroz meloso de setas</b><button class="x" id="cerrarHoja" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="tarj">
+      <div class="q"><i class="av b"></i>Claudia <span class="sello">Sí o sí</span><span class="n">8,7</span></div>
+      <div class="cr">Sabor<i style="--v:95%"></i><span>9,5</span></div>
+      <div class="cr" style="--c:#FACC15">Textura<i style="--v:80%"></i><span>8,0</span></div>
+      <div class="cr">Punto<i style="--v:90%"></i><span>9,0</span></div>
+      <div class="cr" style="--c:#FACC15">Cantidad<i style="--v:78%"></i><span>7,8</span></div>
+      <p class="txt">«El caldo es de otro mundo»</p>
+    </div>
+    <button class="btn sec">Ver la ficha</button>
+  </div></div>
 </div>
 <div class="pasar"><button id="ant">‹ Anterior</button><button id="sig">Siguiente ›</button></div>
 <script>
@@ -393,10 +466,11 @@ const ESTILOS = [
   ["4 · Neón", "<b>Letrero de neón:</b> negro azulado, botones de contorno que brillan (rojo y cian), números de marcador y un punto que brilla bajo la pestaña de abajo activa."],
   ["5 · Tonal", "<b>Blandito y cálido:</b> esquinas muy redondas, botones rellenos de color suave (sin bordes), la nota en una bola de color y la pestaña activa con una pastilla detrás del icono."],
   ["6 · Revista", "<b>Editorial, en blanco y negro:</b> letra grande y apretada, líneas finas, el plato como titular, la nota como un número enorme «/10», botones cuadrados y enlaces con flecha."],
-  ["7 · Pegatinas", "<b>Divertido:</b> todo como pegatinas de colores con contorno blanco, un poco torcidas; los botones se hunden al pulsarlos y las etiquetas tienen cada una su color."]
+  ["7 · Pegatinas", "<b>Divertido:</b> todo como pegatinas de colores con contorno blanco, un poco torcidas; los botones se hunden al pulsarlos y las etiquetas tienen cada una su color."],
+  ["8 · Mezcla", "<b>El actual + Cristal, afinado.</b> El fondo oscuro de ahora; cabecera, pestañas, barra de abajo y hojas de cristal (lo de detrás se ve borroso al pasar); botones en pastilla y la barra flotando. Sin halos de colores ni brillos: solo sombras negras cortas. Toca la nota para ver una hoja."]
 ];
 const app = document.getElementById("app"), elige = document.getElementById("elige"), que = document.getElementById("que");
-let actual = Number((location.hash.match(/\d/) || [0])[0]) || 0;
+let actual = location.hash.match(/\d/) ? Number(location.hash.match(/\d/)[0]) : 8;
 function poner(i) {
   actual = (i + ESTILOS.length) % ESTILOS.length;
   app.dataset.e = actual; que.innerHTML = ESTILOS[actual][1];
@@ -417,6 +491,9 @@ app.querySelectorAll(".tog").forEach(t => t.onclick = () => t.classList.toggle("
 // deslizar de lado sobre la app para pasar de estilo
 let x0 = null; app.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
 app.addEventListener("touchend", e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 70) poner(actual + (dx < 0 ? 1 : -1)); x0 = null; }, { passive: true });
+const velo = document.getElementById("velo");
+app.querySelector(".bola").addEventListener("click", () => velo.classList.add("on"));
+velo.addEventListener("click", e => { if (e.target === velo || e.target.closest("#cerrarHoja")) velo.classList.remove("on"); });
 poner(actual);
 </script>
 </body>
