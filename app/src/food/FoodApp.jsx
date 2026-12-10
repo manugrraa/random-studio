@@ -21,7 +21,7 @@ import { Subir } from "./subir";
 import { FichaComida, HechoPor } from "./comida";
 import { Ideas, FichaIdea, EditarIdea, ElegirMas } from "./ideas";
 import { MapaComidas } from "./mapa";
-import { PanelAvisos, DescubrirGrupos, porResponderDe } from "./avisos";
+import { PanelAvisos, DescubrirGrupos, porResponderDe, nombreModeracion } from "./avisos";
 import { invitar, llaveAutomatica } from "./instalar";
 import { TarjetaComida, Visor } from "./feed";
 import { Ajustes, BotonesSeguir, ListaSeguidores, EnlacesPerfil, EditorEnlaces, Normas } from "./ajustes";
@@ -702,7 +702,7 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
   const rejilla = (cs, borde, alAbrir) => <div className="rfo-rejilla">{cs.map(c => <CeldaRejilla key={c.id} onAbrir={() => { alAbrir && alAbrir(); abrir(c); }} onVistazo={(si) => setVistazo(si ? c : null)} style={{ border: borde || "none" }}>
     <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} />
     {idsFij.includes(c.id) && fijadasC.includes(c) && <span aria-label="Fijada" style={{ position: "absolute", top: 5, left: 5, width: 24, height: 24, borderRadius: "50%", background: "rgba(0,0,0,.62)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}><Ic n="chincheta" tam={14} /></span>}{(c.a_ciegas || notaSuya(c) != null) && <span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={notaSuya(c)} tam={32} oculta={c.a_ciegas} /></span>}
-    {(c.archivada || c.aprobada === false || (c.moderacion || "ok") !== "ok") && <span style={{ position: "absolute", left: 4, bottom: 4, fontSize: 10.5, fontWeight: 800, padding: "2px 6px", borderRadius: 6, background: "rgba(0,0,0,.7)", color: "#FBBF24" }}>{c.archivada ? "Archivada" : c.aprobada === false ? "Por aprobar" : "En revisión"}</span>}</CeldaRejilla>)}</div>;
+    {(c.archivada || c.aprobada === false || (c.moderacion || "ok") !== "ok") && <span style={{ position: "absolute", left: 4, bottom: 4, fontSize: 10.5, fontWeight: 800, padding: "2px 6px", borderRadius: 6, background: "rgba(0,0,0,.7)", color: "#FBBF24" }}>{c.archivada ? "Archivada" : c.aprobada === false ? "Por aprobar" : nombreModeracion(c.moderacion)}</span>}</CeldaRejilla>)}</div>;
   const contador = (k, v, fn) => <button type="button" onClick={fn} disabled={!fn} style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "2px 6px", color: "var(--text)", minWidth: 64 }}>
     <b style={{ fontSize: 18, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>{v}</b><span style={{ fontSize: 12, color: "var(--text-3)" }}>{k}</span></button>;
   const nSeg = otro && !otro.error ? otro.seguidores : null, nSig = otro && !otro.error ? otro.siguiendo : null;
@@ -867,17 +867,19 @@ function AdminRevision({ onCambio }) {
   const decidir = async (c, si) => {
     if (!si && !window.confirm("¿Borrar «" + c.plato + "»? Se quita para siempre y se le avisa de que no cumple las normas.")) return;
     setOcupado(c.id); setError("");
-    try { const x = await api("admin_revisar", { id: c.id, si }); if (!si && x.fotos) await borrarFotos(x.fotos); await cargar(); onCambio(); } catch (e) { setError(e.message); }
+    try { const x = await api("admin_revisar", { id: c.id, si, idea: !!c.es_idea }); if (!si && x.fotos) await borrarFotos(x.fotos); await cargar(); onCambio(); } catch (e) { setError(e.message); }
     setOcupado("");
   };
   if (!r) return <span style={{ color: "var(--text-3)" }}>{error || "Cargando…"}</span>;
+  // (Food 0.20.0) comidas e ideas juntas: lo que alguien ha apelado y lo que el filtro no pudo mirar (o tiene 3 denuncias)
+  const items = [...r.comidas, ...(r.ideas || []).map(i => ({ ...i, plato: i.titulo, es_idea: true }))].sort((a, b) => String(b.creado).localeCompare(String(a.creado)));
   return <>
-    <span style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.5 }}>Fotos que ha parado el filtro automático. Mientras tanto solo las ve quien las subió. Una persona con un plato en la mano está bien.</span>
+    <span style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.5 }}>Lo que tiene que mirar una persona: lo que el filtro automático ha parado y quien lo subió ha apelado, y las fotos que el filtro no ha podido mirar. Mientras, solo lo ve quien lo subió. Una persona con un plato en la mano está bien.</span>
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
-    {!r.comidas.length && <Vacio icono="escudo" texto="No hay fotos por revisar." />}
-    {r.comidas.map(c => <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 10, padding: 12, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
+    {!items.length && <Vacio icono="escudo" texto="No hay fotos por revisar." />}
+    {items.map(c => <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 10, padding: 12, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
       <div style={{ display: "flex", gap: 6, overflowX: "auto" }}>{(c.fotos || []).map((f, i) => <button key={f.id || i} type="button" onClick={() => setVer({ fotos: c.fotos, i })} style={{ padding: 0, flex: "none" }}><Foto foto={f} peque style={{ width: 96, height: 96, borderRadius: 10 }} /></button>)}</div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar u={r.usuarios[c.usuario_id]} tam={28} /><div style={{ minWidth: 0, flex: 1 }}><b style={{ fontSize: 14 }}>{c.plato}</b><div style={{ fontSize: 12, color: "var(--text-3)" }}>{(r.usuarios[c.usuario_id] || {}).nombre || "alguien"} · {c.moderacion_motivo || "marcada por el filtro"}</div></div></div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar u={r.usuarios[c.usuario_id]} tam={28} /><div style={{ minWidth: 0, flex: 1 }}><b style={{ fontSize: 14 }}>{c.plato}</b><div style={{ fontSize: 12, color: "var(--text-3)" }}>{c.es_idea ? "Idea · " : ""}{(r.usuarios[c.usuario_id] || {}).nombre || "alguien"} · {c.moderacion === "apelada" ? <b style={{ color: "#FBBF24" }}>Apelada · </b> : null}{c.moderacion_motivo || "marcada por el filtro"}</div></div></div>
       <div style={{ display: "flex", gap: 8 }}><Boton peque tipo="rojo" disabled={ocupado === c.id} onClick={() => decidir(c, true)}>Está bien, publicar</Boton><Boton peque tipo="peligro" disabled={ocupado === c.id} onClick={() => decidir(c, false)}>Borrar</Boton></div>
     </div>)}
     {ver && <Visor fotos={ver.fotos} inicio={ver.i} onCerrar={() => setVer(null)} />}

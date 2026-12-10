@@ -375,8 +375,8 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         mi_nota: conNota ? (ps ? { partes: crFinal, repetir } : { criterios: cr, repetir }) : undefined, idea_id: !editar && idea ? idea.id : undefined });
       if (r.quitadas && r.quitadas.length) borrarFotos(r.quitadas);
       try { if (grupoFinal) localStorage.setItem("rfo_grupo", grupoFinal); } catch (e) {}
-      if (r.en_revision) window.alert("El filtro de fotos ha parado esta foto. Un administrador la revisará; mientras, solo la ves tú.");
-      else if (r.aprobada === false) window.alert("Enviada. En este grupo, un administrador la aprueba antes de que se publique.");
+      // (Food 0.20.0) si el filtro la para, no hay aviso aquí: se abre su ficha, que lo explica y tiene el botón Apelar
+      if (!r.en_revision && !r.parada && r.aprobada === false) window.alert("Enviada. En este grupo, un administrador la aprueba antes de que se publique.");
       onHecho(r.id);
     } catch (e) { setError(e.message || String(e)); setOcupado(""); }
   };

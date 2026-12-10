@@ -69,7 +69,7 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
     r.timer = setTimeout(() => { r.t = 0; setVisor(k); }, 290);
   };
   const r1 = c.notas.length === 1 ? repetirDe(c.notas[0].repetir) : null;
-  const estado = c.usuario_id === yo.id ? (c.moderacion && c.moderacion !== "ok" ? "En revisión: el filtro de fotos la ha parado y la mira un administrador" : c.aprobada === false ? "Esperando a que un administrador del grupo la apruebe" : c.archivada ? "Archivada: solo la ves tú" : null) : (c.aprobada === false ? "Por aprobar: decide un administrador del grupo" : null);
+  const estado = c.usuario_id === yo.id ? (c.moderacion === "parada" ? "No cumple las normas: archivada, solo la ves tú. Ábrela si quieres apelar" : c.moderacion === "apelada" ? "Apelada: la está revisando un administrador" : c.moderacion && c.moderacion !== "ok" ? "En revisión: la mira un administrador" : c.aprobada === false ? "Esperando a que un administrador del grupo la apruebe" : c.archivada ? "Archivada: solo la ves tú" : null) : (c.aprobada === false ? "Por aprobar: decide un administrador del grupo" : null);
   const fotos = c.fotos || [];
   const puedoSeguir = !!sigoA && !!u && c.usuario_id !== yo.id;
   // (4.76.0) plato combinado: la portada y luego la foto de cada comida (la misma foto puede salir más de una vez)

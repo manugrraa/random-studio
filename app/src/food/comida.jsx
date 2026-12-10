@@ -16,6 +16,7 @@ import { PonerNota } from "./subir";
 import { Denunciar } from "./reportes";
 import { TextoConTags, abrirEtiqueta, AZUL_TAG } from "./etiquetas";
 import { Visor } from "./feed";
+import { CajaModeracion, nombreModeracion } from "./avisos";
 const { useState, useEffect, useRef } = React;
 
 /** (9-12) «Hecho por»: la cuenta de quien lo cocinó (con su @) o su nombre si aún no tiene cuenta. `enFoto`: la línea
@@ -130,10 +131,11 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         <Chip on icono={c.tipo}>{tipoDe(c.tipo).largo}</Chip>
         {c.archivada && <Chip icono="candado">Archivada</Chip>}
-        {c.moderacion && c.moderacion !== "ok" && <Chip icono="reloj" color="#FBBF24" on>En revisión</Chip>}
+        {c.moderacion && c.moderacion !== "ok" && <Chip icono={c.moderacion === "parada" ? "escudo" : "reloj"} color={c.moderacion === "parada" ? "#F87171" : "#FBBF24"} on>{nombreModeracion(c.moderacion)}</Chip>}
         {c.aprobada === false && <Chip icono="reloj" color="#FBBF24" on>Por aprobar</Chip>}
         <span style={{ fontSize: 13, color: "var(--text-3)" }}>{fechaCorta(c.fecha)}{c.precio != null ? " · " + euros(c.precio) : ""}</span>
       </div>
+      {mio && <CajaModeracion x={c} onCambio={() => { cargar(); onCambio && onCambio(); }} />}
       <HechoPor c={c} us={us} onPerfil={onPerfil} yoId={yo && yo.id} onCambio={() => { cargar(); onCambio && onCambio(); }} />
       {c.sitio && <a href={enlaceMapa(c.sitio) || undefined} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text)", textDecoration: "none" }}>
         <Ic n="pin" color={ROJO} /><div style={{ minWidth: 0, flex: 1 }}><div style={{ fontWeight: 800 }}>{c.sitio.nombre}</div>

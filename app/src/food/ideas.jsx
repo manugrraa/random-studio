@@ -13,6 +13,7 @@ import { TIPOS, colorNota, fmtNota } from "./criterios";
 import { Avatar } from "./avatar";
 import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta } from "./ui";
 import { BuscarSitio } from "./subir";
+import { CajaModeracion, nombreModeracion } from "./avisos";
 const { useState, useRef, useMemo } = React;
 
 const AMARILLO = "#FACC15";
@@ -61,6 +62,7 @@ function TarjetaIdea({ i, u, onClick }) {
     {i.fotos && i.fotos[0]
       ? <Foto foto={i.fotos[0]} peque style={{ width: "100%", aspectRatio: "4 / 3", filter: hecha ? "saturate(.6)" : undefined }} />
       : <div style={{ width: "100%", aspectRatio: "4 / 3", display: "flex", alignItems: "center", justifyContent: "center", background: "linear-gradient(135deg, rgba(250,204,21,.16), rgba(255,77,61,.1))" }}><Ic n="idea" tam={34} color={AMARILLO} grueso={1.6} /></div>}
+    {(i.moderacion || "ok") !== "ok" && <span style={{ position: "absolute", top: 6, left: 6, padding: "3px 8px", borderRadius: 999, background: "rgba(0,0,0,.75)", fontSize: 11, fontWeight: 800, color: i.moderacion === "parada" ? "#F87171" : "#FBBF24" }}>{nombreModeracion(i.moderacion)}</span>}
     {hecha && <span style={{ position: "absolute", top: 6, right: 6, display: "flex", alignItems: "center", gap: 4, padding: "3px 8px", borderRadius: 999, background: "rgba(0,0,0,.75)", fontSize: 11.5, fontWeight: 900, color: nota != null ? colorNota(nota) : "#4ADE80" }}>
       <Ic n="check" tam={12} grueso={3} />{nota != null ? fmtNota(nota) : "Hecha"}</span>}
     <div style={{ padding: "8px 10px", display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
@@ -99,6 +101,7 @@ export function FichaIdea({ idea, usuarios, yo, esAdmin, grupos, onCerrar, onEdi
         {hecha && <Chip on color="#4ADE80" icono="check">{i.comida && i.comida.a_ciegas ? "Hecha · te falta tu nota" : i.comida && i.comida.nota_media != null ? "Hecha · " + fmtNota(i.comida.nota_media) : "Hecha"}</Chip>}
       </div>
     </div>
+    {mia && <CajaModeracion x={i} idea />}
     {i.sitio && <a href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([i.sitio.nombre, i.sitio.direccion, i.sitio.ciudad].filter(Boolean).join(", "))} target="_blank" rel="noopener noreferrer"
       style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text)", textDecoration: "none" }}>
       <Ic n="pin" color={ROJO} /><div style={{ minWidth: 0, flex: 1 }}><div style={{ fontWeight: 800 }}>{i.sitio.nombre}</div>
