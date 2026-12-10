@@ -102,6 +102,8 @@ export function PonerNota({ comida, mia, onCerrar, onHecho }) {
 }
 
 /** El buscador de sitios. */
+const estiloSuper = { display: "inline-flex", alignItems: "center", gap: 6, minHeight: 38, padding: "6px 13px", borderRadius: 999, fontSize: 13.5, fontWeight: 700, whiteSpace: "nowrap",
+  border: "1px solid rgba(255,255,255,.1)", background: "rgba(255,255,255,.05)", color: "var(--text-2)", touchAction: "manipulation", WebkitTapHighlightColor: "transparent" };
 export function BuscarSitio({ valor, onCambio, tipo }) {
   const [texto, setTexto] = useState(""), [res, setRes] = useState([]), [estado, setEstado] = useState(""), [cerca, setCerca] = useState(null);
   const t = useRef(null);
@@ -116,7 +118,9 @@ export function BuscarSitio({ valor, onCambio, tipo }) {
     return () => clearTimeout(t.current);
   }, [texto]);
   // (9-12) elegir: se cancela la búsqueda en marcha (si no, su resultado podía volver a pintar la lista) y se cierra el teclado
-  const elegirSitio = (s) => { clearTimeout(t.current); setRes([]); setTexto(""); setEstado(""); try { document.activeElement && document.activeElement.blur(); } catch (e) {} onCambio(s); };
+  // (Food 0.16.1) el click que llega justo después de elegir cae en «Cambiar» (aparece en el mismo sitio) y lo deshacía
+  const elegidoEn = useRef(0);
+  const elegirSitio = (s) => { elegidoEn.current = Date.now(); clearTimeout(t.current); setRes([]); setTexto(""); setEstado(""); try { document.activeElement && document.activeElement.blur(); } catch (e) {} onCambio(s); };
   const aqui = () => {
     if (!navigator.geolocation) return setEstado("Este dispositivo no deja saber dónde estás");
     setEstado("Mirando dónde estás…");
@@ -130,15 +134,18 @@ export function BuscarSitio({ valor, onCambio, tipo }) {
     <Ic n={tipo === "super" ? "super" : "pin"} color={ROJO} />
     <div style={{ minWidth: 0, flex: 1 }}><div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{valor.nombre}</div>
       {(valor.direccion || valor.ciudad) && <div style={{ fontSize: 12.5, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[valor.direccion, valor.ciudad].filter(Boolean).join(" · ")}</div>}</div>
-    <Boton peque onClick={() => onCambio(null)}>Cambiar</Boton>
+    <Boton peque onClick={() => { if (Date.now() - elegidoEn.current > 600) onCambio(null); }}>Cambiar</Boton>
   </div>;
   // (Food 0.16.0) Él: «no quiero poner la ubicación… da igual de qué Mercadona sea… simplemente el supermercado».
   // En súper solo se elige la cadena (o se escribe), sin buscar en el mapa ni «Estoy aquí».
   if (tipo === "super") return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-    <div className="rfo-filtros" style={{ flexWrap: "wrap" }}>{SUPERS.map(n => <Chip key={n} icono="super" onClick={() => elegirSitio({ nombre: n })}>{n}</Chip>)}</div>
+    {/* (Food 0.16.1) Él: «clico en Mercadona y no hace nada… escrito Mercadona, le da a poner y no se pone». En el iPhone,
+        con el teclado abierto, el toque cierra el teclado, la ventana se recoloca y el click se pierde: con toque() se
+        elige al levantar el dedo (como los sitios de la búsqueda). */}
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{SUPERS.map(n => <button key={n} type="button" {...toque(() => elegirSitio({ nombre: n }))} style={estiloSuper}><Ic n="super" tam={14} />{n}</button>)}</div>
     <div style={{ display: "flex", gap: 8 }}>
-      <Entrada value={texto} placeholder="Otro súper (escríbelo)" maxLength={60} onChange={e => setTexto(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && texto.trim()) { e.preventDefault(); elegirSitio({ nombre: texto.trim() }); } }} />
-      <Boton peque disabled={!texto.trim()} onClick={() => elegirSitio({ nombre: texto.trim() })} style={{ flex: "none" }}>Poner</Boton>
+      <Entrada value={texto} placeholder="Otro súper (escríbelo)" maxLength={60} enterKeyHint="done" onChange={e => setTexto(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && texto.trim()) { e.preventDefault(); elegirSitio({ nombre: texto.trim() }); } }} />
+      <button type="button" {...toque(() => { const t = (texto || "").trim(); if (t) elegirSitio({ nombre: t }); })} style={{ ...estiloSuper, flex: "none", minHeight: 44, padding: "0 16px", fontWeight: 800, color: texto.trim() ? "#fff" : "var(--text-3)", background: texto.trim() ? ROJO : "rgba(255,255,255,.05)", border: "none" }}>Poner</button>
     </div>
   </div>;
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
