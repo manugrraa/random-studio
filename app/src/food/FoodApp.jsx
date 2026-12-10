@@ -664,9 +664,22 @@ function Compatibilidad({ g, cs, usuarios, abrir }) {
 }
 
 /* ───────────── Perfil ───────────── */
+/** (Food 0.20.1) «Tus ideas» en el perfil: una sola fila que abre la ventana con todas. */
+function BotonIdeas({ ideas, onAbrir }) {
+  const pend = ideas.filter(i => !i.comida_id).length, hechas = ideas.length - pend;
+  return <button type="button" onClick={onAbrir} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left", color: "var(--text)", width: "100%" }}>
+    <span style={{ width: 38, height: 38, flex: "none", borderRadius: 12, background: "rgba(250,204,21,.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="idea" tam={20} color="#FACC15" /></span>
+    <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+      <b style={{ fontSize: 15 }}>Tus ideas</b>
+      <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{ideas.length ? pend + " por hacer" + (hechas ? " · " + hechas + (hechas === 1 ? " hecha" : " hechas") : "") : "Lo que te apetece cocinar o probar algún día"}</span>
+    </span>
+    <Ic n="der" tam={18} color="var(--text-3)" />
+  </button>;
+}
 function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIdea, nuevaIdea, setPerfilDe, onGrupo, puedeAdmin, modo, onModo, onBorrado }) {
   const [otro, setOtro] = useState(null), [editar, setEditar] = useState(false), [editarOtro, setEditarOtro] = useState(false), [ajustes, setAjustes] = useState(false), [lista, setLista] = useState(null), [menu, setMenu] = useState(false), [parte, setParte] = useState("subidas"), [denunciar, setDenunciar] = useState(false);
-  const [n, setN] = useState(0);
+  const [n, setN] = useState(0), [verIdeas, setVerIdeas] = useState(false);
+  const misIdeas = (datos.ideas || []).filter(i => !i.grupo_id && i.usuario_id === yo.id);
   // (9-12) el perfil de cualquiera (también el mío, para los contadores de seguidores) viene del servidor
   useEffect(() => { api("perfil_de", { id }).then(setOtro).catch(() => setOtro({ error: true })); }, [id, n]);
   const u = propio ? { ...yo, ...((otro && otro.perfil) || {}), ...yo } : (otro && otro.perfil) || datos.usuarios[id];
@@ -740,8 +753,13 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
         <div key={k} style={{ padding: "10px 8px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", textAlign: "center" }}>
           <div style={{ fontSize: 19, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>{v}</div><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase" }}>{k}</div></div>)}
     </div>}
-    {propio && <Ideas ideas={(datos.ideas || []).filter(i => !i.grupo_id && i.usuario_id === yo.id)} usuarios={datos.usuarios} titulo="Tus ideas" onNueva={() => nuevaIdea(null)} onAbrir={abrirIdea}
-      vacio="Guarda aquí lo que te apetece cocinar o probar algún día: una captura, el enlace de un reel… Solo las ves tú." />}
+    {/* (Food 0.20.1) Él: «no me gusta que haya tanta cosa en el perfil hasta llegar a las publicaciones… que salga lo de
+        tus ideas, pero que al pulsar te lleve a otra ventana y ahí puedas ver todas las ideas». */}
+    {propio && <BotonIdeas ideas={misIdeas} onAbrir={() => setVerIdeas(true)} />}
+    {propio && verIdeas && <Ventana titulo="Tus ideas" onCerrar={() => setVerIdeas(false)} ancho={620}>
+      <Ideas ideas={misIdeas} usuarios={datos.usuarios} titulo="Lo que quieres cocinar o probar" onNueva={() => nuevaIdea(null)} onAbrir={abrirIdea}
+        vacio="Guarda aquí lo que te apetece cocinar o probar algún día: una captura, el enlace de un reel… Solo las ves tú." />
+    </Ventana>}
     {top.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}><b style={{ fontSize: 15 }}>{propio ? "Tu top" : "Su top"}</b>
         <span style={{ fontSize: 12, color: "var(--text-3)" }}>{propio ? "con tus notas" : "con sus notas"}</span></span>
