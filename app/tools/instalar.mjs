@@ -47,7 +47,8 @@ function atajos() {
 //    con la huella para que Windows no tire de su caché);
 //  - su acceso directo en el escritorio y en el menú Inicio (RandomStudio.exe --app=<app>), y los anclados, al icono nuevo;
 //  - su propio .exe en <RandomStudio>\Apps (un lanzador pequeño con su icono que abre RandomStudio.exe --app=<app>).
-const APPS = { cash: ["RandomCash", "Tus cuentas"], fit: ["RandomFit", "Tu gimnasio"], food: ["RandomFood", "Comida con Claudia"], mdm: ["MDM Studio", "Ideas, grabaciones y vídeos de MDM"] };
+const APPS = { cash: ["RandomCash", "Tus cuentas"], fit: ["RandomFit", "Tu gimnasio"], food: ["RandomFood", "Comida con Claudia"], mdm: ["MDM Studio", "Ideas, grabaciones y vídeos de MDM"],
+  editor: ["RandomEditor", "Editor de vídeo"] };   // (4.95.0) también el editor
 function icoApp(t) {
   const orig = fs.readFileSync(path.join(raiz, "build", (t === "icon" ? "icon" : t) + ".ico"));
   const dir = path.join(destino, "versiones", "iconos");

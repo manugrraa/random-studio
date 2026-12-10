@@ -829,10 +829,12 @@ function abrirEditor(req) {
   editorListo = false; editorPendiente = conClip; editorSucio = false;
   editorWin = new BrowserWindow({
     width: v.width || 1600, height: v.height || 960, x: v.x, y: v.y, minWidth: 1100, minHeight: 680,
-    backgroundColor: "#0e0e0e", title: "RandomEditor", show: false, autoHideMenuBar: true, icon: ICONO,
+    backgroundColor: "#0e0e0e", title: "RandomEditor", show: false, autoHideMenuBar: true, icon: path.join(__dirname, "..", "build", "editor.png"),
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, nodeIntegration: false,
       backgroundThrottling: !process.env.STUDIO_CAPTURA }
   });
+  if (process.platform === "win32" && app.isPackaged) try { editorWin.setAppDetails({ appId: EDITOR_PC.id, appIconPath: iconoApp("editor"), appIconIndex: 0,
+    relaunchCommand: '"' + process.execPath + '" --app=editor', relaunchDisplayName: EDITOR_PC.titulo }); } catch (e) {}
   if (v.max && !process.env.STUDIO_CAPTURA) editorWin.maximize();
   editorWin.once("ready-to-show", () => { try { if (process.env.STUDIO_CAPTURA) { aPortatil(editorWin); editorWin.showInactive(); } else editorWin.show(); } catch (x) {} });
   editorWin.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "editor" });
@@ -846,7 +848,8 @@ function abrirEditor(req) {
     }
     try { if (!process.env.STUDIO_CAPTURA) fs.writeFileSync(ventanaEditorFile(), JSON.stringify({ ...editorWin.getNormalBounds(), max: editorWin.isMaximized() })); } catch (x) {}
   });
-  editorWin.on("closed", () => { editorWin = null; editorListo = false; });
+  editorWin.on("closed", () => { editorWin = null; editorListo = false;
+    if ((!mainWindow || mainWindow.isDestroyed()) && !Object.keys(appWins).length && !process.env.STUDIO_CAPTURA) app.quit(); });   // (4.95.0) abierto solo con --app=editor
   return editorWin;
 }
 ipcMain.handle("editor-abrir", async (e, req) => {
@@ -911,7 +914,11 @@ const APPS_PC = {
   food: { titulo: "RandomFood", ancho: 1100, id: "com.rderandom.food", desc: "Comida con Claudia" },   // (10-12) en el PC como las demás
   mdm: { titulo: "MDM Studio", ancho: 1280, id: "com.rderandom.mdm", desc: "Ideas, grabaciones y vídeos de MDM" },   // (10-12, él: «hacerle .exe… que se puedan manejar desde el ordenador»)
 };
-const appDeArgs = (argv) => { const a = (argv || []).find(x => /^--app=/i.test(String(x))); const t = a && String(a).slice(6).toLowerCase(); return APPS_PC[t] ? t : null; };
+// (4.95.0, 10-12, él: «haz también .exe para RandomEditor») el editor también se abre solo, con --app=editor: su ventana de
+// siempre (abrirEditor), pero con su logo y su propio grupo en la barra de tareas
+const EDITOR_PC = { titulo: "RandomEditor", id: "com.rderandom.editor" };
+const appDeArgs = (argv) => { const a = (argv || []).find(x => /^--app=/i.test(String(x))); const t = a && String(a).slice(6).toLowerCase(); return APPS_PC[t] || t === "editor" ? t : null; };
+const abrirPorArgs = (t) => t === "editor" ? abrirEditor(null) : abrirAppPC(t);
 const appWins = {};
 /** El .ico de la app FUERA del asar (los accesos directos y la barra de tareas no leen dentro).
  * (4.32.6) Con su huella en el nombre (cash-1a2b3c4d.ico): si el nombre no cambia, Windows sigue enseñando el icono
@@ -945,7 +952,7 @@ function iconosAlDia() {
       try {
         const d = shell.readShortcutLink(lnk);
         if (!d.target || d.target.toLowerCase() !== exe) continue;
-        const m = /--app=(\w+)/.exec(d.args || ""), t = m && APPS_PC[m[1]] ? m[1] : "icon";
+        const m = /--app=(\w+)/.exec(d.args || ""), t = m && (APPS_PC[m[1]] || m[1] === "editor") ? m[1] : "icon";
         const ico = iconoApp(t);
         if ((d.icon || "").toLowerCase() === ico.toLowerCase()) continue;
         shell.writeShortcutLink(lnk, "update", { icon: ico, iconIndex: 0 });
@@ -954,7 +961,7 @@ function iconosAlDia() {
     }
   }
   // los .ico de antes (sin huella o de otra versión) sobran
-  try { const dir = dirIconos(), vivos = new Set(["icon", ...Object.keys(APPS_PC)].map(t => path.basename(iconoApp(t))));
+  try { const dir = dirIconos(), vivos = new Set(["icon", "editor", ...Object.keys(APPS_PC)].map(t => path.basename(iconoApp(t))));
     for (const f of fs.readdirSync(dir)) if (!vivos.has(f)) try { fs.unlinkSync(path.join(dir, f)); } catch (e) {} } catch (e) {}
   if (cambio) { try { require("child_process").spawn("ie4uinit.exe", ["-show"], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch (e) {}
     try { require("./registro.cjs").anotar("apps", "iconos de los accesos directos al día"); } catch (x) {} }
@@ -1163,7 +1170,7 @@ function createWindow() {
 
 app.on("second-instance", (ev, argv) => {
   // (1-12) el acceso directo de RandomCash / RandomFit con el Studio ya abierto: solo su ventana
-  const t = appDeArgs(argv); if (t) { abrirAppPC(t); return; }
+  const t = appDeArgs(argv); if (t) { abrirPorArgs(t); return; }
   // (17/11) si por lo que sea no queda ventana principal, se vuelve a crear (antes no pasaba nada y parecía que no abría)
   if (!mainWindow || mainWindow.isDestroyed()) { mainWindow = null; createWindow(); return; }
   if (!mainWindow.isVisible()) mainWindow.show();
@@ -1181,7 +1188,7 @@ app.whenReady().then(() => {
   if (!dentro) burbuja.rescatar().then(h => { if (h.length) { try { require("./claude.cjs").olvidar(); } catch (e) {} } }).catch(() => {});
   // (1-12) abierto desde el acceso directo de RandomCash / RandomFit: solo esa ventana, sin el Studio
   const t = appDeArgs(process.argv);
-  if (t) abrirAppPC(t); else createWindow();
+  if (t) abrirPorArgs(t); else createWindow();
   if (dentro) setTimeout(() => { try { require("electron").dialog.showMessageBox({ type: "warning", title: "RandomStudio",
     message: "RandomStudio se ha abierto desde la app de Claude",
     detail: "Así no ve tus permisos de Claude, tu sesión ni tus claves (los guarda aparte). Ciérralo y ábrelo con su icono." }); } catch (e) {} }, 3000);
