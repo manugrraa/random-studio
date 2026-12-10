@@ -1,5 +1,6 @@
 import React from "react";
 const { useState, useEffect, useRef } = React;
+import { guardarFotoManu } from "./manu/nube";
 import { logoSvg } from "./marca_apps";
 import { AVATAR_HISTORIAS, AVATAR_RDR } from "./perfiles_img";
 import { YT_BACKEND, googleElegirCuenta, ytCanjear } from "./datos";
@@ -285,7 +286,7 @@ export function PantallaBloqueo({ ip }) {
     </Fondo>);
 }
 
-export function PantallaPerfiles({ onElegir, codigo, inicial: ini }) {
+export function PantallaPerfiles({ onElegir, codigo, inicial: ini, onManu }) {
   const [lista, setLista] = useState(() => [...PERFILES]);
   const [disp, setDisp] = useState(ini && ini.dispositivo || null);
   const [bloqueo, setBloqueo] = useState(null);
@@ -481,8 +482,25 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
     const f = e.target.files && e.target.files[0];
     e.target.value = "";
     if (!f || !menu) return;
-    try { guardar(kFoto(menu), await recortar(f)); refrescar(n => n + 1); } catch (x) { alert(x.message); }
+    try {
+      const foto = await recortar(f);
+      guardar(kFoto(menu), foto); refrescar(n => n + 1);
+      await fotoDeSerie(menu, foto);
+    } catch (x) { alert(x.message); }
     setMenu(null);
+  };
+  // (10-12, él: «que a cada perfil le pueda cambiar la foto predeterminada») en un equipo administrador la foto nueva pasa
+  // a ser la de serie del perfil en TODOS sus equipos (la del perfil Manu va con su agenda: MAIN-manufoto)
+  const esAdminDisp = !!(disp && disp.estado === "aprobado" && (disp.rol === "dueno" || disp.rol === "admin"));
+  const fotoDeSerie = async (id, foto) => {
+    if (!esAdminDisp) return;
+    if (id === "manu") { try { await guardarFotoManu(foto); } catch (e) {} return; }
+    const p = lista.find(x => x.id === id);
+    if (!p || p.local) return;
+    try {
+      await accesoApi(YT_BACKEND, "foto", null, { perfil: id, foto });
+      const q = PERFILES.find(x => x.id === id); if (q) q.foto = foto || q.foto;
+    } catch (e) { alert("La foto se queda en este equipo, pero no se pudo poner de serie: " + e.message); }
   };
 
   if (bloqueo !== null) return <PantallaBloqueo ip={bloqueo} />;
@@ -538,7 +556,7 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
                     minWidth: 236, whiteSpace: "nowrap", background: "#141414", border: "1px solid #3a3119", borderRadius: 12, padding: 6, boxShadow: "0 18px 50px rgba(0,0,0,.7)",
                     display: "flex", flexDirection: "column", gap: 2, animation: "rsp-entra .18s ease both" }}>
                     <button onClick={() => subir.current && subir.current.click()} className="rsp-op">Subir una foto…</button>
-                    <button disabled={!leer(kFoto(p.id))} onClick={() => { guardar(kFoto(p.id), null); refrescar(n => n + 1); setMenu(null); }}
+                    <button disabled={!leer(kFoto(p.id))} onClick={() => { guardar(kFoto(p.id), null); refrescar(n => n + 1); setMenu(null); if (!p.local) fotoDeSerie(p.id, null); }}
                       className="rsp-op" style={{ opacity: leer(kFoto(p.id)) ? 1 : 0.4 }}>{p.local ? "Quitar la foto" : "Usar la del canal de YouTube"}</button>
                     {p.local && <button onClick={() => renombrarLocal(p)} className="rsp-op">Cambiar el nombre…</button>}
                     {p.local && window.studioFS && window.studioFS.localesMover && negociosDestino.map(n => (
@@ -563,6 +581,35 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
               </div>
             </div>);
         })}
+
+        {/* (10-12) el perfil personal «Manu»: solo en sus equipos administradores; se abre con su PIN (src/manu) */}
+        {!empresaVista && esAdminDisp && onManu && primera && (
+          <div role="button" tabIndex={0} onClick={() => { if (!ocupado) onManu(primera.id); }} className="rsp-carta" title="Tu perfil personal: el calendario de todo, tu agenda y tus checklists"
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, cursor: "pointer", position: "relative", width: size + 30, outline: "none",
+              animation: `rsp-entra .6s ease ${0.12 + vistos.length * 0.1}s both` }}>
+            <div className="rsp-avatar" style={{ position: "relative", borderRadius: size * 0.2, boxShadow: "0 0 0 1px #2a2a2a" }}>
+              <img src={leer(kFoto("manu")) || inicial("Manu")} alt="" style={{ width: size, height: size, borderRadius: size * 0.2, display: "block", objectFit: "cover" }} />
+              <button className="rsp-lapiz" title="Cambiar la foto" onClick={(e) => { e.stopPropagation(); setMenu(m => m === "manu" ? null : "manu"); }}
+                style={{ position: "absolute", right: -6, bottom: -6, width: 32, height: 32, borderRadius: 99, display: "flex", alignItems: "center",
+                  justifyContent: "center", background: "#141414", border: "1px solid #3a3119", color: "#D4AF37", boxShadow: "0 4px 14px rgba(0,0,0,.6)", zIndex: 2 }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+              </button>
+              {menu === "manu" && (
+                <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", top: "calc(100% + 12px)", left: "50%", transform: "translateX(-50%)", zIndex: 5,
+                  minWidth: 200, whiteSpace: "nowrap", background: "#141414", border: "1px solid #3a3119", borderRadius: 12, padding: 6, boxShadow: "0 18px 50px rgba(0,0,0,.7)",
+                  display: "flex", flexDirection: "column", gap: 2 }}>
+                  <button onClick={() => subir.current && subir.current.click()} className="rsp-op">Subir una foto…</button>
+                  <button disabled={!leer(kFoto("manu"))} onClick={() => { guardar(kFoto("manu"), null); refrescar(n => n + 1); setMenu(null); fotoDeSerie("manu", null); }}
+                    className="rsp-op" style={{ opacity: leer(kFoto("manu")) ? 1 : 0.4 }}>Quitar la foto</button>
+                </div>)}
+              <div style={{ position: "absolute", left: -6, top: -6, width: 26, height: 26, borderRadius: 99, background: "#141414", border: "1px solid #3a3119",
+                display: "flex", alignItems: "center", justifyContent: "center", color: "#D4AF37" }}><Candado s={13} /></div>
+            </div>
+            <div style={{ textAlign: "center" }}>
+              <div className="rsp-nombre" style={{ fontFamily: "'Sora'", fontWeight: 700, fontSize: 17 }}>Manu</div>
+              <div style={{ fontSize: 12, color: "#A3A3A3", marginTop: 3, fontWeight: 600 }}>Personal · solo tú</div>
+            </div>
+          </div>)}
 
         {/* añadir un perfil: con una cuenta de Google o (v3.40, solo si este equipo ya tiene permiso) uno LOCAL sin Google.
             Él: "haz que el + para crear otro perfil te dé la opción de crear un perfil con una cuenta de Google o local" */}

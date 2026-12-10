@@ -87,10 +87,11 @@ export async function descifrarDatos(clave, o) {
  * Una llave de acceso (passkey) de ESTE dispositivo con la extensión PRF: al pasar Face ID/huella, el sistema da 32 bytes
  * secretos que solo salen con esa llave y esa sal. Con ellos (HKDF) se envuelve la clave de datos y se guarda SOLO aquí
  * (localStorage «rc_faceid»). Sin la cara no se abre; el PIN y el código de recuperación siguen valiendo igual. */
+// (10-12) «hueco»: RandomCash usa «rc_faceid»; el perfil Manu, el suyo («rm_faceid»). Cada caja su llave.
 const FID = "rc_faceid";
-const leerFid = () => { try { return JSON.parse(localStorage.getItem(FID) || "null"); } catch (e) { return null; } };
-export const hayFaceId = () => !!leerFid();
-export const quitarFaceId = () => { try { localStorage.removeItem(FID); } catch (e) {} };
+const leerFid = (h = FID) => { try { return JSON.parse(localStorage.getItem(h) || "null"); } catch (e) { return null; } };
+export const hayFaceId = (h = FID) => !!leerFid(h);
+export const quitarFaceId = (h = FID) => { try { localStorage.removeItem(h); } catch (e) {} };
 export async function puedeFaceId() {
   if (!window.PublicKeyCredential || !navigator.credentials || !window.isSecureContext) return false;
   try { return await window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (e) { return false; }
@@ -110,10 +111,10 @@ async function pedirPrf(id, sal) {
   return new Uint8Array(p);
 }
 /** Activa Face ID en este dispositivo (la caja tiene que estar abierta). Puede pedir la cara dos veces. */
-export async function activarFaceId(cabecera, clave) {
+export async function activarFaceId(cabecera, clave, h = FID, nombre = "RandomCash") {
   const sal = azar(32);
   const cred = await navigator.credentials.create({ publicKey: {
-    rp: { name: "RandomCash", id: location.hostname }, user: { id: azar(16), name: "RandomCash", displayName: "RandomCash" },
+    rp: { name: nombre, id: location.hostname }, user: { id: azar(16), name: nombre, displayName: nombre },
     challenge: azar(32), pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
     authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "preferred" },
     timeout: 60000, extensions: { prf: { eval: { first: sal } } } } });
@@ -122,13 +123,13 @@ export async function activarFaceId(cabecera, clave) {
   const id = new Uint8Array(cred.rawId);
   const salida = ext.prf.results && ext.prf.results.first ? new Uint8Array(ext.prf.results.first) : await pedirPrf(id, sal);
   const env = await cifrarCon(await clavePrf(salida), new Uint8Array(await sutil().exportKey("raw", clave)));
-  localStorage.setItem(FID, JSON.stringify({ id: aB64(id), sal: aB64(sal), ...env, caja: huellaCaja(cabecera), creado: new Date().toISOString() }));
+  localStorage.setItem(h, JSON.stringify({ id: aB64(id), sal: aB64(sal), ...env, caja: huellaCaja(cabecera), creado: new Date().toISOString() }));
 }
 /** Abre la caja con Face ID: devuelve la clave de datos. */
-export async function abrirConFaceId(cabecera) {
-  const g = leerFid();
+export async function abrirConFaceId(cabecera, h = FID) {
+  const g = leerFid(h);
   if (!g) throw new Error("Face ID no está activado en este dispositivo");
-  if (g.caja !== huellaCaja(cabecera)) { quitarFaceId(); throw new Error("Face ID era de otra caja: entra con el PIN y vuelve a activarlo en Ajustes"); }
+  if (g.caja !== huellaCaja(cabecera)) { quitarFaceId(h); throw new Error("Face ID era de otra caja: entra con el PIN y vuelve a activarlo en Ajustes"); }
   const salida = await pedirPrf(deB64(g.id), deB64(g.sal));
   try { return await importarClave(await descifrarCon(await clavePrf(salida), g)); }
   catch (e) { throw new Error("Face ID no ha podido abrir RandomCash: entra con el PIN y vuelve a activarlo"); }
@@ -141,4 +142,14 @@ export async function abrirDelServidor(cabecera, clave, paquete) {
   const cruda = new Uint8Array(await sutil().decrypt({ name: "RSA-OAEP" }, kPriv, deB64(paquete.k)));
   const k = await importarClave(cruda);
   return JSON.parse(dec.decode(await descifrarCon(k, paquete)));
+}
+
+/** (10-12) Lo contrario de abrirDelServidor: cifra para la clave pública de una caja (los PCs dejan así lo nuevo en el
+ * buzón de la agenda del perfil Manu sin poder leer nada de lo que ya hay). */
+export async function cifrarParaPublica(pub, obj) {
+  const kPub = await sutil().importKey("jwk", pub, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+  const k = await sutil().generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
+  const cruda = new Uint8Array(await sutil().exportKey("raw", k));
+  const c = await cifrarCon(k, enc.encode(JSON.stringify(obj)));
+  return { k: aB64(await sutil().encrypt({ name: "RSA-OAEP" }, kPub, cruda)), ...c };
 }
