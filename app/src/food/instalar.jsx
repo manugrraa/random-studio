@@ -40,6 +40,8 @@ function usePuedeInstalar() {
   return !!aviso;
 }
 
+// (Food 0.17.0) la sesión que da una llave o un código: la de Google (refresh_token) o la de usuario y contraseña (rfs_…)
+const sesionGuardable = (x) => x.refresh_token ? { access_token: null, refresh_token: x.refresh_token, expires_at: 0 } : { access_token: x.access_token };
 /** Al arrancar: si la dirección trae ?llave=…, se cambia por la sesión (la primera vez que se abre el icono del iPhone).
  *  Devuelve true si ha entrado con ella. La llave se quita de la dirección siempre. */
 export async function usarLlave() {
@@ -52,8 +54,8 @@ export async function usarLlave() {
     const { YT_BACKEND } = await import("../datos");
     const r = await fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "llave_canjear", llave }), signal: AbortSignal.timeout(20000) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.sesion || !j.sesion.refresh_token) return false;
-    localStorage.setItem("rfo_cuenta", JSON.stringify({ access_token: null, refresh_token: j.sesion.refresh_token, expires_at: 0 }));
+    if (!r.ok || !j.sesion || !(j.sesion.refresh_token || j.sesion.access_token)) return false;
+    localStorage.setItem("rfo_cuenta", JSON.stringify(sesionGuardable(j.sesion)));
     return true;
   } catch (e) { return false; }
 }
@@ -62,8 +64,8 @@ export async function usarLlave() {
 let llaveViva = null, llaveHora = 0;
 async function prepararLlave() {
   const c = cuenta();
-  if (!c || !c.refresh_token || falsa()) return false;
-  const r = await api("llave_crear", { sesion: { refresh_token: c.refresh_token }, anterior: llaveViva });
+  if (!c || !(c.refresh_token || String(c.access_token || "").startsWith("rfs_")) || falsa()) return false;
+  const r = await api("llave_crear", { sesion: c.refresh_token ? { refresh_token: c.refresh_token } : {}, anterior: llaveViva });
   llaveViva = r.llave; llaveHora = Date.now();
   const q = new URLSearchParams(location.search); q.set("llave", r.llave);
   history.replaceState(null, "", location.pathname.replace(/[^/]*$/, "food.html") + "?" + q + location.hash);
@@ -89,8 +91,8 @@ export async function usarCodigo(codigo) {
   const { YT_BACKEND } = await import("../datos");
   const r = await fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "codigo_canjear", codigo }), signal: AbortSignal.timeout(20000) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.sesion || !j.sesion.refresh_token) throw new Error(j.error || "No se pudo entrar con ese código");
-  localStorage.setItem("rfo_cuenta", JSON.stringify({ access_token: null, refresh_token: j.sesion.refresh_token, expires_at: 0 }));
+  if (!r.ok || !j.sesion || !(j.sesion.refresh_token || j.sesion.access_token)) throw new Error(j.error || "No se pudo entrar con ese código");
+  localStorage.setItem("rfo_cuenta", JSON.stringify(sesionGuardable(j.sesion)));
 }
 
 /** (4.73.0) ≡ › Conectar la app del icono: el código para entrar sin contraseña en el icono o en otro dispositivo. */
@@ -101,8 +103,9 @@ export function ConectarIcono() {
     try {
       if (falsa()) { setCod("PRUEBA23"); setHasta(Date.now() + 15 * 60000); return; }
       const c = cuenta();
-      if (!c || !c.refresh_token) throw new Error("Esta sesión no se puede pasar: cierra sesión y vuelve a entrar con Google aquí.");
-      const r = await api("codigo_crear", { sesion: { refresh_token: c.refresh_token } });
+      const propia = c && String(c.access_token || "").startsWith("rfs_");
+      if (!c || !(c.refresh_token || propia)) throw new Error("Esta sesión no se puede pasar: cierra sesión y vuelve a entrar aquí.");
+      const r = await api("codigo_crear", { sesion: c.refresh_token ? { refresh_token: c.refresh_token } : {} });
       setCod(r.codigo); setHasta(Date.now() + (r.caduca_min || 15) * 60000);
     } catch (e) { setError(e.message); }
   };

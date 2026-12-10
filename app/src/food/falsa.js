@@ -32,15 +32,32 @@ export function instalar() {
   window.__foodApiFalsa = {
     cuenta: () => localStorage.getItem("rfo_falsa_dentro") ? { access_token: "x" } : null,
     entrar: async () => { localStorage.setItem("rfo_falsa_dentro", "1"); return { access_token: "x" }; },
+    // (Food 0.17.0) usuario y contraseña (de mentira: las claves van en la base falsa, sin huella)
+    entrarClave: async ({ usuario, clave, nuevo }) => {
+      await espera(); const db = leer(); db.claves = db.claves || {};
+      const usu = String(usuario || "").trim().toLowerCase().replace(/^@/, "");
+      const malo = (m) => { throw Object.assign(new Error(m), { codigo: 400 }); };
+      let u = Object.values(db.usuarios).find(x => x.usuario === usu);
+      if (nuevo) {
+        if (!/^[a-z0-9_.]{3,20}$/.test(usu)) malo("El usuario: de 3 a 20 letras, números, punto o guion bajo");
+        if (String(clave || "").length < 6) malo("La contraseña tiene que tener al menos 6 caracteres");
+        if (u) malo("Ese usuario ya lo tiene otra persona: prueba con otro");
+        u = db.usuarios["c" + usu] = { id: "c" + usu, usuario: usu, estado: "pendiente", nombre: null, avatar: null };
+        db.claves[u.id] = clave; guardar(db);
+      } else if (!u || db.claves[u.id] !== clave) malo("Usuario o contraseña incorrectos");
+      localStorage.setItem("rfo_falsa_dentro", "1"); localStorage.setItem("rfo_falsa_yo", u.id);
+      return { access_token: "x" };
+    },
     urlFoto: (id) => leer().fotos[id] || "",
     subirFoto: async (f) => {
       const db = leer();
       db.fotos[f.id] = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f.peque); });
       guardar(db); return { id: f.id, w: f.w, h: f.h };
     },
-    api: async (accion, b) => { await espera(); const db = leer(); const r = resolver(db, como, accion, b || {}); guardar(db); return { success: true, ...r }; },
+    api: async (accion, b) => { await espera(); const db = leer(); const r = resolver(db, localStorage.getItem("rfo_falsa_yo") || como, accion, b || {}); guardar(db); return { success: true, ...r }; },
   };
-  localStorage.setItem("rfo_falsa_dentro", "1");
+  // (Food 0.17.0) con &entrada=1 se ve la pantalla de entrar (usuario y contraseña); si no, se entra directo como siempre
+  if (!new URLSearchParams(location.search).get("entrada")) localStorage.setItem("rfo_falsa_dentro", "1");
 }
 
 const PERMISOS_BASE = { publicar: "todos", invitar: "todos", aceptar: "admins", ideas: "todos", editar: "admins" };
@@ -91,7 +108,8 @@ function resolver(db, yo, accion, b) {
     return { ...c, ...(c.hecho_por_ok || c.usuario_id === yo || c.hecho_por_id === yo ? {} : { hecho_por_id: null }), mia, me_toca: toca, a_ciegas: ciegas, puntuadores: q, han_puntuado: notas.map(n => n.usuario_id), nota_media: ciegas ? null : c.nota_media, notas: ciegas ? [] : notas, partes_media: pt && !ciegas ? mediasPartes(notas, c.tipo, pt) : null,
       likes: aj.ocultar_likes && c.usuario_id !== yo ? null : l.length, megusta: l.some(x => x.usuario_id === yo), comentarios: db.comentarios.filter(x => x.comida_id === c.id).length, comentarios_cerrados: cerrados, puedo_comentar: puedo, guardada: db.guardados.some(x => x.usuario_id === yo && x.comida_id === c.id) }; });
   // (4.79.0) «Para ti»: la misma cuenta que el servidor (afinidad, calidad, interés, frescura, cercanía; lo visto baja)
-  const paraTi = (cs) => {
+  const azarDe = (sem, id) => { let h = 2166136261; const t = sem + "|" + id; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; };
+  const paraTi = (cs, semilla = String(b.tirada || "x"), arriba = new Map((b.antes || []).slice(0, 8).map((id, i) => [id, i < 3 ? .5 : .85]))) => {
     const gusto = {}, cid = (id) => db.comidas.find(x => x.id === id);
     const sumar = (id, w) => { const c = cid(id); if (!c) return; (c.etiquetas || []).forEach(t => { gusto["#" + t] = (gusto["#" + t] || 0) + w; }); gusto["tipo:" + c.tipo] = (gusto["tipo:" + c.tipo] || 0) + w * .4; if (c.usuario_id !== yo) gusto["u:" + c.usuario_id] = (gusto["u:" + c.usuario_id] || 0) + w * .5; };
     db.comidas.filter(c => c.usuario_id === yo).forEach(c => sumar(c.id, 1));
@@ -106,9 +124,11 @@ function resolver(db, yo, accion, b) {
       const af = Math.min(1, tags.reduce((s, t) => s + g("#" + t), 0) / Math.max(1, Math.sqrt(tags.length)) + g("tipo:" + c.tipo) * .3 + g("u:" + c.usuario_id) * .3);
       const n = c.n_notas || 0, m = c.nota_media == null ? null : Number(c.nota_media), cal = m == null ? .5 : ((m * n + 14) / (n + 2)) / 10;
       const interes = Math.min(1, Math.log1p((c.likes || 0) + 2 * (c.comentarios || 0) + 3 * db.guardados.filter(x => x.comida_id === c.id).length) / Math.log(30));
-      const fres = Math.pow(.5, Math.max(0, (Date.now() - Date.parse(c.creado || c.fecha)) / 86400000) / 4);
+      const dias = Math.max(0, (Date.now() - Date.parse(c.creado || c.fecha)) / 86400000), fres = Math.pow(.5, dias / 2);
       const cerca = sigo.includes(c.usuario_id) ? 1 : c.grupo_id && misG.includes(c.grupo_id) ? .8 : 0;
-      let p = .4 * af + .2 * cal + .15 * interes + .15 * fres + .1 * cerca; if (vistas[c.id]) p *= .65;
+      // (Food 0.17.0) lo reciente manda y cada tirada baraja (igual que el servidor)
+      let p = .26 * af + .12 * cal + .10 * interes + .30 * fres + .08 * cerca + .14 * azarDe(semilla, c.id);
+      if (dias < 1 && !vistas[c.id] && !(arriba.get(c.id) < .6)) p += .12; if (vistas[c.id]) p *= .6; if (arriba.has(c.id)) p *= arriba.get(c.id);
       return { id: c.id, u: c.usuario_id, p, af, otro: .5 * cal + .25 * interes + .25 * fres }; }).sort((a, b) => b.p - a.p);
     const sale = [], q = [...pts];
     while (q.length) { let i = -1;
@@ -142,7 +162,15 @@ function resolver(db, yo, accion, b) {
   const usuarios = (ids) => Object.fromEntries([...new Set(ids)].filter(i => db.usuarios[i]).map(i => [i, db.usuarios[i]]));
   const gInfo = (ids) => Object.fromEntries([...new Set(ids.filter(Boolean))].map(id => db.grupos.find(g => g.id === id)).filter(Boolean).map(g => [g.id, { id: g.id, nombre: g.nombre, color: g.color, icono: g.icono, visible: g.visible, miembros: miembrosDe(g.id).slice(0, 3) }]));
   switch (accion) {
-    case "yo": return { usuario: u, admin: esAdminCuenta, dueno: yo === "dueno", ajustes: u.ajustes || {} };
+    case "yo": return { usuario: u, admin: esAdminCuenta, dueno: yo === "dueno", ajustes: u.ajustes || {}, con_clave: !!(db.claves || {})[yo], con_google: !yo.startsWith("c") };
+    case "clave_poner": {
+      db.claves = db.claves || {};
+      if (!u.usuario) err("Primero ponte un nombre de usuario");
+      if (String(b.clave || "").length < 6) err("La contraseña tiene que tener al menos 6 caracteres");
+      if (db.claves[yo] && db.claves[yo] !== b.actual) err("La contraseña de ahora no es esa");
+      db.claves[yo] = b.clave; return { usuario: u.usuario };
+    }
+    case "sesion_cerrar": return {};
     case "fijar": { const ids = [...new Set(b.ids || [])]; if (ids.length > 3) err("Se pueden fijar 3 como mucho: quita una primero");
       if (ids.some(x => { const c = db.comidas.find(y => y.id === x); return !c || c.usuario_id !== yo || c.archivada; })) err("Solo puedes fijar publicaciones tuyas (y sin archivar)");
       u.fijadas = ids; return { usuario: u }; }
