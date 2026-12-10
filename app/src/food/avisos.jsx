@@ -93,7 +93,7 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
   const gi = (d && d.grupos_info) || {}, us = (d && d.usuarios) || {};
   const nombreGrupo = (s) => (s.grupo && s.grupo.nombre) || (gi[s.grupo_id] && gi[s.grupo_id].nombre) || "un grupo";
   const colorGrupo = (s) => (s.grupo && s.grupo.color) || (gi[s.grupo_id] && gi[s.grupo_id].color) || ROJO;
-  return <Ventana titulo="Avisos" onCerrar={onCerrar} ancho={560}>
+  return <Ventana titulo="Avisos" onCerrar={onCerrar} ancho={560} arrastrable>
     <Seg opciones={[{ id: "responder", nombre: "Por responder" + (p && p.total ? " · " + p.total : ""), icono: "invitar" }, { id: "avisos", nombre: "Avisos", icono: "campana" }]} valor={pest || "avisos"} onCambio={setPest} />
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
     {!d ? <span style={{ fontSize: 13, color: "var(--text-3)" }}>Cargando…</span>

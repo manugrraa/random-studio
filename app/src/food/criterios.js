@@ -26,6 +26,13 @@ export const repetirDe = (id) => REPETIR.find(r => r.id === id) || null;
 export const ETIQUETAS = ["pizza", "hamburguesa", "pasta", "arroz", "carne", "pescado", "marisco", "sushi", "asiática", "mexicana",
   "tapas", "bocadillo", "ensalada", "verdura", "huevos", "desayuno", "postre", "dulce", "casera", "rápida"];
 
+/** (4.80.0) Una etiqueta limpia: sin «#», sin espacios, en minúsculas, hasta 24 letras. */
+export const limpiaEtiqueta = (t) => String(t || "").replace(/^#+/, "").replace(/\s+/g, "").toLowerCase().slice(0, 24);
+/** Los #hashtags escritos en un texto (para sumarlos a las etiquetas y para pintarlos como enlace). */
+export const HASHTAG = /#([\p{L}\p{N}_]{1,24})/gu;
+export const hashtagsDe = (texto) => [...String(texto || "").matchAll(HASHTAG)].map(m => limpiaEtiqueta(m[1]));
+export const MAX_ETIQUETAS = 10;
+
 export function notaDe(criterios, tipo) {
   let s = 0, p = 0;
   for (const c of criteriosDe(tipo)) {

@@ -6,21 +6,28 @@
  * guardados la quita de todas sus carpetas; quitarla de una carpeta la deja en «Todo lo guardado». */
 import React from "react";
 import { createPortal } from "react-dom";
-import { api } from "./api";
+import { api, falsa } from "./api";
+import { YT_BACKEND } from "../datos";
 import { BolaNota, Boton, Entrada, Foto, Ic, ROJO, Vacio, Ventana } from "./ui";
 const { useState, useEffect, useRef } = React;
 
-/** El enlace de una comida: la página de la app con ?abrir=c:<id> (sin la llave de la dirección, que es tuya). */
-export const enlaceComida = (id) => location.origin + location.pathname + "?abrir=c:" + id;
+/** El enlace de una comida. (4.80.0) Va a la página del servidor <backend>/f/<id>, que da la vista previa con la foto
+ *  del plato (WhatsApp, Instagram…) y salta a la app (?abrir=c:<id>). En pruebas (base falsa), directo a la app. */
+export const enlaceComida = (id) => falsa() ? location.origin + location.pathname + "?abrir=c:" + id : YT_BACKEND + "/f/" + id;
 
-/** Compartir: el menú del móvil (WhatsApp, Instagram, TikTok…) y, si no lo hay, copiar el enlace. */
-export async function compartirComida(c, avisar) {
-  const url = enlaceComida(c.id), texto = "Mira «" + c.plato + "» en RandomFood";
+/** (4.80.0) Él: «que esté bien dividido y con emoji… el título de la publicación entre comillas… "mira" el título… de
+ *  arroba y el arroba de la persona que ha publicado… en RandomFood… y ya abajo sale el enlace». */
+export const textoCompartir = (c, autor) => "🍽️ Mira “" + c.plato + "”" + (autor && autor.usuario ? " de @" + autor.usuario : "") + " en RandomFood";
+
+/** Compartir: el menú del móvil (WhatsApp, Instagram, TikTok…) y, si no lo hay, copiar texto y enlace. `autor` es quien
+ *  la subió (para su @). El enlace va dentro del texto, en su línea, para que salga siempre debajo y en ese orden. */
+export async function compartirComida(c, avisar, autor) {
+  const url = enlaceComida(c.id), todo = textoCompartir(c, autor) + "\n\n👉 " + url;
   if (navigator.share) {
-    try { await navigator.share({ title: c.plato, text: texto, url }); return; }
+    try { await navigator.share({ text: todo }); return; }
     catch (e) { if (e && e.name === "AbortError") return; }
   }
-  try { await navigator.clipboard.writeText(url); avisar && avisar("Enlace copiado: pégalo donde quieras"); }
+  try { await navigator.clipboard.writeText(todo); avisar && avisar("Enlace copiado: pégalo donde quieras"); }
   catch (e) { window.prompt("Copia el enlace:", url); }
 }
 

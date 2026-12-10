@@ -11,6 +11,7 @@ import { colorNota, criteriosDe, desacuerdo, esTop, fmtNota, fotosVista, partesD
 import { Avatar, Nombre, Verificado } from "./avatar";
 import { BolaNota, Boton, Foto, Ic, ROJO, Ventana, fechaCorta } from "./ui";
 import { IconoGrupo } from "./icono";
+import { LineaEtiquetas, TextoConTags } from "./etiquetas";
 import { Comentario, DesgloseCombinado } from "./comida";
 const { useState, useEffect, useLayoutEffect, useRef } = React;
 
@@ -107,7 +108,7 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
         <span key={latido} style={{ display: "flex", animation: latido ? "rfo-latido .35s ease-out" : "none" }}><Ic n="corazon" tam={26} relleno={like.si} color={like.si ? ROJO : "currentColor"} /></span></button>
       {!c.comentarios_cerrados && <button type="button" onClick={() => setComs(x => !x)} aria-label="Comentarios" style={{ padding: 8, display: "flex", color: coms ? ROJO : "var(--text)" }}><Ic n="comentario" tam={25} /></button>}
       {/* (4.79.0) compartir por enlace (WhatsApp, Instagram, TikTok…) y guardar, como en Instagram */}
-      <button type="button" onClick={() => compartirComida(c, setCopiado)} aria-label="Compartir" style={{ padding: 8, display: "flex", color: "var(--text)" }}><Ic n="enviar" tam={24} /></button>
+      <button type="button" onClick={() => compartirComida(c, setCopiado, us && us[c.usuario_id])} aria-label="Compartir" style={{ padding: 8, display: "flex", color: "var(--text)" }}><Ic n="enviar" tam={24} /></button>
       <BotonGuardar c={c} tam={24} />
       <button type="button" onClick={onAbrir} aria-label="Abrir la ficha" style={{ padding: 8, display: "flex", color: "var(--text)" }}><Ic n="der" tam={24} /></button>
       {copiado && <Aviso texto={copiado} onFin={() => setCopiado("")} />}
@@ -125,7 +126,8 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
         {!c.a_ciegas && desacuerdo(c.notas) && <span style={{ fontSize: 12.5, fontWeight: 800, color: "#FBBF24" }}>¡No estáis de acuerdo!</span>}
         {r1 && <span style={{ fontSize: 11, fontWeight: 900, padding: "2px 7px", borderRadius: 6, border: "1.5px solid " + r1.color, color: r1.color, textTransform: "uppercase" }}>{r1.nombre}</span>}
       </div>
-      {c.texto && <div style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--text-2)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}><Arroba u={u} onPerfil={onPerfil} tam={13.5} color="var(--text)" /> {c.texto}</div>}
+      {c.texto && <div style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--text-2)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}><Arroba u={u} onPerfil={onPerfil} tam={13.5} color="var(--text)" /> <TextoConTags texto={c.texto} /></div>}
+      <LineaEtiquetas tags={c.etiquetas} tam={13} />
       {c.comentarios_cerrados ? <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Comentarios desactivados</span>
         : !coms && <button type="button" onClick={() => setComs(true)} style={{ fontSize: 13, color: "var(--text-3)", padding: "2px 0", textAlign: "left" }}>{c.comentarios ? (c.comentarios === 1 ? "Ver el comentario" : "Ver los " + c.comentarios + " comentarios") : "Añade un comentario…"}</button>}
       {coms && <ComentariosEnLinea c={c} yo={yo} onPerfil={onPerfil} esAdmin={esAdmin} onCerrar={() => setComs(false)} />}
@@ -210,20 +212,84 @@ function HechoPorLinea({ c, us, onPerfil }) {
 
 /** Solo la foto, a pantalla completa, sobre la misma foto difuminada y oscurecida. Se pasa de lado; se cierra con la X,
  *  tocando fuera o deslizando hacia abajo. */
+/** (4.80.0) Él: «habilita que la vista completa de las fotos, también de las publicaciones, que se pueda hacer zoom».
+ *  Una foto que se amplía: pellizcar (hasta x5, sobre el punto de los dedos), doble toque (x2,5 donde tocas / volver) y,
+ *  ampliada, se arrastra con un dedo. Mientras está ampliada no se pasa de foto ni se cierra tirando hacia abajo.
+ *  Con escuchas nativas no pasivas: las de React son pasivas y no pueden parar el gesto del navegador. */
+function ZoomFoto({ src, alt, onZoom, onFondo }) {
+  const caja = useRef(null), img = useRef(null), st = useRef({ s: 1, x: 0, y: 0 }), g = useRef(null), toque = useRef({ t: 0, x: 0, y: 0 });
+  useEffect(() => {
+    const c = caja.current, el = img.current; if (!c || !el) return;
+    const lim = (v, m) => Math.max(-m, Math.min(m, v));
+    const poner = (s, x, y, anim) => {
+      s = Math.max(1, Math.min(5, s));
+      const mx = Math.max(0, (el.offsetWidth * s - c.clientWidth) / 2), my = Math.max(0, (el.offsetHeight * s - c.clientHeight) / 2);
+      if (s <= 1.001) { s = 1; x = 0; y = 0; } else { x = lim(x, mx); y = lim(y, my); }
+      st.current = { s, x, y };
+      el.style.transition = anim ? "transform .22s ease" : "none";
+      el.style.transform = "translate(" + x + "px," + y + "px) scale(" + s + ")";
+      onZoom && onZoom(s > 1);
+    };
+    const centro = (t) => { const r = c.getBoundingClientRect(); return { x: t.clientX - r.left - r.width / 2, y: t.clientY - r.top - r.height / 2 }; };
+    const medio = (a, b) => ({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 });
+    const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const dobleEn = (p) => { const { s } = st.current; if (s > 1) poner(1, 0, 0, true); else poner(2.5, -1.5 * p.x, -1.5 * p.y, true); };
+    const ini = (e) => {
+      const ts = e.touches, { s, x, y } = st.current;
+      if (ts.length === 2) { g.current = { tipo: "pinza", d0: dist(ts[0], ts[1]) || 1, s0: s, x0: x, y0: y, m0: centro(medio(ts[0], ts[1])) }; e.stopPropagation(); }
+      else if (ts.length === 1) {
+        g.current = s > 1 ? { tipo: "mover", px: ts[0].clientX, py: ts[0].clientY, x0: x, y0: y } : null;
+        toque.current = { ...toque.current, ini: Date.now(), sx: ts[0].clientX, sy: ts[0].clientY, movido: false };
+        if (s > 1) e.stopPropagation();
+      }
+    };
+    const mov = (e) => {
+      const ts = e.touches, q = g.current, tq = toque.current;
+      if (ts.length === 1 && tq.ini && Math.hypot(ts[0].clientX - tq.sx, ts[0].clientY - tq.sy) > 10) tq.movido = true;
+      if (!q) return;
+      e.preventDefault(); e.stopPropagation();
+      if (q.tipo === "pinza" && ts.length === 2) {
+        const s = Math.max(0.85, Math.min(5, q.s0 * dist(ts[0], ts[1]) / q.d0)), m = centro(medio(ts[0], ts[1])), k = s / q.s0;
+        const x = m.x - (q.m0.x - q.x0) * k, y = m.y - (q.m0.y - q.y0) * k;
+        el.style.transition = "none"; st.current = { s, x, y }; el.style.transform = "translate(" + x + "px," + y + "px) scale(" + s + ")"; onZoom && onZoom(true);
+      } else if (q.tipo === "mover" && ts.length === 1) poner(st.current.s, q.x0 + ts[0].clientX - q.px, q.y0 + ts[0].clientY - q.py, false);
+    };
+    const fin = (e) => {
+      const q = g.current, tq = toque.current;
+      if (q && q.tipo === "pinza") { if (e.touches.length < 2) { g.current = null; const { s, x, y } = st.current; poner(s, x, y, true); } e.stopPropagation(); return; }
+      if (q) { g.current = null; e.stopPropagation(); }
+      // doble toque
+      if (e.changedTouches.length === 1 && tq.ini && !tq.movido && Date.now() - tq.ini < 260) {
+        const t = e.changedTouches[0], ahora = Date.now();
+        if (ahora - tq.t < 320 && Math.hypot(t.clientX - tq.x, t.clientY - tq.y) < 40) { e.preventDefault(); e.stopPropagation(); dobleEn(centro(t)); tq.t = 0; }
+        else { tq.t = ahora; tq.x = t.clientX; tq.y = t.clientY; }
+      }
+    };
+    const dbl = (e) => { e.preventDefault(); dobleEn(centro(e)); };
+    const rueda = (e) => { if (!e.ctrlKey && st.current.s === 1) return; e.preventDefault(); const p = centro(e), { s, x, y } = st.current, n = Math.max(1, Math.min(5, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15))), k = n / s; poner(n, p.x - (p.x - x) * k, p.y - (p.y - y) * k, false); };
+    c.addEventListener("touchstart", ini, { passive: false }); c.addEventListener("touchmove", mov, { passive: false }); c.addEventListener("touchend", fin, { passive: false }); c.addEventListener("touchcancel", fin, { passive: false });
+    c.addEventListener("dblclick", dbl); c.addEventListener("wheel", rueda, { passive: false });
+    return () => { c.removeEventListener("touchstart", ini); c.removeEventListener("touchmove", mov); c.removeEventListener("touchend", fin); c.removeEventListener("touchcancel", fin); c.removeEventListener("dblclick", dbl); c.removeEventListener("wheel", rueda); };
+  }, []);
+  return <div ref={caja} onClick={e => { if (e.target === e.currentTarget && st.current.s === 1 && onFondo) onFondo(); }} style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+    <img ref={img} src={src} alt={alt} draggable={false} onClick={e => e.stopPropagation()} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", boxShadow: "0 10px 50px rgba(0,0,0,.6)", transformOrigin: "50% 50%", willChange: "transform", userSelect: "none", WebkitUserSelect: "none" }} />
+  </div>;
+}
+
 export function Visor({ fotos, inicio = 0, titulo, onCerrar }) {
-  const [k, setK] = useState(inicio), ref = useRef(null), y0 = useRef(null), [dy, setDy] = useState(0);
+  const [k, setK] = useState(inicio), ref = useRef(null), y0 = useRef(null), [dy, setDy] = useState(0), [zoom, setZoom] = useState(false);
   useEffect(() => { const el = ref.current; if (el) el.scrollLeft = inicio * el.clientWidth; }, []);
   useEffect(() => { const t = (e) => { if (e.key === "Escape") onCerrar(); }; window.addEventListener("keydown", t); return () => window.removeEventListener("keydown", t); }, []);
   const f = fotos[k] || fotos[0];
-  return <div role="dialog" aria-label={titulo || "Foto"} className="rf-fondo-ventana" style={{ position: "fixed", inset: 0, zIndex: 200, background: "#000", overflow: "hidden", touchAction: "pan-x" }}
-    onTouchStart={e => { y0.current = e.touches[0].clientY; }} onTouchMove={e => { if (y0.current != null) setDy(Math.max(0, e.touches[0].clientY - y0.current)); }}
+  return <div role="dialog" aria-label={titulo || "Foto"} className="rf-fondo-ventana" style={{ position: "fixed", inset: 0, zIndex: 1200, background: "#000", overflow: "hidden", touchAction: zoom ? "none" : "pan-x" }}
+    onTouchStart={e => { y0.current = zoom || e.touches.length > 1 ? null : e.touches[0].clientY; }} onTouchMove={e => { if (y0.current != null && !zoom && e.touches.length === 1) setDy(Math.max(0, e.touches[0].clientY - y0.current)); }}
     onTouchEnd={() => { if (dy > 110) onCerrar(); else setDy(0); y0.current = null; }}>
     {f && <img src={f.vista || urlFoto(f.id, true)} alt="" aria-hidden style={{ position: "absolute", inset: -40, width: "calc(100% + 80px)", height: "calc(100% + 80px)", objectFit: "cover", filter: "blur(28px) brightness(.38) saturate(1.2)", transform: "scale(1.1)" }} />}
     <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0," + Math.max(0.1, 0.35 - dy / 900) + ")" }} />
     <div ref={ref} className="rfo-carrusel" onScroll={e => setK(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
-      style={{ position: "absolute", inset: 0, transform: "translateY(" + dy + "px) scale(" + (1 - dy / 1600) + ")", transition: dy ? "none" : "transform .2s" }}>
-      {fotos.map((x, i) => <div key={i + ":" + x.id} onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }} style={{ flex: "0 0 100%", height: "100%", scrollSnapAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", padding: "env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)", boxSizing: "border-box" }}>
-        <img src={x.vista || urlFoto(x.id)} alt={titulo || ""} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", boxShadow: "0 10px 50px rgba(0,0,0,.6)" }} /></div>)}
+      style={{ position: "absolute", inset: 0, overflowX: zoom ? "hidden" : undefined, transform: "translateY(" + dy + "px) scale(" + (1 - dy / 1600) + ")", transition: dy ? "none" : "transform .2s" }}>
+      {fotos.map((x, i) => <div key={i + ":" + x.id} onClick={(e) => { if (e.target === e.currentTarget && !zoom) onCerrar(); }} style={{ flex: "0 0 100%", height: "100%", scrollSnapAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", padding: "env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)", boxSizing: "border-box" }}>
+        <ZoomFoto src={x.vista || urlFoto(x.id)} alt={titulo || ""} onZoom={i === k ? setZoom : undefined} onFondo={onCerrar} /></div>)}
     </div>
     {/* (4.74.0) Él: «para salirte es poco intuitivo… debería haber arriba a la izquierda una X para salir de la imagen». */}
     <button type="button" onClick={onCerrar} onTouchStart={e => e.stopPropagation()} aria-label="Cerrar" style={{ position: "absolute", zIndex: 2, top: "calc(10px + env(safe-area-inset-top,0px))", left: "calc(12px + env(safe-area-inset-left,0px))", width: 46, height: 46, borderRadius: "50%", background: "rgba(24,24,27,.78)", border: "1px solid rgba(255,255,255,.28)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", boxShadow: "0 4px 16px rgba(0,0,0,.45)" }}><Ic n="x" tam={24} grueso={2.6} /></button>
@@ -257,9 +323,15 @@ export function HojaNota({ c, us, yo, onCerrar, onAbrir, onPonerNota }) {
       <Desglose n={mia} tipo={c.tipo} />
       {mia.comentario ? <div style={{ fontSize: 14, color: "var(--text)", lineHeight: 1.5 }}>«{mia.comentario}»</div> : <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Sin comentario.</span>}
     </div> : c.me_toca ? <div style={{ fontSize: 13.5, color: "var(--text-2)" }}>Aún no le has puesto nota.</div> : <div style={{ fontSize: 13, color: "var(--text-3)" }}>Esta la puntúa {c.grupo_id ? "su grupo" : "quien la subió"}.</div>}
-    {!c.a_ciegas && c.notas.filter(n => n.usuario_id !== yo.id).map(n => <div key={n.usuario_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)" }}>
-      <Avatar u={us[n.usuario_id]} tam={30} /><span style={{ flex: 1, minWidth: 0 }}><Nombre u={us[n.usuario_id]} tam={13.5} /></span>
-      <b style={{ fontSize: 20, fontWeight: 900, color: colorNota(n.nota), fontVariantNumeric: "tabular-nums" }}>{fmtNota(n.nota)}</b></div>)}
+    {/* (4.80.0) Él: «si pulsas la nota, no se pueden ver las especificaciones… solo si te metes en la publicación
+        completa… la nota debe verse con su correspondiente característica». Cada nota, con su desglose y su comentario. */}
+    {!c.a_ciegas && c.notas.filter(n => n.usuario_id !== yo.id).map(n => <div key={n.usuario_id} style={{ padding: 12, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar u={us[n.usuario_id]} tam={34} /><span style={{ flex: 1, minWidth: 0 }}><Nombre u={us[n.usuario_id]} tam={14} /></span>
+        {repetirDe(n.repetir) && <span style={{ fontSize: 11, fontWeight: 900, padding: "3px 7px", borderRadius: 7, border: "1.5px solid " + repetirDe(n.repetir).color, color: repetirDe(n.repetir).color, textTransform: "uppercase", flex: "none" }}>{repetirDe(n.repetir).nombre}</span>}
+        <b style={{ fontSize: 28, fontWeight: 900, color: colorNota(n.nota), fontVariantNumeric: "tabular-nums" }}>{fmtNota(n.nota)}</b></div>
+      {n.criterios && Object.keys(n.criterios).length > 0 && <Desglose n={n} tipo={c.tipo} />}
+      {n.comentario && <div style={{ fontSize: 14, color: "var(--text)", lineHeight: 1.5 }}>«{n.comentario}»</div>}
+    </div>)}
     </>}
   </Ventana>;
 }

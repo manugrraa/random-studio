@@ -63,11 +63,18 @@ function montar(svg) {
   // (WebKit) cada mitad enmascarada se recorta a píxeles enteros y en el eje quedaba una rendija por la que se veía el
   // fondo. Ahora la mitad en espejo va DEBAJO y pasa 40 unidades del eje; la mitad buena va encima y tapa ese sobrante.
   // Si encima queda una rendija, por ella se ve el espejo, que en el eje es el mismo dibujo: ya no hay raya.
+  // (4.80.0) Él: «sigue saliendo la raya… ya solo en la camiseta». Reproducido con el motor WebKit de Playwright: el
+  // cuerpo son tres trazos (piel, camiseta, contorno) y la piel va debajo de toda la camiseta. En el borde de la máscara
+  // WebKit deja asomar un poco la piel de la mitad de arriba por debajo de su propia camiseta. Ahora las dos mitades se
+  // intercalan trazo a trazo: las dos pieles, luego las dos camisetas, luego los dos contornos. En el corte, debajo de
+  // la camiseta de arriba solo queda la camiseta del espejo, del mismo color. Comprobado en WebKit de 28 a 300 px.
   const mascara = (id, ancho) => '<mask id="' + id + '" maskUnits="userSpaceOnUse" x="-1000" y="-1000" width="4000" height="4000"><rect x="-400" y="-400" width="' + ancho + '" height="1600" fill="#fff"/></mask>';
-  return svg.slice(0, i) + '<defs>' + mascara("rfoMitad", EJE + 402) + mascara("rfoEspejo", EJE + 440) + '</defs>'
+  const abre = cuerpo.slice(0, cuerpo.indexOf(">") + 1), trazos = cuerpo.match(/<path[^>]*\/>/g) || [cuerpo];
+  const capas = trazos.map(t => '<g transform="translate(' + (2 * EJE) + ' 0) scale(-1 1)"><g mask="url(#rfoEspejo)">' + abre + t + '</g></g></g>'
+    + '<g mask="url(#rfoMitad)">' + abre + t + '</g></g>').join("");
+  return svg.slice(0, i) + '<defs>' + mascara("rfoMitad", EJE + 402) + mascara("rfoEspejo", EJE + 412) + '</defs>'
     + '<g transform="translate(352 352) scale(' + ESCALA + ') translate(' + (-EJE) + ' ' + (-ALTO) + ')">'
-    + '<g transform="translate(' + (2 * EJE) + ' 0) scale(-1 1)"><g mask="url(#rfoEspejo)">' + cuerpo + '</g></g><g mask="url(#rfoMitad)">' + cuerpo + '</g>'
-    + resto + '</g>' + svg.slice(fin);
+    + capas + resto + '</g>' + svg.slice(fin);
 }
 // (los dibujos ya hechos se guardan: el editor pinta decenas de miniaturas en cada toque)
 const CACHE = new Map();

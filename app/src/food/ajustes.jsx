@@ -2,6 +2,7 @@
  *  «una pestaña de ajustes: público o privado, ocultar el número de me gusta (solo veo yo mis likes), desactivar los
  *  comentarios, bloquear a gente, activar y desactivar cada notificación, las normas… y lo que veas útil»
  *  «en el perfil, Seguir y al lado Avisarme cuando suba» · «descripción y enlaces (Instagram, YouTube, X, teléfono…)». */
+import { HISTORIAL, VERSION_FOOD } from "./version";
 import React from "react";
 import { api, borrarFotos } from "./api";
 import { Avatar, Nombre } from "./avatar";
@@ -158,7 +159,8 @@ function DatosPantalla() {
   }, []);
   return <span style={{ fontSize: 11, color: "var(--text-3)", fontVariantNumeric: "tabular-nums", opacity: .7 }}>{t}</span>;
 }
-const VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
+// (10-12) RandomFood lleva su propia versión (ver version.js); la del Studio sale aparte, en pequeño, en «Acerca de».
+const VERSION = VERSION_FOOD, STUDIO = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
 const TITULOS = { menu: "Ajustes y actividad", guardados: "Guardados", megusta: "Tus me gusta", config: "Configuración y privacidad", avisos: "Avisos", bloqueadas: "Cuentas bloqueadas", archivo: "Archivo",
   conectar: "Conectar la app del icono", reportes: "Reportar un problema", normas: "Normas de la comunidad", acerca: "Acerca de RandomFood", ...Object.fromEntries(Object.entries(LEGAL).map(([k, v]) => ["legal_" + k, v.titulo])) };
 const PADRE = { guardados: "menu", megusta: "menu", conectar: "menu", config: "menu", avisos: "config", bloqueadas: "config", archivo: "menu", reportes: "menu", normas: "menu", acerca: "menu", legal_privacidad: "menu", legal_terminos: "menu", legal_aviso: "menu" };
@@ -257,9 +259,14 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
     : pag === "reportes" ? <MisReportes />
     : pag === "normas" ? <TextoNormas />
     : pag === "acerca" ? <>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "10px 0" }}><b style={{ fontSize: 22, fontWeight: 900 }}>RandomFood</b><span style={{ color: "var(--text-3)" }}>{VERSION ? "Versión " + VERSION : ""}</span></div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "10px 0" }}><b style={{ fontSize: 22, fontWeight: 900 }}>RandomFood</b><span style={{ color: "var(--text-3)" }}>Versión {VERSION}</span></div>
       <span style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>Hecha por Manu (RandomStudio). Contacto: <a href={"mailto:" + CONTACTO} style={{ color: ROJO, fontWeight: 700, overflowWrap: "anywhere" }}>{CONTACTO}</a></span>
       <span style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.5 }}>Avatares: Open Peeps de Pablo Stanley (CC0). Mapas: © colaboradores de OpenStreetMap (ODbL).</span>
+      <Apartado t="Novedades" />
+      <div style={{ display: "flex", flexDirection: "column" }}>{HISTORIAL.map(h => <div key={h.v} style={{ display: "flex", gap: 10, padding: "8px 2px", borderBottom: "1px solid var(--border)" }}>
+        <b style={{ fontSize: 13, fontVariantNumeric: "tabular-nums", minWidth: 50, color: h.v === VERSION ? ROJO : "var(--text)" }}>{h.v}</b>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--text-2)", lineHeight: 1.45 }}>{h.que} <span style={{ color: "var(--text-3)", fontSize: 12 }}>· {h.fecha}</span></span></div>)}</div>
+      {STUDIO && <span style={{ fontSize: 11, color: "var(--text-3)", opacity: .7 }}>Publicada con RandomStudio {STUDIO}</span>}
       <DatosPantalla />
     </>
     : Legal ? <Legal /> : null}
