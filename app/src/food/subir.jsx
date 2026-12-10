@@ -6,20 +6,20 @@
  *  - Tu nota: un deslizador de 0 a 10 por criterio (de medio en medio), con la nota que va saliendo. */
 import React from "react";
 import { api, borrarFotos, buscarSitios, prepararFoto, sitiosCerca, subirFoto } from "./api";
-import { ETIQUETAS, REPETIR, TIPOS, colorNota, criteriosDe, criteriosIniciales, fmtNota, fraseNota, notaDe } from "./criterios";
+import { ETIQUETAS, REPETIR, TIPOS, TITULO_COMBINADO, colorNota, criteriosDe, criteriosIniciales, fmtNota, fraseNota, notaDe, notaFila, partesDe } from "./criterios";
 import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Ventana, estiloInput, hoyISO, toque } from "./ui";
 import { Avatar, Nombre } from "./avatar";
 const { useState, useEffect, useRef } = React;
 
 /** Los deslizadores de la nota (también se usan en «Poner mi nota»). */
-export function Deslizadores({ tipo, valor, onCambio }) {
+export function Deslizadores({ tipo, valor, onCambio, sinCabecera }) {
   const nota = notaDe(valor, tipo);
   return <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
+    {!sinCabecera && <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
       <b style={{ fontSize: 34, fontWeight: 900, color: colorNota(nota), fontVariantNumeric: "tabular-nums", minWidth: 64 }}>{fmtNota(nota)}</b>
       <div style={{ display: "flex", flexDirection: "column" }}><span style={{ fontWeight: 800, color: colorNota(nota) }}>{fraseNota(nota)}</span>
         <span style={{ fontSize: 12, color: "var(--text-3)" }}>Tu nota (el sabor cuenta el triple)</span></div>
-    </div>
+    </div>}
     {criteriosDe(tipo).map(c => { const v = valor[c.id] != null ? valor[c.id] : 7; return (
       <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
@@ -39,19 +39,61 @@ export function Repetir({ valor, onCambio }) {
   </div>;
 }
 
+/** (4.76.0) La nota de un PLATO COMBINADO: cada comida con sus deslizadores. Se toca una comida para puntuarla; «No la
+ *  probé» la deja sin nota (no cuenta). Arriba, la tuya: la media de las comidas que puntúas.
+ *  valor = { idComida: criterios }. `fotoDe(p)` da la foto de cada comida. */
+export function NotasPorComida({ tipo, partes, fotoDe, valor, onCambio, abrirPrimera }) {
+  const [abierta, setAbierta] = useState(null);
+  const abrir = (p) => {
+    if (abierta === p.id) return setAbierta(null);
+    setAbierta(p.id);
+    if (!valor[p.id]) onCambio({ ...valor, [p.id]: criteriosIniciales(tipo) });
+  };
+  useEffect(() => { if (abrirPrimera && partes[0]) abrir(partes[0]); }, []);
+  const media = notaFila({ partes: valor }, tipo, partes), n = partes.filter(p => valor[p.id]).length;
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
+      <b style={{ fontSize: 34, fontWeight: 900, color: colorNota(media), fontVariantNumeric: "tabular-nums", minWidth: 64 }}>{fmtNota(media)}</b>
+      <div style={{ display: "flex", flexDirection: "column" }}><span style={{ fontWeight: 800, color: colorNota(media) }}>{media == null ? "Toca una comida para puntuarla" : fraseNota(media)}</span>
+        <span style={{ fontSize: 12, color: "var(--text-3)", lineHeight: 1.4 }}>Tu nota: la media de {n === 1 ? "la comida que puntúas" : "las " + (n || "") + " comidas que puntúas"}</span></div>
+    </div>
+    {partes.map((p, i) => { const cr = valor[p.id], v = cr ? notaDe(cr, tipo) : null, ab = abierta === p.id;
+      return <div key={p.id} style={{ borderRadius: 14, background: "var(--card)", border: "1px solid " + (ab ? "rgba(255,77,61,.5)" : "var(--border)"), overflow: "hidden" }}>
+        <button type="button" onClick={() => abrir(p)} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "8px 12px 8px 8px", minHeight: 58, textAlign: "left", color: "var(--text)", touchAction: "manipulation" }}>
+          <Foto foto={fotoDe(p)} peque style={{ width: 42, height: 42, borderRadius: 10, flex: "none" }} />
+          <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+            <b style={{ fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.titulo || "Comida " + (i + 1)}</b>
+            <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{cr ? (ab ? "Puntuando" : "Toca para cambiarla") : "Sin nota · toca para puntuarla"}</span></span>
+          <b style={{ fontSize: 21, fontWeight: 900, color: cr ? colorNota(v) : "var(--text-3)", fontVariantNumeric: "tabular-nums" }}>{cr ? fmtNota(v) : "—"}</b>
+          <Ic n={ab ? "arriba" : "abajo"} tam={18} color="var(--text-3)" />
+        </button>
+        {ab && cr && <div style={{ padding: "4px 14px 14px", display: "flex", flexDirection: "column", gap: 12 }}>
+          <Deslizadores tipo={tipo} valor={cr} onCambio={(x) => onCambio({ ...valor, [p.id]: x })} sinCabecera />
+          <button type="button" onClick={() => { const o = { ...valor }; delete o[p.id]; onCambio(o); setAbierta(null); }}
+            style={{ alignSelf: "flex-start", fontSize: 13, fontWeight: 700, color: "var(--text-3)", padding: "6px 0" }}>No la probé (dejarla sin nota)</button>
+        </div>}
+      </div>; })}
+  </div>;
+}
+
 /** Poner o cambiar mi nota de una comida. */
 export function PonerNota({ comida, mia, onCerrar, onHecho }) {
+  const partes = partesDe(comida);
+  const [crP, setCrP] = useState(() => { const o = {}, cp = (mia && mia.criterios && mia.criterios.partes) || {}; for (const p of partes || []) if (cp[p.id]) o[p.id] = { ...criteriosIniciales(comida.tipo), ...cp[p.id] }; return o; });
   const [cr, setCr] = useState(() => ({ ...criteriosIniciales(comida.tipo), ...((mia && mia.criterios) || {}) }));
   const [repetir, setRepetir] = useState(mia ? mia.repetir : null), [comentario, setComentario] = useState((mia && mia.comentario) || "");
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const guardar = async () => {
     setOcupado(true); setError("");
-    try { await api("nota_guardar", { id: comida.id, criterios: cr, repetir, comentario }); onHecho(); }
+    if (partes && !Object.keys(crP).length) { setOcupado(false); return setError("Pon la nota de al menos una de las comidas"); }
+    try { await api("nota_guardar", partes ? { id: comida.id, partes: crP, repetir, comentario } : { id: comida.id, criterios: cr, repetir, comentario }); onHecho(); }
     catch (e) { setError(e.message || String(e)); setOcupado(false); }
   };
   return <Ventana titulo={(mia ? "Cambiar mi nota · " : "Mi nota · ") + comida.plato} onCerrar={onCerrar} ancho={520}
     pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Guardando…" : "Guardar mi nota"}</Boton></>}>
-    <Deslizadores tipo={comida.tipo} valor={cr} onCambio={setCr} />
+    {partes ? <NotasPorComida tipo={comida.tipo} partes={partes} valor={crP} onCambio={setCrP} abrirPrimera={!mia}
+        fotoDe={(p) => (comida.fotos || []).find(f => f.id === p.foto) || (comida.fotos || [])[0]} />
+      : <Deslizadores tipo={comida.tipo} valor={cr} onCambio={setCr} />}
     <Repetir valor={repetir} onCambio={setRepetir} />
     <Campo etiqueta="Un comentario (opcional)"><textarea value={comentario} maxLength={500} rows={2} onChange={e => setComentario(e.target.value)} placeholder="Lo mejor, lo peor…" style={{ ...estiloInput, resize: "vertical" }} /></Campo>
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
@@ -135,6 +177,47 @@ function QuienLoHizo({ valor, onCambio, yo, miembros, usuarios }) {
   </div>;
 }
 
+/** (4.76.0) Las comidas de un plato combinado: la portada (se puede cambiar) y cada comida con su foto y su nombre,
+ *  en el orden que quieras (flechas) o por nota. */
+function ComidasDelCombinado({ fotos, partes, fotoDe, onPartes, onPedirFoto, onElegir, onMover, onQuitar, hayNotas, onOrdenar, lleno }) {
+  const botonPeque = { width: 34, height: 30, borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center", background: "var(--card)", border: "1px solid var(--border)", color: "var(--text-2)", touchAction: "manipulation" };
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    {/* la portada */}
+    {fotos.length ? <div style={{ display: "flex", alignItems: "center", gap: 12, padding: 8, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
+      <Foto foto={fotos[0]} peque onClick={() => onElegir("portada")} style={{ width: 76, height: 76, borderRadius: 12, flex: "none", cursor: "pointer" }} />
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+        <b style={{ fontSize: 14.5 }}>Portada</b>
+        <span style={{ fontSize: 12, color: "var(--text-3)", lineHeight: 1.4 }}>La primera foto. Lleva el nombre, la nota media y las 3 mejores comidas.</span>
+        <Boton peque icono="camara" onClick={() => onElegir("portada")} style={{ alignSelf: "flex-start" }}>Cambiar portada</Boton>
+      </div>
+    </div> : <button type="button" onClick={() => onPedirFoto(null)} style={{ minHeight: 120, borderRadius: 14, border: "2px dashed " + ROJO, background: "rgba(255,77,61,.08)", color: ROJO, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, fontSize: 13.5, fontWeight: 800 }}>
+      <Ic n="camara" tam={28} />Foto de portada (con todo el plato)</button>}
+    {/* las comidas */}
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <b style={{ fontSize: 14.5, flex: 1 }}>Comidas ({partes.length})</b>
+      {hayNotas && <Chip icono="ordenar" onClick={onOrdenar}>Ordenar por nota</Chip>}
+    </div>
+    {partes.map((p, i) => <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: 6, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
+      <button type="button" onClick={() => fotos.length ? onElegir(p.id) : onPedirFoto(null)} aria-label="Cambiar la foto" style={{ position: "relative", width: 56, height: 56, borderRadius: 11, overflow: "hidden", padding: 0, flex: "none" }}>
+        <Foto foto={fotoDe(p)} peque style={{ width: "100%", height: "100%" }} />
+        <span style={{ position: "absolute", left: 0, right: 0, bottom: 0, fontSize: 9.5, fontWeight: 800, background: "rgba(0,0,0,.65)", color: "#fff", padding: "2px 0", textAlign: "center" }}>{!p.foto || (fotos[0] && p.foto === fotos[0].id) ? "Portada" : "Cambiar"}</span>
+      </button>
+      <input value={p.titulo} maxLength={80} placeholder={"Comida " + (i + 1) + ": su nombre"} onChange={e => { const t = e.target.value; onPartes(ps => ps.map(x => x.id === p.id ? { ...x, titulo: t } : x)); }}
+        style={{ ...estiloInput, flex: 1, minWidth: 0, height: 44, padding: "0 10px" }} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: "none" }}>
+        <button type="button" disabled={i === 0} onClick={() => onMover(i, -1)} aria-label="Subir" style={{ ...botonPeque, height: 24, opacity: i === 0 ? .35 : 1 }}><Ic n="arriba" tam={16} /></button>
+        <button type="button" disabled={i === partes.length - 1} onClick={() => onMover(i, 1)} aria-label="Bajar" style={{ ...botonPeque, height: 24, opacity: i === partes.length - 1 ? .35 : 1 }}><Ic n="abajo" tam={16} /></button>
+      </div>
+      <button type="button" onClick={() => onQuitar(p.id)} aria-label="Quitar comida" style={{ ...botonPeque, width: 30, border: "none", background: "transparent", color: "var(--text-3)" }}><Ic n="x" tam={17} /></button>
+    </div>)}
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      {partes.length < 12 && !lleno && <Boton peque icono="camara" onClick={() => onPedirFoto("nueva")}>Añadir comidas con foto</Boton>}
+      {partes.length < 12 && <Boton peque icono="mas" onClick={() => onPartes(ps => [...ps, { id: Math.random().toString(36).slice(2, 10).padEnd(8, "0"), titulo: "", foto: null }])}>Añadir sin foto</Boton>}
+    </div>
+    <span style={{ fontSize: 12, color: "var(--text-3)", lineHeight: 1.45 }}>Al pasar las fotos sale cada comida con su nota. Toca una foto para cambiarla; si no tiene foto propia, usa la portada.</span>
+  </div>;
+}
+
 /** Subir una comida nueva (o cambiar una mía: `comida`). Con `idea` es «Cocinar idea» (8-12): el plato sale de una idea
  *  apuntada, con su nombre, tipo, sitio y grupo ya puestos; al subirlo la idea queda como hecha. */
 export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHecho }) {
@@ -165,31 +248,98 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   const [repetir, setRepetir] = useState(null);
   const [nueva, setNueva] = useState("");
   const [ocupado, setOcupado] = useState(""), [error, setError] = useState("");
+  // (4.76.0) PLATO COMBINADO. Él: «una foto con varias comidas… se llamará plato combinado (podrás cambiarlo: buffet
+  // libre…)… para cada comida una foto con su título… el orden será el que el usuario quiera… manualmente o por nota…
+  // las fotos las puedas ordenar y cambiar… si quieres cambiar la portada, la cambias». fotos[0] es la portada; cada
+  // comida apunta a una de las fotos (o a ninguna = usa la portada). Las fotos que no usa nadie se quitan solas.
+  const combinadoAntes = !!partesDe(comida);
+  const [combinado, setCombinado] = useState(combinadoAntes);
+  const [partes, setPartes] = useState(() => (partesDe(comida) || []).map(p => ({ ...p })));
+  const [crP, setCrP] = useState({});
+  const [eligiendo, setEligiendo] = useState(null);   // "portada" | id de una comida: la ventana para elegir su foto
+  const destino = useRef(null);                       // para qué es la foto que se está eligiendo en el móvil
   const input = useRef(null);
+  const idParte = () => Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+  const maxFotos = combinado ? 13 : 4;
+  /** Deja la portada y las fotos que usa alguna comida. */
+  const podar = (fs, ps) => fs.filter((f, i) => i === 0 || ps.some(p => p.foto === f.id));
+  const fotoDe = (p) => fotos.find(f => f.id === p.foto) || fotos[0];
+  const asignar = (dst, foto, fs0, ps0) => {
+    // fs0 / ps0: el estado con las fotos nuevas ya añadidas (si no, el de ahora)
+    let fs = fs0 || fotos, ps = ps0 || partes;
+    if (dst === "portada") fs = [foto, ...fs.filter(f => f.id !== foto.id)];
+    else if (dst === "nueva") ps = [...ps, { id: idParte(), titulo: "", foto: foto.id }];
+    else ps = ps.map(p => p.id === dst ? { ...p, foto: foto.id } : p);
+    setPartes(ps); setFotos(podar(fs, ps));
+  };
   const elegir = async (lista) => {
     setError("");
-    const hueco = 4 - fotos.length;
-    for (const f of Array.from(lista || []).slice(0, hueco)) {
-      try { const p = await prepararFoto(f); setFotos(x => [...x, p]); } catch (e) { setError(e.message); }
-    }
+    const dst = destino.current; destino.current = null;
+    const usadas = combinado ? podar(fotos, partes).length : fotos.length;
+    const hueco = Math.max(0, maxFotos - usadas);
+    const archivos = Array.from(lista || []).slice(0, dst && dst !== "nueva" ? 1 : hueco);
     if (input.current) input.current.value = "";
+    if (lista && lista.length > archivos.length) setError(combinado ? "Caben 13 fotos como mucho (la portada y 12 comidas)" : "Caben 4 fotos como mucho");
+    let fs = combinado ? podar(fotos, partes) : fotos, ps = partes;
+    for (const f of archivos) {
+      try {
+        const p = await prepararFoto(f);
+        if (!combinado) { fs = [...fs, p]; setFotos(fs); continue; }
+        if (!fs.length) { fs = [p]; setFotos(fs); continue; }   // la primera es la portada
+        fs = [...fs, p];
+        if (dst === "portada") fs = [p, ...fs.slice(0, -1)];
+        else if (dst && dst !== "nueva") ps = ps.map(x => x.id === dst ? { ...x, foto: p.id } : x);
+        else { const hueca = ps.find(x => !x.foto);   // primero, las comidas que aún no tienen foto
+          ps = hueca ? ps.map(x => x === hueca ? { ...x, foto: p.id } : x) : [...ps, { id: idParte(), titulo: "", foto: p.id }]; }
+        fs = podar(fs, ps); setFotos(fs); setPartes(ps);
+      } catch (e) { setError(e.message); }
+    }
   };
+  const pedirFoto = (dst) => { destino.current = dst; setEligiendo(null); if (input.current) { input.current.multiple = !dst || dst === "nueva"; input.current.click(); } };
+  const ponerCombinado = (si) => {
+    if (si === combinado) return;
+    setError("");
+    if (si) {
+      const ps = fotos.slice(1).map(f => ({ id: idParte(), titulo: "", foto: f.id }));
+      while (ps.length < 2) ps.push({ id: idParte(), titulo: "", foto: null });
+      setPartes(ps);
+      if (!plato.trim()) setPlato(TITULO_COMBINADO);
+    } else {
+      setFotos(fs => fs.slice(0, 4)); setPartes([]);
+      if (plato.trim() === TITULO_COMBINADO) setPlato("");
+    }
+    setCombinado(si);
+  };
+  const moverParte = (i, d) => setPartes(ps => { const j = i + d; if (j < 0 || j >= ps.length) return ps; const o = [...ps]; [o[i], o[j]] = [o[j], o[i]]; return o; });
+  // ordenar por nota: al subir, por la tuya; al cambiarla, por la media de cada comida (la portada nunca se mueve)
+  const notaParte = (p) => editar ? (((comida && comida.partes_media) || {})[p.id] ?? null) : (conNota && crP[p.id] ? notaDe(crP[p.id], tipo) : null);
+  const hayNotas = combinado && partes.some(p => notaParte(p) != null);
+  const ordenarPorNota = () => setPartes(ps => ps.map((p, i) => ({ p, i, n: notaParte(p) })).sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.i - b.i).map(x => x.p));
   const subir = async () => {
     setError("");
-    if (!fotos.length) return setError("Falta la foto");
-    if (!plato.trim()) return setError("Escribe qué es (el plato)");
+    if (!fotos.length) return setError(combinado ? "Falta la foto de portada" : "Falta la foto");
+    if (!plato.trim()) return setError(combinado ? "Ponle un nombre (por ejemplo, «Plato combinado» o «Buffet libre»)" : "Escribe qué es (el plato)");
+    const ps = combinado ? partes.map(p => ({ id: p.id, titulo: String(p.titulo || "").trim().slice(0, 80), foto: fotos.some(f => f.id === p.foto) ? p.foto : fotos[0].id })) : null;
+    if (ps && ps.length < 2) return setError("Un plato combinado lleva al menos 2 comidas");
+    if (ps && ps.some(p => !p.titulo)) return setError("Ponle nombre a cada comida");
+    const crFinal = ps ? Object.fromEntries(Object.entries(crP).filter(([k]) => ps.some(p => p.id === k))) : null;
+    if (ps && conNota && !Object.keys(crFinal).length) return setError("Pon la nota de al menos una comida (o elige «Ponerla luego»)");
+    if (editar && combinado !== combinadoAntes && (comida.n_notas || (comida.notas || []).length) &&
+      !window.confirm(combinado ? "Al hacerlo plato combinado se borran las notas que ya tiene (cada comida lleva la suya). ¿Seguir?" : "Al dejar de ser plato combinado se borran las notas que ya tiene. ¿Seguir?")) return;
     const grupoFinal = grupo || null;
+    const fotosFinal = combinado ? podar(fotos, ps) : fotos;
     try {
       const listas = [];
-      for (let i = 0; i < fotos.length; i++) {
-        const f = fotos[i];
-        if (f.grande) { setOcupado("Subiendo foto " + (i + 1) + " de " + fotos.length + "…"); listas.push(await subirFoto(f)); }
+      for (let i = 0; i < fotosFinal.length; i++) {
+        const f = fotosFinal[i];
+        if (f.grande) { setOcupado("Subiendo foto " + (i + 1) + " de " + fotosFinal.length + "…"); listas.push(await subirFoto(f)); }
         else listas.push({ id: f.id, w: f.w, h: f.h });
       }
       setOcupado("Guardando…");
       const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas, texto, grupo_id: grupoFinal, sin_comentarios: sinComentarios, fotos: listas,
+        partes: ps || [],
         hecho_por: tipo === "casa" && hechoPor ? hechoPor : null,
-        mi_nota: conNota ? { criterios: cr, repetir } : undefined, idea_id: !editar && idea ? idea.id : undefined });
+        mi_nota: conNota ? (ps ? { partes: crFinal, repetir } : { criterios: cr, repetir }) : undefined, idea_id: !editar && idea ? idea.id : undefined });
       if (r.quitadas && r.quitadas.length) borrarFotos(r.quitadas);
       try { if (grupoFinal) localStorage.setItem("rfo_grupo", grupoFinal); } catch (e) {}
       if (r.en_revision) window.alert("El filtro de fotos ha parado esta foto. Un administrador la revisará; mientras, solo la ves tú.");
@@ -204,18 +354,31 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
       {idea.fotos && idea.fotos[0] ? <Foto foto={idea.fotos[0]} peque style={{ width: 42, height: 42, borderRadius: 9, flex: "none" }} /> : <Ic n="idea" tam={22} color="#FACC15" />}
       <span style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.4 }}>Sube la foto de <b style={{ color: "var(--text)" }}>cómo os ha quedado</b> y ponle nota. La idea quedará como hecha.</span>
     </div>}
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+    <Seg opciones={[{ id: "uno", nombre: "Un plato" }, { id: "combinado", nombre: "Plato combinado" }]} valor={combinado ? "combinado" : "uno"} onCambio={(v) => ponerCombinado(v === "combinado")} />
+    {combinado ? <ComidasDelCombinado fotos={fotos} partes={partes} fotoDe={fotoDe} onPartes={setPartes} onPedirFoto={pedirFoto} onElegir={setEligiendo}
+        onMover={moverParte} onQuitar={(id) => { const ps = partes.filter(p => p.id !== id); setPartes(ps); setFotos(fs => podar(fs, ps)); }}
+        hayNotas={hayNotas} onOrdenar={ordenarPorNota} lleno={podar(fotos, partes).length >= 13} />
+    : <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
       {fotos.map((f, i) => <div key={f.id} style={{ position: "relative", aspectRatio: "1", borderRadius: 12, overflow: "hidden" }}>
         <Foto foto={f} peque style={{ width: "100%", height: "100%" }} />
         {i === 0 && <span style={{ position: "absolute", left: 5, bottom: 5, fontSize: 10, fontWeight: 800, background: "rgba(0,0,0,.7)", color: "#fff", padding: "2px 6px", borderRadius: 6 }}>Portada</span>}
         <button type="button" onClick={() => setFotos(x => x.filter(y => y.id !== f.id))} aria-label="Quitar foto" style={{ position: "absolute", top: 4, right: 4, width: 30, height: 30, borderRadius: "50%", background: "rgba(0,0,0,.7)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="x" tam={15} /></button>
       </div>)}
-      {fotos.length < 4 && <button type="button" onClick={() => input.current && input.current.click()} style={{ aspectRatio: "1", borderRadius: 12, border: "2px dashed " + (fotos.length ? "var(--border)" : ROJO), background: fotos.length ? "var(--card)" : "rgba(255,77,61,.08)", color: fotos.length ? "var(--text-2)" : ROJO, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, fontSize: 12, fontWeight: 800 }}>
+      {fotos.length < 4 && <button type="button" onClick={() => pedirFoto(null)} style={{ aspectRatio: "1", borderRadius: 12, border: "2px dashed " + (fotos.length ? "var(--border)" : ROJO), background: fotos.length ? "var(--card)" : "rgba(255,77,61,.08)", color: fotos.length ? "var(--text-2)" : ROJO, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, fontSize: 12, fontWeight: 800 }}>
         <Ic n="camara" tam={24} />{fotos.length ? "Otra" : "Foto"}</button>}
-    </div>
+    </div>}
+    {eligiendo && <Ventana titulo={eligiendo === "portada" ? "Foto de portada" : "Foto de la comida"} onCerrar={() => setEligiendo(null)} ancho={460}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+        {fotos.map((f, i) => <button key={f.id} type="button" onClick={() => { asignar(eligiendo, f); setEligiendo(null); }} style={{ position: "relative", aspectRatio: "1", borderRadius: 12, overflow: "hidden", padding: 0 }}>
+          <Foto foto={f} peque style={{ width: "100%", height: "100%" }} />
+          {i === 0 && <span style={{ position: "absolute", left: 5, bottom: 5, fontSize: 10, fontWeight: 800, background: "rgba(0,0,0,.7)", color: "#fff", padding: "2px 6px", borderRadius: 6 }}>Portada</span>}</button>)}
+        <button type="button" onClick={() => pedirFoto(eligiendo)} style={{ aspectRatio: "1", borderRadius: 12, border: "2px dashed var(--border)", background: "var(--card)", color: "var(--text-2)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, fontSize: 12, fontWeight: 800 }}>
+          <Ic n="camara" tam={24} />Subir otra</button>
+      </div>
+    </Ventana>}
     <input ref={input} type="file" accept="image/*" multiple style={{ display: "none" }} onChange={e => elegir(e.target.files)} />
     <Seg opciones={TIPOS.map(t => ({ id: t.id, nombre: t.corto || t.nombre, icono: t.id }))} valor={tipo} onCambio={setTipo} />
-    <Campo etiqueta="¿Qué es?"><Entrada value={plato} maxLength={80} placeholder="Hamburguesa doble con cheddar" onChange={e => setPlato(e.target.value)} /></Campo>
+    <Campo etiqueta={combinado ? "Nombre del plato (sale en la portada)" : "¿Qué es?"}><Entrada value={plato} maxLength={80} placeholder={combinado ? "Plato combinado, Buffet libre, Menú del día…" : "Hamburguesa doble con cheddar"} onChange={e => setPlato(e.target.value)} /></Campo>
     {tipo === "casa" && <Campo etiqueta="¿Quién lo ha hecho? (opcional)"><QuienLoHizo valor={hechoPor} onCambio={setHechoPor} yo={yo} usuarios={usuarios}
       miembros={(grupos.find(g => g.id === grupo) || { miembros: [] }).miembros} /></Campo>}
     <Campo etiqueta={tipo === "casa" ? "¿Dónde? (opcional)" : "Sitio"}><BuscarSitio valor={sitio} onCambio={setSitio} tipo={tipo} /></Campo>
@@ -246,7 +409,8 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         <b style={{ fontSize: 16, flex: 1 }}>Tu nota</b>
         <Chip on={!conNota} onClick={() => setConNota(!conNota)}>Ponerla luego</Chip>
       </div>
-      {conNota && <><Deslizadores tipo={tipo} valor={cr} onCambio={setCr} /><Repetir valor={repetir} onCambio={setRepetir} /></>}
+      {conNota && <>{combinado ? <NotasPorComida tipo={tipo} partes={partes} fotoDe={fotoDe} valor={crP} onCambio={setCrP} /> : <Deslizadores tipo={tipo} valor={cr} onCambio={setCr} />}
+        <Repetir valor={repetir} onCambio={setRepetir} /></>}
     </div>}
     {error && <div style={{ fontSize: 13.5, color: "#F87171", fontWeight: 600 }}>{error}</div>}
   </Ventana>;

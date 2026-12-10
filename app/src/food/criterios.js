@@ -65,3 +65,30 @@ export function desacuerdo(notas) {
   const v = (notas || []).map(n => Number(n.nota)).filter(isFinite);
   return v.length >= 2 && Math.max(...v) - Math.min(...v) >= 3;
 }
+
+/* (10-12, 4.76.0) PLATO COMBINADO: lo mismo que el servidor (food.js › partesLimpias, notaFila, mediasPartes).
+ * Una comida con `partes` = [{ id, titulo, foto }] (2 o más); fotos[0] es la portada. Cada nota guarda la de cada parte
+ * en criterios.partes[id]; el servidor manda en cada nota `partes` = { idParte: nota } y en la comida `partes_media`. */
+export const partesDe = (c) => (c && Array.isArray(c.partes) && c.partes.length >= 2 ? c.partes : null);
+const mediaDe = (v) => (v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length * 10) / 10 : null);
+export function notasPartes(criterios, tipo, partes) {
+  const o = {}, cp = (criterios && criterios.partes) || {};
+  for (const p of partes) { const n = notaDe(cp[p.id], tipo); if (n != null) o[p.id] = n; }
+  return o;
+}
+export function notaFila(criterios, tipo, partes) {
+  return partes ? mediaDe(Object.values(notasPartes(criterios, tipo, partes))) : notaDe(criterios, tipo);
+}
+export function mediasPartes(ns, tipo, partes) {
+  const o = {};
+  for (const p of partes) o[p.id] = mediaDe(ns.map(n => notaDe(((n.criterios && n.criterios.partes) || {})[p.id], tipo)).filter(x => x != null));
+  return o;
+}
+/** Lo que se ve al pasar las fotos: la portada y, en un combinado, la foto de cada comida (puede repetir la portada). */
+export function fotosVista(c) {
+  const fs = (c && c.fotos) || [], p = partesDe(c);
+  if (!p) return fs.map(f => ({ foto: f, parte: null }));
+  return [{ foto: fs[0], parte: null }, ...p.map(x => ({ foto: fs.find(f => f.id === x.foto) || fs[0], parte: x }))];
+}
+/** El nombre por defecto de un combinado (él: «de predeterminado… plato combinado, aunque podrás cambiarlo»). */
+export const TITULO_COMBINADO = "Plato combinado";

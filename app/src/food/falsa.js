@@ -1,7 +1,7 @@
 /* RandomFood: SOLO para probar en vite (?foodfalsa=1). Un servidor de mentira en este navegador, con la misma lógica que
  * rderandom-backend/api/food.js (quién ve qué, nota a ciegas, medias, grupos). &como=claudia para ser la otra persona.
  * Nada de esto entra en la versión publicada (solo se carga con import.meta.env.DEV). */
-import { notaDe, criteriosDe } from "./criterios";
+import { notaDe, criteriosDe, partesDe, notaFila, notasPartes, mediasPartes } from "./criterios";
 
 const K = "rfo_falsa_db";
 const nuevoId = () => Math.random().toString(36).slice(2, 14);
@@ -74,12 +74,15 @@ function resolver(db, yo, accion, b) {
     const o = db.usuarios[c.usuario_id] || {}; return !o.privado || !!(rel(yo, c.usuario_id) || {}).aceptado || c.hecho_por_id === yo;
   };
   const punt = (c) => { const g = c.grupo_id && db.grupos.find(x => x.id === c.grupo_id); return [...new Set([c.usuario_id, ...(g ? miembrosDe(g.id) : [])])]; };
-  const recalcular = (cid) => { const ns = db.notas.filter(n => n.comida_id === cid), c = db.comidas.find(x => x.id === cid); if (!c) return; c.n_notas = ns.length; c.nota_media = ns.length ? Math.round(ns.reduce((s, n) => s + n.nota, 0) / ns.length * 10) / 10 : null; };
-  const vestir = (cs) => cs.map(c => { const notas = db.notas.filter(n => n.comida_id === c.id), mia = notas.find(n => n.usuario_id === yo) || null, q = punt(c), toca = q.includes(yo), ciegas = toca && !mia, l = db.likes.filter(x => x.comida_id === c.id);
+  const recalcular = (cid) => { const ns = db.notas.filter(n => n.comida_id === cid), c = db.comidas.find(x => x.id === cid); if (!c) return; c.n_notas = ns.length;
+    const pt = partesDe(c);   // (4.76.0) combinado: la media de las medias de sus comidas (igual que el servidor)
+    if (pt) { const v = Object.values(mediasPartes(ns, c.tipo, pt)).filter(x => x != null); c.nota_media = v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length * 10) / 10 : null; return; }
+    c.nota_media = ns.length ? Math.round(ns.reduce((s, n) => s + n.nota, 0) / ns.length * 10) / 10 : null; };
+  const vestir = (cs) => cs.map(c => { const pt = partesDe(c), notas = db.notas.filter(n => n.comida_id === c.id).sort((a, b) => String(a.creado || "").localeCompare(String(b.creado || ""))).map(n => (pt ? { ...n, partes: notasPartes(n.criterios, c.tipo, pt) } : n)), mia = notas.find(n => n.usuario_id === yo) || null, q = punt(c), toca = q.includes(yo), ciegas = toca && !mia, l = db.likes.filter(x => x.comida_id === c.id);
     const aj = (db.usuarios[c.usuario_id] || {}).ajustes || {}, quien = aj.comentarios || "todos";
     const cerrados = !!c.sin_comentarios || quien === "nadie";
     const puedo = c.usuario_id === yo || (!cerrados && (quien !== "seguidores" || !!(rel(yo, c.usuario_id) || {}).aceptado));
-    return { ...c, ...(c.hecho_por_ok || c.usuario_id === yo || c.hecho_por_id === yo ? {} : { hecho_por_id: null }), mia, me_toca: toca, a_ciegas: ciegas, puntuadores: q, han_puntuado: notas.map(n => n.usuario_id), nota_media: ciegas ? null : c.nota_media, notas: ciegas ? [] : notas,
+    return { ...c, ...(c.hecho_por_ok || c.usuario_id === yo || c.hecho_por_id === yo ? {} : { hecho_por_id: null }), mia, me_toca: toca, a_ciegas: ciegas, puntuadores: q, han_puntuado: notas.map(n => n.usuario_id), nota_media: ciegas ? null : c.nota_media, notas: ciegas ? [] : notas, partes_media: pt && !ciegas ? mediasPartes(notas, c.tipo, pt) : null,
       likes: aj.ocultar_likes && c.usuario_id !== yo ? null : l.length, megusta: l.some(x => x.usuario_id === yo), comentarios: db.comentarios.filter(x => x.comida_id === c.id).length, comentarios_cerrados: cerrados, puedo_comentar: puedo }; });
   const CAT = { like: "likes", comentario: "comentarios", respuesta: "comentarios", seguidor: "seguidores", deja_seguir: "seguidores", solicitud_seguir: "seguidores", seguir_aceptado: "seguidores", comida_seguido: "subidas", comida_grupo: "notas", recordatorio: "notas", unido: "grupos", aceptado: "grupos", admin_grupo: "grupos", aprobada: "grupos", no_aprobada: "grupos", hecho_por_si: "etiquetas", hecho_por_no: "etiquetas" };
   const avisar = (para, a) => [...new Set(para)].filter(x => x && x !== a.de_id && !(a.de_id && db.bloqueos.some(k => (k.usuario_id === x && k.bloqueado_id === a.de_id) || (k.usuario_id === a.de_id && k.bloqueado_id === x))))
@@ -230,6 +233,10 @@ function resolver(db, yo, accion, b) {
     case "comida_archivar": { const c = db.comidas.find(x => x.id === b.id); if (!c || c.usuario_id !== yo) err("Solo quien la subió puede archivarla"); c.archivada = !!b.si; return { archivada: !!b.si }; }
     case "comida_guardar": {
       if (!b.fotos || !b.fotos.length) err("Falta la foto");
+      // (4.76.0) plato combinado: 2 o más comidas con nombre; su foto tiene que ser una de las del plato
+      const combinado = Array.isArray(b.partes) && b.partes.length > 0;
+      const partes = combinado ? b.partes.slice(0, 12).filter(p => p && p.id && String(p.titulo || "").trim()).map(p => ({ id: p.id, titulo: String(p.titulo).trim().slice(0, 80), foto: b.fotos.some(f => f.id === p.foto) ? p.foto : b.fotos[0].id })) : null;
+      if (combinado && partes.length < 2) err("Un plato combinado lleva al menos 2 comidas, cada una con su nombre");
       const h = b.hecho_por && b.tipo === "casa" ? b.hecho_por : null, vieja = (b.id && db.comidas.find(x => x.id === b.id)) || {}, antes = vieja.hecho_por_id;
       const hpId = h && h.id ? h.id : null;
       const hechoPor = b.hecho_por === undefined ? {} : { hecho_por_id: hpId, hecho_por_nombre: h && !h.id ? h.nombre : null, hecho_por_ok: !!hpId && (hpId === yo || (hpId === antes && !!vieja.hecho_por_ok)) };
@@ -237,13 +244,16 @@ function resolver(db, yo, accion, b) {
       if (g && !miembrosDe(g.id).includes(yo)) err("No estás en ese grupo");
       if (g && permDe(g).publicar === "admins" && !esAdminG(g, yo)) err("En este grupo solo publican los administradores");
       const conAprob = !!g && permDe(g).publicar === "aprobacion" && !esAdminG(g, yo) && (!b.id || vieja.grupo_id !== g.id);
-      let id = b.id; const fila = { ...hechoPor, usuario_id: yo, grupo_id: g ? g.id : null, visibilidad: g ? "grupo" : "todos", tipo: b.tipo, plato: b.plato, sitio: b.sitio, fecha: b.fecha, precio: b.precio ? Number(b.precio) : null, etiquetas: b.etiquetas || [], texto: b.texto || null, fotos: b.fotos, sin_comentarios: !!b.sin_comentarios,
+      let id = b.id; const fila = { ...hechoPor, usuario_id: yo, grupo_id: g ? g.id : null, visibilidad: g ? "grupo" : "todos", tipo: b.tipo, plato: b.plato, sitio: b.sitio, fecha: b.fecha, precio: b.precio ? Number(b.precio) : null, etiquetas: b.etiquetas || [], texto: b.texto || null, fotos: b.fotos.slice(0, combinado ? 13 : 6), ...(Array.isArray(b.partes) ? { partes: partes && partes.length >= 2 ? partes : null } : {}), sin_comentarios: !!b.sin_comentarios,
         ...(b.visibilidad === "yo" ? { archivada: true } : {}), ...(conAprob ? { aprobada: false } : {}) };
       // filtro de fotos de mentira: un plato que se llame «prueba filtro» se para para revisar
       const parada = !b.id && /prueba filtro/i.test(b.plato || "");
       if (id) Object.assign(db.comidas.find(x => x.id === id), fila); else { id = nuevoId(); db.comidas.push({ id, archivada: false, aprobada: true, moderacion: parada ? "revision" : "ok", moderacion_motivo: parada ? "posible contenido no permitido" : null, ...fila, idea_id: b.idea_id || null, creado: new Date().toISOString(), nota_media: null, n_notas: 0 });
         const idea = b.idea_id && db.ideas.find(i => i.id === b.idea_id); if (idea) Object.assign(idea, { comida_id: id, cocinada_por: yo }); }
-      if (b.mi_nota) { db.notas = db.notas.filter(n => !(n.comida_id === id && n.usuario_id === yo)); db.notas.push({ comida_id: id, usuario_id: yo, criterios: b.mi_nota.criterios, nota: notaDe(b.mi_nota.criterios, b.tipo), repetir: b.mi_nota.repetir || null }); }
+      if (fila.partes === undefined) fila.partes = vieja.partes || null;   // una app antigua no manda partes: se quedan
+      if (b.mi_nota) { const cr = fila.partes ? { partes: b.mi_nota.partes || {} } : b.mi_nota.criterios, nota = notaFila(cr, b.tipo, fila.partes);
+        db.notas = db.notas.filter(n => !(n.comida_id === id && n.usuario_id === yo)); if (nota != null) db.notas.push({ comida_id: id, usuario_id: yo, criterios: cr, nota, repetir: b.mi_nota.repetir || null, creado: new Date().toISOString() }); }
+      else if (b.id) db.notas = db.notas.filter(n => { if (n.comida_id !== id) return true; const v = notaFila(n.criterios, b.tipo, fila.partes); if (v == null) return false; n.nota = v; return true; });
       recalcular(id);
       const c = db.comidas.find(x => x.id === id);
       if (hechoPor.hecho_por_id && !hechoPor.hecho_por_ok && hechoPor.hecho_por_id !== antes) avisar([hechoPor.hecho_por_id], { tipo: "hecho_por", de_id: yo, comida_id: id, texto: fila.plato });
@@ -266,9 +276,11 @@ function resolver(db, yo, accion, b) {
       let id = b.id; if (id) Object.assign(db.ideas.find(x => x.id === id), fila); else { id = nuevoId(); db.ideas.push({ id, usuario_id: yo, ...fila, comida_id: null, creado: new Date().toISOString() }); }
       return { id, quitadas: [] }; }
     case "idea_borrar": db.ideas = db.ideas.filter(i => i.id !== b.id); return { fotos: [] };
-    case "nota_guardar": { const c = db.comidas.find(x => x.id === b.id); db.notas = db.notas.filter(n => !(n.comida_id === b.id && n.usuario_id === yo));
-      const cr = Object.fromEntries(criteriosDe(c.tipo).map(k => [k.id, b.criterios[k.id]]));
-      db.notas.push({ comida_id: b.id, usuario_id: yo, criterios: cr, nota: notaDe(cr, c.tipo), repetir: b.repetir || null, comentario: b.comentario || null }); recalcular(b.id); return {}; }
+    case "nota_guardar": { const c = db.comidas.find(x => x.id === b.id), pt = partesDe(c), antes = db.notas.find(n => n.comida_id === b.id && n.usuario_id === yo);
+      const cr = pt ? { partes: b.partes || {} } : Object.fromEntries(criteriosDe(c.tipo).map(k => [k.id, b.criterios[k.id]]));
+      const nota = notaFila(cr, c.tipo, pt); if (nota == null) err(pt ? "Pon la nota de al menos una de las comidas" : "Faltan las notas");
+      db.notas = db.notas.filter(n => !(n.comida_id === b.id && n.usuario_id === yo));
+      db.notas.push({ comida_id: b.id, usuario_id: yo, criterios: cr, nota, repetir: b.repetir || null, comentario: b.comentario || null, creado: (antes && antes.creado) || new Date().toISOString() }); recalcular(b.id); return {}; }
     case "like": { const c = db.comidas.find(x => x.id === b.id); if (!c || !puedeVer(c)) err("No existe");
       db.likes = db.likes.filter(l => !(l.comida_id === b.id && l.usuario_id === yo)); if (b.si) db.likes.push({ comida_id: b.id, usuario_id: yo });
       if (b.si && !db.avisos.some(a => a.tipo === "like" && a.de_id === yo && a.comida_id === b.id)) avisar([c.usuario_id], { tipo: "like", de_id: yo, comida_id: c.id, texto: c.plato });
