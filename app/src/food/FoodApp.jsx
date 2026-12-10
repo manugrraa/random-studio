@@ -26,6 +26,7 @@ import { invitar, llaveAutomatica } from "./instalar";
 import { TarjetaComida, Visor } from "./feed";
 import { Ajustes, BotonesSeguir, ListaSeguidores, EnlacesPerfil, EditorEnlaces, Normas } from "./ajustes";
 import { IconoGrupo, EditorIcono } from "./icono";
+import { PaginaEtiqueta } from "./etiquetas";
 const { useState, useEffect, useMemo, useCallback, useRef } = React;
 
 const VISTAS = [
@@ -78,6 +79,9 @@ export function FoodApp({ yo, onYo, onSalir }) {
   const [ficha, setFicha] = useState(null), [subir, setSubir] = useState(null), [perfilDe, setPerfilDe] = useState(null), [pendientesAdmin, setPendAdmin] = useState(0);
   const [avisos, setAvisos] = useState(false), [grupoIr, setGrupoIr] = useState(null);   // (9-12) la campana; abrir un grupo desde un aviso
   const [normas, setNormas] = useState(false), [grupoVer, setGrupoVer] = useState(null);
+  // (4.80.0) tocar una #etiqueta en cualquier sitio abre su página encima de lo que haya
+  const [etiqueta, setEtiqueta] = useState(null);
+  useEffect(() => { const h = (e) => setEtiqueta(e.detail); window.addEventListener("rfo-etiqueta", h); return () => window.removeEventListener("rfo-etiqueta", h); }, []);
   const [refresco, setRefresco] = useState(0);   // (9-12) tirar hacia abajo: las pestañas con datos propios (Perfil, Grupos, Admin) vuelven a cargar
   const cargar = useCallback(async () => {
     try {
@@ -192,6 +196,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
     {perfilDe && <Ventana titulo="Perfil" onCerrar={() => setPerfilDe(null)} ancho={620}><Perfil key={perfilDe} {...comun} id={perfilDe} puedeAdmin={puedeAdmin} modo={modo} onModo={cambiarModo} onBorrado={() => { setPerfilDe(null); cargar(); }} propio={perfilDe === yo.usuario.id} onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} abrir={(c) => { setPerfilDe(null); abrir(c); }} /></Ventana>}
     {normas && <Normas onCerrar={() => setNormas(false)} />}
     {grupoVer && <GrupoAjeno id={grupoVer} datos={datos} esAdmin={esAdmin} yo={yoU} onCambio={cargar} onCerrar={() => setGrupoVer(null)} abrir={(c) => { setGrupoVer(null); abrir(c); }} onPerfil={(id) => { setGrupoVer(null); setPerfilDe(id); }} onDentro={() => { setGrupoVer(null); cargar(); }} />}
+    {etiqueta && <PaginaEtiqueta key={etiqueta} t={etiqueta} abrir={(c) => setFicha(c.id)} onCerrar={() => setEtiqueta(null)} />}
   </div>;
 }
 
@@ -229,6 +234,13 @@ function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmi
       <Ic n="der" color={ROJO} /></button>}
     {!ver.length && <Vacio icono="perfil" texto={(datos.sigo || []).length ? "La gente que sigues aún no ha subido nada." : "Aún no sigues a nadie. Entra en un perfil y dale a «Seguir»: lo que suba saldrá aquí, por orden."} />}
     {ver.map(c => <TarjetaComida key={c.id} c={c} us={datos.usuarios} grupos={datos.grupos} gruposInfo={datos.grupos_info} yo={yo} esAdmin={esAdmin} onAbrir={() => abrir(c)} onPonerNota={() => abrir(c)} onPerfil={setPerfilDe} onGrupo={onGrupo} />)}
+    {/* (4.80.0) Él: «al final del feed… "Ya lo has visto todo"». */}
+    {ver.length > 0 && <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "26px 10px 34px", textAlign: "center" }}>
+      <span style={{ width: 58, height: 58, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", border: "2.5px solid " + ROJO }}><Ic n="check" tam={28} color={ROJO} grueso={2.6} /></span>
+      <b style={{ fontSize: 17, fontWeight: 900 }}>Ya lo has visto todo</b>
+      <span style={{ fontSize: 13.5, color: "var(--text-3)", lineHeight: 1.45, maxWidth: 300 }}>{pestana === "siguiendo" ? "Has visto todo lo que ha subido la gente que sigues." : "No hay más publicaciones por ahora. Vuelve luego o sube lo próximo que comas."}</span>
+      <button type="button" onClick={() => { const m = document.querySelector("[data-scroll-app]"); if (m) m.scrollTo({ top: 0, behavior: "smooth" }); else window.scrollTo({ top: 0, behavior: "smooth" }); }} style={{ fontSize: 13.5, fontWeight: 800, color: ROJO, padding: "6px 10px" }}>Volver arriba</button>
+    </div>}
   </>;
 }
 /** La ruleta: elige al azar entre lo que tiene buena nota (o lo que «repetiríais»), con filtro de casa / fuera.

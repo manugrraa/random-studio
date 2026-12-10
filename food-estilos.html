@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#09090B">
+<title>RandomFood · Estilos de interfaz</title>
+<style>
+/* (10-12) Prueba de 8 estilos de interfaz para RandomFood (el actual + 7 nuevos) para que Manu los compare en el móvil.
+ * Él: «los botones son los típicos… me gusta la sencillez… pero los botones son muy de diseñados por ti… variantes para
+ * los botones y para el estilo gráfico de la página… una de esas variantes la que es ahora». No es parte de la app. */
+*{box-sizing:border-box;margin:0;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+html,body{background:#050506;color:#FAFAFA;font-family:Inter,system-ui,-apple-system,"SF Pro Text",sans-serif}
+body{padding:calc(12px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-inset-bottom))}
+.cab0{padding:0 14px 8px;max-width:460px;margin:0 auto}
+.cab0 h1{font-size:19px;font-weight:900}.cab0 h1 span{color:#FF4D3D}
+.cab0 p{font-size:12.5px;color:#A1A1AA;margin-top:4px;line-height:1.45}
+.elige{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 6px;scrollbar-width:none;max-width:460px;margin:0 auto;position:sticky;top:0;z-index:50;background:#050506}
+.elige::-webkit-scrollbar{display:none}
+.elige button{flex:none;min-height:36px;padding:7px 12px;border-radius:999px;font:700 13px system-ui;background:#18181B;color:#D4D4D8;border:1px solid #27272A}
+.elige button.on{background:#FAFAFA;border-color:#FAFAFA;color:#09090B}
+.que{max-width:460px;margin:0 auto;padding:4px 16px 12px;font-size:13px;color:#A1A1AA;line-height:1.5;min-height:58px}
+.que b{color:#FAFAFA}
+.pasar{display:flex;gap:8px;max-width:460px;margin:12px auto 0;padding:0 14px}
+.pasar button{flex:1;min-height:44px;border-radius:12px;background:#18181B;border:1px solid #27272A;font:800 14px system-ui;color:#FAFAFA}
+
+/* ───────── la «app» de muestra (estilo 0 = el actual) ───────── */
+.app{--bg:#09090B;--card:#18181B;--card2:#1C1C20;--borde:#27272A;--t1:#FAFAFA;--t2:#D4D4D8;--t3:#71717A;--ac:#FF4D3D;--acs:rgba(255,77,61,.14);--gr:2;
+  max-width:430px;margin:0 auto;background:var(--bg);color:var(--t1);border-radius:26px;overflow:hidden;border:1px solid #1f1f23;position:relative;transition:background .25s}
+.app svg{width:var(--ic,23px);height:var(--ic,23px);fill:none;stroke:currentColor;stroke-width:var(--gr);stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+.app .rell svg{fill:currentColor}
+.cab{display:flex;align-items:center;gap:10px;padding:12px 14px 10px;background:rgba(9,9,11,.92);border-bottom:1px solid var(--borde)}
+.logo{font-size:21px;font-weight:900;letter-spacing:-.02em}.logo .f{color:var(--ac)}
+.sp{flex:1}
+.ib{position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center}
+.badge{position:absolute;top:3px;right:2px;min-width:17px;height:17px;border-radius:9px;background:var(--ac);color:#fff;font:900 10.5px system-ui;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.av{width:32px;height:32px;border-radius:50%;flex:none;display:block;background:radial-gradient(circle at 50% 38%,#edb98a 0 26%,transparent 27%),radial-gradient(circle at 50% 112%,#78e185 0 46%,transparent 47%),#FDE68A}
+.av.b{background:radial-gradient(circle at 50% 38%,#d08b5b 0 26%,transparent 27%),radial-gradient(circle at 50% 112%,#e78276 0 46%,transparent 47%),#C7D2FE}
+.pest{display:flex;justify-content:center;gap:26px;padding:12px 0 4px}
+.pest button{padding:4px 2px 7px;font-size:15.5px;font-weight:800;color:var(--t3);border-bottom:2.5px solid transparent}
+.pest button.on{color:var(--t1);border-color:var(--ac)}
+.cuerpo{padding:10px 12px 14px;display:flex;flex-direction:column;gap:14px}
+.post{background:var(--card);border:1px solid var(--borde);border-radius:18px;overflow:hidden}
+.quien{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.quien .av{width:36px;height:36px}
+.quien b{font-size:14px;display:block}.quien small{font-size:12px;color:var(--t3)}
+.sitio{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--t2);--ic:14px}
+.foto{position:relative;aspect-ratio:4/4.3;overflow:hidden;
+  background:radial-gradient(ellipse 34% 26% at 50% 56%,#f1c86e 0 55%,#d89a3a 70%,transparent 72%),radial-gradient(ellipse 40% 31% at 50% 57%,#fbfbf8 0 86%,#dcdcd6 92%,transparent 94%),radial-gradient(ellipse 46% 36% at 50% 60%,rgba(0,0,0,.35),transparent 70%),repeating-linear-gradient(100deg,#4b2e1f 0 16px,#553522 16px 31px,#43281b 31px 44px)}
+.foto .setas{position:absolute;inset:0;background:radial-gradient(circle at 44% 52%,#7a5230 0 3%,transparent 3.5%),radial-gradient(circle at 56% 58%,#7a5230 0 2.6%,transparent 3%),radial-gradient(circle at 50% 50%,#8d6239 0 2.2%,transparent 2.6%),radial-gradient(circle at 47% 61%,#3f7d2e 0 1.2%,transparent 1.5%),radial-gradient(circle at 58% 50%,#3f7d2e 0 1%,transparent 1.3%)}
+.foto .sombra{position:absolute;left:0;right:0;bottom:0;height:42%;background:linear-gradient(transparent,rgba(0,0,0,.82))}
+.foto .tit{position:absolute;left:14px;right:80px;bottom:14px;font-size:21px;font-weight:900;line-height:1.15;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.bola{position:absolute;top:10px;right:10px;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(10,10,12,.82);border:2.5px solid #4ADE80;color:#4ADE80;font:900 19px system-ui;font-variant-numeric:tabular-nums}
+.acc{display:flex;align-items:center;padding:6px 6px 0}
+.acc button{padding:8px;display:flex;color:var(--t1)}
+.acc button.on{color:var(--ac)}
+.info{padding:2px 14px 12px;display:flex;flex-direction:column;gap:5px;font-size:13.5px}
+.meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sello{font-size:11px;font-weight:900;padding:2px 7px;border-radius:6px;border:1.5px solid #4ADE80;color:#4ADE80;text-transform:uppercase}
+.txt{color:var(--t2);line-height:1.45}.txt b{color:var(--t1)}
+.tag{color:#8AB4F8;font-weight:700}
+.tags{display:flex;gap:8px;flex-wrap:wrap}
+.titrev{display:none}
+.vercom{font-size:13px;color:var(--t3);text-align:left;padding:2px 0}
+.ctrl{background:var(--card);border:1px solid var(--borde);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ctrl h3{font-size:11.5px;font-weight:800;color:var(--t3);text-transform:uppercase;letter-spacing:.05em;margin-top:4px}
+.fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:12px 16px;border-radius:11px;font-size:14.5px;font-weight:700;border:1px solid transparent;transition:transform .08s,box-shadow .15s,background .15s;--ic:18px}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+.btn.sec{background:var(--card2);color:var(--t1);border-color:var(--borde)}
+.btn.nada{color:var(--t2)}
+.btn.peq{min-height:36px;padding:7px 12px;font-size:13px;--ic:15px}
+.btn.anchito{flex:1}
+.seg{display:flex;gap:4px;background:var(--card2);border:1px solid var(--borde);border-radius:11px;padding:3px}
+.seg button{flex:1;min-height:36px;border-radius:8px;font-size:13px;font-weight:700;color:var(--t2);display:flex;align-items:center;justify-content:center;gap:6px;--ic:15px}
+.seg button.on{background:var(--acs);color:var(--ac)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-height:34px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid var(--borde);background:var(--card2);color:var(--t2)}
+.chip.on{border-color:var(--ac);background:rgba(255,77,61,.13);color:var(--ac)}
+.sw{justify-content:space-between;font-size:14.5px;font-weight:700}
+.tog{width:48px;height:28px;border-radius:999px;background:#3F3F46;position:relative;transition:background .2s;flex:none}
+.tog i{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+.tog.on{background:var(--ac)}.tog.on i{transform:translateX(20px)}
+.aviso{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:rgba(255,77,61,.1);border:1px solid rgba(255,77,61,.4);color:var(--ac)}
+.aviso .mini{width:44px;height:44px;border-radius:10px;flex:none;background:radial-gradient(ellipse 34% 26% at 50% 56%,#f1c86e 0 55%,transparent 60%),radial-gradient(ellipse 42% 33% at 50% 57%,#fff 0 88%,transparent 92%),#4b2e1f}
+.aviso b{display:block;font-size:14.5px}.aviso small{font-size:13px;color:var(--t2)}
+.abajo{display:flex;justify-content:space-around;align-items:stretch;background:#0E0E11;border-top:1px solid var(--borde);padding:6px 4px 10px}
+.abajo button{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;font-size:10.5px;font-weight:700;color:var(--t3);--ic:22px}
+.abajo button.on{color:var(--ac)}
+.abajo .mas{justify-content:center}
+.abajo .mas span.m{width:46px;height:34px;border-radius:12px;background:var(--ac);color:#fff;display:flex;align-items:center;justify-content:center;--gr:2.6}
+
+/* ───────── 1 · Sello: bordes gruesos y sombra dura, mayúsculas ───────── */
+.app[data-e="1"]{--bg:#0C0C0C;--card:#141414;--card2:#141414;--borde:#F5F5F0;--t2:#E5E5E0;--t3:#9A9A94;--gr:2.4;font-family:"Arial Black",Inter,system-ui,sans-serif}
+[data-e="1"] .cab{border-bottom:2px solid var(--borde);background:#0C0C0C}
+[data-e="1"] .logo{text-transform:uppercase;letter-spacing:.01em;font-size:19px}
+[data-e="1"] .pest button{text-transform:uppercase;font-size:13.5px;letter-spacing:.04em;border-bottom-width:4px}
+[data-e="1"] .post,[data-e="1"] .ctrl{border:2px solid var(--borde);border-radius:6px;box-shadow:6px 6px 0 var(--ac)}
+[data-e="1"] .post{margin-right:6px}[data-e="1"] .ctrl{margin-right:6px}
+[data-e="1"] .bola{border-radius:10px;border:3px solid #4ADE80;transform:rotate(-6deg);background:#0C0C0C;box-shadow:3px 3px 0 #4ADE80}
+[data-e="1"] .foto{border-bottom:2px solid var(--borde)}
+[data-e="1"] .btn{border:2px solid var(--borde);border-radius:6px;text-transform:uppercase;letter-spacing:.05em;font-size:13px;font-weight:900;box-shadow:3px 3px 0 var(--borde)}
+[data-e="1"] .btn:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--borde)}
+[data-e="1"] .btn.pri{background:var(--ac);border-color:var(--borde);color:#0C0C0C}
+[data-e="1"] .btn.sec{background:#F5F5F0;color:#0C0C0C}
+[data-e="1"] .btn.nada{box-shadow:none;border-color:transparent;text-decoration:underline;text-underline-offset:4px}
+[data-e="1"] .btn.peq{font-size:11.5px}
+[data-e="1"] .seg{border:2px solid var(--borde);border-radius:6px;padding:0;gap:0;background:transparent}
+[data-e="1"] .seg button{border-radius:0;text-transform:uppercase;font-size:12px;letter-spacing:.04em}
+[data-e="1"] .seg button+button{border-left:2px solid var(--borde)}
+[data-e="1"] .seg button.on{background:#F5F5F0;color:#0C0C0C}
+[data-e="1"] .chip{border:2px solid var(--borde);border-radius:4px;background:transparent;text-transform:uppercase;font-size:11.5px;letter-spacing:.04em}
+[data-e="1"] .chip.on{background:var(--ac);color:#0C0C0C;border-color:var(--borde);transform:rotate(-2deg);box-shadow:2px 2px 0 var(--borde)}
+[data-e="1"] .tog{border-radius:4px;border:2px solid var(--borde);background:transparent;height:30px;width:52px}
+[data-e="1"] .tog i{border-radius:2px;top:3px;left:3px;background:var(--borde)}
+[data-e="1"] .tog.on{background:var(--ac)}[data-e="1"] .tog.on i{background:#0C0C0C}
+[data-e="1"] .aviso{border:2px solid var(--borde);border-radius:6px;background:#141414;box-shadow:4px 4px 0 var(--ac);color:var(--t1)}
+[data-e="1"] .sello{border-radius:3px;border-width:2px;transform:rotate(-3deg)}
+[data-e="1"] .abajo{border-top:2px solid var(--borde);background:#0C0C0C}
+[data-e="1"] .abajo button{text-transform:uppercase;font-size:9.5px;letter-spacing:.04em}
+[data-e="1"] .abajo button.on{color:#0C0C0C;background:var(--ac);border:2px solid var(--borde);border-radius:6px;margin:0 3px}
+[data-e="1"] .abajo .mas span.m{border-radius:6px;border:2px solid var(--borde);box-shadow:3px 3px 0 var(--borde)}
+
+/* ───────── 2 · Cristal: superficies translúcidas, pastillas con degradado y barra flotante ───────── */
+.app[data-e="2"]{--bg:#0A0708;--card:rgba(255,255,255,.055);--card2:rgba(255,255,255,.07);--borde:rgba(255,255,255,.11);--acs:rgba(255,77,61,.2);
+  background:radial-gradient(120% 50% at 100% 0%,rgba(255,92,61,.28),transparent 60%),radial-gradient(90% 40% at 0% 55%,rgba(255,170,61,.14),transparent 60%),radial-gradient(100% 40% at 80% 100%,rgba(226,41,30,.22),transparent 60%),#0A0708}
+[data-e="2"] .cab{background:rgba(10,7,8,.35);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom-color:rgba(255,255,255,.08)}
+[data-e="2"] .pest{gap:8px}
+[data-e="2"] .pest button{border:0;padding:8px 16px;border-radius:999px}
+[data-e="2"] .pest button.on{background:rgba(255,255,255,.12);backdrop-filter:blur(12px)}
+[data-e="2"] .post,[data-e="2"] .ctrl{border-radius:26px;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:0 20px 50px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08)}
+[data-e="2"] .foto{margin:0 8px;border-radius:20px}
+[data-e="2"] .bola{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(20,20,20,.35);border:1.5px solid rgba(74,222,128,.9);box-shadow:0 0 18px rgba(74,222,128,.45)}
+[data-e="2"] .acc button{width:42px;height:42px;justify-content:center;align-items:center;border-radius:50%;background:rgba(255,255,255,.06);margin-right:6px;padding:0;--ic:21px}
+[data-e="2"] .acc{padding:10px 12px 4px}
+[data-e="2"] .btn{border-radius:999px;border-color:rgba(255,255,255,.12)}
+[data-e="2"] .btn.pri{background:linear-gradient(135deg,#FF7A55,#E2291E);border-color:rgba(255,255,255,.25);box-shadow:0 8px 24px rgba(255,77,61,.45),inset 0 1px 0 rgba(255,255,255,.35)}
+[data-e="2"] .btn.sec{background:rgba(255,255,255,.09);backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+[data-e="2"] .seg{border-radius:999px;padding:4px;background:rgba(255,255,255,.06)}
+[data-e="2"] .seg button{border-radius:999px}
+[data-e="2"] .seg button.on{background:linear-gradient(135deg,#FF7A55,#E2291E);color:#fff;box-shadow:0 4px 14px rgba(255,77,61,.4)}
+[data-e="2"] .chip{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.12)}
+[data-e="2"] .chip.on{background:linear-gradient(135deg,rgba(255,122,85,.35),rgba(226,41,30,.35));border-color:rgba(255,140,110,.6);color:#fff}
+[data-e="2"] .tog{background:rgba(255,255,255,.14)}[data-e="2"] .tog.on{background:linear-gradient(135deg,#FF7A55,#E2291E);box-shadow:0 0 14px rgba(255,77,61,.5)}
+[data-e="2"] .aviso{border-radius:22px;background:rgba(255,77,61,.12);backdrop-filter:blur(16px)}
+[data-e="2"] .abajo{margin:0 12px 12px;border-radius:28px;background:rgba(30,22,22,.55);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,.1);box-shadow:0 14px 40px rgba(0,0,0,.5);padding:6px 4px}
+[data-e="2"] .abajo .mas span.m{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#FF7A55,#E2291E);box-shadow:0 8px 22px rgba(255,77,61,.55);margin-top:-22px;border:3px solid rgba(10,7,8,.9)}
+[data-e="2"] .abajo button.on{color:#fff}
+[data-e="2"] .abajo button.on svg{filter:drop-shadow(0 0 6px rgba(255,120,90,.9))}
+
+/* ───────── 3 · Carta: papel de restaurante, letra de menú y sellos ───────── */
+.app[data-e="3"]{--bg:#F4ECDD;--card:#FFF9EE;--card2:#F4ECDD;--borde:#D8C6A8;--t1:#2B1D14;--t2:#4A3A2E;--t3:#8C7A66;--ac:#C8361F;--acs:rgba(200,54,31,.1);--gr:1.7;border-color:#D8C6A8}
+[data-e="3"] .cab{background:#F4ECDD;border-bottom:1px solid var(--borde);box-shadow:0 3px 0 -1px #F4ECDD,0 4px 0 -1px var(--borde)}
+[data-e="3"] .logo{font-family:Georgia,"Times New Roman",serif;font-style:italic;font-weight:700;font-size:23px;letter-spacing:0}
+[data-e="3"] .badge{background:var(--ac)}
+[data-e="3"] .pest button{font-family:Georgia,serif;font-weight:700;font-size:16px;border-bottom:1px dashed transparent}
+[data-e="3"] .pest button.on{border-bottom:2px solid var(--t1)}
+[data-e="3"] .post,[data-e="3"] .ctrl{border-radius:4px;border:1px dashed var(--borde);box-shadow:0 1px 0 rgba(0,0,0,.04),0 8px 20px rgba(80,50,20,.07)}
+[data-e="3"] .quien b{font-family:Georgia,serif}
+[data-e="3"] .foto{margin:0 12px;border-radius:2px;outline:6px solid #fff;outline-offset:-1px}
+[data-e="3"] .foto .tit{font-family:Georgia,serif;font-style:italic}
+[data-e="3"] .bola{border:2px dashed var(--ac);background:rgba(255,249,238,.92);color:var(--ac);font-family:Georgia,serif;transform:rotate(-10deg);width:62px;height:62px;box-shadow:0 0 0 3px rgba(255,249,238,.92)}
+[data-e="3"] .acc button{color:var(--t1)}
+[data-e="3"] .txt{font-family:Georgia,serif}
+[data-e="3"] .tag{color:var(--ac);font-style:italic;font-family:Georgia,serif}
+[data-e="3"] .sello{border-color:#2F7D46;color:#2F7D46;border-style:double;border-width:3px;transform:rotate(-4deg)}
+[data-e="3"] .ctrl h3{font-family:Georgia,serif;text-transform:none;letter-spacing:0;font-style:italic;font-size:14px;color:var(--t2);border-bottom:1px dotted var(--borde);padding-bottom:4px}
+[data-e="3"] .btn{border-radius:3px;font-family:Georgia,serif;font-weight:700;letter-spacing:.02em}
+[data-e="3"] .btn.pri{background:var(--t1);border-color:var(--t1);color:#FFF9EE}
+[data-e="3"] .btn.sec{background:transparent;border:1.5px solid var(--t1);color:var(--t1)}
+[data-e="3"] .btn.nada{color:var(--ac);font-style:italic}
+[data-e="3"] .seg{background:transparent;border:0;border-bottom:1px solid var(--borde);border-radius:0;padding:0}
+[data-e="3"] .seg button{border-radius:0;font-family:Georgia,serif;font-size:14px;color:var(--t3)}
+[data-e="3"] .seg button.on{background:transparent;color:var(--t1);box-shadow:inset 0 -2px 0 var(--ac)}
+[data-e="3"] .chip{border:1px dashed var(--t3);border-radius:3px;background:#FFF9EE;font-family:Georgia,serif;font-style:italic;color:var(--t2)}
+[data-e="3"] .chip.on{background:var(--ac);border:1px solid var(--ac);color:#FFF9EE}
+[data-e="3"] .tog{background:#D8C6A8}[data-e="3"] .tog.on{background:var(--t1)}
+[data-e="3"] .aviso{border-radius:3px;border:1.5px dashed var(--ac);background:#FFF4E8}
+[data-e="3"] .aviso small{color:var(--t2)}
+[data-e="3"] .abajo{background:#FFF9EE;border-top:3px double var(--borde)}
+[data-e="3"] .abajo button{font-family:Georgia,serif;font-size:11px;color:var(--t3)}
+[data-e="3"] .abajo button.on{color:var(--t1)}
+[data-e="3"] .abajo button.on span:last-child{border-bottom:1.5px solid var(--ac)}
+[data-e="3"] .abajo .mas span.m{border-radius:50%;width:44px;height:44px;background:var(--ac);box-shadow:0 0 0 3px #FFF9EE,0 0 0 4px var(--ac)}
+
+/* ───────── 4 · Neón: contornos que brillan y números de marcador ───────── */
+.app[data-e="4"]{--bg:#04050A;--card:#0A0C14;--card2:#0E111B;--borde:rgba(120,140,255,.14);--t2:#C9CEE0;--t3:#6B7290;--ac:#FF4D3D;--acs:rgba(255,77,61,.08);--cian:#3DE0FF;--gr:1.8}
+[data-e="4"] .cab{background:#04050A;border-bottom-color:rgba(61,224,255,.18)}
+[data-e="4"] .logo .f{text-shadow:0 0 12px rgba(255,77,61,.9)}
+[data-e="4"] .pest button.on{border-color:var(--ac);box-shadow:0 6px 12px -8px var(--ac);text-shadow:0 0 10px rgba(255,255,255,.35)}
+[data-e="4"] .post,[data-e="4"] .ctrl{border-radius:16px;border-color:rgba(61,224,255,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.02),0 0 30px rgba(61,224,255,.04)}
+[data-e="4"] .bola{background:rgba(4,5,10,.85);border:2px solid #4ADE80;box-shadow:0 0 14px rgba(74,222,128,.7),inset 0 0 10px rgba(74,222,128,.35);text-shadow:0 0 10px rgba(74,222,128,.9);font-family:ui-monospace,"SF Mono",Menlo,monospace}
+[data-e="4"] .acc button.on{filter:drop-shadow(0 0 6px var(--ac))}
+[data-e="4"] .meta b{font-family:ui-monospace,"SF Mono",Menlo,monospace;color:var(--cian)}
+[data-e="4"] .tag{color:var(--cian);text-shadow:0 0 8px rgba(61,224,255,.5)}
+[data-e="4"] .sello{box-shadow:0 0 8px rgba(74,222,128,.6)}
+[data-e="4"] .btn{border-radius:12px;background:transparent}
+[data-e="4"] .btn.pri{background:rgba(255,77,61,.06);border:1.5px solid var(--ac);color:#FF8A7A;box-shadow:0 0 14px rgba(255,77,61,.55),inset 0 0 12px rgba(255,77,61,.25);text-shadow:0 0 8px rgba(255,77,61,.8)}
+[data-e="4"] .btn.sec{border:1.5px solid var(--cian);color:var(--cian);box-shadow:0 0 12px rgba(61,224,255,.35),inset 0 0 10px rgba(61,224,255,.15)}
+[data-e="4"] .btn.nada{color:var(--t3)}
+[data-e="4"] .seg{background:#06070D;border-color:rgba(61,224,255,.2)}
+[data-e="4"] .seg button.on{background:transparent;color:#fff;box-shadow:inset 0 0 0 1.5px var(--ac),0 0 12px rgba(255,77,61,.5);text-shadow:0 0 8px rgba(255,77,61,.8)}
+[data-e="4"] .chip{background:transparent;border-color:rgba(61,224,255,.25);color:var(--t2)}
+[data-e="4"] .chip.on{border-color:var(--cian);color:var(--cian);background:rgba(61,224,255,.06);box-shadow:0 0 12px rgba(61,224,255,.45)}
+[data-e="4"] .tog{background:#141827;box-shadow:inset 0 0 0 1px rgba(61,224,255,.25)}
+[data-e="4"] .tog.on{background:rgba(255,77,61,.2);box-shadow:inset 0 0 0 1.5px var(--ac),0 0 12px rgba(255,77,61,.6)}
+[data-e="4"] .tog.on i{background:#FF8A7A;box-shadow:0 0 10px var(--ac)}
+[data-e="4"] .aviso{background:rgba(255,77,61,.05);box-shadow:0 0 18px rgba(255,77,61,.25)}
+[data-e="4"] .abajo{background:#04050A;border-top-color:rgba(61,224,255,.18)}
+[data-e="4"] .abajo button.on{color:#FF8A7A}
+[data-e="4"] .abajo button.on svg{filter:drop-shadow(0 0 6px var(--ac))}
+[data-e="4"] .abajo button.on::after{content:"";width:4px;height:4px;border-radius:50%;background:var(--ac);box-shadow:0 0 8px var(--ac)}
+[data-e="4"] .abajo .mas span.m{background:transparent;border:1.5px solid var(--ac);color:#FF8A7A;box-shadow:0 0 14px rgba(255,77,61,.6),inset 0 0 10px rgba(255,77,61,.3)}
+
+/* ───────── 5 · Tonal: blandito y cálido, botones rellenos de color suave ───────── */
+.app[data-e="5"]{--bg:#16110F;--card:#211A17;--card2:#2A221E;--borde:transparent;--t2:#E7DCD6;--t3:#A08E85;--ac:#FF5A45;--acs:rgba(255,90,69,.18);--gr:2.3;font-family:ui-rounded,"SF Pro Rounded",Nunito,Inter,system-ui,sans-serif}
+[data-e="5"] .cab{background:#16110F;border-bottom:0}
+[data-e="5"] .pest{gap:8px;padding:10px 12px 2px}
+[data-e="5"] .pest button{flex:1;border:0;border-radius:16px;padding:10px;background:#211A17}
+[data-e="5"] .pest button.on{background:var(--acs);color:#FFB3A8}
+[data-e="5"] .post,[data-e="5"] .ctrl{border:0;border-radius:26px;box-shadow:0 1px 0 rgba(255,255,255,.03) inset}
+[data-e="5"] .foto{margin:0 8px;border-radius:20px}
+[data-e="5"] .bola{background:#DCFCE7;color:#14532D;border:0;width:58px;height:58px;box-shadow:0 6px 16px rgba(0,0,0,.3)}
+[data-e="5"] .acc{gap:6px;padding:10px 12px 2px}
+[data-e="5"] .acc button{background:#2A221E;border-radius:14px;padding:9px}
+[data-e="5"] .acc button.on{background:var(--acs)}
+[data-e="5"] .sello{border:0;background:rgba(74,222,128,.16);border-radius:8px;padding:3px 8px}
+[data-e="5"] .btn{border:0;border-radius:18px;min-height:50px;font-weight:800}
+[data-e="5"] .btn.pri{background:var(--ac);box-shadow:0 6px 18px rgba(255,90,69,.3)}
+[data-e="5"] .btn.sec{background:var(--acs);color:#FFB3A8}
+[data-e="5"] .btn.nada{background:#2A221E;color:var(--t2)}
+[data-e="5"] .btn.peq{min-height:40px;border-radius:14px}
+[data-e="5"] .seg{border:0;border-radius:18px;padding:5px;background:#16110F}
+[data-e="5"] .seg button{border-radius:14px;min-height:40px}
+[data-e="5"] .seg button.on{background:#3A2C26;color:#fff;box-shadow:0 4px 10px rgba(0,0,0,.3)}
+[data-e="5"] .chip{border:0;border-radius:12px;background:#2A221E}
+[data-e="5"] .chip.on{background:var(--acs);color:#FFB3A8}
+[data-e="5"] .tog{width:54px;height:32px;background:#3A2C26}[data-e="5"] .tog i{width:26px;height:26px}
+[data-e="5"] .tog.on i{transform:translateX(22px)}
+[data-e="5"] .aviso{border:0;border-radius:22px;background:var(--acs);color:#FFB3A8}
+[data-e="5"] .abajo{background:#1B1513;border-top:0;padding:8px 6px 12px}
+[data-e="5"] .abajo button svg{padding:4px 14px;width:52px;height:32px;border-radius:16px;transition:background .2s}
+[data-e="5"] .abajo button.on svg{background:var(--acs)}
+[data-e="5"] .abajo button.on{color:#FFB3A8}
+[data-e="5"] .abajo .mas span.m{border-radius:18px;width:54px;height:40px}
+[data-e="5"] .abajo .mas span.m svg{padding:0;width:22px;height:22px;background:none}
+
+/* ───────── 6 · Revista: blanco y negro, letra grande y líneas finas ───────── */
+.app[data-e="6"]{--bg:#000;--card:#000;--card2:#000;--borde:#262626;--t2:#D4D4D4;--t3:#7A7A7A;--ac:#FF4D3D;--acs:transparent;--gr:1.5;font-family:"Helvetica Neue",Helvetica,Inter,Arial,sans-serif}
+[data-e="6"] .cab{background:#000;border-bottom:1px solid #fff}
+[data-e="6"] .logo{font-size:24px;letter-spacing:-.05em;font-weight:900}
+[data-e="6"] .logo .f{color:#fff}
+[data-e="6"] .badge{background:#fff;color:#000}
+[data-e="6"] .pest{justify-content:flex-start;padding:14px 14px 0;gap:18px}
+[data-e="6"] .pest button{font-size:24px;letter-spacing:-.04em;font-weight:900;border-bottom:0;padding:0;color:#3A3A3A}
+[data-e="6"] .pest button.on{color:#fff}
+[data-e="6"] .cuerpo{padding:12px 0;gap:0}
+[data-e="6"] .post,[data-e="6"] .ctrl{border:0;border-radius:0;border-bottom:1px solid var(--borde)}
+[data-e="6"] .ctrl{padding:16px 14px}
+[data-e="6"] .quien b{font-size:15px;letter-spacing:-.01em}
+[data-e="6"] .foto .sombra{display:none}
+[data-e="6"] .foto .tit{display:none}
+[data-e="6"] .titrev{display:block;padding:12px 14px 0;font-size:28px;font-weight:900;letter-spacing:-.045em;line-height:1.02}
+[data-e="6"] .bola{background:none;border:0;border-radius:0;width:auto;height:auto;top:auto;bottom:12px;right:14px;font-size:44px;letter-spacing:-.05em;color:#fff;text-shadow:0 2px 16px rgba(0,0,0,.6)}
+[data-e="6"] .bola::after{content:"/10";font-size:14px;letter-spacing:0;margin-left:2px;opacity:.75}
+[data-e="6"] .sello{border:0;padding:0;color:#4ADE80;text-transform:uppercase;letter-spacing:.08em;font-size:10.5px}
+[data-e="6"] .tag{color:#fff;text-decoration:underline;text-underline-offset:3px;font-weight:400}
+[data-e="6"] .ctrl h3{color:#fff;letter-spacing:.12em;font-size:10.5px;border-top:1px solid #fff;padding-top:8px}
+[data-e="6"] .btn{border-radius:0;text-transform:uppercase;letter-spacing:.1em;font-size:12.5px;font-weight:800}
+[data-e="6"] .btn.pri{background:#fff;color:#000;border-color:#fff}
+[data-e="6"] .btn.sec{background:transparent;border:1px solid #fff;color:#fff}
+[data-e="6"] .btn.nada{padding-left:0;padding-right:0;color:#fff;text-decoration:underline;text-underline-offset:5px}
+[data-e="6"] .btn.nada::after{content:" \2192"}
+[data-e="6"] .seg{background:transparent;border:0;border-bottom:1px solid var(--borde);border-radius:0;padding:0;gap:16px;justify-content:flex-start}
+[data-e="6"] .seg button{flex:none;border-radius:0;padding:0 0 8px;justify-content:flex-start;text-transform:uppercase;letter-spacing:.08em;font-size:12px;color:var(--t3)}
+[data-e="6"] .seg button.on{background:transparent;color:#fff;box-shadow:inset 0 -2px 0 #fff}
+[data-e="6"] .chip{border:0;border-radius:0;background:transparent;padding:4px 0;margin-right:10px;font-weight:400;color:var(--t3)}
+[data-e="6"] .chip.on{background:transparent;color:#fff;text-decoration:underline;text-underline-offset:4px}
+[data-e="6"] .tog{border-radius:0;height:22px;width:44px;background:#262626}[data-e="6"] .tog i{border-radius:0;width:16px;height:16px}
+[data-e="6"] .tog.on{background:#fff}[data-e="6"] .tog.on i{background:#000;transform:translateX(22px)}
+[data-e="6"] .aviso{border-radius:0;background:transparent;border:0;border-left:3px solid var(--ac);color:#fff}
+[data-e="6"] .abajo{background:#000;border-top:1px solid #fff}
+[data-e="6"] .abajo button{text-transform:uppercase;letter-spacing:.08em;font-size:9px}
+[data-e="6"] .abajo button.on{color:#fff;box-shadow:inset 0 2px 0 #fff}
+[data-e="6"] .abajo .mas span.m{border-radius:0;background:#fff;color:#000;width:40px;height:40px}
+
+/* ───────── 7 · Pegatinas: colores, contorno blanco y un poco torcidas ───────── */
+.app[data-e="7"]{--bg:#13111A;--card:#1C1925;--card2:#252130;--borde:#2E2A3B;--t2:#E4E0F0;--t3:#8D87A3;--ac:#FF4D3D;--acs:rgba(255,77,61,.18);--amarillo:#FFD23F;--gr:2.4;font-family:ui-rounded,"SF Pro Rounded",Nunito,Inter,system-ui,sans-serif}
+[data-e="7"] .cab{background:#13111A;border-bottom:2px dashed var(--borde)}
+[data-e="7"] .logo{font-size:22px}
+[data-e="7"] .logo .f{display:inline-block;background:var(--ac);color:#fff;padding:0 7px;border-radius:8px;transform:rotate(-4deg);border:2px solid #fff;margin-left:2px;box-shadow:0 3px 0 rgba(0,0,0,.5)}
+[data-e="7"] .pest button.on{border:0;background:var(--amarillo);color:#1A1410;border-radius:999px;padding:6px 14px;transform:rotate(-2deg);box-shadow:0 3px 0 rgba(0,0,0,.45)}
+[data-e="7"] .pest button{border:0;padding:6px 10px}
+[data-e="7"] .post,[data-e="7"] .ctrl{border:2px solid var(--borde);border-radius:22px}
+[data-e="7"] .foto{margin:0 10px;border-radius:16px;border:3px solid #fff;transform:rotate(.6deg)}
+[data-e="7"] .bola{background:#4ADE80;color:#0B2414;border:3px solid #fff;transform:rotate(10deg);box-shadow:0 4px 0 rgba(0,0,0,.45);width:60px;height:60px}
+[data-e="7"] .acc{padding:10px 10px 2px}
+[data-e="7"] .acc button.on{color:var(--ac);transform:scale(1.12) rotate(-8deg)}
+[data-e="7"] .sello{background:#4ADE80;color:#0B2414;border:2px solid #fff;border-radius:999px;transform:rotate(-3deg)}
+[data-e="7"] .tag{display:inline-block;background:#8AB4F8;color:#0B1530;padding:0 7px;border-radius:7px}
+[data-e="7"] .tags .tag:nth-child(2){background:#F9A8D4;color:#3A0A24;transform:rotate(2deg)}
+[data-e="7"] .tags .tag:first-child{transform:rotate(-2deg)}
+[data-e="7"] .btn{border:2.5px solid #fff;border-radius:999px;font-weight:900;box-shadow:0 4px 0 rgba(0,0,0,.55);transition:transform .1s,box-shadow .1s}
+[data-e="7"] .btn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.55)}
+[data-e="7"] .btn.pri{background:var(--ac);transform:rotate(-1.5deg)}
+[data-e="7"] .btn.sec{background:var(--amarillo);color:#1A1410;transform:rotate(1.2deg)}
+[data-e="7"] .btn.nada{border-color:transparent;box-shadow:none;color:var(--t2)}
+[data-e="7"] .seg{border:2px solid var(--borde);border-radius:999px;padding:4px}
+[data-e="7"] .seg button{border-radius:999px}
+[data-e="7"] .seg button.on{background:#fff;color:#13111A;box-shadow:0 3px 0 rgba(0,0,0,.45)}
+[data-e="7"] .chip{border:2px solid #fff;border-radius:999px;color:#13111A;font-weight:900;box-shadow:0 3px 0 rgba(0,0,0,.45);opacity:.55}
+[data-e="7"] .chip:nth-child(1){background:#FF8A7A;transform:rotate(-3deg)}[data-e="7"] .chip:nth-child(2){background:var(--amarillo);transform:rotate(2deg)}
+[data-e="7"] .chip:nth-child(3){background:#8AB4F8;transform:rotate(-1deg)}[data-e="7"] .chip:nth-child(4){background:#F9A8D4;transform:rotate(3deg)}
+[data-e="7"] .chip.on{opacity:1;transform:rotate(0) scale(1.08)}
+[data-e="7"] .tog{border:2.5px solid #fff;height:30px;width:52px;background:#2E2A3B}[data-e="7"] .tog i{top:2px;left:2px}
+[data-e="7"] .tog.on{background:#4ADE80}
+[data-e="7"] .aviso{border:2.5px solid #fff;border-radius:20px;background:var(--amarillo);color:#1A1410;transform:rotate(-1deg);box-shadow:0 4px 0 rgba(0,0,0,.5)}
+[data-e="7"] .aviso small{color:#4A3C10}
+[data-e="7"] .abajo{background:#13111A;border-top:2px dashed var(--borde)}
+[data-e="7"] .abajo button.on{color:#fff}
+[data-e="7"] .abajo button.on svg{background:var(--ac);border-radius:50%;padding:5px;width:34px;height:34px;border:2px solid #fff;margin-top:-6px;transform:rotate(-8deg)}
+[data-e="7"] .abajo .mas span.m{border-radius:50%;width:50px;height:50px;background:var(--amarillo);color:#1A1410;border:3px solid #fff;box-shadow:0 4px 0 rgba(0,0,0,.5);transform:rotate(8deg);margin-top:-14px}
+</style>
+</head>
+<body>
+<div class="cab0">
+  <h1>Random<span>Food</span> · estilos de interfaz</h1>
+  <p>La misma pantalla en 8 estilos. El 0 es el de ahora. Todo se puede tocar: los me gusta, las pestañas, el selector, las etiquetas y el interruptor. Dime el número que más te guste (o qué cogerías de cada uno).</p>
+</div>
+<div class="elige" id="elige"></div>
+<div class="que" id="que"></div>
+<div class="app" id="app" data-e="0">
+  <header class="cab">
+    <div class="logo"><span>Random</span><span class="f">Food</span></div>
+    <span class="sp"></span>
+    <button class="ib" aria-label="Avisos"><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9zM10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span class="badge">2</span></button>
+    <i class="av"></i>
+  </header>
+  <div class="pest" data-grupo="pest"><button class="on">Para ti</button><button>Siguiendo</button></div>
+  <div class="cuerpo">
+    <article class="post">
+      <div class="quien"><i class="av b"></i><div><b>Claudia</b><small>@claudia · Hace 2 h</small></div>
+        <span class="sitio"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg>Casa Pepe</span></div>
+      <div class="titrev">Arroz meloso de setas</div>
+      <div class="foto"><div class="setas"></div><div class="sombra"></div><div class="tit">Arroz meloso de setas</div><div class="bola">8,7</div></div>
+      <div class="acc">
+        <button class="like" aria-label="Me gusta"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9.3-8.6C1 8 3 4.5 6.6 4.5c2.1 0 3.5 1.2 4.4 2.6 1-1.4 2.4-2.6 4.4-2.6C19 4.5 21 8 19.3 11.4 17 15.6 12 20 12 20z"/></svg></button>
+        <button aria-label="Comentar"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+        <button aria-label="Compartir"><svg viewBox="0 0 24 24"><path d="M21 3 10 14M21 3l-6.5 18-4.5-7-7-4.5z"/></svg></button>
+        <span class="sp"></span>
+        <button class="guarda" aria-label="Guardar"><svg viewBox="0 0 24 24"><path d="M6 3.5h12v17l-6-4.5-6 4.5z"/></svg></button>
+        <button aria-label="Abrir"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <div class="info">
+        <div class="meta"><b id="nlikes">24 me gusta</b><span class="sello">Sí o sí</span></div>
+        <p class="txt"><b>@claudia</b> Con el caldo de la abuela, en su punto <span class="tag">#brutal</span></p>
+        <div class="tags"><span class="tag">#arroz</span><span class="tag">#casera</span></div>
+        <button class="vercom">Ver los 6 comentarios</button>
+      </div>
+    </article>
+    <section class="ctrl">
+      <h3>Botones</h3>
+      <div class="fila"><button class="btn pri anchito"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Subir plato</button><button class="btn sec anchito">Guardar</button></div>
+      <div class="fila"><button class="btn pri peq">Seguir</button><button class="btn sec peq">Poner mi nota</button><button class="btn nada peq">Cancelar</button></div>
+      <h3>Selector</h3>
+      <div class="seg" data-grupo="seg"><button class="on">Por responder · 2</button><button>Avisos</button></div>
+      <h3>Etiquetas</h3>
+      <div class="chips"><button class="chip on">#pizza</button><button class="chip">#pasta</button><button class="chip">#sushi</button><button class="chip">#postre</button></div>
+      <h3>Interruptor</h3>
+      <div class="fila sw"><span>Cuenta privada</span><button class="tog on" aria-label="Cuenta privada"><i></i></button></div>
+      <h3>Aviso</h3>
+      <div class="aviso"><i class="mini"></i><div><b>Te falta 1 nota</b><small>Arroz meloso de setas</small></div></div>
+    </section>
+  </div>
+  <nav class="abajo" data-grupo="nav">
+    <button class="on"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></button>
+    <button><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Registro</span></button>
+    <button class="mas" aria-label="Subir"><span class="m"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></button>
+    <button><svg viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 13.6a6.5 6.5 0 0 1 3.5 6.4"/></svg><span>Grupos</span></button>
+    <button><svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 8 0 0 1 16 0"/></svg><span>Perfil</span></button>
+  </nav>
+</div>
+<div class="pasar"><button id="ant">‹ Anterior</button><button id="sig">Siguiente ›</button></div>
+<script>
+const ESTILOS = [
+  ["0 · Actual", "<b>El de ahora.</b> Oscuro, rojo de acento, botones rectangulares con la esquina un poco redonda y bordes finos."],
+  ["1 · Sello", "<b>Bordes gruesos y sombra dura</b>, como un sello o una pegatina de bar: mayúsculas, todo con contorno blanco y una sombra roja recortada. Al pulsar, el botón «baja»."],
+  ["2 · Cristal", "<b>Superficies de cristal</b> sobre un fondo con brillos cálidos: botones en pastilla con degradado y brillo, iconos en círculos y la barra de abajo flotando con el + elevado."],
+  ["3 · Carta", "<b>Como la carta de un restaurante:</b> papel crema, letra de menú (con serifa), líneas de puntos, la nota como un sello de tinta y botones de tinta oscura. Es el único claro."],
+  ["4 · Neón", "<b>Letrero de neón:</b> negro azulado, botones de contorno que brillan (rojo y cian), números de marcador y un punto que brilla bajo la pestaña de abajo activa."],
+  ["5 · Tonal", "<b>Blandito y cálido:</b> esquinas muy redondas, botones rellenos de color suave (sin bordes), la nota en una bola de color y la pestaña activa con una pastilla detrás del icono."],
+  ["6 · Revista", "<b>Editorial, en blanco y negro:</b> letra grande y apretada, líneas finas, el plato como titular, la nota como un número enorme «/10», botones cuadrados y enlaces con flecha."],
+  ["7 · Pegatinas", "<b>Divertido:</b> todo como pegatinas de colores con contorno blanco, un poco torcidas; los botones se hunden al pulsarlos y las etiquetas tienen cada una su color."]
+];
+const app = document.getElementById("app"), elige = document.getElementById("elige"), que = document.getElementById("que");
+let actual = Number((location.hash.match(/\d/) || [0])[0]) || 0;
+function poner(i) {
+  actual = (i + ESTILOS.length) % ESTILOS.length;
+  app.dataset.e = actual; que.innerHTML = ESTILOS[actual][1];
+  [...elige.children].forEach((b, k) => b.classList.toggle("on", k === actual));
+  elige.children[actual].scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  history.replaceState(null, "", "#" + actual);
+}
+ESTILOS.forEach(([n], i) => { const b = document.createElement("button"); b.textContent = n; b.onclick = () => poner(i); elige.appendChild(b); });
+document.getElementById("ant").onclick = () => poner(actual - 1);
+document.getElementById("sig").onclick = () => poner(actual + 1);
+// lo que se puede tocar
+document.querySelectorAll("[data-grupo]").forEach(g => g.addEventListener("click", e => { const b = e.target.closest("button"); if (!b || b.classList.contains("mas")) return; [...g.children].forEach(x => x.classList.toggle("on", x === b)); }));
+const like = app.querySelector(".like"), nl = document.getElementById("nlikes");
+like.onclick = () => { const on = like.classList.toggle("on"); like.classList.toggle("rell", on); nl.textContent = (on ? 25 : 24) + " me gusta"; };
+const guarda = app.querySelector(".guarda"); guarda.onclick = () => { guarda.classList.toggle("rell"); };
+app.querySelectorAll(".chip").forEach(c => c.onclick = () => c.classList.toggle("on"));
+app.querySelectorAll(".tog").forEach(t => t.onclick = () => t.classList.toggle("on"));
+// deslizar de lado sobre la app para pasar de estilo
+let x0 = null; app.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
+app.addEventListener("touchend", e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 70) poner(actual + (dx < 0 ? 1 : -1)); x0 = null; }, { passive: true });
+poner(actual);
+</script>
+</body>
+</html>

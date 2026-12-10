@@ -76,7 +76,7 @@ export function Boton({ children, onClick, tipo = "normal", disabled, style, tit
  *    DEBAJO de la barra de abajo, con la caja de escribir tapada.
  *  - Con el teclado abierto se coloca encima de él (visualViewport): iPhone, Android y tablets.
  *  - Nunca más alta que lo que se ve; el contenido se desplaza dentro y el pie (la caja de escribir) siempre a la vista. */
-export function Ventana({ titulo, onCerrar, children, ancho = 480, pie }) {
+export function Ventana({ titulo, onCerrar, children, ancho = 480, pie, arrastrable }) {
   useEffect(() => { const h = (e) => { if (e.key === "Escape") onCerrar(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onCerrar]);
   const [vista, setVista] = useState(() => ({ teclado: 0, alto: typeof window !== "undefined" ? window.innerHeight : 800 }));
   useEffect(() => {
@@ -90,11 +90,36 @@ export function Ventana({ titulo, onCerrar, children, ancho = 480, pie }) {
   // que no se mueva la página de detrás mientras está abierta
   useEffect(() => { const b = document.body, antes = b.style.overflow; b.style.overflow = "hidden"; return () => { b.style.overflow = antes; }; }, []);
   const conTeclado = vista.teclado > 40;
+  // (4.80.0, RandomFood) Él: «el aviso se va a poder tirar para arriba para verlo completo… cuando se pulse la X, que se
+  // quite». Con `arrastrable`: la cabecera (con su barrita) se arrastra. Hacia arriba → pantalla completa; hacia abajo
+  // → vuelve a su tamaño, y si ya lo tenía, se cierra. Tocar la barrita también alterna. La X cierra siempre.
+  const [lleno, setLleno] = useState(false), [tiro, setTiro] = useState(null), caja = useRef(null), toque = useRef(null);
+  const altoLleno = Math.round(vista.alto);
+  const empezar = (e) => {
+    if (!arrastrable || e.button > 0 || (e.target.closest && e.target.closest("button:not([data-barrita])"))) return;
+    toque.current = { y: e.clientY, h: caja.current ? caja.current.offsetHeight : 0, movido: false };
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+  };
+  const mover = (e) => { const t = toque.current; if (!t) return; const dy = e.clientY - t.y; if (Math.abs(dy) > 6) t.movido = true; setTiro({ dy, h: t.h }); };
+  const soltar = (e) => {
+    const t = toque.current; toque.current = null; setTiro(null); if (!t) return;
+    const dy = e.clientY - t.y;
+    if (!t.movido) { if (e.target.closest && e.target.closest("[data-barrita]")) setLleno(v => !v); return; }
+    if (dy < -40) setLleno(true);
+    else if (dy > 70) { if (lleno) setLleno(false); else onCerrar(); }
+  };
+  const tam = tiro ? (tiro.dy < 0 ? { height: Math.min(altoLleno, tiro.h - tiro.dy) + "px", maxHeight: altoLleno + "px" } : { height: tiro.h + "px", transform: "translateY(" + tiro.dy + "px)" })
+    : lleno ? { height: altoLleno + "px", maxHeight: altoLleno + "px", borderRadius: 0, paddingTop: "env(safe-area-inset-top, 0px)" } : null;
   const cuerpo = (
     <div onClick={onCerrar} className="rf-fondo-ventana" style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: vista.teclado, boxSizing: "border-box", fontFamily: "Inter, system-ui, sans-serif", color: "var(--text)" }}>
-      <div onClick={e => e.stopPropagation()} className="rf-ventana" role="dialog" aria-label={typeof titulo === "string" ? titulo : undefined}
-        style={{ width: "min(" + ancho + "px, 100%)", maxHeight: Math.round((conTeclado ? vista.alto - 12 : vista.alto * 0.92)) + "px", display: "flex", flexDirection: "column", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: conTeclado ? "18px 18px 0 0" : "18px 18px 0 0", boxSizing: "border-box", minHeight: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "16px 16px 8px", flex: "none" }}>
+      <div ref={caja} onClick={e => e.stopPropagation()} className="rf-ventana" role="dialog" aria-label={typeof titulo === "string" ? titulo : undefined}
+        style={{ width: "min(" + ancho + "px, 100%)", maxHeight: Math.round((conTeclado ? vista.alto - 12 : vista.alto * 0.92)) + "px", display: "flex", flexDirection: "column", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: conTeclado ? "18px 18px 0 0" : "18px 18px 0 0", boxSizing: "border-box", minHeight: 0,
+          transition: tiro ? "none" : "height .22s ease, max-height .22s ease, transform .22s ease, border-radius .22s ease", ...(tam || {}) }}>
+        {arrastrable && <button type="button" data-barrita="1" aria-label={lleno ? "Hacer más pequeña" : "Ver a pantalla completa"} onPointerDown={empezar} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}
+          style={{ display: "flex", justifyContent: "center", padding: "8px 0 0", flex: "none", touchAction: "none", cursor: "grab", width: "100%" }}>
+          <span style={{ width: 38, height: 5, borderRadius: 3, background: "var(--text-3)", opacity: .55 }} /></button>}
+        <div onPointerDown={empezar} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}
+          style={{ display: "flex", alignItems: "center", gap: 8, padding: arrastrable ? "8px 16px 8px" : "16px 16px 8px", flex: "none", touchAction: arrastrable ? "none" : undefined }}>
           <b style={{ fontSize: 17, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{titulo}</b>
           <button onClick={onCerrar} style={{ color: "var(--text-3)", padding: 6 }} title="Cerrar"><Ic n="x" /></button>
         </div>

@@ -282,7 +282,7 @@ function resolver(db, yo, accion, b) {
       if (!ajena && g && !miembrosDe(g.id).includes(yo)) err("No estás en ese grupo");
       if (!ajena && g && permDe(g).publicar === "admins" && !esAdminG(g, yo)) err("En este grupo solo publican los administradores");
       const conAprob = !ajena && !!g && permDe(g).publicar === "aprobacion" && !esAdminG(g, yo) && (!b.id || vieja.grupo_id !== g.id);
-      let id = b.id; const fila = { ...hechoPor, usuario_id: ajena ? vieja.usuario_id : yo, grupo_id: g ? g.id : null, visibilidad: g ? "grupo" : "todos", tipo: b.tipo, plato: b.plato, sitio: b.sitio, fecha: b.fecha, precio: b.precio ? Number(b.precio) : null, etiquetas: b.etiquetas || [], texto: b.texto || null, fotos: b.fotos.slice(0, combinado ? 13 : 6), ...(Array.isArray(b.partes) ? { partes: partes && partes.length >= 2 ? partes : null } : {}), sin_comentarios: !!b.sin_comentarios,
+      let id = b.id; const fila = { ...hechoPor, usuario_id: ajena ? vieja.usuario_id : yo, grupo_id: g ? g.id : null, visibilidad: g ? "grupo" : "todos", tipo: b.tipo, plato: b.plato, sitio: b.sitio, fecha: b.fecha, precio: b.precio ? Number(b.precio) : null, etiquetas: (b.etiquetas || []).map(e => String(e).replace(/^#+/, "").replace(/\s+/g, "").toLowerCase().slice(0, 24)).filter(Boolean).slice(0, 10), texto: b.texto || null, fotos: b.fotos.slice(0, combinado ? 13 : 6), ...(Array.isArray(b.partes) ? { partes: partes && partes.length >= 2 ? partes : null } : {}), sin_comentarios: !!b.sin_comentarios,
         ...(b.visibilidad === "yo" ? { archivada: true } : {}), ...(conAprob ? { aprobada: false } : {}) };
       // filtro de fotos de mentira: un plato que se llame «prueba filtro» se para para revisar
       const parada = !b.id && /prueba filtro/i.test(b.plato || "");
@@ -380,6 +380,11 @@ function resolver(db, yo, accion, b) {
         : b.carpeta_id ? db.carpetaItems.filter(x => x.carpeta_id === b.carpeta_id).map(x => x.comida_id) : db.guardados.filter(x => x.usuario_id === yo).map(x => x.comida_id);
       const cs = vestir(ids.map(id => db.comidas.find(c => c.id === id)).filter(c => c && puedeVer(c) && (c.usuario_id === yo || publicada(c))));
       return { comidas: cs, usuarios: usuarios(cs.flatMap(c => [c.usuario_id, ...c.puntuadores, c.hecho_por_id])), grupos_info: gInfo(cs.map(c => c.grupo_id)) }; }
+    case "etiqueta": {
+      const t = String(b.t || "").replace(/^#+/, "").trim().toLowerCase().slice(0, 24);
+      if (!t) err("Falta la etiqueta");
+      const cs = vestir(db.comidas.filter(c => (c.etiquetas || []).includes(t) && puedeVer(c) && publicada(c)).sort((x, y) => String(y.creado).localeCompare(String(x.creado))));
+      return { etiqueta: t, comidas: cs, usuarios: usuarios(cs.flatMap(c => [c.usuario_id, ...c.puntuadores, c.hecho_por_id])), grupos_info: gInfo(cs.map(c => c.grupo_id)) }; }
     case "borrar_cuenta": delete db.usuarios[yo]; return { fotos: [] };
     case "llave_crear": return { llave: null };
     default: err("Acción desconocida: " + accion);

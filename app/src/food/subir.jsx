@@ -6,7 +6,7 @@
  *  - Tu nota: un deslizador de 0 a 10 por criterio (de medio en medio), con la nota que va saliendo. */
 import React from "react";
 import { api, borrarFotos, buscarSitios, prepararFoto, sitiosCerca, subirFoto } from "./api";
-import { ETIQUETAS, REPETIR, TIPOS, TITULO_COMBINADO, colorNota, criteriosDe, criteriosIniciales, fmtNota, fraseNota, notaDe, notaFila, partesDe } from "./criterios";
+import { ETIQUETAS, MAX_ETIQUETAS, hashtagsDe, limpiaEtiqueta, REPETIR, TIPOS, TITULO_COMBINADO, colorNota, criteriosDe, criteriosIniciales, fmtNota, fraseNota, notaDe, notaFila, partesDe } from "./criterios";
 import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Ventana, estiloInput, hoyISO, toque } from "./ui";
 import { Avatar, Nombre } from "./avatar";
 const { useState, useEffect, useRef } = React;
@@ -247,6 +247,7 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   const [conNota, setConNota] = useState(!editar);
   const [repetir, setRepetir] = useState(null);
   const [nueva, setNueva] = useState("");
+  const crearEtiqueta = () => { const t = limpiaEtiqueta(nueva); if (!t) return; setEtiquetas(x => [...new Set([...x, t])].slice(0, MAX_ETIQUETAS)); setNueva(""); };
   const [ocupado, setOcupado] = useState(""), [error, setError] = useState("");
   // (4.76.0) PLATO COMBINADO. Él: «una foto con varias comidas… se llamará plato combinado (podrás cambiarlo: buffet
   // libre…)… para cada comida una foto con su título… el orden será el que el usuario quiera… manualmente o por nota…
@@ -336,7 +337,7 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         else listas.push({ id: f.id, w: f.w, h: f.h });
       }
       setOcupado("Guardando…");
-      const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas, texto, grupo_id: grupoFinal, sin_comentarios: sinComentarios, fotos: listas,
+      const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas: [...new Set([...etiquetas, ...hashtagsDe(texto)])].slice(0, MAX_ETIQUETAS), texto, grupo_id: grupoFinal, sin_comentarios: sinComentarios, fotos: listas,
         partes: ps || [],
         hecho_por: tipo === "casa" && hechoPor ? hechoPor : null,
         mi_nota: conNota ? (ps ? { partes: crFinal, repetir } : { criterios: cr, repetir }) : undefined, idea_id: !editar && idea ? idea.id : undefined });
@@ -386,12 +387,14 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
       <Campo etiqueta="Día"><input type="date" value={fecha} max={hoyISO()} onChange={e => setFecha(e.target.value)} style={{ ...estiloInput, WebkitAppearance: "none", appearance: "none", height: 46 }} /></Campo>
       {tipo !== "casa" && <Campo etiqueta="Precio (opcional)"><Entrada value={precio} inputMode="decimal" placeholder="12,50 €" onChange={e => setPrecio(e.target.value.replace(/[^0-9.,]/g, ""))} /></Campo>}
     </div>
-    <Campo etiqueta="Etiquetas">
+    {/* (4.80.0) Él: «que se puedan crear hashtags también». Se eligen o se crean (con o sin «#»), y los #hashtags que
+        escribas en las notas también cuentan al guardar. Al tocarlas en una publicación se abre su página. */}
+    <Campo etiqueta={"Etiquetas" + (etiquetas.length ? " (" + etiquetas.length + "/" + MAX_ETIQUETAS + ")" : "")} ayuda="Elige o crea las tuyas. Los #hashtags que escribas en las notas también cuentan.">
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {tags.map(t => <Chip key={t} on={etiquetas.includes(t)} onClick={() => setEtiquetas(x => x.includes(t) ? x.filter(y => y !== t) : x.length >= 8 ? x : [...x, t])}>{t}</Chip>)}
+        {tags.map(t => <Chip key={t} on={etiquetas.includes(t)} onClick={() => setEtiquetas(x => x.includes(t) ? x.filter(y => y !== t) : x.length >= MAX_ETIQUETAS ? x : [...x, t])}>#{t}</Chip>)}
       </div>
-      <div style={{ display: "flex", gap: 8 }}><Entrada value={nueva} maxLength={24} placeholder="Otra etiqueta" onChange={e => setNueva(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && nueva.trim()) { e.preventDefault(); setEtiquetas(x => [...new Set([...x, nueva.trim().toLowerCase()])].slice(0, 8)); setNueva(""); } }} />
-        <Boton peque disabled={!nueva.trim()} onClick={() => { setEtiquetas(x => [...new Set([...x, nueva.trim().toLowerCase()])].slice(0, 8)); setNueva(""); }}>Añadir</Boton></div>
+      <div style={{ display: "flex", gap: 8 }}><Entrada value={nueva} maxLength={25} placeholder="#nueva" onChange={e => setNueva(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && limpiaEtiqueta(nueva)) { e.preventDefault(); crearEtiqueta(); } }} />
+        <Boton peque disabled={!limpiaEtiqueta(nueva)} onClick={crearEtiqueta}>Crear</Boton></div>
     </Campo>
     <Campo etiqueta={tipo === "casa" ? "Receta o notas (opcional)" : "Notas (opcional)"}><textarea value={texto} maxLength={1500} rows={3} onChange={e => setTexto(e.target.value)} placeholder={tipo === "casa" ? "Ingredientes, pasos, lo que cambiaríais…" : "Lo que pedisteis, el servicio…"} style={{ ...estiloInput, resize: "vertical" }} /></Campo>
     {/* (4.79.0) el modo admin cambia una publicación de otra persona: sigue donde estaba (su grupo o su perfil) */}

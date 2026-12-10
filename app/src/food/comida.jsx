@@ -14,6 +14,8 @@ import { Avatar, Nombre, Verificado } from "./avatar";
 import { BolaNota, Boton, Chip, Entrada, Foto, Ic, NotaGrande, ROJO, Ventana, euros, fechaCorta } from "./ui";
 import { PonerNota } from "./subir";
 import { Denunciar } from "./reportes";
+import { TextoConTags, abrirEtiqueta, AZUL_TAG } from "./etiquetas";
+import { Visor } from "./feed";
 const { useState, useEffect, useRef } = React;
 
 /** (9-12) «Hecho por»: la cuenta de quien lo cocinó (con su @) o su nombre si aún no tiene cuenta. `enFoto`: la línea
@@ -51,6 +53,7 @@ export function HechoPor({ c, us, onPerfil, enFoto, yoId, onCambio }) {
 
 export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onPerfil, onYo }) {
   const [d, setD] = useState(null), [error, setError] = useState(""), [notaAbierta, setNotaAbierta] = useState(false);
+  const [visor, setVisor] = useState(null);
   const [foto, setFoto] = useState(0), [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(false), [borrar, setBorrar] = useState(false), [denunciar, setDenunciar] = useState(false);
   const [respondiendo, setResp] = useState(null);   // el comentario al que se responde
   const [copiado, setCopiado] = useState("");
@@ -113,7 +116,8 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
       <div style={{ position: "relative", margin: "0 -16px" }}>
         <div onScroll={e => setFoto(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} style={{ display: "flex", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
           {fotosVista(c).map((v, i) => <div key={i + ":" + (v.foto && v.foto.id)} style={{ position: "relative", flex: "0 0 100%", scrollSnapAlign: "center" }}>
-            <Foto foto={v.foto} style={{ width: "100%", aspectRatio: "4 / 5", maxHeight: "62vh" }} />
+            {/* (4.80.0) tocar la foto la abre a pantalla completa, con zoom */}
+            <span role="button" aria-label="Ver la foto entera" onClick={() => setVisor(i)} style={{ display: "block", cursor: "zoom-in" }}><Foto foto={v.foto} style={{ width: "100%", aspectRatio: "4 / 5", maxHeight: "62vh" }} /></span>
             {/* (4.76.0) en un combinado, cada foto lleva el nombre de su comida y su media */}
             {v.parte && <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "34px 14px 26px", background: "linear-gradient(transparent, rgba(0,0,0,.8))", color: "#fff", display: "flex", alignItems: "flex-end", gap: 10 }}>
               <b style={{ flex: 1, minWidth: 0, fontSize: 18, lineHeight: 1.2, textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>{v.parte.titulo}</b>
@@ -156,15 +160,15 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
           {!c.me_toca && c.grupo_id && <div style={{ fontSize: 12.5, color: "var(--text-3)", textAlign: "center", lineHeight: 1.45 }}>La puntúa su grupo. Tú puedes darle me gusta y comentar.</div>}
         </>}
 
-      {!!(c.etiquetas || []).length && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{c.etiquetas.map(t => <span key={t} style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 999, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text-2)" }}>#{t}</span>)}</div>}
-      {c.texto && <div style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-wrap", color: "var(--text-2)" }}>{c.texto}</div>}
+      {!!(c.etiquetas || []).length && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{c.etiquetas.map(t => <button type="button" key={t} onClick={() => abrirEtiqueta(t)} style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 999, background: "var(--card)", border: "1px solid var(--border)", color: AZUL_TAG }}>#{t}</button>)}</div>}
+      {c.texto && <div style={{ fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-wrap", color: "var(--text-2)" }}><TextoConTags texto={c.texto} /></div>}
       <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--text-3)" }}>
         <Avatar u={us[c.usuario_id]} tam={26} onClick={() => onPerfil && onPerfil(c.usuario_id)} /><span role="button" onClick={() => onPerfil && onPerfil(c.usuario_id)} style={{ cursor: "pointer", display: "inline-flex", gap: 4, alignItems: "center", minWidth: 0 }}>Subida por <Nombre u={us[c.usuario_id]} tam={13} conUsuario /></span>
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <Boton peque onClick={like} style={{ color: c.megusta ? ROJO : undefined }}><Ic n="corazon" tam={16} relleno={c.megusta} color={c.megusta ? ROJO : "currentColor"} />{c.likes == null ? "" : c.likes || ""} Me gusta</Boton>
         <BotonGuardar c={c} conTexto onCambio={() => onCambio && onCambio()} />
-        <Boton peque icono="enviar" onClick={() => compartirComida(c, setCopiado)}>Compartir</Boton>
+        <Boton peque icono="enviar" onClick={() => compartirComida(c, setCopiado, us && us[c.usuario_id])}>Compartir</Boton>
         {(mio || esAdmin) && <Boton peque icono="lapiz" onClick={() => onEditar(c)} style={!mio ? { color: ROJO } : undefined}>{mio ? "Editar" : "Editar (admin)"}</Boton>}
         {mio && !c.archivada && c.aprobada !== false && (c.moderacion || "ok") === "ok" && <Boton peque icono="chincheta" onClick={fijar} style={{ color: fijada ? ROJO : undefined }}>{fijada ? "Quitar del perfil" : "Fijar en el perfil"}</Boton>}
         {(mio || esAdmin) && <Boton peque icono="candado" onClick={archivar}>{c.archivada ? "Desarchivar" : "Archivar"}{!mio ? " (admin)" : ""}</Boton>}
@@ -175,6 +179,7 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
       </div>
       {denunciar && <Denunciar comida={c} onCerrar={() => setDenunciar(false)} />}
       {copiado && <Aviso texto={copiado} onFin={() => setCopiado("")} />}
+      {visor != null && <Visor fotos={fotosVista(c).map(v => v.foto)} inicio={visor} titulo={c.plato} onCerrar={() => setVisor(null)} />}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <b style={{ fontSize: 14 }}>Comentarios{d.comentarios.length ? " (" + d.comentarios.length + ")" : ""}</b>
         {!d.comentarios.length && <span style={{ fontSize: 13, color: "var(--text-3)" }}>Aún no hay comentarios.</span>}

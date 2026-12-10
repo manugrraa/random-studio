@@ -59,19 +59,24 @@ function deSemilla(s) {
   return { tipo: "comida", dibujo: LISTA[h % LISTA.length], fondo: FONDOS[(h >>> 5) % 8] };
 }
 
+/** Foto de grupo: [desplazamiento x, subida desde el borde de abajo, tamaño], en fracciones del icono; los de detrás primero. */
+const FOTO = { 1: [[0, 0, .96]], 2: [[-0.2, 0, .8], [0.2, 0, .8]], 3: [[0, -0.13, .64], [-0.25, 0, .68], [0.25, 0, .68]], 4: [[-0.16, -0.15, .6], [0.16, -0.15, .6], [-0.29, 0, .64], [0.29, 0, .64]] };
 /** El icono redondo de un grupo (g = { id, icono, miembros }). `usuarios` hace falta para el de «gente». */
 export function IconoGrupo({ g, tam = 40, usuarios, style, onClick }) {
   const i = (g && g.icono) || deSemilla(g && g.id);
   const fondo = i.fondo || "#FFDFBF";
   const caras = useMemo(() => {
     if (i.tipo !== "gente") return null;
-    const ids = (i.semillas && i.semillas.length ? i.semillas : ((g && g.miembros) || [])).slice(0, 3);
+    const ids = (i.semillas && i.semillas.length ? i.semillas : ((g && g.miembros) || [])).slice(0, 4);
     return ids.map(id => { const u = usuarios && usuarios[id]; return svgAvatar({ ...((u && u.avatar) || {}), backgroundColor: "transparent" }, id); });
   }, [i.tipo, JSON.stringify(i.semillas || null), JSON.stringify((g && g.miembros) || []), usuarios]);
   const base = { width: tam, height: tam, borderRadius: "28%", flex: "none", position: "relative", overflow: "hidden", background: fondo, display: "block", cursor: onClick ? "pointer" : undefined, boxShadow: "inset 0 0 0 1.5px rgba(0,0,0,.12)", ...style };
   if (caras) {
-    const n = caras.length || 1, pos = n === 1 ? [[0, 0, 1]] : n === 2 ? [[-0.2, 0.06, .8], [0.2, 0.06, .8]] : [[-0.27, 0.12, .66], [0.27, 0.12, .66], [0, -0.05, .7]];
-    return <span onClick={onClick} style={base}>{caras.map((src, k) => <img key={k} src={src} alt="" style={{ position: "absolute", width: tam * pos[k][2], height: tam * pos[k][2], left: tam * (0.5 + pos[k][0]) - tam * pos[k][2] / 2, top: tam * (0.5 + pos[k][1]) - tam * pos[k][2] / 2 }} />)}</span>;
+    // (4.80.0) Él: «al poner vuestras caras, la parte de abajo del torso no se ve… no sé qué pasará si se meten más
+    // personas». Ahora es una foto de grupo: cada cara se apoya en el borde de abajo (el torso sale por él, sin cortarse
+    // dentro) y con 3 o 4 los de detrás van más arriba y se pintan primero. Hasta 4 caras.
+    const n = Math.min(caras.length, 4) || 1, pos = FOTO[n], orden = n === 3 ? [2, 0, 1] : n === 4 ? [2, 3, 0, 1] : [0, 1];
+    return <span onClick={onClick} style={base}>{caras.length > 0 && pos.map((p, k) => <img key={k} src={caras[orden[k]]} alt="" style={{ position: "absolute", width: tam * p[2], height: tam * p[2], left: tam * (0.5 + p[0]) - tam * p[2] / 2, top: tam * (1 + p[1]) - tam * p[2] }} />)}</span>;
   }
   const dib = DIBUJOS[i.dibujo] || DIBUJOS.cubiertos;
   return <span onClick={onClick} style={{ ...base, ["--rfo-icono-fondo"]: fondo }}><svg viewBox="0 0 48 48" width={tam} height={tam} style={{ display: "block", transform: "scale(.86)" }}>{dib.d}</svg></span>;
@@ -88,7 +93,7 @@ export function EditorIcono({ valor, onCambio, g, usuarios }) {
       <IconoGrupo g={{ ...(g || {}), icono: v }} usuarios={usuarios} tam={96} />
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <Boton peque icono="dado" onClick={() => { const n = lote(v); setVariantes(n); onCambio(n[0]); }}>Al azar</Boton>
-        {miembros.length > 0 && <Boton peque icono="grupos" onClick={() => poner({ tipo: v.tipo === "gente" ? "comida" : "gente", semillas: miembros.slice(0, 3) })}>{v.tipo === "gente" ? "Un dibujo" : "Vuestras caras"}</Boton>}
+        {miembros.length > 0 && <Boton peque icono="grupos" onClick={() => poner({ tipo: v.tipo === "gente" ? "comida" : "gente", semillas: miembros.slice(0, 4) })}>{v.tipo === "gente" ? "Un dibujo" : "Vuestras caras"}</Boton>}
       </div>
     </div>
     <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Variantes (toca una):</span>
