@@ -48,13 +48,23 @@ def escribir():
     # esquinas redondeadas». El de la pestaña del navegador y el de dentro de la app: redondeado, con las esquinas transparentes.
     for t in (512, 192, 32):
         icono(t, redondo=True).save(os.path.join(RAIZ, "food-web-%d.png" % t), optimize=True)
-    grande = icono(256)
+    # (10-12, 4.95.0) él: «el de RandomFood, que tenga las esquinas redondeadas… como los demás logos, para que estén todos
+    # iguales de forma». El del PC (build/: ventana, accesos directos y RandomFood.exe) va redondeado como los de las otras apps.
+    grande = icono(256, redondo=True)
     grande.save(os.path.join(APP, "build", "food.png"))
     tams = [16, 24, 32, 48, 64, 128, 256]
     grande.save(os.path.join(APP, "build", "food.ico"), sizes=[(t, t) for t in tams])
     og = os.path.join(RAIZ, "food-og.png")
     pintar("ver=og&logo=%s&inv=%s" % (LOGO, INV), 1200, 630, og).convert("RGB").crop((0, 0, 1200, 630)).save(og, optimize=True)
     print("ok: iconos y food-og.png con el logo", LOGO, "y la invitación", INV)
+
+
+def solo_pc():
+    """Solo los del PC (build/food.png y .ico), sin tocar los de la web ni el móvil."""
+    grande = icono(256, redondo=True)
+    grande.save(os.path.join(APP, "build", "food.png"))
+    grande.save(os.path.join(APP, "build", "food.ico"), sizes=[(t, t) for t in [16, 24, 32, 48, 64, 128, 256]])
+    print("ok: build/food.png y food.ico redondeados")
 
 
 if __name__ == "__main__":
