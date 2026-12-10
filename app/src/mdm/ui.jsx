@@ -28,6 +28,12 @@ const P = {
   etiqueta: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01", calendario: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5",
   idea: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z",
   mapa: "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14", video: "M3 6h12v12H3zM15 10l6-3v10l-6-3",
+  menu: "M4 6h16M4 12h16M4 18h16", izq: "M15 6l-6 6 6 6", rayo: "M13 3 4 14h7l-1 7 9-11h-7z", saltar: "M5 5l7 7-7 7M13 5l7 7-7 7",
+  enlace: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  buscar: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5", camara: "M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  archivo: "M4 5h16v4H4zM5 9v10h14V9M10 13h4", lista: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
+  micro: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3", parar: "M7 7h10v10H7z",
+  play: "M8 5v14l11-7z", nota: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
 };
 export function Ic({ n, tam = 18, color = "currentColor", grueso = 2 }) {
   return <svg width={tam} height={tam} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={grueso} strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", display: "block" }}><path d={P[n] || ""} /></svg>;
@@ -48,6 +54,11 @@ export function Boton({ children, onClick, tipo = "normal", disabled, style, tit
     style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: 999, padding: peque ? "7px 13px" : "11px 18px", fontSize: peque ? 13 : 14.5,
       fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.5 : 1, whiteSpace: "nowrap", fontFamily: "inherit", ...t, ...style }}>
     {icono && <Ic n={icono} tam={peque ? 15 : 17} />}{children}</button>;
+}
+/** Como Campo, pero con un <div>: para grupos de botones (dentro de un <label>, tocar el texto pulsaría el primero). */
+export function Grupo({ etiqueta, children, ayuda }) {
+  return <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--text-2)", minWidth: 0 }}>{etiqueta}{children}
+    {ayuda && <span style={{ fontWeight: 400, color: "var(--text-3)", fontSize: 12 }}>{ayuda}</span>}</div>;
 }
 export function Tarjeta({ children, onClick, style, pad = 14 }) {
   return <div onClick={onClick} style={{ background: "var(--bg-2, #111113)", border: "1px solid var(--border)", borderRadius: 16, padding: pad, cursor: onClick ? "pointer" : "default", minWidth: 0, ...style }}>{children}</div>;

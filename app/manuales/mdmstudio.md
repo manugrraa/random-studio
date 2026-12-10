@@ -7,8 +7,9 @@ empresa MDM (id `reachit`) y a su montaje.
 
 Origen: el mensaje de Manu del 10-12-2026 (checklist: `RandomStudio/CHECKLIST.md › MDM Studio`).
 
-Estado: **fase 1 publicada (MDM Studio 0.1.0, Studio 4.89.0, 10-12)**; falta que Manu la pruebe. La siguiente es la 2
-(captación y mapa).
+Estado: **fases 1 a 7 hechas (MDM Studio 0.7.0, 10-12)**. La 1 salió con el Studio 4.89.0; las 2-7 salen juntas en
+la siguiente versión del Studio. Manu pidió probarlo todo al final («vamos a dejar las pruebas para cuando acabes todas
+las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
 
 ## 0. Lo que ya está hecho (para la siguiente sesión)
 
@@ -36,6 +37,51 @@ Estado: **fase 1 publicada (MDM Studio 0.1.0, Studio 4.89.0, 10-12)**; falta que
     deja de valer y 5 fallos lo bloquean aunque luego ponga la buena.
 - **Para Manu**: entrar con Google en mdm.html, Equipo › Usuario: Dani, con la contraseña que él quiera y Carental
   abierto.
+- **Fase 2 (0.2.0) Captación** (`captacion.jsx`, tabla `mdm_prospectos`):
+  - Mapa Leaflet con teselas de OSM. «Buscar aquí» usa Overpass por tipo (11 grupos de etiquetas, zoom ≥ 11) y Nominatim
+    por nombre.
+  - **overpass-api.de banea la IP de casa**: el cliente prueba varios servidores (maps.mail.ru es el que va) y recuerda
+    el último bueno en `rmdm_overpass`. Tarda 8-30 s.
+  - Estados: sin_contactar → contactado → esperando → reunión → propuesta → cerrado / rechazado, con historial y próximo
+    paso. «Pasar a cliente» (admin) crea el negocio en `perfiles` y `mdm_negocios`.
+- **Fase 3 (0.3.0) Ideas y vídeos** (`contenido.jsx`, tablas `mdm_ideas`, `mdm_videos` y `mdm_negocios.saltadas`):
+  - `candidatas()` en el servidor: menos usos primero (saltar cuenta como uso), luego las que están a 30 días o más del
+    mismo vídeo en otro negocio, luego más distancia y luego las más viejas. Menos de 3 días: no sale. `video_guardar`
+    rechaza (409) una fecha a menos de 3 días.
+  - Importadas las 12 de Carental (`icarental01..12`, aprobadas) y sus 12 vídeos subidos (`vcarental01..12`), con la
+    fecha de su carpeta en `Vídeos RDR/Editados/Carental`.
+  - «Revisado» solo lo pone un admin.
+- **Fase 4 (0.4.0) Calendario** (`calendario.jsx`, tabla `mdm_grabaciones`, `mdm_usuarios.ics_hash`):
+  - Agenda y mes. La hoja de rodaje guarda los tics en `rmdm_hoja_<id>`; «Terminar grabación» marca la grabación hecha y
+    pasa a «Grabado» los vídeos tachados.
+  - El .ics: `GET /api/mdm/cal/<clave>.ics` (ruta en `worker.mjs`). Solo se guarda el sha256 de la clave; «Hacer uno
+    nuevo» invalida el anterior. Avisos -PT16H y -PT1H; por concretar = TENTATIVE.
+- **Fase 5 (0.5.0) Unión con RandomStudio** (`studio_puente.js`, `brutos.jsx`, `cola_reachit.js`):
+  - Acciones `studio_videos` y `studio_fase`, con la confianza de Brutos: firma del equipo aprobado y la sesión de Google
+    de la empresa (`perfilDeEmpresa`), sin usuario de MDM.
+  - La carpeta lleva `mdm_video` (elegido en «Vídeo de MDM Studio») y `mdm_fase`. Sin elegir, se busca por el título
+    exacto entre los pendientes; si hay más de uno, no se toca nada.
+  - La cola de montaje avisa al acabar. Brutos avisa también de lo montado con «Montar con IA» (una vez por sesión y
+    carpeta). El visto bueno y el botón «Revisado en MDM» lo pasan a «Revisado».
+  - **Sin probar con un montaje real**: hace falta un PC con la sesión de MDM.
+- **Fase 6 (0.6.0) Ideas de Claude** (tabla `mdm_tandas`):
+  - El reloj del Worker (cron de las 6 UTC) llama a `crearTanda("reloj")` los lunes y jueves. En invierno son las 7:00 en
+    España y en verano las 8:00. «Generar ahora» = `tanda_pedir` (solo admin).
+  - Cada Studio de escritorio con Claude Code y la sesión de MDM mira cada 10 min (`iniciarIdeasMdm`, arrancado desde
+    `iniciarCola`). Reclamo atómico con PATCH filtrado por estado y `actualizado`. Pasados 30 min sin entregar, otro PC la
+    puede coger; 3 fallos = fallida.
+  - Reparto de las 10 por nicho según los días de subida (mínimo 2 por nicho). El prompt lleva las ideas que ya hay (que
+    no repita) y las descartadas (que evite ese estilo). Entran como `propuesta`, origen `claude`.
+  - **Sin probar con Claude de verdad**: el Claude Code de mi terminal tenía la sesión caducada. El servidor sí está
+    probado (miembro rechazado, segunda tanda → 409).
+- **Fase 7 (0.7.0) Reportes y tareas** (`trabajo.jsx`, tablas `mdm_reportes` y `mdm_tareas`):
+  - El dictado es el del navegador (`webkitSpeechRecognition`, es-ES). No sale en el Studio de escritorio.
+  - Los audios se graban a 32 kbps (webm/opus; mp4 en el iPhone), hasta 40 min y 12 MB. Van a R2 en el cubo
+    `randomfood-fotos` con la clave `mdm/audios/<id>` (ruta `POST/GET /api/mdm/audio?id=`).
+  - Transcripción: Whisper `@cf/openai/whisper-large-v3-turbo` de Workers AI. A partir de 90 palabras se resume con
+    `@cf/meta/llama-3.3-70b-instruct-fp8-fast`, con los puntos y las «Tareas:».
+  - Probado en el servidor real con una voz sintética, en webm (8 s) y m4a (19 s): transcripción exacta y buen resumen.
+    Borrar un reporte borra su audio de R2.
 
 ---
 
@@ -218,17 +264,19 @@ Estado: **fase 1 publicada (MDM Studio 0.1.0, Studio 4.89.0, 10-12)**; falta que
 
 ## 10. Fases de construcción (una versión cada una; Manu prueba cada fase)
 
-1. **Base** (0.1): `mdm.html`, entrada (Google de Manu y usuario y contraseña), panel de admin (usuarios con la
+✅ = hecho (1-7, el 10-12).
+
+1. ✅ **Base** (0.1): `mdm.html`, entrada (Google de Manu y usuario y contraseña), panel de admin (usuarios con la
    contraseña que pone Manu, quién ve cada negocio), negocios desde `perfiles`, nichos y el acceso desde el Studio.
-2. **Captación y mapa** (0.2): mapa interactivo de negocios por tipo, estados de la negociación, tablero de
+2. ✅ **Captación y mapa** (0.2): mapa interactivo de negocios por tipo, estados de la negociación, tablero de
    captación y paso a cliente.
-3. **Ideas, vídeos y plan de publicación** (0.3): carrete por nicho, ideas a mano, importar las de Carental,
+3. ✅ **Ideas, vídeos y plan de publicación** (0.3): carrete por nicho, ideas a mano, importar las de Carental,
    rotación con distancias, días de subida por negocio, huecos con su vídeo y fases a mano.
-4. **Calendario de grabaciones** (0.4): grabaciones con quién, cuándo, dónde y qué; vistas Mío/General; hoja de
+4. ✅ **Calendario de grabaciones** (0.4): grabaciones con quién, cuándo, dónde y qué; vistas Mío/General; hoja de
    rodaje; .ics; avisos.
-5. **Unión con RandomStudio** (0.5): carpeta de Brutos ↔ vídeo, Montado automático y Revisado desde el RandomEditor.
-6. **Generador de ideas** (0.6): cron de lunes y jueves, primer PC con Claude y bandeja de aprobación.
-7. **Reportes con voz y tareas** (0.7).
+5. ✅ **Unión con RandomStudio** (0.5): carpeta de Brutos ↔ vídeo, Montado automático y Revisado desde el RandomEditor.
+6. ✅ **Generador de ideas** (0.6): cron de lunes y jueves, primer PC con Claude y bandeja de aprobación.
+7. ✅ **Reportes con voz y tareas** (0.7).
 8. **Extras**: métricas de los vídeos subidos y Google Places si OpenStreetMap se queda corto.
 
 ## 11. Mejoras que propongo (aparte de lo pedido)
@@ -255,6 +303,8 @@ Estado: **fase 1 publicada (MDM Studio 0.1.0, Studio 4.89.0, 10-12)**; falta que
   recomienda una más larga.
 
 ## Historial
+- 10-12-2026: MDM Studio 0.2.0-0.7.0 (fases 2-7: captación, ideas y vídeos, calendario, unión con RandomStudio, ideas de
+  Claude, reportes y tareas). Se publican juntas en la siguiente versión del Studio y Manu lo prueba todo al final.
 - 10-12-2026: MDM Studio 0.1.0 (Studio 4.89.0): fase 1 (entrada, Equipo, negocios, nichos y días de subida).
 - 10-12-2026: plan escrito (esta página). Dudas respondidas: distancias, captación con mapa, días de subida y amarillo.
   Sin código.

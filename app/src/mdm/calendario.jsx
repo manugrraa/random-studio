@@ -1,0 +1,262 @@
+/* MDM Studio 0.4 (10-12-2026): CALENDARIO DE GRABACIONES.
+ *  - Agenda (los próximos días) y Mes. «Mío» enseña solo las grabaciones en las que voy yo; «General», todas.
+ *  - Cada grabación: negocio, día y hora, quién va, estado (por concretar, confirmada, hecha, cancelada), dirección (abre
+ *    Maps), el contacto del negocio (llamar o WhatsApp), qué vídeos se graban (del plan del negocio), el material y notas.
+ *  - Hoja de rodaje: al llegar, los vídeos con su gancho y su guion para ir tachando. Al terminar, la grabación queda
+ *    «hecha» y los vídeos tachados pasan a «Grabado».
+ *  - Calendario del móvil: un enlace privado .ics (Ajustes) con aviso la tarde antes y una hora antes. */
+import React from "react";
+import { api } from "./api";
+import { YT_BACKEND } from "../datos";
+import { FASES, faseDe, fechaCorta, fechaLarga, iso, deIso, sumar, lunes } from "./contenido";
+import { AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+const { useState, useEffect, useCallback } = React;
+
+export const ESTADOS_GRAB = [
+  { id: "por_concretar", n: "Por concretar", c: "#A1A1AA" }, { id: "confirmada", n: "Confirmada", c: "#60A5FA" },
+  { id: "hecha", n: "Hecha", c: "#22C55E" }, { id: "cancelada", n: "Cancelada", c: "#F87171" }];
+const estadoG = (id) => ESTADOS_GRAB.find(e => e.id === id) || ESTADOS_GRAB[0];
+const MATERIAL = ["Gimbal", "Micros", "Luz", "Trípode", "Batería extra", "Tarjetas de memoria", "Drone"];
+const hora = (isoT) => new Date(isoT).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+const diaDe = (isoT) => iso(new Date(isoT));
+const tarea = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 16, width: "100%", boxSizing: "border-box", fontFamily: "inherit", resize: "vertical" };
+
+export function useGrabaciones() {
+  const [lista, setLista] = useState(null), [error, setError] = useState("");
+  const cargar = useCallback(() => api("grabaciones").then(r => { setLista(r.grabaciones); setError(""); }).catch(e => setError(e.message)), []);
+  useEffect(() => { cargar(); }, [cargar]);
+  const pon = (g) => setLista(x => (x || []).some(y => y.id === g.id) ? x.map(y => y.id === g.id ? g : y) : [...(x || []), g].sort((a, b) => a.inicio.localeCompare(b.inicio)));
+  const quita = (id) => setLista(x => (x || []).filter(y => y.id !== id));
+  return { lista, error, cargar, pon, quita };
+}
+/** Las grabaciones de la vista: un negocio, las mías, o todas. */
+export const grabacionesDeVista = (lista, datos, vista, yo) => (lista || []).filter(g => vista === "mio" ? (g.quien || []).includes(yo.id) : vista === "general" ? true : g.negocio === vista);
+
+export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso }) {
+  const [modo, setModo] = useState(() => { try { return localStorage.getItem("rmdm_cal_modo") || "agenda"; } catch (e) { return "agenda"; } });
+  const [mes, setMes] = useState(() => iso(new Date()).slice(0, 7));
+  const [abierta, setAbierta] = useState(null), [nueva, setNueva] = useState(null), [hoja, setHoja] = useState(null), [diaSel, setDiaSel] = useState(null), [pasadas, setPasadas] = useState(false);
+  const ponModo = (m) => { setModo(m); try { localStorage.setItem("rmdm_cal_modo", m); } catch (e) {} };
+  if (!grab.lista) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{grab.error || "Cargando…"}</div>;
+  const hoy = iso(new Date());
+  const gs = grabacionesDeVista(grab.lista, datos, vista, yo);
+  const g = abierta && grab.lista.find(x => x.id === abierta), gh = hoja && grab.lista.find(x => x.id === hoja);
+  const tarjeta = (x) => <TarjetaGrab key={x.id} g={x} datos={datos} onAbrir={() => setAbierta(x.id)} />;
+  return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <Titulo accion={<Boton peque tipo="amarillo" icono="mas" disabled={!datos.negocios.length} onClick={() => setNueva({ fecha: diaSel || hoy })}>Grabación</Boton>}>Calendario</Titulo>
+    <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 11, padding: 3 }}>
+      {[["agenda", "Agenda"], ["mes", "Mes"]].map(([id, n]) => <button key={id} onClick={() => ponModo(id)} style={{ flex: 1, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
+        background: modo === id ? AMARILLO_SUAVE : "transparent", color: modo === id ? AMARILLO : "var(--text-2)" }}>{n}</button>)}
+    </div>
+    {vista === "mio" && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Solo las grabaciones en las que vas tú.</div>}
+    {modo === "agenda" ? <Agenda gs={gs} hoy={hoy} tarjeta={tarjeta} pasadas={pasadas} setPasadas={setPasadas} />
+      : <Mes gs={gs} datos={datos} mes={mes} setMes={setMes} hoy={hoy} diaSel={diaSel} setDiaSel={setDiaSel} tarjeta={tarjeta} pc={pc} onNueva={(f) => setNueva({ fecha: f })} />}
+    {g && <FichaGrab g={g} datos={datos} yo={yo} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setAbierta(null)} onHoja={() => { setHoja(g.id); setAbierta(null); }} />}
+    {nueva && <FichaGrab nueva g={{ negocio: vista !== "general" && vista !== "mio" ? vista : (datos.negocios[0] || {}).id, inicio: new Date(nueva.fecha + "T10:00").toISOString(), quien: [yo.id], estado: "por_concretar", videos: [], material: [] }}
+      datos={datos} yo={yo} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setNueva(null)} onCreada={(id) => { setNueva(null); setAbierta(id); }} />}
+    {gh && <HojaRodaje g={gh} datos={datos} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setHoja(null)} />}
+  </div>;
+}
+
+function TarjetaGrab({ g, datos, onAbrir, compacta }) {
+  const n = datos.negocios.find(x => x.id === g.negocio), e = estadoG(g.estado);
+  return <Tarjeta pad={compacta ? 9 : 12} onClick={onAbrir} style={{ borderLeft: "3px solid " + ((n && n.color) || "#A1A1AA"), opacity: g.estado === "cancelada" ? .5 : 1 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <div style={{ textAlign: "center", minWidth: 44 }}><div style={{ fontWeight: 800, fontSize: 15 }}>{hora(g.inicio)}</div>
+        {g.fin && <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{hora(g.fin)}</div>}</div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 800, fontSize: 14.5, textDecoration: g.estado === "cancelada" ? "line-through" : "none" }}>{n ? n.nombre : "Negocio"}</div>
+        <div style={{ fontSize: 12.5, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {[(g.videos || []).length ? (g.videos.length === 1 ? "1 vídeo" : g.videos.length + " vídeos") : null, g.lugar].filter(Boolean).join(" · ") || "Sin vídeos apuntados"}</div></div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 5 }}>
+        <span style={{ fontSize: 11, fontWeight: 800, color: e.c }}>{e.n}</span>
+        <div style={{ display: "flex", gap: 2 }}>{(g.quien || []).map(id => { const u = datos.equipo.find(x => x.id === id); return u ? <Inicial key={id} nombre={u.nombre} color={u.color} tam={20} /> : null; })}</div></div>
+    </div></Tarjeta>;
+}
+function Agenda({ gs, hoy, tarjeta, pasadas, setPasadas }) {
+  const prox = gs.filter(g => diaDe(g.inicio) >= hoy), viejas = gs.filter(g => diaDe(g.inicio) < hoy).reverse();
+  const porDia = []; for (const g of prox) { const d = diaDe(g.inicio); if (!porDia.length || porDia[porDia.length - 1].d !== d) porDia.push({ d, gs: [] }); porDia[porDia.length - 1].gs.push(g); }
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    {!prox.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14, lineHeight: 1.5 }}>No hay grabaciones próximas. Apunta una con «Grabación».</div></Tarjeta>}
+    {porDia.map(x => <div key={x.d} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ fontSize: 12.5, fontWeight: 800, color: x.d === hoy ? AMARILLO : "var(--text-2)", padding: "4px 2px 0" }}>{x.d === hoy ? "Hoy · " : x.d === sumar(hoy, 1) ? "Mañana · " : ""}{fechaLarga(x.d)}</div>
+      {x.gs.map(tarjeta)}</div>)}
+    {viejas.length > 0 && <div><Boton peque tipo="nada" onClick={() => setPasadas(!pasadas)}>{pasadas ? "Ocultar las pasadas" : "Ver las pasadas (" + viejas.length + ")"}</Boton></div>}
+    {pasadas && viejas.map(g => <div key={g.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}><div style={{ fontSize: 12, color: "var(--text-3)", padding: "0 2px" }}>{fechaCorta(diaDe(g.inicio))}</div>{tarjeta(g)}</div>)}
+  </div>;
+}
+function Mes({ gs, datos, mes, setMes, hoy, diaSel, setDiaSel, tarjeta, pc, onNueva }) {
+  const primero = mes + "-01", ini = lunes(primero);
+  const [y, m] = mes.split("-").map(Number);
+  const mover = (k) => { const d = new Date(y, m - 1 + k, 1); setMes(iso(d).slice(0, 7)); setDiaSel(null); };
+  const dias = Array.from({ length: 42 }, (_, i) => sumar(ini, i)).filter((d, i) => i < 35 || d.slice(0, 7) === mes);
+  const titulo = new Date(y, m - 1, 1).toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+  const delDia = (d) => gs.filter(g => diaDe(g.inicio) === d);
+  const sel = diaSel || (hoy.slice(0, 7) === mes ? hoy : null);
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <Boton peque icono="izq" onClick={() => mover(-1)} style={{ padding: "7px 10px" }} />
+      <div style={{ flex: 1, textAlign: "center", fontWeight: 800, fontSize: 15 }}>{titulo.charAt(0).toUpperCase() + titulo.slice(1)}</div>
+      <Boton peque icono="der" onClick={() => mover(1)} style={{ padding: "7px 10px" }} />
+    </div>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gap: pc ? 6 : 3 }}>
+      {DIAS.map(d => <div key={d.d} style={{ fontSize: 11, fontWeight: 800, color: "var(--text-3)", textAlign: "center" }}>{pc ? d.n : d.c}</div>)}
+      {dias.map(d => { const xs = delDia(d), fuera = d.slice(0, 7) !== mes, esHoy = d === hoy, on = d === sel;
+        return <button key={d} type="button" onClick={() => setDiaSel(d)} style={{ minHeight: pc ? 92 : 50, borderRadius: 10, padding: pc ? 6 : 4, display: "flex", flexDirection: "column", alignItems: pc ? "stretch" : "center", gap: 3, textAlign: "left",
+          background: on ? AMARILLO_SUAVE : "rgba(255,255,255,.025)", border: "1px solid " + (on ? "rgba(250,204,21,.5)" : esHoy ? "rgba(250,204,21,.3)" : "var(--border)"), opacity: fuera ? .35 : 1, cursor: "pointer", fontFamily: "inherit", color: "var(--text)" }}>
+          <span style={{ fontSize: 12, fontWeight: 800, color: esHoy ? AMARILLO : "var(--text-2)" }}>{deIso(d).getDate()}</span>
+          {pc ? xs.slice(0, 3).map(g => { const n = datos.negocios.find(x => x.id === g.negocio);
+            return <span key={g.id} style={{ fontSize: 11, fontWeight: 700, padding: "2px 5px", borderRadius: 6, background: ((n && n.color) || "#A1A1AA") + "26", color: (n && n.color) || "#A1A1AA", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+              textDecoration: g.estado === "cancelada" ? "line-through" : "none" }}>{hora(g.inicio)} {n ? n.nombre : ""}</span>; })
+            : <span style={{ display: "flex", gap: 2, flexWrap: "wrap", justifyContent: "center" }}>{xs.slice(0, 4).map(g => { const n = datos.negocios.find(x => x.id === g.negocio);
+              return <span key={g.id} style={{ width: 7, height: 7, borderRadius: "50%", background: (n && n.color) || "#A1A1AA", opacity: g.estado === "cancelada" ? .4 : 1 }} />; })}</span>}
+          {pc && xs.length > 3 && <span style={{ fontSize: 10.5, color: "var(--text-3)" }}>y {xs.length - 3} más</span>}
+        </button>; })}
+    </div>
+    {sel && <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "4px 2px 0" }}>
+        <span style={{ fontSize: 13, fontWeight: 800, color: "var(--text-2)" }}>{fechaLarga(sel)}</span>
+        <Boton peque tipo="nada" icono="mas" onClick={() => onNueva(sel)}>Grabación aquí</Boton></div>
+      {delDia(sel).length ? delDia(sel).map(tarjeta) : <div style={{ fontSize: 13, color: "var(--text-3)", padding: "0 2px" }}>Nada este día.</div>}
+    </div>}
+  </div>;
+}
+
+function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada, onHoja }) {
+  const d0 = new Date(g.inicio);
+  const [f, setF] = useState(() => ({ negocio: g.negocio || "", fecha: iso(d0), hIni: hora(g.inicio), hFin: g.fin ? hora(g.fin) : "", quien: g.quien || [], estado: g.estado,
+    lugar: g.lugar || "", videos: g.videos || [], material: g.material || [], notas: g.notas || "" }));
+  const [otro, setOtro] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const n = datos.negocios.find(x => x.id === f.negocio);
+  useEffect(() => { if (nueva && n && !f.lugar) pon("lugar", [n.direccion, n.ciudad].filter(Boolean).join(", ")); }, [f.negocio]);
+  const vids = (cont.videos || []).filter(v => v.negocio === f.negocio && (f.videos.includes(v.id) || FASES.findIndex(x => x.id === v.fase) < 2))
+    .sort((a, b) => (a.fecha_subida || "9999").localeCompare(b.fecha_subida || "9999"));
+  const tel = String((n && n.telefono) || "").replace(/[^\d+]/g, ""), wa = tel ? (tel.startsWith("+") ? tel.slice(1) : tel.length === 9 ? "34" + tel : tel) : "";
+  const maps = f.lugar ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(f.lugar) : null;
+  const alterna = (k, v) => pon(k, f[k].includes(v) ? f[k].filter(x => x !== v) : [...f[k], v]);
+  const guardar = async () => {
+    setOcupado(true); setError("");
+    try {
+      const inicio = new Date(f.fecha + "T" + (f.hIni || "10:00")), fin = f.hFin ? new Date(f.fecha + "T" + f.hFin) : null;
+      const r = await api("grabacion_guardar", { ...(nueva ? {} : { id: g.id }), negocio: f.negocio, inicio: inicio.toISOString(), fin: fin ? fin.toISOString() : null,
+        quien: f.quien, estado: f.estado, lugar: f.lugar, videos: f.videos, material: f.material, notas: f.notas });
+      grab.pon(r.grabacion); aviso(nueva ? "Grabación apuntada" : "Guardada");
+      if (nueva) onCreada(r.grabacion.id); else onCerrar();
+    } catch (e) { setError(e.message); }
+    setOcupado(false);
+  };
+  const borrar = async () => { if (!confirm("¿Borrar esta grabación?")) return;
+    try { await api("grabacion_borrar", { id: g.id }); grab.quita(g.id); aviso("Grabación borrada"); onCerrar(); } catch (e) { setError(e.message); } };
+  return <Ventana titulo={nueva ? "Grabación nueva" : "Grabar en " + (n ? n.nombre : "MDM")} onCerrar={onCerrar} ancho={560}
+    pie={<div style={{ display: "flex", gap: 8 }}>
+      {!nueva && (g.videos || []).length > 0 && <Boton icono="lista" onClick={onHoja}>Hoja de rodaje</Boton>}
+      <Boton tipo="amarillo" disabled={ocupado || !f.negocio} onClick={guardar} style={{ flex: 1 }}>{ocupado ? "Guardando…" : nueva ? "Apuntar" : "Guardar"}</Boton></div>}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Campo etiqueta="Negocio"><Selector value={f.negocio} onChange={e => { pon("negocio", e.target.value); pon("videos", []); }}>{datos.negocios.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</Selector></Campo>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8 }}>
+        <div style={{ gridColumn: "1 / -1" }}><Campo etiqueta="Día"><Entrada type="date" value={f.fecha} onChange={e => pon("fecha", e.target.value)} /></Campo></div>
+        <Campo etiqueta="Desde"><Entrada type="time" value={f.hIni} onChange={e => pon("hIni", e.target.value)} /></Campo>
+        <Campo etiqueta="Hasta"><Entrada type="time" value={f.hFin} onChange={e => pon("hFin", e.target.value)} /></Campo>
+      </div>
+      <Grupo etiqueta="Quién va"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {datos.equipo.filter(u => u.estado === "activo").map(u => { const on = f.quien.includes(u.id), c = u.color || "#A1A1AA";
+          return <button key={u.id} type="button" onClick={() => alterna("quien", u.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 11px 6px 6px", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+            background: on ? c + "26" : "transparent", color: on ? c : "var(--text-2)", border: "1px solid " + (on ? c + "66" : "var(--border)") }}><Inicial nombre={u.nombre} color={c} tam={20} />{u.nombre}</button>; })}</div></Grupo>
+      <Grupo etiqueta="Estado"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {ESTADOS_GRAB.map(e => { const on = f.estado === e.id; return <button key={e.id} type="button" onClick={() => pon("estado", e.id)} style={{ padding: "7px 11px", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+          background: on ? e.c : e.c + "14", color: on ? "#111" : e.c, border: "1px solid " + e.c + (on ? "" : "55") }}>{e.n}</button>; })}</div></Grupo>
+      <Campo etiqueta="Dónde"><Entrada value={f.lugar} onChange={e => pon("lugar", e.target.value)} placeholder="Dirección" /></Campo>
+      {(maps || tel) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {maps && <a href={maps} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="pin">Cómo llegar</Boton></a>}
+        {tel && <a href={"tel:" + tel} style={{ textDecoration: "none" }}><Boton peque icono="telefono">Llamar{n && n.contacto ? " a " + n.contacto : ""}</Boton></a>}
+        {wa && <a href={"https://wa.me/" + wa} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="whatsapp">WhatsApp</Boton></a>}</div>}
+      <Grupo etiqueta={"Qué vídeos se graban" + (f.videos.length ? " (" + f.videos.length + ")" : "")}>
+        {!vids.length ? <div style={{ fontSize: 13, fontWeight: 400, color: "var(--text-3)" }}>Este negocio no tiene vídeos por grabar. Apúntalos en Vídeos (o con «Rellenar huecos»).</div> :
+          <div style={{ display: "flex", flexDirection: "column", gap: 5, maxHeight: 260, overflowY: "auto" }}>
+            {vids.map(v => { const on = f.videos.includes(v.id);
+              return <button key={v.id} type="button" onClick={() => alterna("videos", v.id)} style={{ display: "flex", alignItems: "center", gap: 9, textAlign: "left", padding: "8px 10px", borderRadius: 10, cursor: "pointer", fontFamily: "inherit",
+                border: "1px solid " + (on ? "rgba(250,204,21,.5)" : "var(--border)"), background: on ? "rgba(250,204,21,.07)" : "transparent", color: "var(--text)" }}>
+                <span style={{ width: 18, height: 18, borderRadius: 5, flex: "none", border: "2px solid " + (on ? AMARILLO : "var(--text-3)"), background: on ? AMARILLO : "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>{on && <Ic n="check" tam={12} color="#111" grueso={3} />}</span>
+                <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 600 }}>{v.titulo}</span>
+                <span style={{ fontSize: 11.5, color: "var(--text-3)", whiteSpace: "nowrap" }}>{v.fecha_subida ? fechaCorta(v.fecha_subida) : "sin día"}</span></button>; })}
+          </div>}
+      </Grupo>
+      <Grupo etiqueta="Material"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {[...new Set([...MATERIAL, ...f.material])].map(m => { const on = f.material.includes(m);
+          return <button key={m} type="button" onClick={() => alterna("material", m)} style={{ padding: "6px 11px", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+            background: on ? AMARILLO_SUAVE : "transparent", color: on ? AMARILLO : "var(--text-2)", border: "1px solid " + (on ? "rgba(250,204,21,.5)" : "var(--border)") }}>{m}</button>; })}
+        <form onSubmit={e => { e.preventDefault(); if (otro.trim()) { pon("material", [...f.material, otro.trim()]); setOtro(""); } }} style={{ display: "flex" }}>
+          <input value={otro} onChange={e => setOtro(e.target.value)} placeholder="Otro…" style={{ width: 96, padding: "6px 11px", borderRadius: 999, fontSize: 16, border: "1px dashed var(--border)", background: "transparent", color: "var(--text)", fontFamily: "inherit" }} /></form>
+      </div></Grupo>
+      <Campo etiqueta="Notas"><textarea rows={3} value={f.notas} onChange={e => pon("notas", e.target.value)} style={tarea} placeholder="Aparcar detrás, preguntar por Antonio…" /></Campo>
+      {!nueva && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Apuntada {hace(g.creado)}{g.creado_por ? " por " + ((datos.equipo.find(u => u.id === g.creado_por) || {}).nombre || "alguien") : ""}.</div>}
+      {!nueva && <div><Boton peque tipo="peligro" icono="basura" onClick={borrar}>Borrar</Boton></div>}
+      {error && <Aviso tipo="error">{error}</Aviso>}
+    </div>
+  </Ventana>;
+}
+
+/** La hoja de rodaje: los vídeos de la grabación con su gancho y su guion, para ir tachando. */
+function HojaRodaje({ g, datos, cont, grab, aviso, onCerrar }) {
+  const clave = "rmdm_hoja_" + g.id;
+  const [hechos, setHechos] = useState(() => { try { return JSON.parse(localStorage.getItem(clave)) || []; } catch (e) { return []; } });
+  const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const alterna = (id) => { const x = hechos.includes(id) ? hechos.filter(y => y !== id) : [...hechos, id]; setHechos(x); try { localStorage.setItem(clave, JSON.stringify(x)); } catch (e) {} };
+  const n = datos.negocios.find(x => x.id === g.negocio);
+  const vids = (g.videos || []).map(id => (cont.videos || []).find(v => v.id === id)).filter(Boolean).sort((a, b) => (a.fecha_subida || "9999").localeCompare(b.fecha_subida || "9999"));
+  const terminar = async () => {
+    setOcupado(true); setError("");
+    try { const r = await api("grabacion_guardar", { id: g.id, estado: "hecha", grabados: hechos }); grab.pon(r.grabacion); if (r.videos) cont.ponVideos(r.videos);
+      try { localStorage.removeItem(clave); } catch (e) {}
+      aviso("Grabación hecha" + (hechos.length ? ": " + hechos.length + (hechos.length === 1 ? " vídeo pasa" : " vídeos pasan") + " a Grabado" : "")); onCerrar(); }
+    catch (e) { setError(e.message); }
+    setOcupado(false);
+  };
+  return <Ventana titulo={"Hoja de rodaje · " + (n ? n.nombre : "")} onCerrar={onCerrar} ancho={620}
+    pie={<Boton tipo="amarillo" icono="check" disabled={ocupado} onClick={terminar} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Terminar grabación (" + hechos.length + " de " + vids.length + ")"}</Boton>}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {(g.material || []).length > 0 && <div style={{ fontSize: 13, color: "var(--text-2)" }}><b>Material:</b> {g.material.join(", ")}</div>}
+      {g.notas && <div style={{ fontSize: 13, color: "var(--text-2)", whiteSpace: "pre-wrap" }}>{g.notas}</div>}
+      {vids.map((v, i) => { const idea = v.idea && (cont.ideas || []).find(x => x.id === v.idea), on = hechos.includes(v.id);
+        return <div key={v.id} onClick={() => alterna(v.id)} style={{ display: "flex", gap: 12, padding: 13, borderRadius: 14, cursor: "pointer", border: "1px solid " + (on ? "rgba(34,197,94,.45)" : "var(--border)"), background: on ? "rgba(34,197,94,.07)" : "var(--bg-2, #111113)" }}>
+          <span style={{ width: 26, height: 26, borderRadius: 8, flex: "none", border: "2px solid " + (on ? VERDE : "var(--text-3)"), background: on ? VERDE : "transparent", display: "flex", alignItems: "center", justifyContent: "center", marginTop: 1 }}>
+            {on ? <Ic n="check" tam={16} color="#111" grueso={3} /> : <span style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)" }}>{i + 1}</span>}</span>
+          <div style={{ flex: 1, minWidth: 0, opacity: on ? .6 : 1 }}>
+            <div style={{ fontWeight: 800, fontSize: 15.5, textDecoration: on ? "line-through" : "none" }}>{v.titulo}</div>
+            {idea && idea.gancho && <div style={{ fontSize: 14, color: AMARILLO, marginTop: 5 }}>«{idea.gancho}»</div>}
+            {idea && idea.guion && <div style={{ fontSize: 13.5, color: "var(--text-2)", marginTop: 5, whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{idea.guion}</div>}
+            <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 6 }}>{[idea && idea.formato, idea && idea.a_camara && "a cámara", v.fecha_subida && "sale el " + fechaCorta(v.fecha_subida)].filter(Boolean).join(" · ")}</div>
+          </div></div>; })}
+      {error && <Aviso tipo="error">{error}</Aviso>}
+    </div>
+  </Ventana>;
+}
+
+/** Ajustes › calendario del móvil: el enlace privado .ics. */
+export function EnlaceCalendario({ aviso }) {
+  const [clave, setClave] = useState(() => { try { return localStorage.getItem("rmdm_ics") || ""; } catch (e) { return ""; } });
+  const [ocupado, setOcupado] = useState(false), [tiene, setTiene] = useState(false);
+  const url = clave ? YT_BACKEND.replace(/^https:/, "webcal:") + "/api/mdm/cal/" + clave + ".ics" : "";
+  const pedir = async (nuevo) => {
+    if (nuevo && (clave || tiene) && !confirm("El enlace de ahora dejará de funcionar (también en los calendarios donde ya lo añadiste). ¿Hacer uno nuevo?")) return;
+    setOcupado(true);
+    try { const r = await api("ics_enlace", { nuevo: !!nuevo }); if (r.tiene) setTiene(true);
+      if (r.clave) { setClave(r.clave); setTiene(false); try { localStorage.setItem("rmdm_ics", r.clave); } catch (e) {} } }
+    catch (e) { aviso(e.message); }
+    setOcupado(false);
+  };
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>Tus grabaciones en el calendario del iPhone o de Google, con aviso la tarde antes y una hora antes (los avisos los respeta el iPhone; Google Calendar no). El enlace es privado: no lo compartas.</div>
+    {url ? <>
+      <div style={{ fontSize: 12, wordBreak: "break-all", padding: "9px 11px", borderRadius: 10, background: "rgba(255,255,255,.04)", border: "1px solid var(--border)", color: "var(--text-2)" }}>{url}</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <a href={url} style={{ textDecoration: "none" }}><Boton peque tipo="amarillo" icono="calendario">Añadir al calendario</Boton></a>
+        <Boton peque icono="enlace" onClick={() => { navigator.clipboard && navigator.clipboard.writeText(url.replace(/^webcal:/, "https:")).then(() => aviso("Enlace copiado")).catch(() => {}); }}>Copiar</Boton>
+        <Boton peque tipo="nada" disabled={ocupado} onClick={() => pedir(true)}>Hacer uno nuevo</Boton></div>
+    </> : tiene ? <>
+      <Aviso>Ya tienes un enlace, creado desde otro dispositivo (por seguridad no se puede volver a enseñar). Si lo has perdido, haz uno nuevo: el anterior dejará de funcionar.</Aviso>
+      <div><Boton peque disabled={ocupado} onClick={() => pedir(true)}>Hacer uno nuevo</Boton></div>
+    </> : <div><Boton peque icono="calendario" disabled={ocupado} onClick={() => pedir(false)}>{ocupado ? "Creando…" : "Crear mi enlace"}</Boton></div>}
+  </div>;
+}

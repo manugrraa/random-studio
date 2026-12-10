@@ -5,12 +5,17 @@
  *    negocios ve cada uno.
  *  - Ajustes: mi contraseña, la versión y cerrar sesión.
  * Arriba, el selector de vista (General / Mío / un negocio). Móvil: barra de abajo; PC (≥ 900 px): barra lateral.
- * Lo que viene (captación y mapa, ideas, calendario…): manuales/mdmstudio.md. */
+ * 0.2-0.7 (10-12): captación con mapa, ideas y vídeos, calendario de grabaciones, unión con RandomStudio, ideas de Claude,
+ * reportes y tareas (trabajo.jsx). El plan y lo que falta: manuales/mdmstudio.md. */
 import React from "react";
 import { api } from "./api";
+import { Captacion, EstadoChip, useProspectos, vencido } from "./captacion";
+import { FASES, FichaVideo, Ideas, Videos, faseDe, fechaCorta, negociosDeVista, tarde, useContenido, sumar } from "./contenido";
+import { Calendario, EnlaceCalendario, grabacionesDeVista, useGrabaciones, ESTADOS_GRAB } from "./calendario";
 import { HISTORIAL, VERSION_MDM } from "./version";
+import { Reportes, Tareas, TareasInicio, useReportes, useTareas } from "./trabajo";
 import { AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
-  Selector, Tarjeta, Titulo, VERDE, Ventana, avisoClave, hace } from "./ui";
+  Selector, Tarjeta, Titulo, VERDE, Ventana, avisoClave, hace, Grupo } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
 function useAncho() {
@@ -29,12 +34,18 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
   const setSec = (s) => { setSec0(s); try { localStorage.setItem("rmdm_sec", s); } catch (e) {} window.scrollTo(0, 0); };
   const setVista = (v) => { setVista0(v); try { localStorage.setItem("rmdm_vista", v); } catch (e) {} };
   const aviso = useCallback((t) => { setToast(t); clearTimeout(aviso._t); aviso._t = setTimeout(() => setToast(""), 3200); }, []);
-  const secciones = [{ id: "inicio", n: "Inicio", ic: "inicio" }, { id: "negocios", n: "Negocios", ic: "negocio" },
-    ...(admin ? [{ id: "equipo", n: "Equipo", ic: "equipo" }] : []), { id: "ajustes", n: "Ajustes", ic: "ajustes" }];
-  const actual = secciones.some(s => s.id === sec) ? sec : "inicio";
+  const secciones = [{ id: "inicio", n: "Inicio", ic: "inicio" }, { id: "calendario", n: "Calendario", ic: "calendario" }, { id: "videos", n: "Vídeos", ic: "video" }, { id: "ideas", n: "Ideas", ic: "idea" },
+    { id: "tareas", n: "Tareas", ic: "lista", mas: true }, { id: "reportes", n: "Reportes", ic: "nota", mas: true },
+    { id: "captacion", n: "Captación", ic: "mapa", mas: true }, { id: "negocios", n: "Negocios", ic: "negocio", mas: true },
+    ...(admin ? [{ id: "equipo", n: "Equipo", ic: "equipo", mas: true }] : []), { id: "ajustes", n: "Ajustes", ic: "ajustes", mas: true }];
+  const actual = sec === "mas" && !pc ? "mas" : secciones.some(s => s.id === sec) ? sec : "inicio";
   const vistaOk = vista === "general" || vista === "mio" || datos.negocios.some(n => n.id === vista) ? vista : "general";
-  const p = { datos, setDatos, recargar, yo, admin, aviso, vista: vistaOk, setSec };
-  const cuerpo = actual === "negocios" ? <Negocios {...p} /> : actual === "equipo" ? <Equipo {...p} /> : actual === "ajustes" ? <Ajustes {...p} onSalir={onSalir} /> : <Inicio {...p} />;
+  const cont = useContenido(), grab = useGrabaciones(), tareas = useTareas(), reportes = useReportes();
+  const p = { datos, setDatos, recargar, yo, admin, aviso, vista: vistaOk, setSec, pc, cont, grab, tareas, reportes };
+  const cuerpo = actual === "calendario" ? <Calendario {...p} /> : actual === "tareas" ? <Tareas {...p} /> : actual === "reportes" ? <Reportes {...p} /> : actual === "videos" ? <Videos {...p} /> : actual === "ideas" ? <Ideas {...p} /> : actual === "captacion" ? <Captacion {...p} /> : actual === "negocios" ? <Negocios {...p} />
+    : actual === "equipo" ? <Equipo {...p} /> : actual === "ajustes" ? <Ajustes {...p} onSalir={onSalir} /> : actual === "mas" ? <Mas secciones={secciones.filter(s => s.mas)} setSec={setSec} /> : <Inicio {...p} />;
+  const barra = [...secciones.filter(s => !s.mas), { id: "mas", n: "Más", ic: "menu" }];
+  const enMas = secciones.some(s => s.mas && s.id === actual);
   const selector = <SelectorVista datos={datos} vista={vistaOk} setVista={setVista} />;
   const pieToast = toast && <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: pc ? 24 : "calc(84px + env(safe-area-inset-bottom, 0px))", zIndex: 900,
     background: "#1C1C20", border: "1px solid var(--border)", borderRadius: 12, padding: "10px 16px", fontSize: 14, boxShadow: "0 10px 30px rgba(0,0,0,.5)", maxWidth: "calc(100vw - 32px)" }}>{toast}</div>;
@@ -68,11 +79,21 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
     <main style={{ padding: "14px 14px calc(96px + env(safe-area-inset-bottom, 0px))" }}>{cuerpo}</main>
     <nav style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "rgba(12,12,14,.96)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)",
       borderTop: "1px solid var(--border)", display: "flex", padding: "6px 6px calc(6px + env(safe-area-inset-bottom, 0px))" }}>
-      {secciones.map(s => { const on = s.id === actual;
+      {barra.map(s => { const on = s.id === actual || (s.id === "mas" && enMas);
         return <button key={s.id} onClick={() => setSec(s.id)} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "7px 2px", border: "none", borderRadius: 12,
           background: on ? AMARILLO_SUAVE : "transparent", color: on ? AMARILLO : "var(--text-3)", fontSize: 11, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}><Ic n={s.ic} tam={21} />{s.n}</button>; })}
     </nav>
     {pieToast}
+  </div>;
+}
+
+/* ---------------------------------------------------------------- Más (móvil) */
+function Mas({ secciones, setSec }) {
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <Titulo>Más</Titulo>
+    {secciones.map(s => <Tarjeta key={s.id} pad={14} onClick={() => setSec(s.id)}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}><span style={{ color: AMARILLO }}><Ic n={s.ic} tam={20} /></span>
+        <span style={{ flex: 1, fontWeight: 700, fontSize: 15 }}>{s.n}</span><Ic n="der" tam={16} color="var(--text-3)" /></div></Tarjeta>)}
   </div>;
 }
 
@@ -101,10 +122,20 @@ function SelectorVista({ datos, vista, setVista }) {
 
 /* ---------------------------------------------------------------- Inicio */
 function lunesDe(f) { const d = new Date(f); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
-function Inicio({ datos, yo, admin, vista, setSec }) {
-  const negocios = vista === "general" || vista === "mio" ? datos.negocios : datos.negocios.filter(n => n.id === vista);
+function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) {
+  const negocios = negociosDeVista(datos, vista);
+  const [abierto, setAbierto] = useState(null);
+  const idsNeg = new Set(negocios.map(n => n.id));
+  const videos = (cont.videos || []).filter(v => idsNeg.has(v.negocio));
+  const hoyI = cont.hoy;
+  const vanTarde = videos.filter(v => tarde(v, hoyI)).sort((a, b) => a.fecha_subida.localeCompare(b.fecha_subida));
+  const huecosLibres = [];
+  for (let k = 0; k < 7; k++) { const f = sumar(hoyI, k), dia = new Date(f + "T12:00:00").getDay();
+    for (const n of negocios) if ((n.dias_subida || []).includes(dia) && !videos.some(v => v.negocio === n.id && v.fecha_subida === f)) huecosLibres.push({ n, f }); }
   const [usuarios, setUsuarios] = useState(null);
   useEffect(() => { if (admin) api("admin_usuarios").then(r => setUsuarios(r.usuarios)).catch(() => {}); }, [admin]);
+  const { lista: prospectos } = useProspectos();
+  const pasos = (prospectos || []).filter(x => vencido(x) && (vista !== "mio" || !x.lleva || x.lleva === yo.id)).sort((a, b) => a.proximo_fecha.localeCompare(b.proximo_fecha));
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
   const semana = Array.from({ length: 7 }, (_, i) => { const d = lunesDe(hoy); d.setDate(d.getDate() + i); return d; });
   const total = negocios.reduce((s, n) => s + (n.dias_subida || []).length, 0);
@@ -126,6 +157,25 @@ function Inicio({ datos, yo, admin, vista, setSec }) {
       <div style={{ fontFamily: "Sora, Inter, sans-serif", fontSize: 22, fontWeight: 800, letterSpacing: -0.4 }}>Hola, {yo.nombre}</div>
       <div style={{ color: "var(--text-2)", fontSize: 13.5, marginTop: 2 }}>{fecha.charAt(0).toUpperCase() + fecha.slice(1)}</div>
     </div>
+    {(() => { const fin = new Date(sumar(hoyI, 2) + "T00:00");
+      const proximas = grabacionesDeVista(grab.lista, datos, vista, yo).filter(g => g.estado !== "cancelada" && g.estado !== "hecha" && new Date(g.inicio) >= new Date(hoyI + "T00:00") && new Date(g.inicio) < fin);
+      if (!proximas.length) return null;
+      return <Tarjeta>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+          <div style={{ fontWeight: 800, fontSize: 15.5 }}>Grabaciones hoy y mañana</div>
+          <button onClick={() => setSec("calendario")} style={{ background: "none", border: "none", color: AMARILLO, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Calendario</button></div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+          {proximas.map(g => { const n = datos.negocios.find(x => x.id === g.negocio), d = new Date(g.inicio), e = ESTADOS_GRAB.find(x => x.id === g.estado);
+            const esHoy = d.toDateString() === new Date().toDateString();
+            return <button key={g.id} onClick={() => setSec("calendario")} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", background: "rgba(255,255,255,.03)", border: "1px solid var(--border)", borderLeft: "3px solid " + ((n && n.color) || "#A1A1AA"),
+              borderRadius: 11, padding: "9px 11px", color: "var(--text)", fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>
+              <div style={{ minWidth: 58 }}><div style={{ fontSize: 11.5, fontWeight: 800, color: esHoy ? AMARILLO : "var(--text-3)" }}>{esHoy ? "Hoy" : "Mañana"}</div>
+                <div style={{ fontWeight: 800 }}>{d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</div></div>
+              <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 700 }}>{n ? n.nombre : "Negocio"}</div>
+                <div style={{ fontSize: 12.5, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[(g.videos || []).length ? g.videos.length + " vídeos" : null, g.lugar].filter(Boolean).join(" · ")}</div></div>
+              <span style={{ fontSize: 11.5, fontWeight: 800, color: e ? e.c : "var(--text-3)" }}>{e ? e.n : ""}</span></button>; })}
+        </div></Tarjeta>; })()}
+    <TareasInicio datos={datos} yo={yo} aviso={aviso} tareas={tareas} setSec={setSec} />
     <Tarjeta>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
         <div style={{ fontWeight: 800, fontSize: 15.5 }}>Esta semana se sube</div>
@@ -133,19 +183,55 @@ function Inicio({ datos, yo, admin, vista, setSec }) {
       {!negocios.length ? <div style={{ color: "var(--text-3)", fontSize: 13.5 }}>{admin ? "Aún no hay negocios." : "Manu todavía no te ha abierto ningún negocio."}</div> :
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gap: 5 }}>
           {semana.map(d => { const esHoy = d.getTime() === hoy.getTime(), pasado = d < hoy, dia = DIAS.find(x => x.d === d.getDay());
-            const toca = negocios.filter(n => (n.dias_subida || []).includes(d.getDay()));
+            const fI = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+            const toca = negocios.filter(n => (n.dias_subida || []).includes(d.getDay()) || videos.some(v => v.negocio === n.id && v.fecha_subida === fI)).map(n => {
+              const v = videos.find(x => x.negocio === n.id && x.fecha_subida === fI); return { n, v }; });
             return <div key={d.getTime()} style={{ borderRadius: 11, padding: "7px 3px 8px", minHeight: 78, display: "flex", flexDirection: "column", alignItems: "center", gap: 5,
               background: esHoy ? AMARILLO_SUAVE : "rgba(255,255,255,.03)", border: "1px solid " + (esHoy ? "rgba(250,204,21,.45)" : "var(--border)"), opacity: pasado ? .55 : 1 }}>
               <div style={{ fontSize: 11, fontWeight: 800, color: esHoy ? AMARILLO : "var(--text-3)" }}>{dia.c}</div>
               <div style={{ fontSize: 15, fontWeight: 800 }}>{d.getDate()}</div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 3, justifyContent: "center" }}>
-                {toca.map(n => <span key={n.id} title={n.nombre} style={{ width: 9, height: 9, borderRadius: "50%", background: n.color || "#A1A1AA" }} />)}</div>
+                {toca.map(({ n, v }) => <span key={n.id} title={n.nombre + ": " + (v ? v.titulo + " (" + faseDe(v.fase).n.toLowerCase() + ")" : "sin vídeo")}
+                  style={{ width: 10, height: 10, borderRadius: "50%", background: v ? faseDe(v.fase).c : "transparent", border: "2px solid " + (n.color || "#A1A1AA"), boxSizing: "border-box",
+                    outline: v && tarde(v, hoyI) ? "2px solid " + ROJO : "none", outlineOffset: 1 }} />)}</div>
             </div>; })}
         </div>}
       {negocios.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", marginTop: 12 }}>
         {negocios.map(n => <span key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--text-2)" }}>
-          <span style={{ width: 9, height: 9, borderRadius: "50%", background: n.color || "#A1A1AA" }} />{n.nombre} · {(n.dias_subida || []).length}/sem</span>)}</div>}
+          <span style={{ width: 10, height: 10, borderRadius: "50%", border: "2px solid " + (n.color || "#A1A1AA"), boxSizing: "border-box" }} />{n.nombre} · {(n.dias_subida || []).length}/sem</span>)}</div>}
+      {negocios.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", marginTop: 8, fontSize: 11.5, color: "var(--text-3)" }}>
+        {FASES.map(f => <span key={f.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 7, height: 7, borderRadius: "50%", background: f.c }} />{f.n}</span>)}</div>}
+      <div style={{ marginTop: 10 }}><button onClick={() => setSec("videos")} style={{ background: "none", border: "none", padding: 0, color: AMARILLO, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Ver el plan de vídeos</button></div>
     </Tarjeta>
+    {vanTarde.length > 0 && <Tarjeta style={{ borderColor: "rgba(248,113,113,.4)" }}>
+      <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 10, color: ROJO }}>Van tarde</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+        {vanTarde.slice(0, 8).map(v => { const n = datos.negocios.find(x => x.id === v.negocio);
+          return <button key={v.id} onClick={() => setAbierto(v.id)} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", background: "rgba(248,113,113,.06)", border: "1px solid rgba(248,113,113,.25)",
+            borderRadius: 11, padding: "9px 11px", color: "var(--text)", fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.titulo}</div>
+              <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>{n ? n.nombre + " · " : ""}para el {fechaCorta(v.fecha_subida)}: {v.fecha_subida < hoyI ? "no se ha subido" : "aún sin montar"}</div></div>
+            <span style={{ fontSize: 12, fontWeight: 800, color: faseDe(v.fase).c }}>{faseDe(v.fase).n}</span></button>; })}
+      </div></Tarjeta>}
+    {huecosLibres.length > 0 && cont.videos && <Tarjeta>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
+        <div style={{ fontWeight: 800, fontSize: 15.5 }}>Días sin vídeo esta semana</div>
+        <button onClick={() => setSec("videos")} style={{ background: "none", border: "none", color: AMARILLO, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Rellenar</button></div>
+      <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5 }}>{huecosLibres.slice(0, 8).map(h => h.n.nombre + " el " + fechaCorta(h.f)).join(" · ")}{huecosLibres.length > 8 ? " y " + (huecosLibres.length - 8) + " más" : ""}</div>
+    </Tarjeta>}
+    {abierto && cont.videos.find(v => v.id === abierto) && <FichaVideo v={cont.videos.find(v => v.id === abierto)} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setAbierto(null)} />}
+    {pasos.length > 0 && <Tarjeta>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+        <div style={{ fontWeight: 800, fontSize: 15.5 }}>Captación: toca hoy</div>
+        <button onClick={() => setSec("captacion")} style={{ background: "none", border: "none", color: AMARILLO, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>Ver todo</button></div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {pasos.slice(0, 6).map(x => <button key={x.id} onClick={() => setSec("captacion")} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", background: "rgba(255,255,255,.03)", border: "1px solid var(--border)",
+          borderRadius: 11, padding: "9px 11px", color: "var(--text)", fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>
+          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.nombre}</div>
+            <div style={{ fontSize: 12.5, color: x.proximo_fecha < new Date().toISOString().slice(0, 10) ? ROJO : "var(--text-2)" }}>{x.proximo_paso || "Próximo paso"}</div></div>
+          <EstadoChip id={x.estado} /></button>)}
+        {pasos.length > 6 && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>y {pasos.length - 6} más</div>}
+      </div></Tarjeta>}
     {admin && pendientes.length > 0 && <Tarjeta>
       <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 10 }}>Por configurar</div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -153,14 +239,6 @@ function Inicio({ datos, yo, admin, vista, setSec }) {
           borderRadius: 11, padding: "9px 11px", color: "var(--text)", fontSize: 13.5, lineHeight: 1.4, cursor: "pointer", fontFamily: "inherit" }}>
           <span style={{ color: AMARILLO }}><Ic n="aviso" tam={16} /></span><span style={{ flex: 1 }}>{x.t}</span><Ic n="der" tam={15} color="var(--text-3)" /></button>)}
       </div></Tarjeta>}
-    <Tarjeta>
-      <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 4 }}>Lo que viene</div>
-      <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 10 }}>MDM Studio se construye por fases; cada una sale como versión nueva.</div>
-      {[["mapa", "Captación de clientes con el mapa", "0.2"], ["idea", "Carrete de ideas por nicho y plan de publicación por días", "0.3"], ["calendario", "Calendario de grabaciones", "0.4"],
-        ["video", "Montado y revisado desde RandomStudio", "0.5"], ["idea", "10 ideas virales los lunes y jueves", "0.6"], ["etiqueta", "Reportes con voz y tareas del equipo", "0.7"]].map(([ic, t, v]) =>
-        <div key={v} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderTop: "1px solid var(--border)", fontSize: 13.5 }}>
-          <span style={{ color: "var(--text-3)" }}><Ic n={ic} tam={16} /></span><span style={{ flex: 1, color: "var(--text-2)" }}>{t}</span><span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 700 }}>{v}</span></div>)}
-    </Tarjeta>
   </div>;
 }
 
@@ -241,11 +319,11 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
       <Campo etiqueta="Nombre"><Entrada value={f.nombre} onChange={e => pon("nombre", e.target.value)} /></Campo>
       <Campo etiqueta="Nicho" ayuda="Los negocios del mismo nicho comparten el carrete de ideas."><Selector value={f.nicho} onChange={e => pon("nicho", e.target.value)}>
         <option value="">Sin nicho</option>{datos.nichos.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</Selector></Campo>
-      <Campo etiqueta="Días de subida" ayuda={f.dias_subida.length ? f.dias_subida.length + " vídeos a la semana: " + DIAS.filter(x => f.dias_subida.includes(x.d)).map(x => x.n.toLowerCase()).join(", ") : "Toca los días en que se sube un vídeo."}>
-        <Dias dias={f.dias_subida} onCambio={v => pon("dias_subida", v)} tam={36} /></Campo>
-      <Campo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <Grupo etiqueta="Días de subida" ayuda={f.dias_subida.length ? f.dias_subida.length + " vídeos a la semana: " + DIAS.filter(x => f.dias_subida.includes(x.d)).map(x => x.n.toLowerCase()).join(", ") : "Toca los días en que se sube un vídeo."}>
+        <Dias dias={f.dias_subida} onCambio={v => pon("dias_subida", v)} tam={36} /></Grupo>
+      <Grupo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 30, height: 30, borderRadius: "50%", background: c, cursor: "pointer",
-          border: f.color === c ? "3px solid #fff" : "2px solid transparent", boxShadow: f.color === c ? "0 0 0 2px " + c : "none" }} />)}</div></Campo>
+          border: f.color === c ? "3px solid #fff" : "2px solid transparent", boxShadow: f.color === c ? "0 0 0 2px " + c : "none" }} />)}</div></Grupo>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
         <Campo etiqueta="Persona de contacto"><Entrada value={f.contacto} onChange={e => pon("contacto", e.target.value)} /></Campo>
         <Campo etiqueta="Teléfono"><Entrada value={f.telefono} onChange={e => pon("telefono", e.target.value)} inputMode="tel" /></Campo>
@@ -255,13 +333,13 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
       {atajos}
       <Campo etiqueta="Notas"><textarea value={f.notas} onChange={e => pon("notas", e.target.value)} rows={3} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px",
         color: "var(--text)", fontSize: 16, width: "100%", boxSizing: "border-box", fontFamily: "inherit", resize: "vertical" }} /></Campo>
-      <Campo etiqueta="Quién lo ve" ayuda="Tú siempre lo ves. Los demás solo ven los negocios que marques aquí.">
+      <Grupo etiqueta="Quién lo ve" ayuda="Tú siempre lo ves. Los demás solo ven los negocios que marques aquí.">
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {!miembros.length && <div style={{ fontSize: 13, color: "var(--text-3)", fontWeight: 400 }}>Aún no hay nadie más en el equipo (Equipo › Usuario).</div>}
           {miembros.map(u => <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <Inicial nombre={u.nombre} color={u.color} tam={28} /><span style={{ flex: 1, fontWeight: 600, color: "var(--text)" }}>{u.nombre}</span>
             <Interruptor si={f.ven.includes(u.id)} onCambio={si => pon("ven", si ? [...f.ven, u.id] : f.ven.filter(x => x !== u.id))} /></div>)}
-        </div></Campo>
+        </div></Grupo>
       {error && <Aviso tipo="error">{error}</Aviso>}
     </div>
   </Ventana>;
@@ -374,15 +452,15 @@ function NuevoUsuario({ datos, setDatos, aviso, onCerrar, onCreado }) {
       <Campo etiqueta="Usuario para entrar" ayuda="Sin acentos ni espacios. Al entrar da igual mayúsculas o minúsculas.">
         <Entrada value={f.usuario} onChange={e => { setTocado(true); pon("usuario", sinAcentos(e.target.value)); }} autoCapitalize="none" autoCorrect="off" /></Campo>
       <CampoClave valor={f.clave} onCambio={v => pon("clave", v)} etiqueta="Contraseña (la pones tú y se la dices)" />
-      <Campo etiqueta="Qué negocios ve">
+      <Grupo etiqueta="Qué negocios ve">
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {f.rol === "admin" ? <div style={{ fontSize: 13, color: "var(--text-3)", fontWeight: 400 }}>Un administrador los ve todos.</div> : datos.negocios.map(n => <div key={n.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span style={{ width: 10, height: 10, borderRadius: "50%", background: n.color || "#71717A" }} /><span style={{ flex: 1, fontWeight: 600, color: "var(--text)" }}>{n.nombre}</span>
             <Interruptor si={f.ven.includes(n.id)} onCambio={si => pon("ven", si ? [...f.ven, n.id] : f.ven.filter(x => x !== n.id))} /></div>)}
-        </div></Campo>
-      <Campo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        </div></Grupo>
+      <Grupo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 28, height: 28, borderRadius: "50%", background: c, cursor: "pointer",
-          border: f.color === c ? "3px solid #fff" : "2px solid transparent" }} />)}</div></Campo>
+          border: f.color === c ? "3px solid #fff" : "2px solid transparent" }} />)}</div></Grupo>
       <Campo etiqueta="Rol"><Selector value={f.rol} onChange={e => pon("rol", e.target.value)}><option value="miembro">Equipo: ve los negocios que le abras</option><option value="admin">Administrador: lo ve y lo cambia todo</option></Selector></Campo>
       <Campo etiqueta="Correo de Google (opcional)" ayuda="Si lo pones, también podrá entrar con ese Google."><Entrada type="email" value={f.email} onChange={e => pon("email", e.target.value)} autoCapitalize="none" /></Campo>
       {error && <Aviso tipo="error">{error}</Aviso>}
@@ -414,9 +492,9 @@ function FichaUsuario({ u, yo, datos, setDatos, aviso, onCambio, onCerrar }) {
         <Campo etiqueta="Nombre"><Entrada value={f.nombre} onChange={e => pon("nombre", e.target.value)} /></Campo>
         <Campo etiqueta="Usuario para entrar"><Entrada value={f.usuario} onChange={e => pon("usuario", sinAcentos(e.target.value))} autoCapitalize="none" autoCorrect="off" /></Campo>
       </div>
-      <Campo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <Grupo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 28, height: 28, borderRadius: "50%", background: c, cursor: "pointer",
-          border: f.color === c ? "3px solid #fff" : "2px solid transparent" }} />)}</div></Campo>
+          border: f.color === c ? "3px solid #fff" : "2px solid transparent" }} />)}</div></Grupo>
       {!soyYo && !esDueno && <>
         <Campo etiqueta="Rol"><Selector value={f.rol} onChange={e => pon("rol", e.target.value)}><option value="miembro">Equipo: ve los negocios que le abras</option><option value="admin">Administrador: lo ve y lo cambia todo</option></Selector></Campo>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>Puede entrar</span>
@@ -495,6 +573,10 @@ function Ajustes({ yo, admin, aviso, recargar, onSalir }) {
           <div style={{ display: "flex", gap: 8 }}><Boton tipo="amarillo" peque disabled={ocupado || nueva.length < 4 || (pideActual && !actual)} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar"}</Boton>
             <Boton peque tipo="nada" onClick={() => { setCambiar(false); setError(""); }}>Cancelar</Boton></div>
         </div>}
+    </Tarjeta>
+    <Tarjeta>
+      <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 6 }}>Mis grabaciones en el calendario del móvil</div>
+      <EnlaceCalendario aviso={aviso} />
     </Tarjeta>
     <Tarjeta>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>

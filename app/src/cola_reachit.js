@@ -235,8 +235,11 @@ async function unaVuelta() {
     if (r && r.ok && resultado && resultado.proyecto) { const pd = await subirProyecto(n, token2, c.id, resultado.proyecto); if (pd) resultado = { ...resultado, proyecto_drive: pd }; }
     // (4.48.0) y al RandomEditor del móvil: así se revisa y se le meten 2 cortes desde el móvil
     if (r && r.ok && resultado && resultado.proyecto) { try { (await import("./movil_pc")).publicarMontado(resultado.proyecto, n.id); } catch (e) {} }
+    // (MDM Studio 0.5) su vídeo de MDM Studio pasa solo a «Montado» (el elegido en la carpeta, o el de su mismo título)
+    let mdm = {};
+    if (r && r.ok) { try { const vm = await (await import("./mdm/studio_puente")).marcarMdm(n.id, otra, "montado"); if (vm) mdm = { mdm_video: vm.id, mdm_fase: vm.fase }; } catch (e) {} }
     await cambiarCarpeta(n.id, token2, c.id, r && r.ok
-      ? { estado: "montado", resultado, error: null, cola }
+      ? { estado: "montado", resultado, error: null, cola, ...mdm }
       : { estado: "error", error: (r && r.error) || (fin && fin.error) || "El montaje no acabó", cola });
     if (r && r.ok) { try { await cambiarEst(n.id, token2, { tipo: "tiempo", tiempo: { seg: Math.round((Date.now() - inicio) / 1000), clips: c.clips.length, equipo: yo } }); } catch (e) {} }
     anotar("cola: «" + c.nombre + "» " + (r && r.ok ? "montado" : "con error: " + ((r && r.error) || (fin && fin.error) || "el montaje no acabó")));
@@ -276,4 +279,6 @@ export function iniciarCola() {
   if (vuelta || !window.studioFS) return;
   vuelta = setInterval(darVuelta, 60000);
   setTimeout(darVuelta, 15000);                 // la primera vuelta al poco de abrir, no al minuto
+  // (MDM Studio 0.6) y las tandas de ideas de Claude de MDM (lunes y jueves)
+  import("./mdm/studio_puente").then(m => m.iniciarIdeasMdm()).catch(() => {});
 }
