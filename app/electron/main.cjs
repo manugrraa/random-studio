@@ -132,10 +132,15 @@ ipcMain.on("studio-clear", () => {
 // En modo silencioso (prompt=none) la ventana ni se muestra.
 ipcMain.handle("studio-oauth", (ev, url, redirect, opts) => new Promise((resolve) => {
   const silent = !!(opts && opts.silent);
+  // (4.98.0, 10-12) él: «MDM en el ordenador, al darle a entrar con Google, no se abre nada». Colgaba siempre de la ventana
+  // principal del Studio; si esa estaba minimizada o en la bandeja, Windows escondía también la de Google. Ahora cuelga
+  // de la ventana que la pide (MDM Studio, RandomFood, Cash, Fit…) y sale delante.
+  let padre = null; try { padre = BrowserWindow.fromWebContents(ev.sender); } catch (e) {}
+  if (!padre || padre.isDestroyed() || !padre.isVisible() || padre.isMinimized()) padre = null;
   let win = new BrowserWindow({
     width: 540, height: 680, icon: ICONO,
     show: false,
-    parent: mainWindow || undefined,
+    parent: padre || undefined,
     autoHideMenuBar: true,
     webPreferences: { nodeIntegration: false, contextIsolation: true }
   });
@@ -162,7 +167,7 @@ ipcMain.handle("studio-oauth", (ev, url, redirect, opts) => new Promise((resolve
   win.webContents.on("did-navigate", (e, u) => { check(u); });
   win.on("closed", () => finish(""));
   if (silent) setTimeout(() => finish(""), 12000);
-  else win.once("ready-to-show", () => { try { win.show(); } catch (e) {} });
+  else win.once("ready-to-show", () => { try { win.show(); win.focus(); } catch (e) {} });
   win.loadURL(url).catch(() => finish(""));
 }));
 

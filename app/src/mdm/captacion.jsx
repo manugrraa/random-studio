@@ -186,7 +186,11 @@ function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
   };
   const aqui = () => { if (!navigator.geolocation || !mapa.current) return;
     navigator.geolocation.getCurrentPosition((p) => mapa.current.setView([p.coords.latitude, p.coords.longitude], 14), () => aviso("No se pudo saber dónde estás"), { timeout: 15000, maximumAge: 60000 }); };
-  const guardar = async (x, estado) => {
+  const [detalles, setDetalles] = React.useState({});
+  const guardar = async (x0, estado) => {
+    // (0.7.4) si ya se sabe su teléfono o su web por lo público, se guardan con él
+    const d = detalles[x0.osm], red = d && d.redes && (d.redes.instagram || d.redes.facebook || d.redes.tiktok);
+    const x = d ? { ...x0, telefono: x0.telefono || (d.telefonos || [])[0] || "", web: x0.web || d.web || red || "" } : x0;
     try { const r = await api("prospecto_guardar", { ...x, estado, lleva: yo.id }); setLista(r.prospectos); aviso(r.ya ? "Ya estaba en captación" : x.nombre + ": " + estadoDe(estado).n.toLowerCase()); setElegido({ guardado: r.prospecto.id }); }
     catch (e) { aviso(e.message); }
   };
@@ -219,21 +223,84 @@ function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
       </div>
       {msg && !res && !gua && <div style={{ position: "absolute", left: 8, right: 8, bottom: 8, zIndex: 600, padding: "9px 12px", borderRadius: 12, background: "rgba(14,14,17,.95)", border: "1px solid var(--border)", fontSize: 13, color: "var(--text-2)", lineHeight: 1.4 }}>{msg}</div>}
       {res && <Hoja onCerrar={() => setElegido(null)} titulo={res.nombre} sub={[res.direccion, res.ciudad].filter(Boolean).join(", ") || nombreTipo(res.tipo)}>
-        {(res.telefono || res.web) && <div style={{ fontSize: 13, color: "var(--text-2)" }}>{[res.telefono, res.web && res.web.replace(/^https?:\/\//, "").replace(/\/$/, "")].filter(Boolean).join(" · ")}</div>}
         <div style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 700 }}>Guardar en captación como:</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {ESTADOS.filter(e => e.id !== "cerrado").map(e => <button key={e.id} onClick={() => guardar(res, e.id)} style={{ padding: "7px 11px", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
             background: e.c + "1F", color: e.c, border: "1px solid " + e.c + "55" }}>{e.n}</button>)}
         </div>
+        <InfoPublica lugar={res} compacto onDetalle={(d) => setDetalles(x => ({ ...x, [res.osm]: d }))} />
       </Hoja>}
       {gua && <Hoja onCerrar={() => setElegido(null)} titulo={gua.nombre} sub={[gua.direccion, gua.ciudad].filter(Boolean).join(", ")} color={estadoDe(gua.estado).c}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <EstadoChip id={gua.estado} />{gua.proximo_fecha && <span style={{ fontSize: 12.5, color: vencido(gua) ? ROJO : "var(--text-2)" }}>{fechaBonita(gua.proximo_fecha)}{gua.proximo_paso ? ": " + gua.proximo_paso : ""}</span>}</div>
         <Boton peque onClick={() => onAbrir(gua.id)} icono="der">Abrir ficha</Boton>
+        <InfoPublica lugar={gua} compacto />
       </Hoja>}
     </div>
   </div>;
 }
+/* ---------------------------------------------------------------- (0.7.4) lo público del negocio
+ * Él: «debe haber más información de la empresa que hayamos seleccionado… que salgan los enlaces de su perfil, de su cuenta,
+ * su página web, que salga todo lo que tenga en público». El servidor junta OpenStreetMap y su propia web (osm_detalle);
+ * aquí se enseña con enlaces que se tocan y, siempre, los atajos para buscarlo en Google, Maps, Instagram y TikTok. */
+const DIAS_OSM = { Mo: "L", Tu: "M", We: "X", Th: "J", Fr: "V", Sa: "S", Su: "D", PH: "festivos" };
+const horarioBonito = (h) => String(h || "").replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, d => DIAS_OSM[d]).replace(/\boff\b/g, "cerrado").replace(/;\s*/g, " · ").replace(/,/g, ", ");
+const REDES_VER = [["instagram", "Instagram"], ["tiktok", "TikTok"], ["facebook", "Facebook"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["x", "X"]];
+const cacheDetalle = new Map();
+function Enlace({ href, icono, children, c }) {
+  return <a href={href} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 36, padding: "6px 11px", borderRadius: 999, textDecoration: "none",
+    fontSize: 13, fontWeight: 700, color: c || "var(--text)", background: "rgba(255,255,255,.05)", border: "1px solid var(--border)", whiteSpace: "nowrap" }}><Ic n={icono} tam={15} />{children}</a>;
+}
+export function InfoPublica({ lugar, compacto, onDetalle, onUsar, ficha }) {
+  const clave = lugar.osm || lugar.web || "";
+  const [d, setD] = React.useState(() => cacheDetalle.get(clave)), [cargando, setCargando] = React.useState(false);
+  React.useEffect(() => {
+    let vivo = true;
+    if (!clave) { setD(null); return; }
+    if (cacheDetalle.has(clave)) { const x = cacheDetalle.get(clave); setD(x); onDetalle && onDetalle(x); return; }
+    setD(undefined); setCargando(true);
+    api("osm_detalle", { osm: lugar.osm || "", web: lugar.web || "" }).then(r => { cacheDetalle.set(clave, r.detalle); if (vivo) { setD(r.detalle); onDetalle && onDetalle(r.detalle); } })
+      .catch(() => { if (vivo) setD(null); }).finally(() => vivo && setCargando(false));
+    return () => { vivo = false; };
+  }, [clave]);
+  const q = [lugar.nombre, lugar.ciudad].filter(Boolean).join(" ");
+  const buscar = <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+    <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".04em" }}>Buscarlo en</div>
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      <Enlace href={"https://www.google.com/search?q=" + encodeURIComponent(q)} icono="buscar">Google</Enlace>
+      <Enlace href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([lugar.nombre, lugar.direccion, lugar.ciudad].filter(Boolean).join(", "))} icono="pin">Maps y reseñas</Enlace>
+      <Enlace href={"https://www.google.com/search?q=" + encodeURIComponent("site:instagram.com " + q)} icono="instagram">Instagram</Enlace>
+      <Enlace href={"https://www.tiktok.com/search?q=" + encodeURIComponent(q)} icono="tiktok">TikTok</Enlace>
+    </div></div>;
+  const det = d || {}, redes = REDES_VER.filter(([k]) => det.redes && det.redes[k]);
+  const tels = det.telefonos || [], correos = det.correos || [];
+  const hay = d && (det.web || redes.length || tels.length || correos.length || det.horario || det.descripcion || det.whatsapp);
+  const faltan = onUsar && d && ((!lugar.telefono && tels[0]) || (!lugar.web && (det.web || redes.length)));
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10, ...(ficha ? { padding: 12, borderRadius: 12, border: "1px solid var(--border)", background: "rgba(255,255,255,.02)" } : {}) }}>
+    {ficha && <div style={{ fontWeight: 800, fontSize: 14 }}>Lo que tiene en público</div>}
+    {cargando && <div style={{ fontSize: 13, color: "var(--text-3)" }}>Buscando su web, sus redes y sus teléfonos…</div>}
+    {!cargando && d !== undefined && !hay && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{clave ? "No hay nada público guardado de este negocio: búscalo abajo." : "Sin datos del mapa: búscalo abajo."}</div>}
+    {hay && <>
+      {!compacto && det.imagen && <img src={det.imagen} alt="" loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.style.display = "none"; }}
+        style={{ width: "100%", maxHeight: 170, objectFit: "cover", borderRadius: 10, border: "1px solid var(--border)", display: "block" }} />}
+      {(det.web || redes.length || det.whatsapp) && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {det.web && <Enlace href={det.web} icono="globo" c={AMARILLO}>{det.web.replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*$/, "")}</Enlace>}
+        {redes.map(([k, n]) => <Enlace key={k} href={det.redes[k]} icono={k === "x" ? "x" : k}>{n}</Enlace>)}
+        {det.whatsapp && <Enlace href={"https://wa.me/" + det.whatsapp} icono="whatsapp" c="#22C55E">WhatsApp</Enlace>}
+      </div>}
+      {(tels.length > 0 || correos.length > 0) && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {tels.map(t => <Enlace key={t} href={"tel:" + t.replace(/[^\d+]/g, "")} icono="telefono">{t}</Enlace>)}
+        {correos.map(c => <Enlace key={c} href={"mailto:" + c} icono="correo">{c}</Enlace>)}
+      </div>}
+      {det.horario && <div style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, color: "var(--text-2)", lineHeight: 1.45 }}><span style={{ color: "var(--text-3)", marginTop: 1 }}><Ic n="reloj" tam={15} /></span>{horarioBonito(det.horario)}</div>}
+      {det.descripcion && <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.45, ...(compacto ? { display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" } : {}) }}>{det.descripcion}</div>}
+      {faltan && <div><Boton peque icono="check" onClick={() => onUsar({ telefono: lugar.telefono || tels[0] || "", web: lugar.web || det.web || (redes[0] && det.redes[redes[0][0]]) || "" })}>Pasar teléfono y web a la ficha</Boton></div>}
+      {!compacto && det.fuentes && det.fuentes.length > 0 && <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Sacado de {det.fuentes.join(" y ")}.</div>}
+    </>}
+    {buscar}
+  </div>;
+}
+
 function Hoja({ titulo, sub, color = AMARILLO, onCerrar, children }) {
   return <div style={{ position: "absolute", left: 8, right: 8, bottom: 8, zIndex: 650, padding: 12, borderRadius: 14, background: "rgba(14,14,17,.97)", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 9, maxHeight: "60%", overflowY: "auto" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -368,6 +435,7 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
         {maps && <a href={maps} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="pin">Cómo llegar</Boton></a>}
         {web && <a href={web} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="mapa">Web</Boton></a>}
       </div>}
+      <InfoPublica lugar={{ ...p, telefono: f.telefono, web: p.web }} ficha onUsar={(c) => { setF(x => ({ ...x, telefono: x.telefono || c.telefono, web: x.web || c.web })); aviso("Pasado a la ficha: falta darle a Guardar"); }} />
       {negocio ? <Aviso tipo="ok">Ya es cliente: {negocio.nombre} (en Negocios).</Aviso>
         : admin && ["reunion", "propuesta", "cerrado"].includes(f.estado) && <div><Boton peque icono="check" onClick={() => setCliente({ nicho: datos.nichos[0] ? datos.nichos[0].id : "", dias: [] })}>Pasar a cliente</Boton></div>}
       {cliente && <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 12, borderRadius: 12, border: "1px solid rgba(34,197,94,.35)", background: "rgba(34,197,94,.06)" }}>

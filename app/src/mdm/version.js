@@ -4,6 +4,7 @@
  * MDM Studio se suma aquí (la más nueva arriba). `studio` = la versión del Studio con la que salió.
  * Plan y fases: manuales/mdmstudio.md. */
 export const HISTORIAL = [
+  { v: "0.7.4", studio: "4.98.0", fecha: "10-12", que: "Captación: al tocar un negocio en el mapa y en su ficha sale todo lo que tiene en público (web, Instagram, TikTok, Facebook, YouTube, WhatsApp, teléfonos, correo, horario y descripción), con atajos para buscarlo en Google, Maps, Instagram y TikTok; al guardarlo se queda con su teléfono y su web. En el PC, «Entrar con Google» ya abre la ventana de Google" },
   { v: "0.7.3", studio: "4.97.0", fecha: "10-12", que: "Las fases de cada vídeo, como lista: lo hecho tachado con su check y la fase en la que va resaltada. En Vídeos, «Quitar»: salen los vídeos del plan con las ideas ya marcadas y se desmarcan los que se quedan (las ideas vuelven al carrete; lo grabado o montado pasa a «Sin día de subida»). «Rellenar huecos» pregunta antes de rellenar" },
   { v: "0.7.2", studio: "4.96.0", fecha: "10-12", que: "Móvil: en el iPhone los campos de fecha y hora (como «Día de subida» en «Vídeo para subir») se salían por la derecha; ahora miden lo mismo que los demás. Botones + y − del mapa más grandes para el dedo" },
   { v: "0.8.0", studio: "4.96.0", fecha: "10-12", que: "Ordenar los negocios: en Negocios, «Ordenar» y arrastrarlos (con el dedo o el ratón) para poner cada uno donde quieras. El orden se guarda en la nube y es el mismo en toda la app y en los perfiles del Studio" },
