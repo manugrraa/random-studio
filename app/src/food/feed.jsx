@@ -35,7 +35,19 @@ const CSS_FEED = `
 .rfo-rueda-t{position:absolute;left:0;right:0;bottom:0;font-size:23px;line-height:1.15;color:#fff;transform-origin:left bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;will-change:transform,opacity,filter;text-shadow:0 1px 8px rgba(0,0,0,.55)}
 `;
 
-export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil, onGrupo, onPonerNota, esAdmin }) {
+/** (Food 0.18.0) Él: «a la gente que no sigas y te salgan en para ti, al lado del nombre tiene que salir seguir… que tú
+ *  le das a seguir y automáticamente lo sigas». Con una cuenta privada queda «Pedido» hasta que acepte. */
+function SeguirRapido({ uid, estado, onSeguido }) {
+  const [ocupado, setOcupado] = React.useState(false), [antes] = React.useState(estado);
+  if (antes === "si") return null;   // ya lo seguía al cargar: no sale nada
+  const seguir = async (e) => { e.stopPropagation(); if (estado !== "no" || ocupado) return; setOcupado(true);
+    try { const r = await api("seguir", { id: uid, si: true }); onSeguido && onSeguido(uid, r.estado || "si"); } catch (x) { window.alert(x.message); } setOcupado(false); };
+  const hecho = estado !== "no";
+  return <button type="button" onClick={seguir} disabled={ocupado} style={{ flex: "none", padding: "2px 2px 2px 6px", fontSize: 13, fontWeight: 800, color: hecho ? "var(--text-3)" : ROJO, cursor: hecho ? "default" : "pointer", opacity: ocupado ? .5 : 1 }}>
+    {estado === "si" ? "Siguiendo" : estado === "pendiente" ? "Pedido" : "Seguir"}</button>;
+}
+
+export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil, onGrupo, onPonerNota, esAdmin, sigoA, onSeguido }) {
   const u = us[c.usuario_id];
   const g = c.grupo_id ? ((grupos || []).find(x => x.id === c.grupo_id) || (gruposInfo || {})[c.grupo_id] || { id: c.grupo_id, nombre: "Un grupo" }) : null;
   const [like, setLike] = useState({ si: !!c.megusta, n: c.likes });
@@ -58,6 +70,7 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
   const r1 = c.notas.length === 1 ? repetirDe(c.notas[0].repetir) : null;
   const estado = c.usuario_id === yo.id ? (c.moderacion && c.moderacion !== "ok" ? "En revisión: el filtro de fotos la ha parado y la mira un administrador" : c.aprobada === false ? "Esperando a que un administrador del grupo la apruebe" : c.archivada ? "Archivada: solo la ves tú" : null) : (c.aprobada === false ? "Por aprobar: decide un administrador del grupo" : null);
   const fotos = c.fotos || [];
+  const puedoSeguir = !!sigoA && !!u && c.usuario_id !== yo.id;
   // (4.76.0) plato combinado: la portada y luego la foto de cada comida (la misma foto puede salir más de una vez)
   const partes = partesDe(c), vista = fotosVista(c), pista = useRef(null);
   const enVista = vista[Math.min(foto, vista.length - 1)] || vista[0];
@@ -72,9 +85,10 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
       <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}>
         {g ? <>
           <b role="button" onClick={() => onGrupo && onGrupo(g.id)} style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer" }}>{g.nombre}</b>
-          <span style={{ fontSize: 12, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>subido por <Arroba u={u} onPerfil={onPerfil} tam={12} color="var(--text-2)" /> · {fechaCorta(c.fecha)}</span>
+          <span style={{ fontSize: 12, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>subido por <Arroba u={u} onPerfil={onPerfil} tam={12} color="var(--text-2)" />{puedoSeguir && <SeguirRapido uid={c.usuario_id} estado={sigoA(c.usuario_id)} onSeguido={onSeguido} />} · {fechaCorta(c.fecha)}</span>
         </> : <>
-          <span role="button" onClick={() => onPerfil(c.usuario_id)} style={{ cursor: "pointer", minWidth: 0, display: "flex" }}><Nombre u={u} tam={14} /></span>
+          <span style={{ minWidth: 0, display: "flex", alignItems: "center" }}><span role="button" onClick={() => onPerfil(c.usuario_id)} style={{ cursor: "pointer", minWidth: 0, display: "flex" }}><Nombre u={u} tam={14} /></span>
+            {puedoSeguir && <><span style={{ color: "var(--text-3)", padding: "0 0 0 5px" }}>·</span><SeguirRapido uid={c.usuario_id} estado={sigoA(c.usuario_id)} onSeguido={onSeguido} /></>}</span>
           <span style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u && u.usuario ? "@" + u.usuario + " · " : ""}{fechaCorta(c.fecha)}</span>
         </>}
         {/* (4.76.0) Él: «las ubicaciones… debajo del nombre de usuario… y que se pueda pinchar». Abre el mapa. */}
