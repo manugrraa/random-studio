@@ -47,13 +47,14 @@ const PERMISOS_BASE = { publicar: "todos", invitar: "todos", aceptar: "admins", 
 function resolver(db, yo, accion, b) {
   if (!db.usuarios[yo]) db.usuarios[yo] = { id: yo, estado: "pendiente", usuario: null, nombre: null, avatar: null };
   const u = db.usuarios[yo];
-  for (const k of ["solicitudes", "avisos", "seguidores", "bloqueos", "ideas", "comLikes", "reportes"]) if (!db[k]) db[k] = [];
+  for (const k of ["solicitudes", "avisos", "seguidores", "bloqueos", "ideas", "comLikes", "reportes", "guardados", "carpetas", "carpetaItems", "vistas"]) if (!db[k]) db[k] = [];
   // (9-12) bases viejas: publico/solicitudes → visible/acceso
   db.grupos.forEach(g => { if (!g.visible) { g.visible = g.publico ? "publico" : "privado"; g.acceso = g.publico ? "abierto" : g.solicitudes === false ? "invitacion" : "solicitud"; } if (!g.permisos) g.permisos = {}; });
   db.miembros.forEach(m => { if (!m.rol) m.rol = db.grupos.some(g => g.id === m.grupo_id && g.creado_por === m.usuario_id) ? "admin" : "miembro"; });
   db.comidas.forEach(c => { if (c.archivada == null) { c.archivada = c.visibilidad === "yo"; c.aprobada = true; c.moderacion = "ok"; } });
   const err = (m) => { throw Object.assign(new Error(m), { codigo: 400 }); };
-  const esAdminApp = yo === "dueno" || !!u.admin;
+  const esAdminCuenta = yo === "dueno" || !!u.admin;
+  const esAdminApp = esAdminCuenta && b.modo_admin === true;   // (4.79.0) los poderes solo con el modo admin puesto
   const miembrosDe = (gid) => db.miembros.filter(m => m.grupo_id === gid).map(m => m.usuario_id);
   const conM = (g) => ({ ...g, permisos: { ...PERMISOS_BASE, ...(g.permisos || {}) }, miembros: miembrosDe(g.id), admins: db.miembros.filter(m => m.grupo_id === g.id && (m.rol === "admin" || m.usuario_id === g.creado_por)).map(m => m.usuario_id) });
   const misGrupos = () => db.grupos.filter(g => miembrosDe(g.id).includes(yo)).map(conM);
@@ -66,6 +67,7 @@ function resolver(db, yo, accion, b) {
   const publicada = (c) => !c.archivada && c.aprobada !== false && c.moderacion === "ok";
   const puedeVer = (c) => {
     if (c.usuario_id === yo) return true;
+    if (esAdminApp) return true;
     if (bloq(c.usuario_id)) return false;
     if (c.moderacion !== "ok") return esAdminApp;
     if (c.archivada) return false;
@@ -83,7 +85,34 @@ function resolver(db, yo, accion, b) {
     const cerrados = !!c.sin_comentarios || quien === "nadie";
     const puedo = c.usuario_id === yo || (!cerrados && (quien !== "seguidores" || !!(rel(yo, c.usuario_id) || {}).aceptado));
     return { ...c, ...(c.hecho_por_ok || c.usuario_id === yo || c.hecho_por_id === yo ? {} : { hecho_por_id: null }), mia, me_toca: toca, a_ciegas: ciegas, puntuadores: q, han_puntuado: notas.map(n => n.usuario_id), nota_media: ciegas ? null : c.nota_media, notas: ciegas ? [] : notas, partes_media: pt && !ciegas ? mediasPartes(notas, c.tipo, pt) : null,
-      likes: aj.ocultar_likes && c.usuario_id !== yo ? null : l.length, megusta: l.some(x => x.usuario_id === yo), comentarios: db.comentarios.filter(x => x.comida_id === c.id).length, comentarios_cerrados: cerrados, puedo_comentar: puedo }; });
+      likes: aj.ocultar_likes && c.usuario_id !== yo ? null : l.length, megusta: l.some(x => x.usuario_id === yo), comentarios: db.comentarios.filter(x => x.comida_id === c.id).length, comentarios_cerrados: cerrados, puedo_comentar: puedo, guardada: db.guardados.some(x => x.usuario_id === yo && x.comida_id === c.id) }; });
+  // (4.79.0) «Para ti»: la misma cuenta que el servidor (afinidad, calidad, interés, frescura, cercanía; lo visto baja)
+  const paraTi = (cs) => {
+    const gusto = {}, cid = (id) => db.comidas.find(x => x.id === id);
+    const sumar = (id, w) => { const c = cid(id); if (!c) return; (c.etiquetas || []).forEach(t => { gusto["#" + t] = (gusto["#" + t] || 0) + w; }); gusto["tipo:" + c.tipo] = (gusto["tipo:" + c.tipo] || 0) + w * .4; if (c.usuario_id !== yo) gusto["u:" + c.usuario_id] = (gusto["u:" + c.usuario_id] || 0) + w * .5; };
+    db.comidas.filter(c => c.usuario_id === yo).forEach(c => sumar(c.id, 1));
+    db.notas.filter(n => n.usuario_id === yo).forEach(n => sumar(n.comida_id, n.nota >= 8 ? 2 : n.nota < 5 ? -1 : .5));
+    db.likes.filter(l => l.usuario_id === yo).forEach(l => sumar(l.comida_id, 3));
+    db.guardados.filter(x => x.usuario_id === yo).forEach(x => sumar(x.comida_id, 4));
+    const vistas = Object.fromEntries(db.vistas.filter(x => x.usuario_id === yo).map(x => [x.comida_id, x.veces]));
+    Object.entries(vistas).forEach(([id, v]) => sumar(id, v > 1 ? 2 : 1));
+    const maxG = Math.max(1, ...Object.values(gusto)), g = (k) => Math.max(0, gusto[k] || 0) / maxG;
+    const misG = misGrupos().map(x => x.id), sigo = db.seguidores.filter(x => x.seguidor_id === yo && x.aceptado).map(x => x.seguido_id);
+    const pts = cs.filter(c => c.usuario_id !== yo && publicada(c)).map(c => { const tags = c.etiquetas || [];
+      const af = Math.min(1, tags.reduce((s, t) => s + g("#" + t), 0) / Math.max(1, Math.sqrt(tags.length)) + g("tipo:" + c.tipo) * .3 + g("u:" + c.usuario_id) * .3);
+      const n = c.n_notas || 0, m = c.nota_media == null ? null : Number(c.nota_media), cal = m == null ? .5 : ((m * n + 14) / (n + 2)) / 10;
+      const interes = Math.min(1, Math.log1p((c.likes || 0) + 2 * (c.comentarios || 0) + 3 * db.guardados.filter(x => x.comida_id === c.id).length) / Math.log(30));
+      const fres = Math.pow(.5, Math.max(0, (Date.now() - Date.parse(c.creado || c.fecha)) / 86400000) / 4);
+      const cerca = sigo.includes(c.usuario_id) ? 1 : c.grupo_id && misG.includes(c.grupo_id) ? .8 : 0;
+      let p = .4 * af + .2 * cal + .15 * interes + .15 * fres + .1 * cerca; if (vistas[c.id]) p *= .65;
+      return { id: c.id, u: c.usuario_id, p, af, otro: .5 * cal + .25 * interes + .25 * fres }; }).sort((a, b) => b.p - a.p);
+    const sale = [], q = [...pts];
+    while (q.length) { let i = -1;
+      if ((sale.length + 1) % 6 === 0) { let mejor = -1; q.forEach((x, k) => { if (x.af < .15 && x.otro > mejor) { mejor = x.otro; i = k; } }); }
+      if (i < 0) { const ult = sale.slice(-2).map(x => x.u); i = q.findIndex(x => !(ult.length === 2 && ult[0] === x.u && ult[1] === x.u)); if (i < 0) i = 0; }
+      sale.push(q.splice(i, 1)[0]); }
+    return sale.map(x => x.id);
+  };
   const CAT = { like: "likes", comentario: "comentarios", respuesta: "comentarios", seguidor: "seguidores", deja_seguir: "seguidores", solicitud_seguir: "seguidores", seguir_aceptado: "seguidores", comida_seguido: "subidas", comida_grupo: "notas", recordatorio: "notas", unido: "grupos", aceptado: "grupos", admin_grupo: "grupos", aprobada: "grupos", no_aprobada: "grupos", hecho_por_si: "etiquetas", hecho_por_no: "etiquetas" };
   const avisar = (para, a) => [...new Set(para)].filter(x => x && x !== a.de_id && !(a.de_id && db.bloqueos.some(k => (k.usuario_id === x && k.bloqueado_id === a.de_id) || (k.usuario_id === a.de_id && k.bloqueado_id === x))))
     .filter(x => !(CAT[a.tipo] && (((db.usuarios[x] || {}).ajustes || {}).avisos || {})[CAT[a.tipo]] === false))
@@ -109,15 +138,17 @@ function resolver(db, yo, accion, b) {
   const usuarios = (ids) => Object.fromEntries([...new Set(ids)].filter(i => db.usuarios[i]).map(i => [i, db.usuarios[i]]));
   const gInfo = (ids) => Object.fromEntries([...new Set(ids.filter(Boolean))].map(id => db.grupos.find(g => g.id === id)).filter(Boolean).map(g => [g.id, { id: g.id, nombre: g.nombre, color: g.color, icono: g.icono, visible: g.visible, miembros: miembrosDe(g.id).slice(0, 3) }]));
   switch (accion) {
-    case "yo": return { usuario: u, admin: esAdminApp, dueno: yo === "dueno", ajustes: u.ajustes || {} };
+    case "yo": return { usuario: u, admin: esAdminCuenta, dueno: yo === "dueno", ajustes: u.ajustes || {} };
     case "fijar": { const ids = [...new Set(b.ids || [])]; if (ids.length > 3) err("Se pueden fijar 3 como mucho: quita una primero");
       if (ids.some(x => { const c = db.comidas.find(y => y.id === x); return !c || c.usuario_id !== yo || c.archivada; })) err("Solo puedes fijar publicaciones tuyas (y sin archivar)");
       u.fijadas = ids; return { usuario: u }; }
     case "perfil_guardar": {
+      let obj = u;
+      if (b.de && b.de !== yo) { if (!esAdminApp) err("Solo los administradores"); obj = db.usuarios[b.de]; if (!obj) err("No existe"); if ((obj.admin || obj.id === "dueno") && yo !== "dueno") err("A otro administrador solo lo puede cambiar Manu"); }
       if (/https?:\/\/|www\./i.test(b.bio || "")) err("En la descripción no se pueden poner enlaces: usa «Enlaces»");
       const en = (b.enlaces || []).slice(0, 6).map(e => ({ tipo: e.tipo, valor: String(e.valor).replace(/^@/, "").trim() }));
       for (const e of en) if (e.tipo === "web" && !/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}/i.test(e.valor)) err("La web tiene que empezar por https://");
-      Object.assign(u, Object.fromEntries(Object.entries({ usuario: b.usuario, nombre: b.nombre, bio: b.bio, avatar: b.avatar, enlaces: b.enlaces ? en : undefined }).filter(([, v]) => v !== undefined))); return { usuario: u }; }
+      Object.assign(obj, Object.fromEntries(Object.entries({ usuario: b.usuario, nombre: b.nombre, bio: b.bio, avatar: b.avatar, enlaces: b.enlaces ? en : undefined }).filter(([, v]) => v !== undefined))); return { usuario: obj }; }
     case "ajustes": return { privado: !!u.privado, ajustes: u.ajustes || {}, enlaces: u.enlaces || [], bloqueados: db.bloqueos.filter(x => x.usuario_id === yo).map(x => db.usuarios[x.bloqueado_id]).filter(Boolean) };
     case "ajustes_guardar": {
       if (b.ajustes) { const a = u.ajustes || {}; u.ajustes = { ...a, ...b.ajustes, avisos: { ...(a.avisos || {}), ...(b.ajustes.avisos || {}) } }; }
@@ -160,11 +191,11 @@ function resolver(db, yo, accion, b) {
       return {}; }
     case "grupo_meter": case "grupo_invitar": { const g = db.grupos.find(x => x.id === b.id); if (!puede(g, "invitar")) err("En este grupo solo invitan los administradores"); invitar(g, [b.usuario_id]); return { invitado: true }; }
     case "grupo_rol": { const g = db.grupos.find(x => x.id === b.id); if (!(esAdminApp || esAdminG(g, yo))) err("Solo los administradores");
-      if (b.usuario_id === g.creado_por) err("Al creador no se le puede quitar la corona");
+      if (b.usuario_id === g.creado_por && !esAdminApp) err("Al creador no se le puede quitar la corona");
       const m = db.miembros.find(x => x.grupo_id === g.id && x.usuario_id === b.usuario_id); if (!m) err("No está en el grupo");
       m.rol = b.admin ? "admin" : "miembro"; if (b.admin) avisar([b.usuario_id], { tipo: "admin_grupo", de_id: yo, grupo_id: g.id, texto: g.nombre }); return {}; }
     case "grupo_sacar": { const g = db.grupos.find(x => x.id === b.id); if (!g) err("Ese grupo ya no existe");
-      if (b.usuario_id !== yo) { if (!(esAdminApp || esAdminG(g, yo))) err("Solo los administradores pueden sacar a alguien"); if (b.usuario_id === g.creado_por) err("Al creador no se le puede echar"); }
+      if (b.usuario_id !== yo) { if (!(esAdminApp || esAdminG(g, yo))) err("Solo los administradores pueden sacar a alguien"); if (b.usuario_id === g.creado_por && !esAdminApp) err("Al creador no se le puede echar"); }
       db.miembros = db.miembros.filter(m => !(m.grupo_id === b.id && m.usuario_id === b.usuario_id));
       if (b.usuario_id === g.creado_por) { const resto = db.miembros.filter(m => m.grupo_id === g.id); const n = resto.find(m => m.rol === "admin") || resto[0];
         if (n) { g.creado_por = n.usuario_id; n.rol = "admin"; } else db.grupos = db.grupos.filter(x => x.id !== g.id); }
@@ -216,24 +247,26 @@ function resolver(db, yo, accion, b) {
       const cs = db.comidas.filter(ver).sort((a, c) => (a.fecha + a.creado < c.fecha + c.creado ? 1 : -1));
       if (accion === "perfil_de") { const p = db.usuarios[b.id]; if (!p || (bloq(b.id) && !yoBloqueo(b.id))) err("No existe");
         const soyYo = b.id === yo, r = rel(yo, b.id), suya = rel(b.id, yo), yoLo = yoBloqueo(b.id);
-        const cerrado = !soyYo && (yoLo || (p.privado && !(r && r.aceptado)));
+        const cerrado = !soyYo && !esAdminApp && (yoLo || (p.privado && !(r && r.aceptado)));
         // (4.72.0) cerrada: solo lo que ha subido a los grupos que compartimos
-        const gids = gs.map(g => g.id), deja = (c) => !yoLo && (!cerrado || (!!c.grupo_id && gids.includes(c.grupo_id)));
+        const gids = gs.map(g => g.id), deja = (c) => esAdminApp || (!yoLo && (!cerrado || (!!c.grupo_id && gids.includes(c.grupo_id))));
         const mias = vestir(cs.filter(c => c.usuario_id === b.id && (soyYo || publicada(c)) && deja(c)));
         const hechas = vestir(cs.filter(c => c.hecho_por_id === b.id && c.hecho_por_ok && publicada(c) && deja(c)));
         return { comidas: mias, hechas, grupos: gs, usuarios: usuarios([...mias.flatMap(c => [...c.puntuadores, c.hecho_por_id]), ...hechas.map(c => c.usuario_id), ...gs.flatMap(g => g.miembros), yo]), perfil: p, cerrado, bloqueado: yoLo,
           n_subidas: db.comidas.filter(c => c.usuario_id === b.id && publicada(c)).length, seguidores: db.seguidores.filter(x => x.aceptado && x.seguido_id === b.id).length, siguiendo: db.seguidores.filter(x => x.aceptado && x.seguidor_id === b.id).length,
           estado: r ? (r.aceptado ? "si" : "pendiente") : "no", avisos_activos: !!(r && r.avisar), te_sigue: !!(suya && suya.aceptado), grupos_info: gInfo(mias.map(c => c.grupo_id)) }; }
       const v = vestir(cs), ss = pendientes(gs), gi = gInfo(v.map(c => c.grupo_id));
-      return { comidas: v, grupos: gs, usuarios: usuarios([...v.flatMap(c => [c.usuario_id, ...c.puntuadores, c.hecho_por_id]), ...gs.flatMap(g => g.miembros), yo, ...ss.flatMap(s => [s.usuario_id, s.de_id]), ...Object.values(gi).flatMap(g => g.miembros)]),
+      const para_ti = paraTi(v);
+      return { comidas: v, para_ti, grupos: gs, usuarios: usuarios([...v.flatMap(c => [c.usuario_id, ...c.puntuadores, c.hecho_por_id]), ...gs.flatMap(g => g.miembros), yo, ...ss.flatMap(s => [s.usuario_id, s.de_id]), ...Object.values(gi).flatMap(g => g.miembros)]),
         solicitudes: ss, sin_leer: db.avisos.filter(a => a.usuario_id === yo && !a.leido).length, etiquetas_pendientes: db.comidas.filter(c => c.hecho_por_id === yo && !c.hecho_por_ok && c.usuario_id !== yo).length,
         seguir_pendientes: db.seguidores.filter(x => x.seguido_id === yo && !x.aceptado).length, por_aprobar: v.filter(c => c.aprobada === false && c.usuario_id !== yo).length,
         sigo: db.seguidores.filter(x => x.seguidor_id === yo && x.aceptado).map(x => x.seguido_id), grupos_info: gi, privado: !!u.privado };
     }
-    case "comida": { const c = db.comidas.find(x => x.id === b.id); if (!c || !puedeVer(c)) err("No existe o no la puedes ver"); const [v] = vestir([c]); const cms = db.comentarios.filter(x => x.comida_id === c.id && !bloq(x.usuario_id));
+    case "comida": { const c = db.comidas.find(x => x.id === b.id); if (!c || !puedeVer(c)) err("No existe o no la puedes ver");
+      if (c.usuario_id !== yo) { const vv = db.vistas.find(x => x.usuario_id === yo && x.comida_id === c.id); if (vv) vv.veces++; else db.vistas.push({ usuario_id: yo, comida_id: c.id, veces: 1 }); } const [v] = vestir([c]); const cms = db.comentarios.filter(x => x.comida_id === c.id && !bloq(x.usuario_id));
       const cl = db.comLikes;
       return { comida: v, comentarios: cms.map(x => ({ ...x, likes: cl.filter(l => l.cid === x.id).length, megusta: cl.some(l => l.cid === x.id && l.usuario_id === yo) })), usuarios: usuarios([...v.puntuadores, ...cms.map(x => x.usuario_id), v.usuario_id, v.hecho_por_id]), grupos_info: gInfo([c.grupo_id]) }; }
-    case "comida_archivar": { const c = db.comidas.find(x => x.id === b.id); if (!c || c.usuario_id !== yo) err("Solo quien la subió puede archivarla"); c.archivada = !!b.si; return { archivada: !!b.si }; }
+    case "comida_archivar": { const c = db.comidas.find(x => x.id === b.id); if (!c || (c.usuario_id !== yo && !esAdminApp)) err("Solo quien la subió puede archivarla"); c.archivada = !!b.si; return { archivada: !!b.si }; }
     case "comida_guardar": {
       if (!b.fotos || !b.fotos.length) err("Falta la foto");
       // (4.76.0) plato combinado: 2 o más comidas con nombre; su foto tiene que ser una de las del plato
@@ -243,18 +276,20 @@ function resolver(db, yo, accion, b) {
       const h = b.hecho_por && b.tipo === "casa" ? b.hecho_por : null, vieja = (b.id && db.comidas.find(x => x.id === b.id)) || {}, antes = vieja.hecho_por_id;
       const hpId = h && h.id ? h.id : null;
       const hechoPor = b.hecho_por === undefined ? {} : { hecho_por_id: hpId, hecho_por_nombre: h && !h.id ? h.nombre : null, hecho_por_ok: !!hpId && (hpId === yo || (hpId === antes && !!vieja.hecho_por_ok)) };
-      const g = b.grupo_id && db.grupos.find(x => x.id === b.grupo_id);
-      if (g && !miembrosDe(g.id).includes(yo)) err("No estás en ese grupo");
-      if (g && permDe(g).publicar === "admins" && !esAdminG(g, yo)) err("En este grupo solo publican los administradores");
-      const conAprob = !!g && permDe(g).publicar === "aprobacion" && !esAdminG(g, yo) && (!b.id || vieja.grupo_id !== g.id);
-      let id = b.id; const fila = { ...hechoPor, usuario_id: yo, grupo_id: g ? g.id : null, visibilidad: g ? "grupo" : "todos", tipo: b.tipo, plato: b.plato, sitio: b.sitio, fecha: b.fecha, precio: b.precio ? Number(b.precio) : null, etiquetas: b.etiquetas || [], texto: b.texto || null, fotos: b.fotos.slice(0, combinado ? 13 : 6), ...(Array.isArray(b.partes) ? { partes: partes && partes.length >= 2 ? partes : null } : {}), sin_comentarios: !!b.sin_comentarios,
+      const ajena = !!(b.id && esAdminApp && vieja.usuario_id && vieja.usuario_id !== yo);   // (4.79.0) modo admin: la de otro
+      if (b.id && vieja.usuario_id && vieja.usuario_id !== yo && !ajena) err("Solo quien la subió puede cambiarla");
+      const g = ajena ? (vieja.grupo_id && db.grupos.find(x => x.id === vieja.grupo_id)) : b.grupo_id && db.grupos.find(x => x.id === b.grupo_id);
+      if (!ajena && g && !miembrosDe(g.id).includes(yo)) err("No estás en ese grupo");
+      if (!ajena && g && permDe(g).publicar === "admins" && !esAdminG(g, yo)) err("En este grupo solo publican los administradores");
+      const conAprob = !ajena && !!g && permDe(g).publicar === "aprobacion" && !esAdminG(g, yo) && (!b.id || vieja.grupo_id !== g.id);
+      let id = b.id; const fila = { ...hechoPor, usuario_id: ajena ? vieja.usuario_id : yo, grupo_id: g ? g.id : null, visibilidad: g ? "grupo" : "todos", tipo: b.tipo, plato: b.plato, sitio: b.sitio, fecha: b.fecha, precio: b.precio ? Number(b.precio) : null, etiquetas: b.etiquetas || [], texto: b.texto || null, fotos: b.fotos.slice(0, combinado ? 13 : 6), ...(Array.isArray(b.partes) ? { partes: partes && partes.length >= 2 ? partes : null } : {}), sin_comentarios: !!b.sin_comentarios,
         ...(b.visibilidad === "yo" ? { archivada: true } : {}), ...(conAprob ? { aprobada: false } : {}) };
       // filtro de fotos de mentira: un plato que se llame «prueba filtro» se para para revisar
       const parada = !b.id && /prueba filtro/i.test(b.plato || "");
       if (id) Object.assign(db.comidas.find(x => x.id === id), fila); else { id = nuevoId(); db.comidas.push({ id, archivada: false, aprobada: true, moderacion: parada ? "revision" : "ok", moderacion_motivo: parada ? "posible contenido no permitido" : null, ...fila, idea_id: b.idea_id || null, creado: new Date().toISOString(), nota_media: null, n_notas: 0 });
         const idea = b.idea_id && db.ideas.find(i => i.id === b.idea_id); if (idea) Object.assign(idea, { comida_id: id, cocinada_por: yo }); }
       if (fila.partes === undefined) fila.partes = vieja.partes || null;   // una app antigua no manda partes: se quedan
-      if (b.mi_nota) { const cr = fila.partes ? { partes: b.mi_nota.partes || {} } : b.mi_nota.criterios, nota = notaFila(cr, b.tipo, fila.partes);
+      if (b.mi_nota && !ajena) { const cr = fila.partes ? { partes: b.mi_nota.partes || {} } : b.mi_nota.criterios, nota = notaFila(cr, b.tipo, fila.partes);
         db.notas = db.notas.filter(n => !(n.comida_id === id && n.usuario_id === yo)); if (nota != null) db.notas.push({ comida_id: id, usuario_id: yo, criterios: cr, nota, repetir: b.mi_nota.repetir || null, creado: new Date().toISOString() }); }
       else if (b.id) db.notas = db.notas.filter(n => { if (n.comida_id !== id) return true; const v = notaFila(n.criterios, b.tipo, fila.partes); if (v == null) return false; n.nota = v; return true; });
       recalcular(id);
@@ -267,7 +302,8 @@ function resolver(db, yo, accion, b) {
         avisar(db.seguidores.filter(s => s.seguido_id === yo && s.aceptado && s.avisar).map(s => s.seguidor_id).filter(x => !del.includes(x)), { tipo: "comida_seguido", de_id: yo, comida_id: id, texto: fila.plato }); }
       return { id, en_revision: parada, aprobada: !conAprob };
     }
-    case "comida_borrar": db.comidas = db.comidas.filter(c => c.id !== b.id); db.ideas.forEach(i => { if (i.comida_id === b.id) i.comida_id = null; }); return { fotos: [] };
+    case "comida_borrar": { const c = db.comidas.find(x => x.id === b.id); if (c && c.usuario_id !== yo && !esAdminApp) err("Solo quien la subió puede borrarla"); }
+      db.comidas = db.comidas.filter(c => c.id !== b.id); db.ideas.forEach(i => { if (i.comida_id === b.id) i.comida_id = null; }); return { fotos: [] };
     case "ideas": { const gs = misGrupos(), gids = gs.map(g => g.id);
       const is = db.ideas.filter(i => i.usuario_id === yo || (i.grupo_id && gids.includes(i.grupo_id))).sort((a, c) => a.creado < c.creado ? 1 : -1)
         .map(i => { const c = i.comida_id && db.comidas.find(x => x.id === i.comida_id); const ciegas = c && punt(c).includes(yo) && !db.notas.some(n => n.comida_id === c.id && n.usuario_id === yo);
@@ -314,7 +350,36 @@ function resolver(db, yo, accion, b) {
     case "admin_lista": return { usuarios: Object.values(db.usuarios).map(x => ({ ...x, comidas: db.comidas.filter(c => c.usuario_id === x.id).length })) };
     case "admin_estado": db.usuarios[b.id].estado = b.estado; return {};
     case "admin_verificar": db.usuarios[b.id].verificado = !!b.si; return {};
-    case "admin_hacer": db.usuarios[b.id].admin = !!b.si; return {};
+    case "admin_hacer": if (!(yo === "dueno" && esAdminApp)) err("Solo Manu"); db.usuarios[b.id].admin = !!b.si; return {};
+    case "grupo_borrar": { if (!esAdminApp) err("Solo los administradores de RandomFood"); const g = db.grupos.find(x => x.id === b.id); if (!g) err("Ese grupo ya no existe");
+      db.comidas.forEach(c => { if (c.grupo_id === g.id) Object.assign(c, { archivada: true, grupo_id: null, visibilidad: "todos" }); });
+      db.grupos = db.grupos.filter(x => x.id !== g.id); db.miembros = db.miembros.filter(m => m.grupo_id !== g.id); db.solicitudes = db.solicitudes.filter(s => s.grupo_id !== g.id); return {}; }
+    case "admin_borrar_cuenta": { if (!esAdminApp) err("Solo los administradores"); const o = db.usuarios[b.id]; if (!o) err("No existe"); if (o.id === yo) err("Tu cuenta se borra desde Ajustes");
+      if (o.id === "dueno") err("La cuenta de Manu no se puede borrar"); if (b.confirmar !== "BORRAR") err("Falta confirmar");
+      delete db.usuarios[o.id]; db.comidas = db.comidas.filter(c => c.usuario_id !== o.id); db.miembros = db.miembros.filter(m => m.usuario_id !== o.id); return { fotos: [] }; }
+    // (4.79.0) guardados (la carpeta general) y carpetas; lo de una carpeta también está en la general
+    case "guardar": { const c = db.comidas.find(x => x.id === b.id); if (!c || !puedeVer(c)) err("No existe o no la puedes ver");
+      if (b.si) { if (!db.guardados.some(x => x.usuario_id === yo && x.comida_id === b.id)) db.guardados.unshift({ usuario_id: yo, comida_id: b.id, creado: new Date().toISOString() });
+        if (b.carpeta_id && db.carpetas.some(x => x.id === b.carpeta_id && x.usuario_id === yo) && !db.carpetaItems.some(x => x.carpeta_id === b.carpeta_id && x.comida_id === b.id)) db.carpetaItems.unshift({ carpeta_id: b.carpeta_id, comida_id: b.id }); }
+      else { db.guardados = db.guardados.filter(x => !(x.usuario_id === yo && x.comida_id === b.id)); const mis = db.carpetas.filter(x => x.usuario_id === yo).map(x => x.id); db.carpetaItems = db.carpetaItems.filter(x => !(x.comida_id === b.id && mis.includes(x.carpeta_id))); }
+      return { guardada: !!b.si }; }
+    case "carpeta_poner": { const cp = db.carpetas.find(x => x.id === b.carpeta_id && x.usuario_id === yo); if (!cp) err("Esa carpeta no existe");
+      db.carpetaItems = db.carpetaItems.filter(x => !(x.carpeta_id === cp.id && x.comida_id === b.id));
+      if (b.si) { db.carpetaItems.unshift({ carpeta_id: cp.id, comida_id: b.id }); if (!db.guardados.some(x => x.usuario_id === yo && x.comida_id === b.id)) db.guardados.unshift({ usuario_id: yo, comida_id: b.id }); }
+      return {}; }
+    case "carpetas": { const gds = db.guardados.filter(x => x.usuario_id === yo), cps = db.carpetas.filter(x => x.usuario_id === yo);
+      const foto = (cid) => { const c = db.comidas.find(x => x.id === cid); return c && c.fotos[0]; };
+      return { general: { n: gds.length, fotos: gds.slice(0, 4).map(x => foto(x.comida_id)).filter(Boolean), dentro: b.id ? gds.some(x => x.comida_id === b.id) : undefined },
+        carpetas: cps.map(cp => { const its = db.carpetaItems.filter(i => i.carpeta_id === cp.id); return { id: cp.id, nombre: cp.nombre, n: its.length, fotos: its.slice(0, 4).map(i => foto(i.comida_id)).filter(Boolean), dentro: b.id ? its.some(i => i.comida_id === b.id) : undefined }; }) }; }
+    case "carpeta_guardar": { if (!String(b.nombre || "").trim()) err("Ponle un nombre a la carpeta");
+      if (b.id) { const cp = db.carpetas.find(x => x.id === b.id && x.usuario_id === yo); if (cp) cp.nombre = b.nombre.trim().slice(0, 40); return { id: b.id }; }
+      const id = nuevoId(); db.carpetas.push({ id, usuario_id: yo, nombre: b.nombre.trim().slice(0, 40) }); return { id }; }
+    case "carpeta_borrar": db.carpetas = db.carpetas.filter(x => !(x.id === b.id && x.usuario_id === yo)); db.carpetaItems = db.carpetaItems.filter(x => x.carpeta_id !== b.id); return {};
+    case "guardados": case "mis_megusta": {
+      const ids = accion === "mis_megusta" ? db.likes.filter(l => l.usuario_id === yo).map(l => l.comida_id).reverse()
+        : b.carpeta_id ? db.carpetaItems.filter(x => x.carpeta_id === b.carpeta_id).map(x => x.comida_id) : db.guardados.filter(x => x.usuario_id === yo).map(x => x.comida_id);
+      const cs = vestir(ids.map(id => db.comidas.find(c => c.id === id)).filter(c => c && puedeVer(c) && (c.usuario_id === yo || publicada(c))));
+      return { comidas: cs, usuarios: usuarios(cs.flatMap(c => [c.usuario_id, ...c.puntuadores, c.hecho_por_id])), grupos_info: gInfo(cs.map(c => c.grupo_id)) }; }
     case "borrar_cuenta": delete db.usuarios[yo]; return { fotos: [] };
     case "llave_crear": return { llave: null };
     default: err("Acción desconocida: " + accion);

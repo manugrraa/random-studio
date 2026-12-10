@@ -10,6 +10,7 @@ import { CONTACTO, LEGAL } from "./legal";
 import { TarjetaPush } from "./avisos";
 import { MisReportes } from "./reportes";
 import { PantallaInicio, ConectarIcono } from "./instalar";
+import { PaginaGuardados, PaginaMeGusta } from "./guardados";
 const { useState, useEffect } = React;
 
 /* ───── Las normas de la comunidad ───── */
@@ -158,16 +159,17 @@ function DatosPantalla() {
   return <span style={{ fontSize: 11, color: "var(--text-3)", fontVariantNumeric: "tabular-nums", opacity: .7 }}>{t}</span>;
 }
 const VERSION = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
-const TITULOS = { menu: "Ajustes y actividad", config: "Configuración y privacidad", avisos: "Avisos", bloqueadas: "Cuentas bloqueadas", archivo: "Archivo",
+const TITULOS = { menu: "Ajustes y actividad", guardados: "Guardados", megusta: "Tus me gusta", config: "Configuración y privacidad", avisos: "Avisos", bloqueadas: "Cuentas bloqueadas", archivo: "Archivo",
   conectar: "Conectar la app del icono", reportes: "Reportar un problema", normas: "Normas de la comunidad", acerca: "Acerca de RandomFood", ...Object.fromEntries(Object.entries(LEGAL).map(([k, v]) => ["legal_" + k, v.titulo])) };
-const PADRE = { conectar: "menu", config: "menu", avisos: "config", bloqueadas: "config", archivo: "menu", reportes: "menu", normas: "menu", acerca: "menu", legal_privacidad: "menu", legal_terminos: "menu", legal_aviso: "menu" };
+const PADRE = { guardados: "menu", megusta: "menu", conectar: "menu", config: "menu", avisos: "config", bloqueadas: "config", archivo: "menu", reportes: "menu", normas: "menu", acerca: "menu", legal_privacidad: "menu", legal_terminos: "menu", legal_aviso: "menu" };
 const FilaMenu = ({ ic, titulo, sub, onClick, valor, color }) => <button type="button" onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 2px", width: "100%", textAlign: "left", color: color || "var(--text)", borderBottom: "1px solid var(--border)" }}>
   {ic && <Ic n={ic} tam={22} color={color || "var(--text-2)"} />}
   <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{titulo}</span>{sub && <span style={{ display: "block", fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.4 }}>{sub}</span>}</span>
   {valor != null && <span style={{ fontSize: 13.5, color: "var(--text-3)" }}>{valor}</span>}
   {!color && <Ic n="der" tam={16} color="var(--text-3)" />}</button>;
 
-export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchivo = 0, empezar = "menu" }) {
+export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchivo = 0, empezar = "menu", puedeAdmin, modo, onModo, abrir }) {
+  const [carpeta, setCarpeta] = useState(null);
   const [pag, setPag] = useState(empezar), [a, setA] = useState(null), [error, setError] = useState(""), [ok, setOk] = useState(""), [inicio, setInicio] = useState(false), [borrar, setBorrar] = useState(false);
   useEffect(() => { api("ajustes").then(setA).catch(e => setError(e.message)); }, []);
   const guardar = async (cambio) => {
@@ -179,14 +181,25 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
   const desbloquear = async (p) => { await api("bloquear", { id: p.id, si: false }).catch(() => {}); setA(x => ({ ...x, bloqueados: x.bloqueados.filter(b => b.id !== p.id) })); };
   const aj = (a && a.ajustes) || {}, av = aj.avisos || {};
   const atras = PADRE[pag];
+  const volver = () => { if (pag === "guardados" && carpeta) setCarpeta(null); else setPag(atras); };
   const titulo = <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-    {atras && <button type="button" aria-label="Atrás" onClick={() => setPag(atras)} style={{ padding: "2px 6px 2px 0", color: "var(--text)" }}><Ic n="izq" tam={22} /></button>}
-    <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{TITULOS[pag] || "Ajustes"}</span></span>;
+    {atras && <button type="button" aria-label="Atrás" onClick={volver} style={{ padding: "2px 6px 2px 0", color: "var(--text)" }}><Ic n="izq" tam={22} /></button>}
+    <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{pag === "guardados" && carpeta ? carpeta.nombre : TITULOS[pag] || "Ajustes"}</span></span>;
   const esperar = !a && ["config", "avisos", "bloqueadas"].includes(pag);
   const Legal = pag.startsWith("legal_") ? LEGAL[pag.slice(6)].C : null;
   return <Ventana titulo={titulo} onCerrar={onCerrar} ancho={520}>
     {esperar ? <span style={{ color: "var(--text-3)" }}>{error || "Cargando…"}</span>
     : pag === "menu" ? <>
+      {/* (4.79.0) él: «los admins en ajustes y actividad tengan una opción, que será la primera, de modo admin». Solo la ven
+          los administradores. */}
+      {puedeAdmin && <div style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 12px", borderRadius: 14, background: modo ? "rgba(255,77,61,.1)" : "var(--card)", border: "1px solid " + (modo ? "rgba(255,77,61,.45)" : "var(--border)") }}>
+        <Ic n="escudo" tam={24} color={modo ? ROJO : "var(--text-2)"} />
+        <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", fontSize: 15, fontWeight: 800 }}>Modo admin</span>
+          <span style={{ display: "block", fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.4 }}>{modo ? "Activado: puedes verlo, cambiarlo y borrarlo todo, y tienes la pestaña Admin." : "Desactivado: usas RandomFood como cualquier persona."}</span></span>
+        <Interruptor on={!!modo} onCambio={(v) => onModo && onModo(v)} /></div>}
+      <Apartado t="Tu actividad" />
+      <FilaMenu ic="guardar" titulo="Guardados" sub="Lo que has guardado y tus carpetas" onClick={() => { setCarpeta(null); setPag("guardados"); }} />
+      <FilaMenu ic="corazon" titulo="Tus me gusta" sub="Todo a lo que le has dado me gusta" onClick={() => setPag("megusta")} />
       <Apartado t="Tu cuenta" />
       <FilaMenu ic="lapiz" titulo="Editar perfil" sub="Nombre, usuario, avatar, descripción y enlaces" onClick={onEditar} />
       <FilaMenu ic="archivo" titulo="Archivo" sub="Lo archivado, lo que espera aprobación y lo que está en revisión" valor={nArchivo || null} onClick={() => setPag("archivo")} />
@@ -238,6 +251,8 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
       <span style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Solo lo ves tú: lo que has archivado, lo que espera que un administrador del grupo lo apruebe y lo que el filtro ha parado hasta que lo revise un administrador.</span>
       {nArchivo ? archivo : <Vacio icono="archivo" texto="No tienes nada en el archivo." />}
     </>
+    : pag === "guardados" ? <PaginaGuardados abrir={abrir} carpeta={carpeta} onCarpeta={setCarpeta} />
+    : pag === "megusta" ? <PaginaMeGusta abrir={abrir} />
     : pag === "conectar" ? <ConectarIcono />
     : pag === "reportes" ? <MisReportes />
     : pag === "normas" ? <TextoNormas />

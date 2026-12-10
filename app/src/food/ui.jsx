@@ -3,6 +3,7 @@
 import React from "react";
 import { colorNota, esTop, fmtNota, fraseNota } from "./criterios";
 import { urlFoto } from "./api";
+import { LOGO_SVG } from "./logo";
 export { Ventana, Campo, Entrada, estiloInput, Selector } from "../fit/ui";
 const { useState, useEffect, useRef } = React;
 
@@ -48,11 +49,24 @@ const P = {
   ajustes: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
   corona: "M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z",
   // (4.72.0) el menú del perfil
-  menu: "M4 7h16M4 12h16M4 17h16", archivo: "M3 5h18v4H3zM5 9v10h14V9M10 13h4", libro: "M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM5 16a4 4 0 0 1 4-4h10",
+  menu: "M4 7h16M4 12h16M4 17h16", guardar: "M6 3.5h12v17l-6-4.5-6 4.5z", enviar: "M21 3 10 14M21 3l-6.5 18-4.5-7-7-4.5z", carpeta: "M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z", archivo: "M3 5h18v4H3zM5 9v10h14V9M10 13h4", libro: "M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4zM5 16a4 4 0 0 1 4-4h10",
   info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5", rejilla: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", interaccion: "M4 5h16v11H9l-5 4z",
 };
 export function Ic({ n, tam = 18, color = "currentColor", grueso = 2, relleno }) {
   return <svg width={tam} height={tam} viewBox="0 0 24 24" fill={relleno ? color : "none"} stroke={color} strokeWidth={grueso} strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", display: "block" }}><path d={P[n] || ""} /></svg>;
+}
+/** (4.79.0) El logo (la R con cubiertos) en su cuadrado redondeado. */
+export function LogoMarca({ tam = 96, redondo = true, style }) {
+  return <svg width={tam} height={tam} viewBox="0 0 512 512" style={{ display: "block", flex: "none", ...style }} aria-label="RandomFood" dangerouslySetInnerHTML={{ __html: LOGO_SVG(redondo) }} />;
+}
+/** (4.79.0) La pantalla de carga. Él: «cuando te metas en RandomFood… que salga… el logo de RandomFood… en medio… y te
+ *  salga la pantalla de inicio». */
+export function PantallaCarga() {
+  return <div style={{ position: "fixed", inset: 0, zIndex: 500, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, background: "#09090B" }}>
+    <style>{"@keyframes rfo-carga-latido{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}"}</style>
+    <div style={{ animation: "rfo-carga-latido 1.6s ease-in-out infinite", filter: "drop-shadow(0 10px 30px rgba(255,77,61,.28))" }}><LogoMarca tam={112} /></div>
+    <Logo tam={26} />
+  </div>;
 }
 export function Logo({ tam = 22 }) {
   return <span style={{ fontFamily: "Sora, Inter, sans-serif", fontWeight: 800, fontSize: tam, letterSpacing: -0.5, whiteSpace: "nowrap" }}>

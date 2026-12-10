@@ -44,6 +44,10 @@ def escribir():
     icono(192).convert("RGB").save(os.path.join(RAIZ, "food-192.png"))
     icono(180).convert("RGB").save(os.path.join(RAIZ, "food-180.png"))
     icono(512, redondo=False, ocupa=.5).convert("RGB").save(os.path.join(RAIZ, "food-maskable-512.png"))   # Android recorta en círculo
+    # (10-12, 4.79.0) él: «como logo de página web y tal usa el que tiene la forma que has puesto en la invitación, con las
+    # esquinas redondeadas». El de la pestaña del navegador y el de dentro de la app: redondeado, con las esquinas transparentes.
+    for t in (512, 192, 32):
+        icono(t, redondo=True).save(os.path.join(RAIZ, "food-web-%d.png" % t), optimize=True)
     grande = icono(256)
     grande.save(os.path.join(APP, "build", "food.png"))
     tams = [16, 24, 32, 48, 64, 128, 256]

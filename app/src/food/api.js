@@ -46,7 +46,10 @@ export async function token() {
 }
 
 /** Una petición a /api/food. */
+/** (4.79.0) ¿Está puesto el modo admin? (el interruptor de Ajustes; sin él, un admin es una cuenta normal) */
+export const modoAdmin = () => { try { return localStorage.getItem("rfo_modo_admin") === "1"; } catch (e) { return false; } };
 export async function api(accion, datos = {}) {
+  if (modoAdmin()) datos = { ...datos, modo_admin: true };
   if (falsa()) return falsa().api(accion, datos);
   const tk = await token();
   const r = await fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json", ...(tk ? { Authorization: "Bearer " + tk } : {}) },

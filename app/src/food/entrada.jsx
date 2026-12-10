@@ -6,7 +6,7 @@
  *  4. Aprobado: la app. Manu entra con su Google (rderandom22@gmail.com) y ya es el dueño. */
 import React from "react";
 import { api, canjear, cuenta, entrarGoogle, salir } from "./api";
-import { Boton, Campo, Entrada, Logo, ROJO } from "./ui";
+import { Boton, Campo, Entrada, Logo, PantallaCarga, ROJO } from "./ui";
 import { EditorAvatar, avatarAlAzar } from "./avatar";
 import { FoodApp } from "./FoodApp";
 import { usarLlave, usarCodigo, instalada } from "./instalar";
@@ -30,6 +30,8 @@ export function FoodEntrada({ codigo }) {
   };
   useEffect(() => {
     document.title = "RandomFood";
+    // (4.79.0) un enlace compartido (?abrir=c:<id>) se recuerda mientras se entra con Google (que vuelve sin él)
+    try { const a = new URLSearchParams(location.search).get("abrir"); if (a) sessionStorage.setItem("rfo_abrir", a); } catch (e) {}
     // (solo en vite) ?foodfalsa=1: un servidor de mentira para probar la interfaz sin cuenta (food/falsa.js)
     if (import.meta.env.DEV && new URLSearchParams(location.search).get("foodfalsa")) { import("./falsa").then(m => { m.instalar(); mirar(); }); return; }
     let social = false; try { social = sessionStorage.getItem("rfo_social") === "1"; } catch (e) {}
@@ -55,7 +57,7 @@ export function FoodEntrada({ codigo }) {
   };
   const fuera = () => { salir(); setYo(null); setFase("entrar"); };
 
-  if (fase === "cargando") return <div style={pantalla}><Logo tam={34} /></div>;
+  if (fase === "cargando") return <PantallaCarga />;
   if (fase === "dentro") return <FoodApp yo={yo} onYo={setYo} onSalir={fuera} />;
   if (fase === "perfil") return <CrearPerfil yo={yo} onListo={(u) => { setYo({ ...yo, usuario: u }); setFase(u.estado === "aprobado" ? "dentro" : "pendiente"); }} onSalir={fuera} />;
   if (fase === "pendiente" || fase === "rechazado") return (
