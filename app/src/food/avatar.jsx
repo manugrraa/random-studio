@@ -55,7 +55,7 @@ function deSemilla(s) {
  * persona: se lleva al centro del lienzo, se dibuja al 80 % y el cuerpo se rehace simétrico (su mitad izquierda, hasta el
  * eje y 3 px más; con máscara y no con recorte, que el recorte deja asomar la piel de debajo de la ropa en la unión, y la misma mitad en espejo a la derecha). La cabeza, la cara, la barba y las gafas no se tocan. Sin «Girar». */
 const EJE = 398, ALTO = 372, ESCALA = 0.8;
-function montar(svg) {
+function montar(svg, largo) {
   const i = svg.indexOf('<g fill-rule="evenodd" clip-rule="evenodd">'), j = svg.indexOf("</g>", i) + 4, fin = svg.lastIndexOf("</g></svg>");
   if (i < 0 || fin < j) return svg;
   const cuerpo = svg.slice(i, j), resto = svg.slice(j, fin);
@@ -68,25 +68,30 @@ function montar(svg) {
   // WebKit deja asomar un poco la piel de la mitad de arriba por debajo de su propia camiseta. Ahora las dos mitades se
   // intercalan trazo a trazo: las dos pieles, luego las dos camisetas, luego los dos contornos. En el corte, debajo de
   // la camiseta de arriba solo queda la camiseta del espejo, del mismo color. Comprobado en WebKit de 28 a 300 px.
-  const mascara = (id, ancho) => '<mask id="' + id + '" maskUnits="userSpaceOnUse" x="-1000" y="-1000" width="4000" height="4000"><rect x="-400" y="-400" width="' + ancho + '" height="1600" fill="#fff"/></mask>';
+  const mascara = (id, ancho) => '<mask id="' + id + '" maskUnits="userSpaceOnUse" x="-1000" y="-1000" width="4000" height="4000"><rect x="-400" y="-400" width="' + ancho + '" height="1700" fill="#fff"/></mask>';
   const abre = cuerpo.slice(0, cuerpo.indexOf(">") + 1), trazos = cuerpo.match(/<path[^>]*\/>/g) || [cuerpo];
   const capas = trazos.map(t => '<g transform="translate(' + (2 * EJE) + ' 0) scale(-1 1)"><g mask="url(#rfoEspejo)">' + abre + t + '</g></g></g>'
     + '<g mask="url(#rfoMitad)">' + abre + t + '</g></g>').join("");
-  return svg.slice(0, i) + '<defs>' + mascara("rfoMitad", EJE + 402) + mascara("rfoEspejo", EJE + 412) + '</defs>'
+  const fuera = svg.slice(0, i) + '<defs>' + mascara("rfoMitad", EJE + 402) + mascara("rfoEspejo", EJE + 412) + '</defs>'
     + '<g transform="translate(352 352) scale(' + ESCALA + ') translate(' + (-EJE) + ' ' + (-ALTO) + ')">'
     + capas + resto + '</g>' + svg.slice(fin);
+  // (4.81.0) Para las fotos de grupo: el torso del dibujo sigue por debajo del marco (llega hasta y ≈ 1036), solo lo
+  // corta el viewBox. Con «largo» el SVG mide 704×LARGO y el cuerpo baja entero: los de la fila de atrás, aunque estén
+  // más arriba, no enseñan un corte recto donde acaba el dibujo.
+  return largo ? fuera.replace('viewBox="0 0 704 704"', 'viewBox="0 0 704 ' + LARGO + '"').replace(/(<mask id="viewboxMask">\s*<rect[^>]*?)height="704"/, '$1height="' + LARGO + '"') : fuera;
 }
+export const LARGO = 1030;
 // (los dibujos ya hechos se guardan: el editor pinta decenas de miniaturas en cada toque)
 const CACHE = new Map();
-export function svgAvatar(a, semilla) {
+export function svgAvatar(a, semilla, largo = false) {
   const v = { ...deSemilla(semilla), ...(a || {}) };
   const o = { seed: "x", head: [v.head], face: [v.face], skinColor: [v.skinColor], headContrastColor: [v.headContrastColor], clothingColor: [v.clothingColor], backgroundColor: [v.backgroundColor],
     maskProbability: 0, facialHairProbability: v.facialHair ? 100 : 0, accessoriesProbability: v.accessories ? 100 : 0 };
   if (v.facialHair) o.facialHair = [v.facialHair];
   if (v.accessories) o.accessories = [v.accessories];
-  const k = JSON.stringify(o);
+  const k = JSON.stringify(o) + (largo ? "L" : "");
   let r = CACHE.get(k);
-  if (!r) { r = "data:image/svg+xml;utf8," + encodeURIComponent(montar(createAvatar(openPeeps, o).toString())); if (CACHE.size > 600) CACHE.clear(); CACHE.set(k, r); }
+  if (!r) { r = "data:image/svg+xml;utf8," + encodeURIComponent(montar(createAvatar(openPeeps, o).toString(), largo)); if (CACHE.size > 600) CACHE.clear(); CACHE.set(k, r); }
   return r;
 }
 
