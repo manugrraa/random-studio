@@ -40,15 +40,17 @@ const VISTAS = [
 const CSS = `
 html.rfo-html{height:auto;min-height:calc(100% + env(safe-area-inset-top,0px));overscroll-behavior:none;background:#0E0E11}
 html.rfo-html body{margin:0;overscroll-behavior:none;background:#0E0E11}
-.rfo-app{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg,#09090B);color:var(--text);font-family:Inter,system-ui,sans-serif}
+.rfo-app{position:fixed;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;overflow:hidden;background:radial-gradient(130% 30% at 50% -4%,rgba(255,90,61,.09),transparent 70%),#0A0A0C;color:var(--text);font-family:Inter,system-ui,sans-serif}
 .rfo-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
-.rfo-cab{position:relative;flex:none;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:rgba(9,9,11,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.rfo-cab{position:relative;flex:none;z-index:20;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:rgba(10,10,12,.82);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);border-bottom:.5px solid rgba(255,255,255,.08)}
 .rfo-cuerpo{max-width:720px;margin:0 auto;padding:14px 14px 28px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
-.rfo-abajo{position:relative;flex:none;z-index:30;display:flex;justify-content:space-around;align-items:stretch;background:#0E0E11;border-top:1px solid var(--border);padding:6px max(4px,env(safe-area-inset-left,0px)) max(8px,calc(env(safe-area-inset-bottom,0px) - 10px)) max(4px,env(safe-area-inset-right,0px))}
-.rfo-abajo button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;font-size:10.5px;font-weight:700;color:var(--text-3);position:relative}
-.rfo-abajo button.on{color:${ROJO}}
-.rfo-abajo .mas{width:46px;height:34px;border-radius:12px;background:${ROJO};color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(255,77,61,.4)}
-.rfo-abajo .punto{position:absolute;top:2px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:8px;background:${ROJO};color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.rfo-abajo{position:relative;flex:none;z-index:30;display:flex;justify-content:space-around;align-items:stretch;padding:6px 4px;margin:4px max(10px,env(safe-area-inset-left,0px)) max(10px,calc(env(safe-area-inset-bottom,0px) - 12px)) max(10px,env(safe-area-inset-right,0px));
+  border-radius:26px;background:linear-gradient(180deg,#1C1C21,#151518);border:.5px solid rgba(255,255,255,.1);box-shadow:inset 0 .5px 0 rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.45)}
+.rfo-abajo button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 2px 6px;margin:0 2px;border-radius:18px;font-size:10.5px;font-weight:700;color:#7C7C86;position:relative}
+.rfo-abajo button.on{color:#fff;background:rgba(255,255,255,.1);box-shadow:inset 0 .5px 0 rgba(255,255,255,.12)}
+.rfo-abajo button.subir,.rfo-abajo button.subir.on{background:none;box-shadow:none}
+.rfo-abajo .mas{width:50px;height:38px;border-radius:999px;background:linear-gradient(180deg,#FF6250,#EE3B2D);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.rfo-abajo .punto{position:absolute;top:1px;left:calc(50% + 6px);border:2px solid #19191D;min-width:16px;height:16px;border-radius:8px;background:${ROJO};color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .rfo-app img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 .rfo-celda{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .rfo-rejilla{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
@@ -57,6 +59,16 @@ html.rfo-html body{margin:0;overscroll-behavior:none;background:#0E0E11}
 .rfo-filtros::-webkit-scrollbar{display:none}
 input[type=range].rfo-rango{-webkit-appearance:auto}
 @keyframes rfo-girar{to{transform:rotate(360deg)}}
+/* (Food 0.14.0) Estilo «Mezcla» (el de antes + Cristal), elegido por él en food-estilos.html#8. Reglas para el iPhone:
+ * dentro de algo con backdrop-filter, nada de filter / drop-shadow / transiciones de transform u opacidad (WebKit pinta
+ * cuadros oscuros detrás de los iconos), sin halos de color, y la barra de abajo y las ventanas opacas al 100 %. */
+.rfo-campana{position:relative;width:38px;height:38px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;color:var(--text);background:rgba(255,255,255,.07)}
+.rfo-pestanas{display:flex;gap:4px;margin:-2px auto -2px;padding:4px;width:max-content;border-radius:999px;background:rgba(255,255,255,.05);border:.5px solid rgba(255,255,255,.07)}
+.rfo-pestanas button{padding:7px 18px;border-radius:999px;font-size:14.5px;font-weight:800;color:var(--text-3)}
+.rfo-pestanas button.on{color:var(--text);background:rgba(255,255,255,.11);box-shadow:inset 0 .5px 0 rgba(255,255,255,.16)}
+html.rfo-html .rf-ventana{border-radius:26px 26px 0 0!important;background:#18181C!important;border:.5px solid rgba(255,255,255,.1)!important;border-bottom:0!important;box-shadow:0 -10px 30px rgba(0,0,0,.4)}
+html.rfo-html .rf-ventana[style*="border-radius: 0"]{border-radius:0!important}
+html.rfo-html .rf-ventana button[title="Cerrar"]{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;padding:0!important;color:var(--text-2)!important}
 `;
 
 export function FoodApp({ yo, onYo, onSalir }) {
@@ -157,9 +169,9 @@ export function FoodApp({ yo, onYo, onSalir }) {
       <Logo tam={21} />
       <span style={{ flex: 1 }} />
       {cargando && <span style={{ fontSize: 12, color: "var(--text-3)" }}>Actualizando…</span>}
-      <button type="button" aria-label="Avisos" onClick={() => setAvisos(true)} style={{ position: "relative", width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text)" }}>
-        <Ic n="campana" tam={23} />
-        {numCampana > 0 && <span style={{ position: "absolute", top: 3, right: 2, minWidth: 17, height: 17, borderRadius: 9, background: ROJO, color: "#fff", fontSize: 10.5, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px", border: "2px solid #09090B" }}>{numCampana > 9 ? "9+" : numCampana}</span>}
+      <button type="button" aria-label="Avisos" onClick={() => setAvisos(true)} className="rfo-campana">
+        <Ic n="campana" tam={21} />
+        {numCampana > 0 && <span style={{ position: "absolute", top: -3, right: -4, minWidth: 17, height: 17, borderRadius: 9, background: ROJO, color: "#fff", fontSize: 10.5, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px", border: "2px solid #0A0A0C" }}>{numCampana > 9 ? "9+" : numCampana}</span>}
       </button>
       <Avatar u={yoU} tam={32} onClick={() => setVista("perfil")} />
     </header>
@@ -175,7 +187,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
       </React.Fragment>
     </div></main>
     <nav className="rfo-abajo">
-      {vistas.map(v => <button key={v.id} type="button" className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)} aria-label={v.nombre}>
+      {vistas.map(v => <button key={v.id} type="button" className={(vista === v.id ? "on " : "") + (v.id === "subir" ? "subir" : "")} onClick={() => ir(v.id)} aria-label={v.nombre}>
         {v.id === "subir" ? <span className="mas"><Ic n="mas" tam={22} grueso={2.6} /></span> : <Ic n={v.icono} tam={22} />}
         {v.id !== "subir" && <span>{v.nombre}</span>}
         {v.id === "inicio" && pendientes.length > 0 && <span className="punto">{pendientes.length}</span>}
@@ -214,9 +226,8 @@ function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmi
     return [...lista.filter(c => pos[c.id] != null).sort((a, b) => pos[a.id] - pos[b.id]), ...lista.filter(c => pos[c.id] == null).sort(porSubida)];
   }, [lista, datos.para_ti]);
   const siguiendo = useMemo(() => { const s = new Set(datos.sigo || []); return lista.filter(c => s.has(c.usuario_id)).sort(porSubida); }, [lista, datos.sigo]);
-  const pestanas = <div style={{ display: "flex", justifyContent: "center", gap: 26, margin: "-4px 0 -2px" }}>
-    {[["parati", "Para ti"], ["siguiendo", "Siguiendo"]].map(([id, t]) => <button key={id} type="button" onClick={() => setPestana(id)}
-      style={{ padding: "4px 2px 7px", fontSize: 15.5, fontWeight: 800, color: pestana === id ? "var(--text)" : "var(--text-3)", borderBottom: "2.5px solid " + (pestana === id ? ROJO : "transparent") }}>{t}</button>)}
+  const pestanas = <div className="rfo-pestanas">
+    {[["parati", "Para ti"], ["siguiendo", "Siguiendo"]].map(([id, t]) => <button key={id} type="button" onClick={() => setPestana(id)} className={pestana === id ? "on" : ""}>{t}</button>)}
   </div>;
   if (!lista.length) return <>
     {pestanas}
@@ -227,7 +238,7 @@ function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmi
   const ver = pestana === "siguiendo" ? siguiendo : paraTi;
   return <>
     {pestanas}
-    {pendientes.length > 0 && <button type="button" onClick={() => abrir(pendientes[0])} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "rgba(255,77,61,.1)", border: "1px solid rgba(255,77,61,.4)", textAlign: "left", color: "var(--text)" }}>
+    {pendientes.length > 0 && <button type="button" onClick={() => abrir(pendientes[0])} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 20, background: "rgba(255,77,61,.09)", border: "1px solid rgba(255,77,61,.35)", textAlign: "left", color: "var(--text)" }}>
       <Foto foto={pendientes[0].fotos[0]} peque style={{ width: 46, height: 46, borderRadius: 10, flex: "none" }} />
       <div style={{ flex: 1, minWidth: 0 }}><b style={{ color: ROJO }}>{pendientes.length === 1 ? "Te falta 1 nota" : "Te faltan " + pendientes.length + " notas"}</b>
         <div style={{ fontSize: 13, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pendientes[0].plato}{pendientes.length > 1 ? " y " + (pendientes.length - 1) + " más" : ""}</div></div>
