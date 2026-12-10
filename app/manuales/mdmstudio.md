@@ -317,6 +317,8 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
   recomienda una más larga.
 
 ## Historial
+- 10-12-2026: Studio 4.94.0: MDM Studio con acceso directo propio en el PC y su `MDM Studio.exe` en `<RandomStudio>\Apps`
+  (ver randomcash.md, «En el PC»).
 - 10-12-2026: MDM Studio 0.7.1 (Studio 4.93.0): ideas de Claude desde la sesión (lunes y jueves, tarea programada, buzón
   del Studio); primera tanda de 10 ideas de coches y talleres mandada a mano; mapa de Captación con España guardada en R2;
   en Brutos, elegir el vídeo de una carpeta montada la pasa a «Montado». Alta de «Coches a la carta BMW GT» y «Coches Black

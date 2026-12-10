@@ -25,7 +25,13 @@ Sobre todo en el **móvil** (iPhone), y dentro del Studio para no tener más app
   vez por equipo en el escritorio y el menú Inicio (`crearAccesosApps` en `electron/main.cjs`; marca en
   `userData/accesos_apps.json`: si él lo borra, no vuelve). Abre SOLO su ventana (`abrirAppPC`, `#cash` sin perfil →
   `entrada_app.jsx`), con su icono (`build/cash.ico`, copiado fuera del asar a `userData/iconos`) y su propio grupo en la
-  barra de tareas (AppUserModelID `com.rderandom.cash`; anclarla la reabre con `--app=`). Con el Studio abierto la ventana
+  barra de tareas (AppUserModelID `com.rderandom.cash`; anclarla la reabre con `--app=`).
+  **Desde 4.94.0 (10-12, él: «a todas las aplicaciones… el logo nuevo… y MDM Studio y RandomFood hacerle .exe»)** son
+  cuatro apps del PC: RandomCash, RandomFit, RandomFood (`--app=food`) y MDM Studio (`--app=mdm`). `tools/instalar.mjs ›
+  appsPC()` en cada instalación: copia su `.ico` (logo nuevo de `build/`) a `App\versiones\iconos\<app>-<huella>-r.ico`
+  (`main.cjs › iconoApp` usa la misma carpeta y nombre), rehace sus accesos directos del escritorio y del menú Inicio con ese
+  icono, pone al día los anclados, y compila con `csc.exe` un lanzador pequeño `<RandomStudio>\Apps\<App>.exe` con su icono
+  que abre `App\RandomStudio.exe --app=<app>`. Con el Studio abierto la ventana
   sale de él (`second-instance`); si no, se abre sola y al cerrarla se cierra todo. Claude funciona (es la app del PC).
 - **Entradas (antes de la 4.31.0):** PC → «RandomCash» en la barra lateral del Studio (solo equipos admin) abre su ventana (`cash-abrir`,
   `#cash?perfil=…` con la sesión de Google de la ventana principal). Móvil → `cash.html` (misma build, con su nombre,
