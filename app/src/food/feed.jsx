@@ -130,7 +130,7 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
       {copiado && <Aviso texto={copiado} onFin={() => setCopiado("")} />}
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", paddingRight: 6 }}>
         {c.puntuadores.slice(0, 5).map(p => { const n = c.notas.find(x => x.usuario_id === p), ya = c.han_puntuado.includes(p);
-          return <button type="button" key={p} onClick={() => setHoja(true)} style={{ display: "flex", alignItems: "center", gap: 3, marginLeft: 8, padding: 0 }}>
+          return <button type="button" key={p} onClick={() => setHoja(true)} aria-label={"Nota de " + ((us[p] && (us[p].nombre || us[p].usuario)) || "alguien") + ": " + (n ? fmtNota(n.nota) : ya ? "a ciegas" : "aún no ha puntuado")} style={{ display: "flex", alignItems: "center", gap: 3, marginLeft: 8, padding: 0, minHeight: 32 }}>
             <Avatar u={us[p]} tam={22} style={{ opacity: ya ? 1 : .45 }} />
             <b style={{ fontSize: 12.5, color: n ? colorNota(n.nota) : "var(--text-3)", fontVariantNumeric: "tabular-nums" }}>{n ? fmtNota(n.nota) : ya ? "?" : "—"}</b></button>; })}
       </div>
@@ -145,10 +145,10 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
       {/* (Food 0.16.0) Él: «si se pulsa la descripción, que se abra la pantalla completa». El @ y los #hashtags siguen yendo a lo suyo. */}
       {c.texto && <div role="button" tabIndex={0} onClick={e => { const t = e.target.closest("button,a,[role=button]"); if (!t || t === e.currentTarget) onAbrir(); }} onKeyDown={e => { if (e.key === "Enter") onAbrir(); }} style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--text-2)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", cursor: "pointer" }}><Arroba u={u} onPerfil={onPerfil} tam={13.5} color="var(--text)" /> <TextoConTags texto={c.texto} /></div>}
       {/* sin descripción, una línea para abrirla igual (ya no está la flecha) */}
-      {!c.texto && <button type="button" onClick={onAbrir} style={{ alignSelf: "flex-start", fontSize: 13, color: "var(--text-3)", padding: "2px 0", textAlign: "left" }}>Ver la publicación completa</button>}
+      {!c.texto && <button type="button" onClick={onAbrir} style={{ alignSelf: "flex-start", fontSize: 13, color: "var(--text-3)", padding: "5px 0", textAlign: "left" }}>Ver la publicación completa</button>}
       <LineaEtiquetas tags={c.etiquetas} tam={13} />
       {c.comentarios_cerrados ? <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Comentarios desactivados</span>
-        : !coms && <button type="button" onClick={() => setComs(true)} style={{ fontSize: 13, color: "var(--text-3)", padding: "2px 0", textAlign: "left" }}>{c.comentarios ? (c.comentarios === 1 ? "Ver el comentario" : "Ver los " + c.comentarios + " comentarios") : "Añade un comentario…"}</button>}
+        : !coms && <button type="button" onClick={() => setComs(true)} style={{ fontSize: 13, color: "var(--text-3)", padding: "5px 0", textAlign: "left" }}>{c.comentarios ? (c.comentarios === 1 ? "Ver el comentario" : "Ver los " + c.comentarios + " comentarios") : "Añade un comentario…"}</button>}
       {coms && <ComentariosEnLinea c={c} yo={yo} onPerfil={onPerfil} esAdmin={esAdmin} onCerrar={() => setComs(false)} />}
     </div>
     {visor != null && <Visor fotos={fotosVisor} inicio={visor} titulo={c.plato} onCerrar={() => setVisor(null)} />}

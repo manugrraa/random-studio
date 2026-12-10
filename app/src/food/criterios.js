@@ -32,9 +32,11 @@ export const ETIQUETAS = ["pizza", "hamburguesa", "pasta", "arroz", "carne", "pe
   "tapas", "bocadillo", "ensalada", "verdura", "huevos", "desayuno", "postre", "dulce", "casera", "rápida"];
 
 /** (4.80.0) Una etiqueta limpia: sin «#», sin espacios, en minúsculas, hasta 24 letras. */
-export const limpiaEtiqueta = (t) => String(t || "").replace(/^#+/, "").replace(/\s+/g, "").toLowerCase().slice(0, 24);
+// (Food 0.19.0) igual que el servidor: las letras «bonitas» de los convertidores (𝕻𝖆𝖊𝖑𝖑𝖆) pasan a normales y solo quedan
+// letras, números y «_»; se corta sin partir una letra en dos.
+export const limpiaEtiqueta = (t) => [...String(t || "").replace(/^#+/, "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}_]/gu, "")].slice(0, 24).join("");
 /** Los #hashtags escritos en un texto (para sumarlos a las etiquetas y para pintarlos como enlace). */
-export const HASHTAG = /#([\p{L}\p{N}_]{1,24})/gu;
+export const HASHTAG = /#([\p{L}\p{M}\p{N}_]{1,24})/gu;
 export const hashtagsDe = (texto) => [...String(texto || "").matchAll(HASHTAG)].map(m => limpiaEtiqueta(m[1]));
 export const MAX_ETIQUETAS = 10;
 
@@ -51,7 +53,7 @@ export const criteriosIniciales = (tipo) => Object.fromEntries(criteriosDe(tipo)
 
 /** El color de una nota: rojo < 5, naranja < 7, verde < 8,5, verde intenso < 9 y DORADO (TOP) desde 9. */
 export function colorNota(n) {
-  if (n == null) return "#71717A";
+  if (n == null) return "#8E8E96";   // (Food 0.19.0) contraste 4,5:1 (antes #71717A daba 4:1)
   if (n >= 9) return "#FACC15";
   if (n >= 8.5) return "#22C55E";
   if (n >= 7) return "#4ADE80";

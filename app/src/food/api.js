@@ -108,7 +108,8 @@ export async function subirFoto(f) {
   const tk = await token();
   for (const [sufijo, blob] of [["", f.grande], ["_p", f.peque]]) {
     const r = await fetch(YT_BACKEND + "/api/food/foto/" + f.id + sufijo + ".jpg", { method: "PUT", headers: { "Content-Type": "image/jpeg", Authorization: "Bearer " + tk }, body: blob, signal: AbortSignal.timeout(60000) });
-    if (!r.ok) throw new Error(r.status === 503 ? "Las fotos aún no están activadas en el servidor (falta R2)" : "No se pudo subir la foto (" + r.status + ")");
+    // (Food 0.19.0) 409 = ya estaba subida (un reintento tras un corte): el servidor ya no deja pisar una foto
+    if (!r.ok && r.status !== 409) throw new Error(r.status === 503 ? "Las fotos aún no están activadas en el servidor (falta R2)" : "No se pudo subir la foto (" + r.status + ")");
   }
   return { id: f.id, w: f.w, h: f.h };
 }

@@ -97,6 +97,45 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - Servidor, análisis de Fable (C1): `cuentaGoogle` ahora exige que el token sea de nuestro cliente (`tokeninfo`, aud/azp = `GOOGLE_CLIENT_ID`). Antes valía el token de cualquier web con «Entrar con Google». Copia del anterior en `food.js.bak_c1`.
 - El análisis completo de Fable 5.2 (cliente, servidor y mercado) está en `E:/A RdeRandom/RandomClon/tmp_analisis/` (fable_cliente.md, fable_servidor.md, fable_mercado.md).
 
+### Análisis de seguridad, textos raros y accesibilidad (10-12, Food 0.19.0 · Studio 4.87.0)
+Informe completo, con cada problema, su gravedad, cómo se probó y cómo quedó: **`manuales/pruebas-randomfood.md`**. Reglas que quedan:
+- **Base de datos.** La clave pública de Supabase no tiene ningún permiso sobre `food_*` (migración `food_revocar_anon`), además de RLS sin políticas. Una tabla nueva también se revoca.
+- **Contraseñas** (`claveMala` en `food.js`):
+  - de 6 a 200 caracteres;
+  - fuera las más usadas, las que contienen el propio usuario, un solo carácter repetido y las series;
+  - al cambiarla se cierran las demás sesiones.
+- **@usuario.**
+  - Se normaliza con NFKC (`normUsu`: las letras de convertidor pasan a normales) y solo admite a-z, 0-9, `.` y `_`.
+  - Reservados (`USUARIO_RESERVADO`): admin, randomfood, soporte… Solo los pone Manu.
+- **Textos** (`limpiarTexto(v, n, multilinea)`; `corto` = una línea, `largo` = con saltos).
+  - Se quitan: controles, invisibles, los que dan la vuelta al texto y las uniones ZWJ o etiquetas sueltas.
+  - El zalgo se queda en 3 tildes por letra y el braille en blanco pasa a espacio.
+  - Se corta sin partir un emoji. Un texto solo de invisibles cuenta como vacío; en el nombre, entonces, se usa el @usuario.
+  - Etiquetas: `etiquetaLimpia` (NFKC; letras, números y `_`), y en la app `limpiaEtiqueta` hace lo mismo.
+- **Límites.** Pasado el tope, 429 con un mensaje.
+  - comentarios: 8 por minuto y 120 por hora;
+  - publicaciones nuevas: 30 por hora;
+  - ideas: 30 por hora;
+  - grupos: 10 al día;
+  - cuentas nuevas: 5 por IP y hora;
+  - push: 15 por persona y solo de Google, Apple, Mozilla o Microsoft.
+- **Avisos de una vez** (`UNA_VEZ`): seguir, solicitudes, invitaciones, «hecho por», unirse, aprobar y admin. Como mucho uno igual cada 12 h por persona y cosa.
+- **Fotos.** Inmutables: el PUT sobre una que existe da 409 y la app lo toma como subida. El filtro revisa la grande y la `_p`. Todas llevan `nosniff`.
+- **Moderación.**
+  - Editar algo en revisión no lo publica.
+  - En un grupo con aprobación, si quien edita no es admin y cambia fotos o plato, vuelve a «por aprobar».
+  - Al aprobar a mano, sus denuncias quedan resueltas.
+  - Una denuncia por persona y publicación, y solo de lo que puedes ver.
+- **Errores.** Los de Supabase no llegan a la app (mensaje normal; el detalle, al registro del Worker).
+- **Nota a ciegas.** `comida_guardar` y `nota_borrar` no devuelven la media si no tienes tu nota.
+- **Interfaz** (`CSS` de `FoodApp.jsx`):
+  - `overflow-wrap:anywhere` en todo RandomFood;
+  - `unicode-bidi:isolate` en los `span` (nombres en árabe o hebreo);
+  - `--text-3` = #8E8E96, que da 4,5:1 o más;
+  - aro de foco con `:focus-visible`.
+  - La nota de cada persona en la tarjeta tiene `aria-label` y 32 px de alto.
+- **Pruebas para repetir:** `Herramientas/playwright/pruebas/textos_raros.mjs` y `accesibilidad.mjs` (WebKit, 393×852).
+
 ### Seguir tu propio grupo (10-12, Food 0.18.3 · Studio 4.86.3)
 - Él: «los miembros de un grupo también deben poder seguir a ese grupo… a mí ahora no me sale la opción de seguir a mi grupo».
 - `grupo_seguir`: un miembro sigue directo (aceptado), también en los privados. `entrar` ya no borra el seguimiento: si lo seguía o lo había pedido, queda aceptado.
@@ -479,8 +518,8 @@ Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier 
 - **Editor de avatar.** Pinta decenas de miniaturas en cada toque. `svgAvatar` guarda los dibujos ya hechos (`CACHE`) y las imágenes no llevan `loading="lazy"`, que las hacía parpadear en blanco.
 
 ## Siguientes fases (ideas aceptadas en el plan)
-- **(10-12) LO SIGUIENTE: análisis completo de pruebas** (él: «tienes que intentar hackear de todas las maneras posibles nuestra aplicación… y también un análisis de usabilidad… nombres súper largos, emojis… un convertidor de letras… copia y pega que rompen la interfaz… las de accesibilidad, las de todo… tírate lo que te haga falta… cuando lo acabes me avisas»). Seguridad (servidor `food.js`, permisos, sesiones, fotos, inyecciones, abuso), usabilidad, accesibilidad y textos raros (emojis, letras «bonitas» de convertidores, textos larguísimos, caracteres que rompen la interfaz). Sin prisa; al acabar, avisarle.
-- **(10-12) DESPUÉS del análisis: preparar RandomFood para App Store y Google Play** (él quiere comercializarla; antes de que acabe diciembre).
+- ~~(10-12) Análisis completo de pruebas~~: **hecho en la 0.19.0 (Studio 4.87.0)**. Informe en `manuales/pruebas-randomfood.md`; lo que quedó pendiente está en su apartado «Pendiente».
+- **(10-12) LO SIGUIENTE: preparar RandomFood para App Store y Google Play** (sin empezar) (él quiere comercializarla; antes de que acabe diciembre).
 - Recetas que mejoran con el tiempo (la nota de cada vez).
 - (10-12) **Cuentas de restaurante** (él: «para la checklist… iniciar sesión como restaurante… sería increíble»). Un restaurante crea su grupo, la gente sube sus platos y cada uno pone su nota y comentarios, como reseñas. Sin empezar; hay que diseñarlo con él antes. Lo que él fijó el 10-12:
   - Suscripción: **9,99 €/mes, IVA incluido**. Los **100 primeros** restaurantes que se apunten: **4,99 €/mes, IVA incluido**.
