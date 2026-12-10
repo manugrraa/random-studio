@@ -67,6 +67,21 @@ for (const [re, por] of [
 fs.writeFileSync(path.join(raiz, "..", "food.html"), food);
 console.log("OK: food.html (RandomFood) creada");
 
+// 10-12: MDM Studio (la organización de MDM con Dani), igual: la MISMA build con su nombre, su icono amarillo y su manifiesto
+let mdm = fs.readFileSync(origen, "utf8");
+for (const [re, por] of [
+  [/<title>[^<]*<\/title>/, "<title>MDM Studio</title>"],
+  [/<meta name="apple-mobile-web-app-title" content="[^"]*">/, '<meta name="apple-mobile-web-app-title" content="MDM Studio">'],
+  [/<meta name="theme-color" content="[^"]*">/, '<meta name="theme-color" content="#09090B">'],
+  [/<link rel="manifest" href="[^"]*">/, '<link rel="manifest" href="mdm.webmanifest">'],
+  [/<link rel="apple-touch-icon" href="[^"]*">/, '<link rel="apple-touch-icon" href="mdm-180.png">'],
+]) {
+  if (!re.test(mdm)) { console.error("mdm.html: no encuentro " + re); process.exit(1); }
+  mdm = mdm.replace(re, por);
+}
+fs.writeFileSync(path.join(raiz, "..", "mdm.html"), mdm);
+console.log("OK: mdm.html (MDM Studio) creada");
+
 // (2-12, 4.38.4) la versión publicada, en un archivo diminuto: la web la mira y se pone al día sola (actualizar_web.js)
 const version = JSON.parse(fs.readFileSync(path.join(raiz, "package.json"), "utf8")).version;
 if (!fit.includes(version)) { console.error("La build no lleva la versión " + version + " (¿falta npx vite build?)"); process.exit(1); }

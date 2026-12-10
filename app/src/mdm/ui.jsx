@@ -1,0 +1,101 @@
+/* MDM Studio (10-12-2026): piezas comunes de la interfaz. Color: AMARILLO (él, 10-12: «amarillo por ahora»; falta el
+ * color de la marca MDM). Sin emojis (DISEÑO.md): iconos en SVG. Ventana, Campo, Entrada y Selector se toman de RandomFit. */
+import React from "react";
+import { logoSvg } from "../marca_apps";
+export { Ventana, Campo, Entrada, estiloInput, Selector } from "../fit/ui";
+
+export const AMARILLO = "#FACC15", AMARILLO_SUAVE = "rgba(250,204,21,0.13)", VERDE = "#22C55E", ROJO = "#F87171", AZUL = "#60A5FA";
+/** Días de la semana: 0 = domingo (como Date.getDay), pero se enseñan empezando en lunes. */
+export const DIAS = [{ d: 1, c: "L", n: "Lunes" }, { d: 2, c: "M", n: "Martes" }, { d: 3, c: "X", n: "Miércoles" }, { d: 4, c: "J", n: "Jueves" },
+  { d: 5, c: "V", n: "Viernes" }, { d: 6, c: "S", n: "Sábado" }, { d: 0, c: "D", n: "Domingo" }];
+export const COLORES = ["#FACC15", "#60A5FA", "#22C55E", "#F87171", "#A78BFA", "#F472B6", "#FB923C", "#2DD4BF", "#94A3B8"];
+
+const P = {
+  inicio: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+  negocio: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6M9 11h.01M15 11h.01",
+  equipo: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 13.6a6.5 6.5 0 0 1 3.5 6.4",
+  ajustes: "M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6",
+  mas: "M12 5v14M5 12h14", x: "M6 6l12 12M18 6 6 18", check: "M5 12.5 10 17l9-10",
+  lapiz: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4", basura: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  candado: "M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11", ojo: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  ojo_no: "M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.7 0 3.2-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2",
+  telefono: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2",
+  whatsapp: "M4 20l1.3-4A8 8 0 1 1 8 18.7zM9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-2-2l.8-1-1-2z",
+  pin: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  salir: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10", der: "M9 6l6 6-6 6", abajo: "M6 9l6 6 6-6",
+  google: "M21 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5a4.3 4.3 0 0 1-1.9 2.8v2.3h3A9 9 0 0 0 21 12.2zM12 21a8.8 8.8 0 0 0 6.1-2.2l-3-2.3a5.5 5.5 0 0 1-8.2-2.9H3.8v2.4A9 9 0 0 0 12 21zM6.9 13.6a5.4 5.4 0 0 1 0-3.4V7.8H3.8a9 9 0 0 0 0 8.2zM12 6.4c1.3 0 2.5.5 3.5 1.4l2.6-2.6A9 9 0 0 0 3.8 7.8l3.1 2.4A5.4 5.4 0 0 1 12 6.4z",
+  aviso: "M12 3 2 20h20zM12 10v4M12 17h.01", reloj: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+  etiqueta: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9zM7.5 7.5h.01", calendario: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5",
+  idea: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z",
+  mapa: "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14", video: "M3 6h12v12H3zM15 10l6-3v10l-6-3",
+};
+export function Ic({ n, tam = 18, color = "currentColor", grueso = 2 }) {
+  return <svg width={tam} height={tam} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={grueso} strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", display: "block" }}><path d={P[n] || ""} /></svg>;
+}
+export function LogoMarca({ tam = 40 }) {
+  return <span style={{ width: tam, height: tam, display: "block", flex: "none" }} aria-label="MDM Studio" dangerouslySetInnerHTML={{ __html: logoSvg("mdm", tam) }} />;
+}
+export function Logo({ tam = 20 }) {
+  return <span style={{ fontFamily: "Sora, Inter, sans-serif", fontWeight: 800, fontSize: tam, letterSpacing: -0.4, whiteSpace: "nowrap" }}>
+    <span style={{ color: "#fff" }}>MDM</span> <span style={{ color: AMARILLO }}>Studio</span></span>;
+}
+export function Boton({ children, onClick, tipo = "normal", disabled, style, title, peque, icono, type = "button" }) {
+  const t = { amarillo: { background: "linear-gradient(180deg,#FDE047,#EAB308)", color: "#111", border: "1px solid transparent", boxShadow: "inset 0 1px 0 rgba(255,255,255,.35), 0 4px 12px rgba(0,0,0,.3)" },
+    peligro: { background: "rgba(248,113,113,.12)", color: ROJO, border: "1px solid rgba(248,113,113,.35)" },
+    normal: { background: "rgba(255,255,255,.07)", color: "var(--text)", border: "1px solid rgba(255,255,255,.1)" },
+    nada: { background: "transparent", color: "var(--text-2)", border: "1px solid transparent" } }[tipo];
+  return <button type={type} onClick={onClick} disabled={disabled} title={title}
+    style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: 999, padding: peque ? "7px 13px" : "11px 18px", fontSize: peque ? 13 : 14.5,
+      fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.5 : 1, whiteSpace: "nowrap", fontFamily: "inherit", ...t, ...style }}>
+    {icono && <Ic n={icono} tam={peque ? 15 : 17} />}{children}</button>;
+}
+export function Tarjeta({ children, onClick, style, pad = 14 }) {
+  return <div onClick={onClick} style={{ background: "var(--bg-2, #111113)", border: "1px solid var(--border)", borderRadius: 16, padding: pad, cursor: onClick ? "pointer" : "default", minWidth: 0, ...style }}>{children}</div>;
+}
+export function Titulo({ children, accion }) {
+  return <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "space-between", margin: "4px 2px 10px" }}>
+    <h2 style={{ margin: 0, fontFamily: "Sora, Inter, sans-serif", fontSize: 19, fontWeight: 800, letterSpacing: -0.3 }}>{children}</h2>{accion}</div>;
+}
+export function Inicial({ nombre, color, tam = 30 }) {
+  const c = color || "#71717A";
+  return <span title={nombre} style={{ width: tam, height: tam, borderRadius: "50%", flex: "none", display: "inline-flex", alignItems: "center", justifyContent: "center",
+    background: c + "26", color: c, border: "1px solid " + c + "66", fontWeight: 800, fontSize: tam * 0.42 }}>{String(nombre || "?").trim().charAt(0).toUpperCase()}</span>;
+}
+export function Dias({ dias = [], onCambio, tam = 26 }) {
+  return <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+    {DIAS.map(x => { const on = dias.includes(x.d);
+      const st = { width: tam, height: tam, borderRadius: 8, fontSize: tam * 0.46, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center",
+        background: on ? AMARILLO_SUAVE : "transparent", color: on ? AMARILLO : "var(--text-3)", border: "1px solid " + (on ? "rgba(250,204,21,.45)" : "var(--border)") };
+      return onCambio ? <button key={x.d} type="button" title={x.n} onClick={() => onCambio(on ? dias.filter(d => d !== x.d) : [...dias, x.d])} style={{ ...st, cursor: "pointer", padding: 0, fontFamily: "inherit" }}>{x.c}</button>
+        : <span key={x.d} title={x.n} style={st}>{x.c}</span>; })}
+  </div>;
+}
+export function Aviso({ children, tipo = "aviso" }) {
+  const c = tipo === "error" ? ROJO : tipo === "ok" ? VERDE : AMARILLO;
+  return <div style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", borderRadius: 12, background: c + "17", border: "1px solid " + c + "4D", color: "var(--text)", fontSize: 13.5, lineHeight: 1.45 }}>
+    <span style={{ color: c, marginTop: 1 }}><Ic n={tipo === "ok" ? "check" : "aviso"} tam={16} /></span><div style={{ minWidth: 0 }}>{children}</div></div>;
+}
+export function Interruptor({ si, onCambio, disabled }) {
+  return <button type="button" role="switch" aria-checked={!!si} disabled={disabled} onClick={() => onCambio(!si)}
+    style={{ width: 44, height: 26, borderRadius: 999, padding: 3, border: "none", background: si ? AMARILLO : "rgba(255,255,255,.14)", cursor: disabled ? "default" : "pointer", flex: "none", opacity: disabled ? .5 : 1 }}>
+    <span style={{ display: "block", width: 20, height: 20, borderRadius: "50%", background: si ? "#111" : "#fff", transform: si ? "translateX(18px)" : "none", transition: "transform .15s" }} /></button>;
+}
+/** Fecha corta y relativa («hace 3 h», «ayer», «8 dic»). */
+export function hace(iso) {
+  if (!iso) return "nunca";
+  const t = new Date(iso).getTime(), s = (Date.now() - t) / 1000;
+  if (s < 90) return "ahora";
+  if (s < 3600) return "hace " + Math.round(s / 60) + " min";
+  if (s < 86400) return "hace " + Math.round(s / 3600) + " h";
+  if (s < 172800) return "ayer";
+  return new Date(t).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+}
+/** Aviso de contraseña floja (él quiere 4 cifras para Dani: se deja, pero se explica). */
+export function avisoClave(c) {
+  const s = String(c || "");
+  if (!s) return null;
+  if (s.length < 4) return { tipo: "error", txt: "Tiene que tener al menos 4 caracteres." };
+  if (s.length < 8 || /^\d+$/.test(s)) return { tipo: "aviso", txt: (/^\d+$/.test(s) && s.length <= 6 ? "Con " + s.length + " cifras hay solo " + Math.pow(10, s.length).toLocaleString("es-ES") + " combinaciones. " : "Es corta. ")
+    + "MDM Studio bloquea el usuario 15 min tras 5 fallos (y cada bloqueo seguido dobla el tiempo), pero una de 8 o más caracteres con letras es mucho más segura." };
+  return { tipo: "ok", txt: "Buena contraseña." };
+}

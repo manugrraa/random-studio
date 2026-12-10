@@ -1,0 +1,260 @@
+# MDM Studio
+
+App de organización de MDM, para Manu y Dani y más adelante para empleados. Se apuntan ideas por nicho, se reparten
+entre los negocios sin repetirse, se organizan las grabaciones en un calendario y cada vídeo se sigue de la idea a la
+subida. Es una **rama de RandomStudio**: vive aparte (`mdm.html`), como RandomFood, pero está atada al perfil de
+empresa MDM (id `reachit`) y a su montaje.
+
+Origen: el mensaje de Manu del 10-12-2026 (checklist: `RandomStudio/CHECKLIST.md › MDM Studio`).
+
+Estado: **fase 1 publicada (MDM Studio 0.1.0, Studio 4.89.0, 10-12)**; falta que Manu la pruebe. La siguiente es la 2
+(captación y mapa).
+
+## 0. Lo que ya está hecho (para la siguiente sesión)
+
+- **Fase 1 (0.1.0)**:
+  - App: `src/mdm/` con `MdmEntrada` (entrada.jsx), `MdmApp`, `ui.jsx` (AMARILLO #FACC15 y el logo `logoSvg("mdm")` de
+    `marca_apps.js`), `api.js`, `version.js` (HISTORIAL) y `falsa.js`.
+  - Entrada: `main.jsx` detecta `#mdm` o `mdm.html`; tras volver de Google lo sabe por `sessionStorage rmdm_app`.
+  - En el PC tiene ventana propia (`APPS_PC.mdm`, IPC `mdm-abrir`, `studioFS.abrirMdm`), sin acceso directo en el
+    escritorio.
+  - En el Studio, la pestaña «MDM Studio» sale solo en MDM y sus negocios (`empresaDe(perfil) === "reachit"`).
+  - `publicar.mjs` genera `mdm.html`; `mdm.webmanifest` va en la raíz del repo.
+- **Servidor**: `rderandom-backend/api/mdm.js`, ruta `/api/mdm` en `worker.mjs`.
+  - Tablas `mdm_usuarios`, `mdm_credenciales` (con `debil`, solo para avisar), `mdm_sesiones`, `mdm_nichos` y
+    `mdm_negocios`. La clave de `mdm_negocios` es `perfiles.id`; `dias_subida` va de 0 = domingo a 6, como `getDay`.
+  - Manu = `DUENO_EMAIL` (rderandom22@gmail.com) con Google, usuario `dueno` y siempre admin.
+  - Los demás entran con `mdms_…`. Bloqueo: 5 fallos → 15 min; cada bloqueo seguido dobla el tiempo, hasta 24 h.
+- **Probarla sin cuenta** (solo vite): `http://localhost:<puerto>/?mdmfalsa=1#mdm`.
+  - Usuarios de mentira: Manu con «Entrar con Google», y `dani` con la contraseña `prueba`, que solo existe en
+    `falsa.js`.
+  - Si otra sesión tiene vite abierto en el mismo proyecto, hay que arrancarlo con `--bypass-lock`.
+- **Probado el 10-12**:
+  - A 393×852 y a 1280×800 con el servidor de mentira.
+  - En el servidor real con un usuario de prueba, ya borrado: entrar (da igual mayúsculas o minúsculas), solo ve sus
+    negocios y sin «ven», las acciones de admin se rechazan, la contraseña actual mal se rechaza, la sesión cerrada
+    deja de valer y 5 fallos lo bloquean aunque luego ponga la buena.
+- **Para Manu**: entrar con Google en mdm.html, Equipo › Usuario: Dani, con la contraseña que él quiera y Carental
+  abierto.
+
+---
+
+## 1. Lo que pidió, punto por punto
+
+| Pidió | Cómo queda en el plan |
+|---|---|
+| App propia como Food/Feed/Editor, en su pestaña principal, web y móvil | `mdm.html` y `#mdm`, con su versión propia (`src/mdm/version.js`, desde 0.1.0) y un acceso «MDM Studio» en las pestañas del perfil MDM y sus negocios |
+| Atada al perfil MDM y conectada con RandomStudio | Los negocios son los de la tabla `perfiles` (`padre = reachit`). Un negocio creado en MDM Studio aparece también en Brutos del Studio, y al revés |
+| Perfiles por negocio, pero sin entrar y salir | Arriba hay un selector de vista: **General** (todo), **Mío** (lo que me toca) o un negocio concreto. Las vistas «Manu» y «Dani» son el «Mío» de cada uno |
+| Manu, administrador con Google; Dani con usuario y contraseña | Usuarios propios de MDM Studio. Manu (dueño) entra con Google. A Dani lo da de alta Manu en el panel, y es Manu quien escribe la contraseña |
+| Solo Manu crea perfiles y decide quién ve cada uno | Cada negocio lleva su lista de quién lo ve. Telepizza solo lo ve Manu |
+| Carrete de ideas por nicho que no se repite hasta acabarse | Ver §3 |
+| Las ideas de Carental, dentro | Se importan de la cola de Brutos de Carental: títulos, notas y resúmenes de lo montado. Cuentan como ya usadas por Carental |
+| 10 ideas virales los lunes y jueves con Claude; Dani las aprueba, pero no puede generarlas | Ver §4 |
+| Fases idea → grabado → montado → revisado → subido | Ver §5. «Montado» se marca solo y «revisado» se marca desde el RandomEditor |
+| Calendario de grabaciones: quién va, a qué hora y dónde | Ver §6 |
+| Reportes escritos o dictados por voz | Ver §7 |
+| Checklist de tareas para el equipo y futuros empleados | Ver §7 |
+
+## 2. Cómo está hecho por dentro
+
+- **Web/app**: `src/mdm/` (como `src/food/`). La detecta `main.jsx` (`esMdm`, con `sessionStorage rmdm_app` para
+  la vuelta de Google). `publicar.mjs` genera `mdm.html` con su título, color, manifiesto e iconos. En el PC tiene
+  ventana propia (`APPS_PC.mdm`, `--app=mdm`).
+- **Servidor**: ruta nueva `/api/mdm` en el Worker (`rderandom-backend/api/mdm.js`, copiando el esquema de `food.js`):
+  - `quien(token)`: con Google es el dueño (`DUENO_EMAIL`); con usuario y contraseña es un token `mdms_…` guardado en
+    SHA-256.
+  - Las contraseñas usan `lib/credenciales.js`: PBKDF2 con 100.000 vueltas y bloqueo de 15 min tras 5 fallos.
+- **Datos (Supabase)**: tablas `mdm_*` con RLS activado y sin políticas; solo las toca el Worker. Los archivos (audios
+  de reportes, fotos de referencia) van a R2 con el prefijo `mdm/`, nunca a Supabase (tope de 5 GB).
+- **Tablas**:
+  - `mdm_usuarios` (id, nombre, usuario, email, rol `admin|miembro`, estado, avatar)
+  - `mdm_credenciales` y `mdm_sesiones`
+  - `mdm_negocio` (lo que `perfiles` no tiene): negocio_id → `perfiles.id`, nicho, contacto, teléfono, dirección,
+    color, vídeos al mes, `ven[]` (quién lo ve) y notas
+  - `mdm_nichos` (id, nombre: «Compraventa de coches»…)
+  - `mdm_ideas` (id, nicho, título, gancho, guion, formato, duración, referencia (enlace), etiquetas,
+    origen `carental|manual|claude`, estado `propuesta|aprobada|descartada|archivada`, creada_por, fecha)
+  - `mdm_videos` (id, negocio, idea, título, fase, fechas de cada fase, quién la marcó, grabación, carpeta de Brutos,
+    enlace publicado, notas). Es el **uso** de una idea en un negocio
+  - `mdm_grabaciones` (id, negocio, inicio, fin, quién[], lugar, contacto, estado, vídeos[], material[], notas)
+  - `mdm_reportes`, `mdm_tareas` y `mdm_avisos`
+
+## 3. El carrete de ideas por nicho
+
+- Cada nicho tiene su carrete de ideas **aprobadas**.
+- Al pedir «Siguiente idea» para un negocio, sale la idea **menos usada por ese negocio**:
+  1. primero las que nunca ha hecho;
+  2. entre ellas, la que lleva más tiempo en el carrete.
+
+  Así la idea 1 no vuelve a un negocio hasta que ese negocio ha pasado por todas. Las ideas nuevas se meten antes en la
+  cola, porque nunca se han hecho.
+- **Distancia entre negocios del mismo nicho** (decidido el 10-12):
+  - **Nunca** se da la misma idea a dos negocios el mismo día, y entre uno y otro pasan **3 días como mínimo**. Es
+    una regla fija.
+  - El objetivo son **30 días**: se prefieren las ideas que lo cumplen y, si no queda ninguna, se baja hacia los 3
+    días.
+- Se puede **saltar** una idea («para este no pega») sin gastarla, o **fijar** una a mano.
+- Cada idea lleva el gancho (la primera frase), el guion corto, el formato (walkaround, antes/después, POV, «precio
+  sorpresa», cliente real…), si necesita a alguien a cámara y el enlace al vídeo viral que la inspiró.
+- Contador visible: «Carental: 37 de 120 ideas hechas en esta vuelta».
+
+## 4. El generador de ideas (lunes y jueves)
+
+- Hoy en el Studio no existe un arranque solo de lunes y jueves: los «virales» de RandomHistorias se mandan desde una
+  sesión de Claude. Aquí se hace automático:
+  1. El **cron del Worker** (el mismo que usan Cash y Food) crea el lunes y el jueves a las 7:00 un pedido
+     `mdm_ideas` en `/api/pedidos`.
+  2. Lo coge **el primer PC encendido con Claude** (`remoto.js › vueltaUna` y `reclamar_pedido`, que es atómico: no lo
+     cogen dos).
+  3. Ese PC busca lo que más funciona ahora en TikTok, Instagram y Facebook en ese nicho, con búsqueda web, y escribe
+     10 ideas evitando las que ya hay en el carrete.
+- Las 10 llegan como **propuestas** a la bandeja «Por revisar»: Dani o Manu las **aprueban** (entran al carrete), las
+  **retocan** o las **descartan**.
+- Solo el admin puede darle a «Generar ahora». Dani puede apuntar ideas a mano, pero **no tiene ningún botón que use
+  Claude**; además, el servidor lo comprueba y lo rechaza aunque se intente.
+- Usa la cuenta de Claude del perfil MDM (`perfiles.ia`), no la de RandomHistorias.
+
+## 5. Las fases de cada vídeo
+
+`Idea → Guion listo → Grabado → Montado → Revisado → Subido`. «Guion listo» lo he añadido yo; es opcional.
+
+- Tablero por columnas (kanban) en el PC y, en el móvil, una lista por fases con filtros por negocio y por persona.
+- **Grabado**: se marca al cerrar la grabación del calendario, con los vídeos que se grabaron, o a mano.
+- **Montado, automático**: en Brutos del Studio, al crear o mandar a montar una carpeta, se elige «¿Qué vídeo de MDM
+  es?» entre los pendientes de ese negocio. Cuando `concesionario.py` deja el `resultado`, el PC avisa a `/api/mdm`
+  y el vídeo pasa a Montado con su miniatura y su enlace de Drive.
+- **Revisado**: en el RandomEditor, el botón «Marcar como revisado» (solo Manu) en los proyectos de un negocio de MDM.
+  Hoy no existe ningún «revisado» en el editor; se añade.
+- **Subido**: a mano, con el enlace de la publicación. Más adelante se puede marcar solo, desde el Calendario de
+  redes.
+- Cada cambio de fase queda registrado (quién y cuándo) y puede mandar un aviso al otro.
+
+## 5 bis. El plan de publicación por días (pedido el 10-12)
+
+- Cada negocio tiene sus **días fijos de subida**, configurables:
+  - Carental: 5 a la semana (lunes, miércoles, viernes, sábado y domingo).
+  - Telepizza: martes y jueves por ahora; se ampliará cuando hable con la dueña.
+- Con eso salen los **huecos de publicación** de las próximas semanas. Cada hueco recibe un vídeo; la idea se toma
+  sola del carrete con las reglas de §3, o se elige a mano.
+- Vista **«Publicaciones»**: una semana por fila y una columna por día, con cada hueco del color de su fase. Así se
+  ve de un vistazo **qué falta por grabar, montar o revisar y para qué día**. Si un hueco va tarde (p. ej. es para
+  mañana y aún no está montado), sale en rojo en Inicio.
+- Sustituye a los «vídeos al mes»: el objetivo es por semana y lo marcan los días fijos.
+
+## 6. El calendario de grabaciones
+
+- Vista de mes, semana y «agenda» (lista de los próximos días), con un color por persona y un icono por negocio.
+- Cada grabación lleva:
+  - negocio, día y hora, y quién va (Manu, Dani o los dos);
+  - estado: por concretar, confirmada, hecha o cancelada;
+  - dirección (se abre en Maps) y la persona de contacto del negocio, con botón para llamar o abrir WhatsApp;
+  - **qué vídeos se graban** (del carrete del negocio) y el **material** (gimbal, micros, luz…);
+  - notas.
+- **Hoja de rodaje** en el móvil: al llegar, la lista de vídeos a grabar con su gancho y su guion, para ir tachando.
+- **Mejora**: un enlace de calendario (.ics) para ver las grabaciones en el calendario del iPhone o de Google sin abrir
+  la app. Avisos la tarde antes y una hora antes (los mismos avisos push de RandomFood).
+- «Mío» enseña lo de cada uno en todos los negocios; «General» enseña todo junto.
+
+## 7. Reportes y tareas
+
+- **Reportes**: una ventana para escribir o **dictar**, como en Claude. El dictado en directo usa el reconocimiento de
+  voz del navegador, que también funciona en Safari del iPhone. Además se puede **mandar un audio**:
+  - se guarda en R2;
+  - se transcribe con Whisper en el Worker (Workers AI, ya activado para Food);
+  - sale un **resumen de 2-3 líneas**: qué falla, dónde y qué tan urgente.
+
+  Cada reporte tiene estado (nuevo, visto, arreglado). Los de fallos del programa me llegan a mí como lista para
+  arreglar.
+- **Tareas**: checklist del equipo, cada tarea con a quién se le encarga, el negocio, la fecha límite y un enlace al
+  vídeo o a la grabación. Preparada para dar de alta empleados con rol «miembro» y solo los negocios que les toquen.
+
+## 7 bis. Captación de clientes y mapa (pedido el 10-12, de las primeras fases)
+
+- **Mapa interactivo** (Leaflet, como el de RandomFood): se buscan negocios por **nombre y por tipo** (talleres,
+  concesionarios, compraventas…) en una zona, y salen como chinchetas.
+- Cada negocio del mapa se puede **marcar** con el estado de la negociación, cada uno con su color:
+  - sin contactar
+  - contactado
+  - esperando respuesta
+  - reunión
+  - propuesta enviada
+  - cerrado
+  - rechazado
+
+  Lleva también notas, persona de contacto, teléfono, fecha del próximo paso y quién lo lleva.
+- **Tablero de captación**: los mismos negocios por columnas de estado, con un aviso cuando llega la fecha del
+  próximo paso.
+- Al **cerrar**, el negocio pasa a cliente con un toque: se crea en `perfiles`, con su nicho, sus días de subida y su
+  carrete.
+- **De dónde salen los negocios**:
+  - Fase 1: OpenStreetMap (Overpass y Nominatim). Es gratis y sin clave, pero en España no salen todas las
+    compraventas, así que también se pueden **añadir a mano** con un toque largo en el mapa.
+  - Si se queda corto: Google Places, que encuentra casi todos pero necesita una clave de pago con un cupo gratis al
+    mes. 👤 La clave la sacaría Manu.
+- Tabla `mdm_prospectos` (id, nombre, tipo, lat/lon, dirección, teléfono, web, fuente `osm|google|manual`, estado,
+  quién lo lleva, próximo paso, notas e historial).
+
+## 8. Permisos
+
+| | Manu (admin) | Dani (miembro) |
+|---|---|---|
+| Crear y editar negocios, nichos y usuarios; decidir quién ve qué | sí | no |
+| Ver negocios | todos | solo los que Manu le abra (Telepizza, no) |
+| Apuntar, editar, aprobar y descartar ideas | sí | sí |
+| Generar ideas con Claude | sí | **no** (ni botón ni servidor) |
+| Calendario y grabaciones | sí | en sus negocios |
+| Marcar Revisado | sí | no |
+| Reportes y tareas | todo | los suyos y los que se le encarguen |
+
+## 9. Pantallas
+
+- **Móvil** (barra de abajo): Inicio · Calendario · Ideas · Vídeos · Más.
+  - Inicio: hoy y mañana (grabaciones), lo que me toca, propuestas por revisar y avisos.
+  - Más: Negocios, Reportes, Tareas, Equipo (solo admin) y Ajustes.
+- **PC**: barra lateral con las mismas secciones, el tablero de vídeos a lo ancho y el calendario con el detalle al
+  lado.
+- Arriba, siempre, el selector de vista: General / Mío / negocio.
+
+## 10. Fases de construcción (una versión cada una; Manu prueba cada fase)
+
+1. **Base** (0.1): `mdm.html`, entrada (Google de Manu y usuario y contraseña), panel de admin (usuarios con la
+   contraseña que pone Manu, quién ve cada negocio), negocios desde `perfiles`, nichos y el acceso desde el Studio.
+2. **Captación y mapa** (0.2): mapa interactivo de negocios por tipo, estados de la negociación, tablero de
+   captación y paso a cliente.
+3. **Ideas, vídeos y plan de publicación** (0.3): carrete por nicho, ideas a mano, importar las de Carental,
+   rotación con distancias, días de subida por negocio, huecos con su vídeo y fases a mano.
+4. **Calendario de grabaciones** (0.4): grabaciones con quién, cuándo, dónde y qué; vistas Mío/General; hoja de
+   rodaje; .ics; avisos.
+5. **Unión con RandomStudio** (0.5): carpeta de Brutos ↔ vídeo, Montado automático y Revisado desde el RandomEditor.
+6. **Generador de ideas** (0.6): cron de lunes y jueves, primer PC con Claude y bandeja de aprobación.
+7. **Reportes con voz y tareas** (0.7).
+8. **Extras**: métricas de los vídeos subidos y Google Places si OpenStreetMap se queda corto.
+
+## 11. Mejoras que propongo (aparte de lo pedido)
+
+- ✅ (pedida) **Captación de clientes**: ahora van a buscar muchas compraventas. Un tablero de negocios por captar (contactado →
+  reunión → propuesta → cerrado), con notas y fecha del próximo paso. Al cerrar, el negocio pasa a cliente con un
+  toque y hereda su nicho y su carrete.
+- ✅ (pedida, por semana) **Vídeos al mes por negocio**: si venden packs (p. ej. 8 vídeos al mes), una barra «5 de 8 este mes» y un aviso si
+  un negocio va retrasado.
+- **Distancia entre competidores** en el carrete (§3).
+- **Hoja de rodaje** y **material** por grabación (§6).
+- **Plantillas de idea por formato** para que Dani apunte rápido desde el móvil: gancho, guion y formato.
+- Más adelante, **métricas** de cada vídeo subido (visualizaciones) para que el generador aprenda qué ideas funcionan
+  y las suba en el carrete.
+
+## 12. Dudas (las que se preguntan; respuestas aquí)
+
+- ✅ Distancia entre negocios: nunca el mismo día, 3 días como mínimo y 30 como objetivo (§3).
+- ✅ Captación: sí, entre las primeras fases, con mapa interactivo y estados de la negociación (§7 bis).
+- ✅ Vídeos por negocio: por semana y en días fijos configurables; las ideas se reparten por días (§5 bis).
+- ✅ Color: **amarillo** por ahora. 👤 Falta decidir el color de la marca MDM, que necesitan para polos, gorras, etc.
+  Cuando lo tengan, se cambia aquí y en el logo.
+- 👤 La contraseña de Dani la pone Manu en el panel. Con 4 cifras hay bloqueo de 15 min tras 5 fallos, pero se
+  recomienda una más larga.
+
+## Historial
+- 10-12-2026: MDM Studio 0.1.0 (Studio 4.89.0): fase 1 (entrada, Equipo, negocios, nichos y días de subida).
+- 10-12-2026: plan escrito (esta página). Dudas respondidas: distancias, captación con mapa, días de subida y amarillo.
+  Sin código.
