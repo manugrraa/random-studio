@@ -63,7 +63,7 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
   const notaBola = partes && enVista && enVista.parte ? ((c.partes_media || {})[enVista.parte.id] ?? null) : c.nota_media;
   const fotosVisor = vista.map(v => v.foto).filter(Boolean);
   const irSitio = (e) => { e.stopPropagation(); const l = enlaceMapa(c.sitio); if (l) window.open(l, "_blank", "noopener"); };
-  return <article style={{ borderRadius: 18, overflow: "hidden", background: "var(--card)", border: "1px solid " + (esTop(c.nota_media) ? "rgba(250,204,21,.45)" : "var(--border)") }}>
+  return <article style={{ borderRadius: 24, overflow: "hidden", background: "linear-gradient(180deg,#17171B,#121215)", border: "1px solid " + (esTop(c.nota_media) ? "rgba(250,204,21,.45)" : "rgba(255,255,255,.08)"), boxShadow: "inset 0 .5px 0 rgba(255,255,255,.07)" }}>
     <style>{CSS_FEED}</style>
     {/* cabecera: la persona, o el grupo con «subido por @x» */}
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px" }}>
@@ -85,7 +85,7 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
     </div>
     {estado && <div style={{ fontSize: 12.5, fontWeight: 700, color: "#FBBF24", padding: "0 12px 8px", display: "flex", gap: 6, alignItems: "center" }}><Ic n={c.archivada ? "candado" : "reloj"} tam={14} />{estado}</div>}
     {/* las fotos: se pasan de lado; un toque = verla sola; doble toque = me gusta */}
-    <div style={{ position: "relative" }}>
+    <div style={{ position: "relative", margin: "0 8px", borderRadius: 18, overflow: "hidden", isolation: "isolate" }}>
       <div ref={pista} className="rfo-carrusel" onScroll={e => setFoto(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
         {vista.map((v, k) => v.foto && <div key={k + ":" + v.foto.id} onClick={() => tocarFoto(k)} style={{ flex: "0 0 100%", scrollSnapAlign: "center", scrollSnapStop: partes ? "always" : undefined, cursor: "pointer" }}>
           <Foto foto={v.foto} style={{ width: "100%", aspectRatio: "4 / 5", maxHeight: "70vh" }} alt={v.parte ? v.parte.titulo : c.plato} /></div>)}

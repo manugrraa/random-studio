@@ -44,7 +44,7 @@ const P = {
   tenedor: "M7 3v7a2 2 0 0 0 4 0V3M9 10v11M16 3c-1.7 0-3 2-3 5s1 4 3 4v9",
   idea: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z",
   enlace: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
-  campana: "M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9zM10 20.5a2.2 2.2 0 0 0 4 0", invitar: "M15 20a6 6 0 0 0-12 0M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M16 11h6",
+  campana: "M6 8.4a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 14.4 6 8.4zM10 19.9a2.2 2.2 0 0 0 4 0", invitar: "M15 20a6 6 0 0 0-12 0M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M16 11h6",
   olla: "M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 10h20M9 6c0-1 1-1 1-2M13 6c0-1 1-1 1-2M17 6c0-1 1-1 1-2",
   ajustes: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
   corona: "M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z",
@@ -73,24 +73,26 @@ export function Logo({ tam = 22 }) {
     <span style={{ color: "#fff" }}>Random</span><span style={{ color: ROJO }}>Food</span></span>;
 }
 export function Boton({ children, onClick, tipo = "normal", disabled, style, title, peque, icono, type = "button" }) {
-  const t = { rojo: { background: ROJO, color: "#fff", border: "1px solid " + ROJO }, peligro: { background: "rgba(248,113,113,.12)", color: "#F87171", border: "1px solid rgba(248,113,113,.35)" },
-    normal: { background: "var(--card-2, #1c1c20)", color: "var(--text)", border: "1px solid var(--border)" }, nada: { background: "transparent", color: "var(--text-2)", border: "1px solid transparent" } }[tipo];
+  // (Food 0.14.0, «Mezcla») botones en pastilla; el rojo con un degradado suave y un filo de luz arriba, sin halo.
+  const t = { rojo: { background: "linear-gradient(180deg,#FF6250,#EE3B2D)", color: "#fff", border: "1px solid transparent", boxShadow: "inset 0 1px 0 rgba(255,255,255,.22), 0 4px 12px rgba(0,0,0,.3)" },
+    peligro: { background: "rgba(248,113,113,.12)", color: "#F87171", border: "1px solid rgba(248,113,113,.35)" },
+    normal: { background: "rgba(255,255,255,.07)", color: "var(--text)", border: "1px solid rgba(255,255,255,.1)", boxShadow: "inset 0 .5px 0 rgba(255,255,255,.08)" }, nada: { background: "transparent", color: "var(--text-2)", border: "1px solid transparent" } }[tipo];
   return <button type={type} onClick={onClick} disabled={disabled} title={title}
-    style={{ ...t, borderRadius: 11, padding: peque ? "7px 11px" : "12px 16px", minHeight: peque ? 36 : 44, fontSize: peque ? 13 : 14.5, fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? .5 : 1, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, ...style }}>
+    style={{ ...t, borderRadius: 999, padding: peque ? "7px 13px" : "12px 18px", minHeight: peque ? 36 : 44, fontSize: peque ? 13 : 14.5, fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? .5 : 1, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, ...style }}>
     {icono && <Ic n={icono} tam={peque ? 15 : 17} />}{children}</button>;
 }
 /** Botones de una sola elección. */
 export function Seg({ opciones, valor, onCambio, envolver }) {
-  return <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 11, padding: 3, ...(envolver ? { flexWrap: "wrap" } : {}) }}>
+  return <div style={{ display: "flex", gap: 4, background: "rgba(255,255,255,.05)", border: "1px solid rgba(255,255,255,.07)", borderRadius: envolver ? 18 : 999, padding: 4, ...(envolver ? { flexWrap: "wrap" } : {}) }}>
     {opciones.map(o => { const on = o.id === valor; return <button key={o.id} type="button" onClick={() => onCambio(o.id)}
-      style={{ flex: "1 1 0", minWidth: 0, minHeight: 36, borderRadius: 8, padding: "7px 6px", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-        background: on ? ROJO_SUAVE : "transparent", color: on ? ROJO : "var(--text-2)" }}>{o.icono && <Ic n={o.icono} tam={15} />}<span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{o.nombre}</span></button>; })}
+      style={{ flex: "1 1 0", minWidth: 0, minHeight: 36, borderRadius: 999, padding: "7px 8px", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+        background: on ? "rgba(255,255,255,.11)" : "transparent", color: on ? "var(--text)" : "var(--text-2)", boxShadow: on ? "inset 0 .5px 0 rgba(255,255,255,.16)" : "none" }}>{o.icono && <Ic n={o.icono} tam={15} />}<span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{o.nombre}</span></button>; })}
   </div>;
 }
 /** Una etiqueta que se enciende al tocarla. */
 export function Chip({ on, children, onClick, color = ROJO, icono }) {
   return <button type="button" onClick={onClick} style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34, padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", flex: "none",
-    border: "1px solid " + (on ? color : "var(--border)"), background: on ? color + "22" : "var(--card)", color: on ? color : "var(--text-2)" }}>{icono && <Ic n={icono} tam={14} />}{children}</button>;
+    border: "1px solid " + (on ? color + "73" : "rgba(255,255,255,.1)"), background: on ? color + "24" : "rgba(255,255,255,.05)", color: on ? color : "var(--text-2)" }}>{icono && <Ic n={icono} tam={14} />}{children}</button>;
 }
 export function Vacio({ texto, children, icono = "tenedor" }) {
   return <div style={{ textAlign: "center", padding: "30px 14px", color: "var(--text-3)", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>

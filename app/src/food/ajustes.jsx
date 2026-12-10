@@ -134,7 +134,7 @@ const AVISOS_TXT = [
 ];
 function Interruptor({ on, onCambio, disabled }) {
   return <button type="button" role="switch" aria-checked={!!on} disabled={disabled} onClick={() => onCambio(!on)}
-    style={{ width: 48, height: 28, borderRadius: 14, flex: "none", position: "relative", background: on ? ROJO : "rgba(255,255,255,.14)", transition: "background .15s", opacity: disabled ? .5 : 1 }}>
+    style={{ width: 48, height: 28, borderRadius: 14, flex: "none", position: "relative", background: on ? "linear-gradient(180deg,#FF6250,#EE3B2D)" : "rgba(255,255,255,.14)", transition: "background .15s", opacity: disabled ? .5 : 1 }}>
     <span style={{ position: "absolute", top: 3, left: on ? 23 : 3, width: 22, height: 22, borderRadius: "50%", background: "#fff", transition: "left .15s", boxShadow: "0 1px 4px rgba(0,0,0,.4)" }} /></button>;
 }
 const Fila = ({ titulo, sub, children, onClick }) => <div onClick={onClick} role={onClick ? "button" : undefined} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 2px", borderBottom: "1px solid var(--border)", cursor: onClick ? "pointer" : undefined }}>
