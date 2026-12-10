@@ -62,7 +62,7 @@ Mientras la app sea gratis y no venda nada, puedes declararte «no comerciante»
 
 1. **Tu DNI** (por las dos caras), para que te verifiquen.
 2. **Una tarjeta de débito o crédito.** Las de prepago no valen.
-3. **Un correo nuevo solo para las tiendas.** Te recomiendo crear un Gmail tipo `randomverso.apps@gmail.com` (el nombre exacto que quieras), para no mezclarlo con tu correo personal.
+3. **El correo de las tiendas:** usarás la **cuenta de Google de Random**, la misma de RandomFit. Con ella entras en Google Play Console y, si quieres, también la usas como Apple ID o como correo de contacto en Apple.
 4. **Un móvil Android** a mano. Google comprueba que tienes uno de verdad al crear la cuenta.
 5. **Un iPhone, si tienes**, porque la alta en Apple es más fácil desde la app «Apple Developer». Si no tienes, también se puede desde la web.
 6. **12 personas con móvil Android y cuenta de Gmail**: tu familia, amigos o Claudia. Las vamos a necesitar en el paso 7.
@@ -71,11 +71,11 @@ Mientras la app sea gratis y no venda nada, puedes declararte «no comerciante»
 
 ## 3. Crear la cuenta de Google Play (unos 20 minutos)
 
-1. En el ordenador, entra con el **Gmail nuevo** en: **play.google.com/console/signup**
+1. En el ordenador, entra con la **cuenta de Google de Random** en: **play.google.com/console/signup**
 2. Te pregunta para quién es la cuenta. Elige **«Para mí» / «Personal»** (opción A del paso 1).
 3. **Nombre de desarrollador:** escribe **Random Verso**. Es el que verá la gente debajo del nombre de la app.
 4. Rellena tus datos tal y como salen en tu DNI: nombre, dirección y teléfono.
-5. **Correo y teléfono de contacto para el público:** pon el Gmail de Random Verso. Te mandan un código a cada uno para comprobarlos.
+5. **Correo y teléfono de contacto para el público:** pon esa misma cuenta de Google de Random. Te mandan un código a cada uno para comprobarlos.
 6. Te hará unas preguntas sobre tu experiencia con Android y sobre la app. Responde con normalidad: «primera app», «una app para puntuar comidas».
 7. **Paga los 25 dólares** con la tarjeta.
 8. **Verificación de identidad:** sube la foto del DNI. Tarda de unas horas a unos días y te avisan por correo.
@@ -112,7 +112,7 @@ Ahora la app vive en `manugrraa.github.io/random-studio/food.html`. Con un domin
 
 **Si no tienes iPhone:**
 1. Entra en **developer.apple.com/programs/enroll** desde el ordenador.
-2. Inicia sesión con tu Apple ID (o crea uno con el Gmail de Random Verso) y sigue los mismos pasos.
+2. Inicia sesión con tu Apple ID (o crea uno con la cuenta de Google de Random) y sigue los mismos pasos.
 
 **Cuando estés dentro:**
 1. Entra en **appstoreconnect.apple.com**.
@@ -168,7 +168,7 @@ Google obliga a todas las cuentas personales nuevas a hacer una **prueba cerrada
 
 | Cuándo | Qué |
 |---|---|
-| Hoy o mañana | Decides la opción A o B, creas el Gmail de Random Verso, Google Play (paso 3) y Apple (paso 5). Si quieres, compras el dominio (paso 4) |
+| Hoy o mañana | Opción A (cuenta personal), Google Play (paso 3) y Apple (paso 5). Si quieres, compras el dominio (paso 4) |
 | Días 2-5 | Yo convierto la app y preparo todo. Llegan las verificaciones |
 | Días 4-6 | Empieza la prueba cerrada de Android con los 12. Se manda la de iPhone a Apple |
 | Días 6-10 | **RandomFood en la App Store** (si Apple no pone pegas) |
