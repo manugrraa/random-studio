@@ -333,8 +333,8 @@ body{padding:calc(12px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-i
 .app[data-e="8"]{--bg:#0A0A0C;--card:#141417;--card2:rgba(255,255,255,.06);--borde:rgba(255,255,255,.07);--t2:#D4D4D8;--t3:#7C7C86;--ac:#FF4D3D;--acs:rgba(255,77,61,.14);--gr:1.9;
   overflow:clip;background:radial-gradient(130% 38% at 50% -6%,rgba(255,90,61,.10),transparent 70%),#0A0A0C}
 [data-e="8"] .cab{position:sticky;top:52px;z-index:20;background:rgba(10,10,12,.82);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);border-bottom:.5px solid rgba(255,255,255,.08)}
-[data-e="8"] .ib{border-radius:50%;background:rgba(255,255,255,.06)}
-[data-e="8"] .badge{border:2px solid #0A0A0C;top:1px;right:0}
+[data-e="8"] .ib{border-radius:50%;background:rgba(255,255,255,.07);--ic:22px}
+[data-e="8"] .badge{border:2px solid #0A0A0C;top:-3px;right:-4px}
 [data-e="8"] .pest{gap:4px;margin:12px auto 0;padding:4px;width:max-content;border-radius:999px;background:rgba(255,255,255,.05);border:.5px solid rgba(255,255,255,.07)}
 [data-e="8"] .pest button{border:0;padding:7px 18px;border-radius:999px;font-size:14.5px}
 [data-e="8"] .pest button.on{background:rgba(255,255,255,.11);box-shadow:inset 0 .5px 0 rgba(255,255,255,.16)}
@@ -355,25 +355,34 @@ body{padding:calc(12px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-i
 [data-e="8"] .chip.on{background:var(--acs);border-color:rgba(255,77,61,.45);color:#FF8A7D}
 [data-e="8"] .tog{background:rgba(255,255,255,.14);transition:background .2s}
 [data-e="8"] .tog i{box-shadow:0 1px 3px rgba(0,0,0,.3)}
+[data-e="8"] .tog.on{background:linear-gradient(180deg,#FF6250,#EE3B2D);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
 [data-e="8"] .aviso{border-radius:20px;background:rgba(255,77,61,.09);border:.5px solid rgba(255,77,61,.35)}
 [data-e="8"] .aviso .mini{border-radius:12px}
 /* la barra flota, opaca al 100 % (él: «que no se transparenten letras por debajo»), sin desenfoque ni halos */
 [data-e="8"] .abajo{position:sticky;bottom:10px;z-index:20;margin:0 10px 10px;border-radius:26px;padding:6px 4px;
   background:linear-gradient(180deg,#1C1C21,#151518);
   border:.5px solid rgba(255,255,255,.1);box-shadow:inset 0 .5px 0 rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.45)}
-[data-e="8"] .abajo button{gap:2px;color:#7C7C86;padding:4px 2px}
-[data-e="8"] .abajo button svg{box-sizing:content-box;padding:3px 14px;border-radius:999px}
-[data-e="8"] .abajo button.on{color:#fff}
-[data-e="8"] .abajo button.on svg{background:rgba(255,255,255,.1)}
+[data-e="8"] .abajo button{gap:3px;color:#7C7C86;padding:7px 2px 6px;margin:0 3px;border-radius:18px}
+/* él: «que se ilumine todo el recuadro con el nombre incluido» */
+[data-e="8"] .abajo button.on{color:#fff;background:rgba(255,255,255,.1);box-shadow:inset 0 .5px 0 rgba(255,255,255,.12)}
+[data-e="8"] .abajo .mas{background:none!important;box-shadow:none!important;margin:0 6px}
 [data-e="8"] .abajo .mas span.m{width:50px;height:38px;border-radius:999px;background:linear-gradient(180deg,#FF6250,#EE3B2D);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
-[data-e="8"] .abajo .mas span.m svg{padding:0;background:none}
-[data-e="8"] .hoja{border-radius:28px 28px 0 0;background:rgba(24,24,28,.95);-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%);border:.5px solid rgba(255,255,255,.1);border-bottom:0}
-[data-e="8"] .hoja .tarj{border-radius:18px;background:rgba(255,255,255,.05);border:.5px solid rgba(255,255,255,.08)}
+[data-e="8"] .hoja{border-radius:28px 28px 0 0;background:#18181C;border:.5px solid rgba(255,255,255,.1);border-bottom:0;box-shadow:0 -10px 30px rgba(0,0,0,.4)}
+/* él: «las pestañas (avisos, comentarios…) con opacidad al 100 %, que detrás no se vea» */
+[data-e="8"] .hoja .tarj{border-radius:18px;background:#202025;border:.5px solid rgba(255,255,255,.08)}
 [data-e="8"] .hoja .x{background:rgba(255,255,255,.08);border-radius:50%}
 /* hoja de la nota (en todos los estilos; se abre tocando la nota) */
 .velo{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center}
 .velo.on{display:flex}
 .hoja{width:min(430px,100%);background:var(--card);border-top:1px solid var(--borde);border-radius:20px 20px 0 0;padding:8px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;color:var(--t1)}
+.hoja .lista{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto}
+.hoja .fila2{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;text-align:left;font-size:13.5px;color:var(--t2);width:100%}
+.hoja .fila2 b{color:var(--t1)}.hoja .fila2 .av{width:36px;height:36px}.hoja .fila2 small{display:block;font-size:11.5px;color:var(--t3);margin-top:2px}
+.hoja .fila2.nueva{background:rgba(255,77,61,.08)}
+[data-e="8"] .hoja .fila2{background:#202025}[data-e="8"] .hoja .fila2.nueva{background:#2A1C1C}
+.hoja .escribir{display:flex;gap:8px;align-items:center}
+.hoja .escribir span{flex:1;min-height:42px;border-radius:999px;border:1px solid var(--borde);display:flex;align-items:center;padding:0 14px;color:var(--t3);font-size:13.5px}
+[data-e="8"] .hoja .escribir span{background:#202025;border:.5px solid rgba(255,255,255,.1)}
 .hoja .barrita{align-self:center;width:38px;height:5px;border-radius:3px;background:var(--t3);opacity:.5}
 .hoja .cab2{display:flex;align-items:center;justify-content:space-between}.hoja .cab2 b{font-size:18px}
 .hoja .x{width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:var(--t2);--ic:18px}
@@ -396,7 +405,7 @@ body{padding:calc(12px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-i
   <header class="cab">
     <div class="logo"><span>Random</span><span class="f">Food</span></div>
     <span class="sp"></span>
-    <button class="ib" aria-label="Avisos"><svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9zM10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span class="badge">2</span></button>
+    <button class="ib" aria-label="Avisos"><svg viewBox="0 0 24 24"><path d="M6 8.4a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 14.4 6 8.4zM10 19.9a2.2 2.2 0 0 0 4 0"/></svg><span class="badge">2</span></button>
     <i class="av"></i>
   </header>
   <div class="pest" data-grupo="pest"><button class="on">Para ti</button><button>Siguiendo</button></div>
@@ -442,6 +451,26 @@ body{padding:calc(12px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-i
     <button><svg viewBox="0 0 24 24"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.3a3.5 3.5 0 0 1 0 6.4M18 13.6a6.5 6.5 0 0 1 3.5 6.4"/></svg><span>Grupos</span></button>
     <button><svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21a8 8 0 0 1 16 0"/></svg><span>Perfil</span></button>
   </nav>
+    <div class="velo" id="hAvisos"><div class="hoja" role="dialog" aria-label="Avisos">
+    <span class="barrita"></span>
+    <div class="cab2"><b>Avisos</b><button class="x" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="seg" data-grupo="seg2"><button class="on">Avisos · 2</button><button>Por responder</button></div>
+    <div class="lista">
+      <button class="fila2 nueva" data-abre="hComent"><i class="av b"></i><span><b>Claudia</b> comentó en tu «Pizza barbacoa»: «la próxima la pido yo» <small>Hace 5 min · toca para ver los comentarios</small></span></button>
+      <button class="fila2 nueva"><i class="av b"></i><span><b>Claudia</b> puso su nota en «Lentejas»: 8,5 <small>Hace 1 h</small></span></button>
+      <button class="fila2"><i class="av"></i><span><b>Luis</b> te ha empezado a seguir <small>Ayer</small></span></button>
+      <button class="fila2"><i class="av b"></i><span><b>Claudia</b> le dio me gusta a «Sushi» <small>Hace 2 días</small></span></button>
+    </div>
+  </div></div>
+  <div class="velo" id="hComent" style="z-index:110"><div class="hoja" role="dialog" aria-label="Comentarios">
+    <span class="barrita"></span>
+    <div class="cab2"><b>Comentarios</b><button class="x" data-cerrar aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="lista">
+      <div class="fila2"><i class="av b"></i><span><b>Claudia</b> la próxima la pido yo <small>Hace 5 min · Responder</small></span></div>
+      <div class="fila2"><i class="av"></i><span><b>Manu</b> trato hecho, pero con extra de queso <small>Hace 2 min · Responder</small></span></div>
+    </div>
+    <div class="escribir"><span>Añade un comentario…</span><button class="btn pri peq">Enviar</button></div>
+  </div></div>
   <div class="velo" id="velo"><div class="hoja" role="dialog" aria-label="La nota">
     <span class="barrita"></span>
     <div class="cab2"><b>Arroz meloso de setas</b><button class="x" id="cerrarHoja" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
@@ -467,7 +496,7 @@ const ESTILOS = [
   ["5 · Tonal", "<b>Blandito y cálido:</b> esquinas muy redondas, botones rellenos de color suave (sin bordes), la nota en una bola de color y la pestaña activa con una pastilla detrás del icono."],
   ["6 · Revista", "<b>Editorial, en blanco y negro:</b> letra grande y apretada, líneas finas, el plato como titular, la nota como un número enorme «/10», botones cuadrados y enlaces con flecha."],
   ["7 · Pegatinas", "<b>Divertido:</b> todo como pegatinas de colores con contorno blanco, un poco torcidas; los botones se hunden al pulsarlos y las etiquetas tienen cada una su color."],
-  ["8 · Mezcla", "<b>El actual + Cristal, afinado.</b> El fondo oscuro de ahora; cabecera, pestañas y hojas de cristal; la barra de abajo flota pero es opaca; botones en pastilla. Sin halos de colores ni brillos: solo sombras negras cortas. Toca la nota para ver una hoja."]
+  ["8 · Mezcla", "<b>El actual + Cristal, afinado.</b> El fondo oscuro de ahora; cabecera, pestañas y hojas de cristal; la barra de abajo flota pero es opaca; botones en pastilla. Sin halos de colores ni brillos. Toca la campana (avisos; desde un aviso se abren los comentarios encima), la nota o «Ver los comentarios»."]
 ];
 const app = document.getElementById("app"), elige = document.getElementById("elige"), que = document.getElementById("que");
 let actual = location.hash.match(/\d/) ? Number(location.hash.match(/\d/)[0]) : 8;
@@ -491,9 +520,14 @@ app.querySelectorAll(".tog").forEach(t => t.onclick = () => t.classList.toggle("
 // deslizar de lado sobre la app para pasar de estilo
 let x0 = null; app.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; }, { passive: true });
 app.addEventListener("touchend", e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 70) poner(actual + (dx < 0 ? 1 : -1)); x0 = null; }, { passive: true });
-const velo = document.getElementById("velo");
-app.querySelector(".bola").addEventListener("click", () => velo.classList.add("on"));
-velo.addEventListener("click", e => { if (e.target === velo || e.target.closest("#cerrarHoja")) velo.classList.remove("on"); });
+// hojas: la nota (tocando la nota), Avisos (la campana) y Comentarios (desde un aviso, ENCIMA de Avisos)
+const abrirH = id => document.getElementById(id).classList.add("on");
+app.querySelector(".bola").addEventListener("click", () => abrirH("velo"));
+app.querySelector(".ib").addEventListener("click", () => abrirH("hAvisos"));
+app.querySelector(".vercom").addEventListener("click", () => abrirH("hComent"));
+document.querySelectorAll(".velo").forEach(v => v.addEventListener("click", e => {
+  const ab = e.target.closest("[data-abre]"); if (ab) { abrirH(ab.dataset.abre); return; }
+  if (e.target === v || e.target.closest("[data-cerrar],#cerrarHoja")) v.classList.remove("on"); }));
 poner(actual);
 </script>
 </body>
