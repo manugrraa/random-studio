@@ -1,5 +1,6 @@
 import React from "react";
 const { useState, useEffect, useRef } = React;
+import { logoSvg } from "./marca_apps";
 import { AVATAR_HISTORIAS, AVATAR_RDR } from "./perfiles_img";
 import { YT_BACKEND, googleElegirCuenta, ytCanjear } from "./datos";
 import { fijarPerfilEnUso, fijarTiposPerfil } from "./perfil_estado";
@@ -259,9 +260,7 @@ function Fondo({ children, saliendo, rojo }) {
         background: `radial-gradient(circle, rgba(${c},.20) 0%, rgba(${c},.06) 35%, transparent 65%)`, animation: "rsp-brillo 7s ease-in-out infinite", pointerEvents: "none" }} />
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none" }}><Particulas color={rojo ? "#DC2626" : "#D4AF37"} /></div>
       <div style={{ position: "fixed", top: "calc(env(safe-area-inset-top, 0px) + 24px)", left: 0, right: 0, display: "flex", justifyContent: "center", alignItems: "center", gap: 10 }}>
-        <div className="grad-gold gold-glow" style={{ width: 34, height: 34, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", color: "#000" }}>
-          <span style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 16 }}>R</span>
-        </div>
+        <div className="gold-glow" style={{ width: 34, height: 34, borderRadius: 8, flex: "none" }} dangerouslySetInnerHTML={{ __html: logoSvg("studio", 34) }} />
         <div style={{ fontFamily: "'Sora'", fontWeight: 700, fontSize: 17, letterSpacing: "-.01em" }}>Random<span className="gold-text">Studio</span></div>
       </div>
       {children}

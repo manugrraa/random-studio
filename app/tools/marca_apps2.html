@@ -1,0 +1,114 @@
+<!doctype html>
+<!-- (10-12-2026) Segunda ronda de logos. Él: «de color, pero cada R compuesta con algún elemento que la represente
+     según la app. Y MDM Studio que ponga MDM y tienes que jugar con las 3 letras para hacer el logo y dar a entender que
+     es un Studio». RandomEditor: eligió E1 (el corte). Misma construcción que la R de RandomFood (marca_food.html). -->
+<html><head><meta charset="utf-8"><title>Logos · segunda ronda</title>
+<style>
+  body{margin:0;background:#0b0b0d;color:#e5e5e5;font-family:Inter,Segoe UI,sans-serif;padding:28px}
+  h1{font-size:22px;margin:0 0 4px} p.sub{color:#9a9aa2;margin:0 0 22px;font-size:14px}
+  .app{margin:0 0 24px} .app h2{font-size:16px;margin:0 0 10px} .app h2 small{color:#8a8a92;font-weight:400;font-size:13px;margin-left:8px}
+  .fila{display:flex;gap:20px;flex-wrap:wrap}
+  .op{background:#141417;border:1px solid #232328;border-radius:16px;padding:14px;width:236px}
+  .op .k{font-weight:800;font-size:15px} .op .t{color:#9a9aa2;font-size:12.5px;margin:2px 0 10px;min-height:32px}
+  .tams{display:flex;gap:12px;align-items:flex-end} .tams svg{display:block}
+</style></head><body>
+<h1>Logos · segunda ronda</h1>
+<p class="sub">Fondo de color y cada R hecha con objetos de su app, como la de RandomFood. En grande, a 64 y a 32 px.</p>
+<div id="hoja"></div>
+<script>
+const W = 44, B = "#fff";
+const L = (d, g = W, c = B) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${g}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const F = (d, c = B) => `<path d="${d}" fill="${c}"/>`;
+const RR = (x, y, w, h, r, c = B) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`;
+const PALO = "M176,118 V394", PANZA = "M176,118 H278 A72,72 0 0 1 278,262 H176", PATA = "M268,262 L344,394";
+const R = (sin = {}) => (sin.palo ? "" : L(PALO)) + (sin.panza ? "" : L(PANZA)) + (sin.pata ? "" : L(PATA));
+const COLORES = { studio: ["#F6D365", "#C9962B"], cash: ["#34D399", "#059669"], editor: ["#A78BFA", "#6D28D9"],
+  fit: ["#FFA24C", "#F0590E"], mdm: ["#3B82F6", "#1E3A8A"], mdmN: ["#26262B", "#0B0B0D"] };
+
+// --- piezas ---
+const pelicula = (x, y0, y1, w, fondo) => {      // tira de película en vertical con sus agujeros
+  let s = RR(x - w / 2, y0, w, y1 - y0, 14);
+  for (let y = y0 + 16; y < y1 - 22; y += 34) s += RR(x - w / 2 + 8, y, 12, 18, 3, fondo) + RR(x + w / 2 - 20, y, 12, 18, 3, fondo);
+  return s;
+};
+const claqueta = (fondo) => {                     // el brazo de la claqueta, abierto, con sus rayas
+  let s = `<g transform="translate(150 112) rotate(-18)">` + RR(0, -44, 230, 44, 10);
+  for (let i = 0; i < 4; i++) s += F(`M${28 + i * 54},-44 L${54 + i * 54},-44 L${36 + i * 54},0 L${10 + i * 54},0 Z`, fondo);
+  return s + `</g>`;
+};
+const monedas = (x, y0, y1, w) => {               // pila de monedas = el palo
+  let s = ""; const n = 6, h = (y1 - y0) / n;
+  for (let i = 0; i < n; i++) s += RR(x - w / 2 + (i % 2 ? 6 : 0), y0 + i * h, w, h - 8, (h - 8) / 2);
+  return s;
+};
+const euroEn = (cx, cy, r, fondo) => `<text x="${cx}" y="${cy + r * .55}" font-family="Arial" font-weight="700" font-size="${r * 1.6}" text-anchor="middle" fill="${fondo}">€</text>`;
+const mancuernaV = (x, y0, y1) => L(`M${x},${y0 + 40} V${y1 - 40}`, 30) + RR(x - 50, y0, 100, 34, 12) + RR(x - 38, y0 + 30, 76, 24, 9) + RR(x - 38, y1 - 54, 76, 24, 9) + RR(x - 50, y1 - 34, 100, 34, 12);
+
+const brazo = (f) => {                            // brazo de claqueta abierto, con la bisagra en lo alto del palo
+  let s = `<g transform="translate(156 182) rotate(-22)">` + RR(0, -60, 262, 60, 14);
+  for (let i = 0; i < 4; i++) s += F(`M${34 + i * 60},-60 L${64 + i * 60},-60 L${44 + i * 60},0 L${14 + i * 60},0 Z`, f);
+  return s + `<circle cx="18" cy="-30" r="10" fill="${f}"/></g>`;
+};
+const bobina = (cx, cy, r, f) => {                // bobina: disco con 5 agujeros y el eje
+  let s = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff"/><circle cx="${cx}" cy="${cy}" r="12" fill="${f}"/>`;
+  for (let i = 0; i < 5; i++) { const an = -Math.PI / 2 + i * 2 * Math.PI / 5; s += `<circle cx="${cx + Math.cos(an) * r * .52}" cy="${cy + Math.sin(an) * r * .52}" r="${r * .2}" fill="${f}"/>`; }
+  return s;
+};
+const pila = (x, y0, y1, f) => {                  // monedas de lado: cantos con rayitas
+  let s = ""; const n = 7, h = (y1 - y0) / n;
+  for (let i = 0; i < n; i++) { const y = y0 + i * h, dx = [0, 8, -6, 6, -4, 4, 0][i];
+    s += RR(x - 46 + dx, y, 92, h - 7, 10);
+    for (let k = 1; k < 6; k++) s += RR(x - 46 + dx + k * 15.3 - 2, y + 7, 4, h - 21, 2, f); }
+  return s;
+};
+// --- letras de MDM (trazo 30) ---
+const M = (x, y, w, h, g = 30) => L(`M${x},${y + h} V${y} L${x + w / 2},${y + h * .62} L${x + w},${y} V${y + h}`, g);
+const Dcont = (x, y, w, h) => `M${x},${y} V${y + h} H${x + w * .38} A${w * .62},${h / 2} 0 0 0 ${x + w * .38},${y} Z`;
+
+const APPS = [
+  { nombre: "RandomStudio", txt: "dorado · la R hecha de cine", ops: [
+    { k: "S7", t: "La R es una claqueta: el brazo de rayas, abierto, sale del palo.", c: "studio", g: (f) => L("M176,190 V404") + L("M176,206 H272 A62,62 0 0 1 272,330 H176") + L("M262,330 L334,410") + brazo(f) },
+    { k: "S8", t: "La panza es una bobina de película y el palo, la tira que se desenrolla.", c: "studio", g: (f) => pelicula(176, 96, 420, 74, f) + bobina(282, 184, 86, f) + L("M272,266 L346,400") },
+    { k: "S10", t: "La panza es el objetivo de una cámara grabando.", c: "studio", g: (f) => L(PALO) + `<circle cx="262" cy="190" r="74" fill="none" stroke="#fff" stroke-width="40"/><circle cx="262" cy="190" r="30" fill="#fff"/><circle cx="250" cy="178" r="9" fill="${f}"/>` + L("M262,264 L340,396") },
+  ]},
+  { nombre: "RandomCash", txt: "verde · la R hecha de dinero", ops: [
+    { k: "C7", t: "La panza es una tarjeta, con su chip y su banda.", c: "cash", g: (f) => L("M176,112 V400") + RR(154, 96, 206, 150, 24) + RR(182, 124, 40, 30, 7, f) + RR(154, 178, 206, 20, 0, f) + RR(286, 212, 50, 12, 6, f) + L("M262,246 L340,398") },
+    { k: "C9", t: "La R nace del €: el palo es la curva del euro con sus dos rayas.", c: "cash", g: () => L("M262,118 H252 C176,118 150,190 150,256 C150,330 186,394 262,394", 42).replace("394\"", "394\"") + L("M262,118 H284 A70,70 0 0 1 284,258 H210") + L("M276,258 L348,394") + L("M98,224 H232", 26) + L("M98,290 H220", 26) },
+  ]},
+  { nombre: "RandomEditor", txt: "morado · elegido E1", ops: [
+    { k: "E1", t: "Un corte en diagonal atraviesa la R.", c: "editor", g: () => `<defs><mask id="corte"><rect width="512" height="512" fill="#fff"/><path d="M96,330 L430,150" stroke="#000" stroke-width="26"/></mask></defs><g mask="url(#corte)">${R()}</g>` },
+  ]},
+  { nombre: "RandomFit", txt: "naranja · elegido F2", ops: [
+    { k: "F2", t: "El palo de la R es una mancuerna de pie.", c: "fit", g: () => R({ palo: 1 }) + L("M176,150 V362", 34) + RR(132, 96, 88, 40, 14) + RR(132, 376, 88, 40, 14) },
+  ]},
+  { nombre: "MDM Studio", txt: "jugando con las letras M · D · M", ops: [
+    { k: "D1", t: "La D es un botón de play: M ▶ M (elegido, en dorado).", c: "studio", g: (f) => M(60, 186, 120, 140) + F(Dcont(204, 172, 104, 168)) + F("M228,212 L228,300 L290,256 Z", f) + M(332, 186, 120, 140) },
+    { k: "D2", t: "La D es el objetivo de una cámara grabando.", c: "mdm", g: (f) => M(60, 186, 120, 140) + L(Dcont(214, 186, 90, 140), 30) + `<circle cx="258" cy="256" r="26" fill="#FF4D4D"/>` + M(332, 186, 120, 140) },
+    { k: "D3", t: "MDM dentro del visor de la cámara, con el punto de grabar.", c: "mdmN", g: () => M(78, 206, 104, 112, 26) + L(Dcont(210, 206, 92, 112), 26) + M(330, 206, 104, 112, 26)
+        + L("M58,150 V112 H104", 16) + L("M408,112 H454 V150", 16) + L("M58,362 V400 H104", 16) + L("M454,362 V400 H408", 16) + `<circle cx="128" cy="150" r="13" fill="#FF4D4D"/>` + `<text x="150" y="158" font-family="Arial" font-weight="700" font-size="24" fill="#fff">REC</text>` },
+    { k: "D4", t: "Las dos M se miran como una claqueta y la D es el play.", c: "mdm", g: (f) => claquetaMDM(f) },
+  ]},
+];
+function claquetaMDM(f) {
+  let s = M(60, 206, 120, 130) + F(Dcont(204, 192, 104, 158)) + F("M228,228 L228,314 L288,271 Z", f) + M(332, 206, 120, 130);
+  s += `<g transform="translate(66 150) rotate(-7)">` + RR(0, -30, 380, 30, 8);
+  for (let i = 0; i < 7; i++) s += F(`M${22 + i * 52},-30 L${44 + i * 52},-30 L${30 + i * 52},0 L${8 + i * 52},0 Z`, f);
+  return s + `</g>`;
+}
+let n = 0;
+function svg(c, gen, tam, rx = 112, idFijo) {
+  const id = idFijo || "g" + (n++), [a, b] = COLORES[c];
+  const g = gen(b).replace(/id="corte"/g, `id="corte${id}"`).replace(/url\(#corte\)/g, `url(#corte${id})`);
+  return `<svg width="${tam}" height="${tam}" viewBox="0 0 512 512"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="512" height="512" rx="${rx}" fill="url(#${id})"/>${g}</svg>`;
+}
+// (10-12) ?exportar=S8&tam=512&forma=cuadrado|redondo → solo ese logo, a pantalla completa (para los iconos de verdad);
+// ?svg=S8 → el SVG en texto (para meterlo en la app)
+const q = new URLSearchParams(location.search), EXP = q.get("exportar") || q.get("svg");
+const opDe = (k) => APPS.flatMap(a => a.ops).find(o => o.k === k);
+if (EXP) {
+  const o = opDe(EXP), tam = +(q.get("tam") || 512), rx = q.get("forma") === "cuadrado" ? 0 : 112;
+  document.body.style.cssText = "margin:0;padding:0;background:transparent";
+  document.body.innerHTML = q.get("svg") ? `<pre id="svg">${svg(o.c, o.g, 512, rx, "rsLogo" + EXP).replace(/</g, "&lt;")}</pre>` : svg(o.c, o.g, tam, rx, "x");
+} else document.getElementById("hoja").innerHTML = APPS.map(a => `<div class="app"><h2>${a.nombre}<small>${a.txt}</small></h2><div class="fila">${a.ops.map(o =>
+  `<div class="op"><div class="k">${o.k}</div><div class="t">${o.t}</div><div class="tams">${svg(o.c, o.g, 128)}${svg(o.c, o.g, 64)}${svg(o.c, o.g, 32)}</div></div>`).join("")}</div></div>`).join("");
+</script></body></html>

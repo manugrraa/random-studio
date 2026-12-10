@@ -34,3 +34,22 @@ nueva o retoque sigue estas reglas.
 ## Para revisarlo sin cuenta
 
 Con `npm run dev`, `http://localhost:5173/?diseno=1` abre la app sin cuenta (solo existe en desarrollo; no está en la versión publicada).
+
+## Logos de las apps (10-12-2026, Studio 4.88.0)
+Él: «mejorar todos los logotipos… y de MDM Studio vamos a crearle también un logo». Tras dos rondas eligió fondo de
+color y **cada R hecha con objetos de su app**, como la de RandomFood (tenedor y cuchillo):
+- **RandomStudio · S8**: la panza es una bobina de película y el palo, la tira que se desenrolla (dorado).
+- **RandomCash · C7**: la panza es una tarjeta con su chip y su banda (verde).
+- **RandomEditor · E1**: un corte en diagonal atraviesa la R (morado, color nuevo).
+- **RandomFit · F2**: el palo es una mancuerna de pie (naranja).
+- **MDM Studio · D1**: M ▶ M, la D es un botón de play, **en dorado** (él: «con el fondo amarillo/dorado»).
+- RandomFood no se toca (`tools/marca_food.py`).
+
+Dónde está cada cosa:
+- Las propuestas y el dibujo de verdad están en `tools/marca_apps2.html`. La ronda 1 está en `marca_apps.html`, y hay capturas de las dos.
+- `python tools/marca_exportar.py [app,app]` saca los iconos con Chrome sin ventana desde esa hoja (`?exportar=K`):
+  - `<pref>-180/192/512.png` en la raíz de Pages. El de 180 es cuadrado porque el iPhone lo redondea, y el prefijo del Studio es `icono`.
+  - `build/<app>.png/.ico`.
+  - El favicon y el icono del iPhone van dentro de `app/index.html`.
+  - `src/marca_apps.js` (`logoSvg(app, tam)`) es lo que usa la app. Por ahora lo usan la barra del menú y la pantalla de perfiles del Studio.
+- Para cambiar un logo: se edita su opción en `marca_apps2.html`, se cambia la clave en `LOGOS` de `marca_exportar.py` y se vuelve a ejecutar.
