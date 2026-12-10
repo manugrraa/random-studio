@@ -307,7 +307,8 @@ function Registro({ datos, yo, abrir, abrirIdea }) {
         background: "linear-gradient(145deg, rgba(250,204,21,.22), rgba(250,204,21,.08))", border: "1px solid rgba(250,204,21,.55)", color: "#FACC15", boxShadow: "0 0 18px rgba(250,204,21,.18)" }}><Ic n="dado" tam={24} grueso={2.2} /></button>
       <select value={orden} onChange={e => poner("orden", e.target.value)} aria-label="Orden" style={{ ...estiloInput, width: "auto", flex: "none", paddingRight: 8 }}>{ORDENES.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
     </div>
-    <Seg opciones={[{ id: "todo", nombre: "Todo" }, ...TIPOS.map(t => ({ id: t.id, nombre: t.corto || t.nombre, icono: t.id }))]} valor={tipo} onCambio={(x) => poner("tipo", x)} />
+    {/* (Food 0.15.0) con «Súper» son 5: sin iconos, para que quepan los nombres enteros en el móvil */}
+    <Seg opciones={[{ id: "todo", nombre: "Todo" }, ...TIPOS.map(t => ({ id: t.id, nombre: t.corto || t.nombre }))]} valor={tipo} onCambio={(x) => poner("tipo", x)} />
     <div className="rfo-filtros">
       <Chip on={!!f.top} color="#FACC15" icono="trofeo" onClick={() => poner("top", !f.top)}>TOP</Chip>
       <Chip on={!!f.sinMi} onClick={() => poner("sinMi", !f.sinMi)}>Me falta mi nota</Chip>

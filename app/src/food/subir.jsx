@@ -6,9 +6,10 @@
  *  - Tu nota: un deslizador de 0 a 10 por criterio (de medio en medio), con la nota que va saliendo. */
 import React from "react";
 import { api, borrarFotos, buscarSitios, prepararFoto, sitiosCerca, subirFoto } from "./api";
-import { ETIQUETAS, MAX_ETIQUETAS, hashtagsDe, limpiaEtiqueta, REPETIR, TIPOS, TITULO_COMBINADO, colorNota, criteriosDe, criteriosIniciales, fmtNota, fraseNota, notaDe, notaFila, partesDe } from "./criterios";
+import { ETIQUETAS, MAX_ETIQUETAS, SUPERS, hashtagsDe, limpiaEtiqueta, REPETIR, TIPOS, TITULO_COMBINADO, colorNota, criteriosDe, criteriosIniciales, fmtNota, fraseNota, notaDe, notaFila, partesDe } from "./criterios";
 import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Ventana, estiloInput, hoyISO, toque } from "./ui";
 import { Avatar, Nombre } from "./avatar";
+import { IconoGrupo } from "./icono";
 const { useState, useEffect, useRef } = React;
 
 /** Los deslizadores de la nota (también se usan en «Poner mi nota»). */
@@ -121,21 +122,23 @@ export function BuscarSitio({ valor, onCambio, tipo }) {
     setEstado("Mirando dónde estás…");
     navigator.geolocation.getCurrentPosition(async (p) => {
       const c = { lat: p.coords.latitude, lon: p.coords.longitude }; setCerca(c);
-      try { const r = await sitiosCerca(c.lat, c.lon); setRes(r); setEstado(r.length ? "Sitios a tu alrededor:" : "No hay bares ni restaurantes apuntados en el mapa a tu lado: búscalo por su nombre."); }
+      try { const r = await sitiosCerca(c.lat, c.lon, tipo); setRes(r); setEstado(r.length ? (tipo === "super" ? "Súper cerca de ti:" : "Sitios a tu alrededor:") : tipo === "super" ? "No hay súper apuntados en el mapa a tu lado: elige la cadena o escríbelo." : "No hay bares ni restaurantes apuntados en el mapa a tu lado: búscalo por su nombre."); }
       catch (e) { setEstado(e.message); }
     }, (e) => setEstado(e.code === 1 ? "Sin permiso para saber dónde estás (actívalo en los ajustes del navegador)" : "No se pudo saber dónde estás"), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   };
   if (valor) return <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)" }}>
-    <Ic n="pin" color={ROJO} />
+    <Ic n={tipo === "super" ? "super" : "pin"} color={ROJO} />
     <div style={{ minWidth: 0, flex: 1 }}><div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{valor.nombre}</div>
       {(valor.direccion || valor.ciudad) && <div style={{ fontSize: 12.5, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[valor.direccion, valor.ciudad].filter(Boolean).join(" · ")}</div>}</div>
     <Boton peque onClick={() => onCambio(null)}>Cambiar</Boton>
   </div>;
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
     <div style={{ display: "flex", gap: 8 }}>
-      <Entrada value={texto} placeholder={tipo === "casa" ? "Casa de… (o búscalo)" : "Nombre del sitio"} onChange={e => setTexto(e.target.value)} />
+      <Entrada value={texto} placeholder={tipo === "casa" ? "Casa de… (o búscalo)" : tipo === "super" ? "Busca la tienda o escríbelo" : "Nombre del sitio"} onChange={e => setTexto(e.target.value)} />
       {tipo !== "casa" && <Boton peque icono="gps" onClick={aqui} style={{ flex: "none" }}>Estoy aquí</Boton>}
     </div>
+    {tipo === "super" && !texto.trim() && !res.length && <div className="rfo-filtros" style={{ flexWrap: "wrap" }}>
+      {SUPERS.map(n => <Chip key={n} icono="super" onClick={() => elegirSitio({ nombre: n })}>{n}</Chip>)}</div>}
     {estado && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{estado}</div>}
     {res.map(s => <button key={s.osm + s.nombre} type="button" {...toque(() => elegirSitio(s))} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderRadius: 10, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left", minHeight: 48, touchAction: "manipulation", width: "100%", color: "var(--text)" }}>
       <Ic n="pin" tam={16} color="var(--text-3)" /><div style={{ minWidth: 0 }}><div style={{ fontWeight: 700, fontSize: 14 }}>{s.nombre}</div>
@@ -223,7 +226,6 @@ function ComidasDelCombinado({ fotos, partes, fotoDe, onPartes, onPedirFoto, onE
 export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHecho }) {
   const editar = !!comida;
   if (!comida && idea) comida = { _deIdea: true, tipo: idea.tipo, plato: idea.titulo, sitio: idea.sitio, etiquetas: idea.etiquetas || [], ...(idea.grupo_id ? { visibilidad: "grupo", grupo_id: idea.grupo_id } : {}) };
-  const ultimoGrupo = (() => { try { return localStorage.getItem("rfo_grupo") || ""; } catch (e) { return ""; } })();
   const [fotos, setFotos] = useState(() => (comida && comida.fotos) || []);
   const [tipo, setTipo] = useState((comida && comida.tipo) || "bar");
   const [crInicial] = useState(() => criteriosIniciales((comida && comida.tipo) || "bar"));
@@ -240,7 +242,9 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   // privadas… perfil público: todas tus fotos públicas; privado: solo tus seguidores». Lo decide el grupo o tu perfil.
   const puedoPublicar = (g) => !g.permisos || g.permisos.publicar !== "admins" || (g.admins || []).includes(yo.id) || g.creado_por === yo.id;
   const conAprobacion = (g) => g && g.permisos && g.permisos.publicar === "aprobacion" && !(g.admins || []).includes(yo.id) && g.creado_por !== yo.id;
-  const [grupo, setGrupo] = useState(comida ? (comida.grupo_id || "") : ((grupos.filter(puedoPublicar).find(g => g.id === ultimoGrupo) || grupos.filter(puedoPublicar)[0] || {}).id || ""));
+  // (Food 0.15.0) Él: «predeterminadamente a la hora de subir una foto, que esté marcado mi perfil, no ningún grupo».
+  // (Una idea de un grupo, o editar, siguen en su grupo.)
+  const [grupo, setGrupo] = useState(comida ? (comida.grupo_id || "") : "");
   const [sinComentarios, setSinComentarios] = useState(!!(comida && comida.sin_comentarios));
   const [hechoPor, setHechoPor] = useState(() => comida && comida.hecho_por_id ? { id: comida.hecho_por_id } : comida && comida.hecho_por_nombre ? { nombre: comida.hecho_por_nombre } : null);
   const [cr, setCr] = useState(crInicial);
@@ -382,7 +386,7 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
     <Campo etiqueta={combinado ? "Nombre del plato (sale en la portada)" : "¿Qué es?"}><Entrada value={plato} maxLength={80} placeholder={combinado ? "Plato combinado, Buffet libre, Menú del día…" : "Hamburguesa doble con cheddar"} onChange={e => setPlato(e.target.value)} /></Campo>
     {tipo === "casa" && <Campo etiqueta="¿Quién lo ha hecho? (opcional)"><QuienLoHizo valor={hechoPor} onCambio={setHechoPor} yo={yo} usuarios={usuarios}
       miembros={(grupos.find(g => g.id === grupo) || { miembros: [] }).miembros} /></Campo>}
-    <Campo etiqueta={tipo === "casa" ? "¿Dónde? (opcional)" : "Sitio"}><BuscarSitio valor={sitio} onCambio={setSitio} tipo={tipo} /></Campo>
+    <Campo etiqueta={tipo === "casa" ? "¿Dónde? (opcional)" : tipo === "super" ? "¿En qué súper la compraste?" : "Sitio"}><BuscarSitio valor={sitio} onCambio={setSitio} tipo={tipo} /></Campo>
     <div style={{ display: "grid", gridTemplateColumns: tipo === "casa" ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(0,1fr)", gap: 10 }}>
       <Campo etiqueta="Día"><input type="date" value={fecha} max={hoyISO()} onChange={e => setFecha(e.target.value)} style={{ ...estiloInput, WebkitAppearance: "none", appearance: "none", height: 46 }} /></Campo>
       {tipo !== "casa" && <Campo etiqueta="Precio (opcional)"><Entrada value={precio} inputMode="decimal" placeholder="12,50 €" onChange={e => setPrecio(e.target.value.replace(/[^0-9.,]/g, ""))} /></Campo>}
@@ -399,9 +403,13 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
     <Campo etiqueta={tipo === "casa" ? "Receta o notas (opcional)" : "Notas (opcional)"}><textarea value={texto} maxLength={1500} rows={3} onChange={e => setTexto(e.target.value)} placeholder={tipo === "casa" ? "Ingredientes, pasos, lo que cambiaríais…" : "Lo que pedisteis, el servicio…"} style={{ ...estiloInput, resize: "vertical" }} /></Campo>
     {/* (4.79.0) el modo admin cambia una publicación de otra persona: sigue donde estaba (su grupo o su perfil) */}
     {editar && comida.usuario_id && comida.usuario_id !== yo.id ? <div style={{ fontSize: 12.5, color: ROJO, display: "flex", gap: 6, alignItems: "center" }}><Ic n="escudo" tam={14} />Modo admin: cambias la publicación de otra persona. Sigue siendo suya y en el mismo sitio.</div> : <Campo etiqueta="¿Dónde la subes?">
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        <Chip on={!grupo} onClick={() => setGrupo("")}>Mi perfil</Chip>
-        {grupos.map(g => <Chip key={g.id} on={grupo === g.id} color={g.color || ROJO} onClick={() => puedoPublicar(g) ? setGrupo(g.id) : setError("En «" + g.nombre + "» solo publican los administradores")}>{g.nombre}</Chip>)}</div>
+      {/* (Food 0.15.0) Él: «en los grupos… que salga de otro color, del color del grupo y con… la foto de perfil de grupo…
+          para que no sea mi perfil… que se puedan diferenciar». Mi perfil va en blanco con tu avatar; cada grupo, con su
+          color siempre (más fuerte si está elegido) y su icono. */}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Destino on={!grupo} color="#E4E4E7" icono={<Avatar u={yo} tam={24} />} onClick={() => setGrupo("")}>Mi perfil</Destino>
+        {grupos.map(g => <Destino key={g.id} on={grupo === g.id} color={/^#[0-9a-f]{6}$/i.test(g.color || "") ? g.color : ROJO} icono={<IconoGrupo g={g} tam={24} usuarios={usuarios} />}
+          onClick={() => puedoPublicar(g) ? setGrupo(g.id) : setError("En «" + g.nombre + "» solo publican los administradores")}>{g.nombre}</Destino>)}</div>
       <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-3)", lineHeight: 1.45, display: "flex", gap: 6 }}><Ic n={(grupo ? (grupos.find(g => g.id === grupo) || {}).visible === "publico" : !yo.privado) ? "mundo" : "candado"} tam={14} />
         <span>{grupo ? ((grupos.find(g => g.id === grupo) || {}).visible === "publico" ? "Grupo público: la ve todo el mundo. La puntúa el grupo; los demás pueden dar me gusta y comentar." : "Grupo privado: solo la ve el grupo. Cada uno pone su nota y sale la media.")
           : yo.privado ? "Tu perfil es privado: la ven tus seguidores." : "Tu perfil es público: la ve todo el mundo."}
@@ -418,4 +426,13 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
     </div>}
     {error && <div style={{ fontSize: 13.5, color: "#F87171", fontWeight: 600 }}>{error}</div>}
   </Ventana>;
+}
+
+/** (Food 0.15.0) Dónde se sube: una pastilla con la foto (tu avatar o el icono del grupo), el nombre y el color de cada uno. */
+function Destino({ on, color, icono, children, onClick }) {
+  return <button type="button" onClick={onClick} aria-pressed={!!on} style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 40, padding: "4px 14px 4px 5px", borderRadius: 999, maxWidth: "100%",
+    fontSize: 13.5, fontWeight: 800, border: (on ? "1.5px solid " + color : "1px solid " + color + "4D"), background: color + (on ? "2E" : "0F"), color: on ? color : color + "CC" }}>
+    <span style={{ display: "flex", flex: "none", borderRadius: "50%", overflow: "hidden" }}>{icono}</span>
+    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{children}</span>
+    {on && <Ic n="check" tam={15} />}</button>;
 }

@@ -97,6 +97,10 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - Servidor, análisis de Fable (C1): `cuentaGoogle` ahora exige que el token sea de nuestro cliente (`tokeninfo`, aud/azp = `GOOGLE_CLIENT_ID`). Antes valía el token de cualquier web con «Entrar con Google». Copia del anterior en `food.js.bak_c1`.
 - El análisis completo de Fable 5.2 (cliente, servidor y mercado) está en `E:/A RdeRandom/RandomClon/tmp_analisis/` (fable_cliente.md, fable_servidor.md, fable_mercado.md).
 
+### «Súper» y dónde se sube (10-12, Food 0.15.0 · Studio 4.83.0)
+- **Tipo «super»** (él: «te la has comido en casa, pero la has comprado en un supermercado, como Mercadona… podrás seleccionar el supermercado»). En `TIPOS` (criterios.js) y en el servidor (`TIPOS` de food.js); cuenta la calidad-precio como bar y calle. Al subir: chips con las cadenas (`SUPERS`: Mercadona, Lidl, Carrefour…), buscar la tienda o «Estoy aquí» (`sitiosCerca(lat, lon, "super")`: tiendas de comida a 400 m en OpenStreetMap). Las ideas también pueden ser de súper («Comprarla»). El filtro de Registro va sin iconos para que quepan los 5.
+- **¿Dónde la subes?** Por defecto «Mi perfil» (antes, el último grupo usado). Él: «que en los grupos… salga de otro color, del color del grupo y con… la foto de perfil de grupo… que se puedan diferenciar». `Destino` (subir.jsx): Mi perfil en blanco con tu avatar; cada grupo con su color siempre (más fuerte y con ✓ si está elegido) y su `IconoGrupo`.
+
 ### Estilo «Mezcla» (10-12, Food 0.14.0 · Studio 4.82.0)
 Él eligió en `food-estilos.html` una mezcla del de antes y el «Cristal» (estilo 8 de esa página, que sigue siendo la referencia). Sus correcciones: barra de abajo opaca al 100 %, el + dentro de la barra en medio y centrado (nunca subido), la pestaña activa iluminada ENTERA (icono y nombre), interruptor en rojo al activarse, campana centrada en su círculo y las ventanas (avisos, comentarios…) opacas al 100 %.
 - CSS en `FoodApp.jsx` (`CSS`): fondo con un leve resplandor arriba, cabecera de cristal, `.rfo-campana`, `.rfo-pestanas` (Para ti / Siguiendo), `.rfo-abajo` flotante (el botón de subir lleva la clase `subir` y no se ilumina).
