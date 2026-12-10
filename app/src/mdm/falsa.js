@@ -187,6 +187,9 @@ export function instalar() {
           return fin({ grabacion: g, ...(videos ? { videos } : {}) }); }
         case "grabacion_borrar": d.grabaciones = (d.grabaciones || []).filter(x => x.id !== b.id); return fin();
         case "ics_enlace": return { success: true, clave: "falsa" + Math.random().toString(36).slice(2).padEnd(30, "0") };
+        case "osm_detalle": return fin({ detalle: { web: b.web || "https://www.ejemplo-concesionario.es", telefonos: ["+34 953 00 00 00"], correos: ["hola@ejemplo-concesionario.es"], whatsapp: "34600000000",
+          horario: "Mo-Fr 09:00-14:00,16:30-20:00; Sa 10:00-13:30; Su off", redes: { instagram: "https://www.instagram.com/ejemplo/", facebook: "https://www.facebook.com/ejemplo", tiktok: "https://www.tiktok.com/@ejemplo" },
+          descripcion: "Concesionario de vehículos de ocasión con garantía. Financiación a medida y tasación de tu coche en el momento.", imagen: "", marca: "", fuentes: ["OpenStreetMap", "su web"] } });
         case "osm_buscar": throw fallo("Sin servidor de mapas en el modo de prueba", 503);   // → se busca directo en Overpass
         default: throw fallo("Acción no válida");
       }
