@@ -357,9 +357,9 @@ body{padding:calc(12px + env(safe-area-inset-top)) 0 calc(20px + env(safe-area-i
 [data-e="8"] .tog i{box-shadow:0 1px 3px rgba(0,0,0,.3)}
 [data-e="8"] .aviso{border-radius:20px;background:rgba(255,77,61,.09);border:.5px solid rgba(255,77,61,.35)}
 [data-e="8"] .aviso .mini{border-radius:12px}
-/* la barra flota sobre lo que hay detrás (se ve borroso al pasar), sin halos */
+/* la barra flota, opaca al 100 % (él: «que no se transparenten letras por debajo»), sin desenfoque ni halos */
 [data-e="8"] .abajo{position:sticky;bottom:10px;z-index:20;margin:0 10px 10px;border-radius:26px;padding:6px 4px;
-  background:rgba(20,20,24,.9);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
+  background:linear-gradient(180deg,#1C1C21,#151518);
   border:.5px solid rgba(255,255,255,.1);box-shadow:inset 0 .5px 0 rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.45)}
 [data-e="8"] .abajo button{gap:2px;color:#7C7C86;padding:4px 2px}
 [data-e="8"] .abajo button svg{box-sizing:content-box;padding:3px 14px;border-radius:999px}
@@ -467,7 +467,7 @@ const ESTILOS = [
   ["5 · Tonal", "<b>Blandito y cálido:</b> esquinas muy redondas, botones rellenos de color suave (sin bordes), la nota en una bola de color y la pestaña activa con una pastilla detrás del icono."],
   ["6 · Revista", "<b>Editorial, en blanco y negro:</b> letra grande y apretada, líneas finas, el plato como titular, la nota como un número enorme «/10», botones cuadrados y enlaces con flecha."],
   ["7 · Pegatinas", "<b>Divertido:</b> todo como pegatinas de colores con contorno blanco, un poco torcidas; los botones se hunden al pulsarlos y las etiquetas tienen cada una su color."],
-  ["8 · Mezcla", "<b>El actual + Cristal, afinado.</b> El fondo oscuro de ahora; cabecera, pestañas, barra de abajo y hojas de cristal (lo de detrás se ve borroso al pasar); botones en pastilla y la barra flotando. Sin halos de colores ni brillos: solo sombras negras cortas. Toca la nota para ver una hoja."]
+  ["8 · Mezcla", "<b>El actual + Cristal, afinado.</b> El fondo oscuro de ahora; cabecera, pestañas y hojas de cristal; la barra de abajo flota pero es opaca; botones en pastilla. Sin halos de colores ni brillos: solo sombras negras cortas. Toca la nota para ver una hoja."]
 ];
 const app = document.getElementById("app"), elige = document.getElementById("elige"), que = document.getElementById("que");
 let actual = location.hash.match(/\d/) ? Number(location.hash.match(/\d/)[0]) : 8;
