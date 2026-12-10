@@ -6,6 +6,7 @@
  * siendo la del Studio, que es quien lo publica. Cada vez que se publique algo de RandomFood, se suma aquí y en el
  * historial (la más nueva arriba). `studio` = la versión del Studio con la que salió. */
 export const HISTORIAL = [
+  { v: "0.20.1", studio: "4.92.1", fecha: "10-12", que: "Perfil más corto: «Tus ideas» es ahora una sola fila (con cuántas tienes por hacer y hechas) que abre una ventana con todas; las publicaciones quedan más arriba" },
   { v: "0.20.0", studio: "4.92.0", fecha: "10-12", que: "Fotos que para el filtro: ya no dan error. Todo se sube y, si el filtro cree que no cumple las normas, se archiva solo (solo lo ves tú) y te llega un aviso con «Apelar». Al apelar, avisa a los administradores, que lo publican o lo borran desde Admin › Fotos. Vale para comidas, combinados e ideas. Si el filtro no ha podido mirar la foto, va directa a un administrador sin molestarte" },
   { v: "0.19.1", studio: "4.87.1", fecha: "10-12", que: "Registro más limpio: fuera TOP, «Me falta mi nota», «Subidas por mí», grupos, personas y hashtags. Quedan Todo/Casa/Bar/Calle/Súper y el orden de arriba a la derecha" },
   { v: "0.19.0", studio: "4.87.0", fecha: "10-12", que: "Análisis de seguridad y pruebas: contraseñas fáciles no valen, al cambiarla se cierran los otros móviles, límites contra el spam (comentarios, avisos, publicaciones, grupos), textos raros limpios (invisibles, zalgo, letras que dan la vuelta) y nombres largos o en árabe que ya no rompen la pantalla, y más contraste para los textos grises" },

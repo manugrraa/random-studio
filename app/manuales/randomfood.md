@@ -550,3 +550,11 @@ rabo de toro (el filtro lo vio como algo sexual) y con «no se ha podido verific
 - **App:** `CajaModeracion` (avisos.jsx) en la ficha de la comida y de la idea (solo quien la subió): «No cumple las normas de la comunidad» + Apelar / «Apelación enviada» / «En revisión». Etiquetas con `nombreModeracion` en el perfil, las ideas y el chip de la ficha. Al subir ya no sale el `alert` del filtro: se abre la ficha, que lo explica.
 - **Pruebas:** en la de pruebas, «prueba filtro» en el nombre = parada; «prueba error» = revisar. Prueba WebKit `Herramientas/playwright/pruebas/apelar.mjs` (idea y comida paradas → apelar desde la ficha y desde el aviso → Admin ve las 2 → publicar → aviso de vuelta): todo bien.
 
+## 0.20.1 (Studio 4.92.1, 10-12) — «Tus ideas» en su propia ventana
+
+Él: «no me gusta que haya tanta cosa en el perfil hasta llegar a las publicaciones… que salga lo de tus ideas, pero que al
+pulsar te lleve a otra ventana y ahí puedas ver todas las ideas». En el perfil propio, `BotonIdeas` (una fila: «Tus ideas»,
+«N por hacer · M hechas», flecha) abre una `Ventana` con el `Ideas` de siempre (filtros, Apuntar idea). La ficha de la
+idea y «Nueva idea» se abren encima de esa ventana. Las ideas de los grupos siguen en la ficha del grupo. Prueba WebKit
+`pruebas/perfil_ideas.mjs`: bien.
+
