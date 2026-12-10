@@ -4,6 +4,7 @@
  * MDM Studio se suma aquí (la más nueva arriba). `studio` = la versión del Studio con la que salió.
  * Plan y fases: manuales/mdmstudio.md. */
 export const HISTORIAL = [
+  { v: "0.7.3", studio: "4.97.0", fecha: "10-12", que: "Las fases de cada vídeo, como lista: lo hecho tachado con su check y la fase en la que va resaltada. En Vídeos, «Quitar»: salen los vídeos del plan con las ideas ya marcadas y se desmarcan los que se quedan (las ideas vuelven al carrete; lo grabado o montado pasa a «Sin día de subida»). «Rellenar huecos» pregunta antes de rellenar" },
   { v: "0.7.2", studio: "4.96.0", fecha: "10-12", que: "Móvil: en el iPhone los campos de fecha y hora (como «Día de subida» en «Vídeo para subir») se salían por la derecha; ahora miden lo mismo que los demás. Botones + y − del mapa más grandes para el dedo" },
   { v: "0.8.0", studio: "4.96.0", fecha: "10-12", que: "Ordenar los negocios: en Negocios, «Ordenar» y arrastrarlos (con el dedo o el ratón) para poner cada uno donde quieras. El orden se guarda en la nube y es el mismo en toda la app y en los perfiles del Studio" },
   { v: "0.7.1", studio: "4.93.0", fecha: "10-12", que: "Ideas de Claude desde la sesión de Claude: los lunes y jueves analiza lo viral en concesionarios, compraventas y talleres y manda 10 ideas a Ideas › Por revisar (ya no hay «Generar ahora»). Mapa de Captación al momento: todos los negocios de España guardados en nuestro servidor. En Brutos, elegir el vídeo de una carpeta ya montada lo pasa a «Montado» en el acto" },
