@@ -5,6 +5,7 @@
  *  que se pueda pasar, con el fondo difuminado y más oscuro… «hecho por @manu» con la @ que se pueda tocar… si es de un
  *  grupo, arriba el nombre y el icono del grupo y debajo «subido por @manu»… la insignia de verificado en las @, una vez». */
 import React from "react";
+import { BotonGuardar, compartirComida, Aviso } from "./guardados";
 import { api, enlaceMapa, urlFoto } from "./api";
 import { colorNota, criteriosDe, desacuerdo, esTop, fmtNota, fotosVista, partesDe, repetirDe, tipoDe } from "./criterios";
 import { Avatar, Nombre, Verificado } from "./avatar";
@@ -39,6 +40,7 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
   useEffect(() => { setLike({ si: !!c.megusta, n: c.likes }); }, [c.id, c.megusta, c.likes]);
   const [foto, setFoto] = useState(0), [corazon, setCorazon] = useState(0), [visor, setVisor] = useState(null), [hoja, setHoja] = useState(false), [coms, setComs] = useState(false), [latido, setLatido] = useState(0);
   const toques = useRef({ t: 0, timer: null });
+  const [copiado, setCopiado] = useState("");
   const darLike = async (si) => {
     if (si === like.si) return;
     setLike(l => ({ si, n: l.n == null ? null : l.n + (si ? 1 : -1) })); setLatido(x => x + 1);
@@ -104,7 +106,11 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
       <button type="button" onClick={() => darLike(!like.si)} aria-label={like.si ? "Quitar me gusta" : "Me gusta"} style={{ padding: 8, display: "flex", color: like.si ? ROJO : "var(--text)" }}>
         <span key={latido} style={{ display: "flex", animation: latido ? "rfo-latido .35s ease-out" : "none" }}><Ic n="corazon" tam={26} relleno={like.si} color={like.si ? ROJO : "currentColor"} /></span></button>
       {!c.comentarios_cerrados && <button type="button" onClick={() => setComs(x => !x)} aria-label="Comentarios" style={{ padding: 8, display: "flex", color: coms ? ROJO : "var(--text)" }}><Ic n="comentario" tam={25} /></button>}
+      {/* (4.79.0) compartir por enlace (WhatsApp, Instagram, TikTok…) y guardar, como en Instagram */}
+      <button type="button" onClick={() => compartirComida(c, setCopiado)} aria-label="Compartir" style={{ padding: 8, display: "flex", color: "var(--text)" }}><Ic n="enviar" tam={24} /></button>
+      <BotonGuardar c={c} tam={24} />
       <button type="button" onClick={onAbrir} aria-label="Abrir la ficha" style={{ padding: 8, display: "flex", color: "var(--text)" }}><Ic n="der" tam={24} /></button>
+      {copiado && <Aviso texto={copiado} onFin={() => setCopiado("")} />}
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", paddingRight: 6 }}>
         {c.puntuadores.slice(0, 5).map(p => { const n = c.notas.find(x => x.usuario_id === p), ya = c.han_puntuado.includes(p);
           return <button type="button" key={p} onClick={() => setHoja(true)} style={{ display: "flex", alignItems: "center", gap: 3, marginLeft: 8, padding: 0 }}>

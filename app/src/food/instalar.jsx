@@ -169,7 +169,7 @@ export function PantallaInicio({ onCerrar }) {
     <Nota>Ya estás dentro: la app instalada usa la misma sesión que {nav === "samsung" ? "Samsung Internet" : "Chrome"}, no tendrás que volver a entrar.</Nota></>;
   return <Ventana titulo="En tu pantalla de inicio" onCerrar={onCerrar} ancho={440}>
     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-      <img src="food-192.png" alt="" width={56} height={56} style={{ borderRadius: 14, flex: "none" }} onError={e => { e.currentTarget.style.display = "none"; }} />
+      <img src="food-web-192.png" alt="" width={56} height={56} style={{ flex: "none" }} onError={e => { e.currentTarget.style.display = "none"; }} />
       <span style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.45 }}>Con el icono se abre a pantalla completa, como una app, y te llegan los avisos.</span></div>
     {cuerpo}
     {hecho && <div style={{ fontSize: 13.5, color: "#4ADE80", fontWeight: 700 }}>{hecho}</div>}

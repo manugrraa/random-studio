@@ -7,6 +7,7 @@
  *  - Me gusta y comentarios. Cambiar o borrar (quien la subió; borrar, también un administrador).
  *  - (9-12) A los comentarios se les da me gusta y se responden (un nivel, la respuesta cuelga del comentario). */
 import React from "react";
+import { BotonGuardar, compartirComida, Aviso } from "./guardados";
 import { api, borrarFotos, enlaceMapa } from "./api";
 import { colorNota, criteriosDe, desacuerdo, fmtNota, fotosVista, partesDe, repetirDe, tipoDe } from "./criterios";
 import { Avatar, Nombre, Verificado } from "./avatar";
@@ -52,6 +53,7 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
   const [d, setD] = useState(null), [error, setError] = useState(""), [notaAbierta, setNotaAbierta] = useState(false);
   const [foto, setFoto] = useState(0), [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(false), [borrar, setBorrar] = useState(false), [denunciar, setDenunciar] = useState(false);
   const [respondiendo, setResp] = useState(null);   // el comentario al que se responde
+  const [copiado, setCopiado] = useState("");
   const caja = useRef(null);
   const cargar = () => api("comida", { id }).then(setD).catch(e => setError(e.message));
   useEffect(() => { cargar(); }, [id]);
@@ -161,15 +163,18 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <Boton peque onClick={like} style={{ color: c.megusta ? ROJO : undefined }}><Ic n="corazon" tam={16} relleno={c.megusta} color={c.megusta ? ROJO : "currentColor"} />{c.likes == null ? "" : c.likes || ""} Me gusta</Boton>
-        {mio && <Boton peque icono="lapiz" onClick={() => onEditar(c)}>Editar</Boton>}
+        <BotonGuardar c={c} conTexto onCambio={() => onCambio && onCambio()} />
+        <Boton peque icono="enviar" onClick={() => compartirComida(c, setCopiado)}>Compartir</Boton>
+        {(mio || esAdmin) && <Boton peque icono="lapiz" onClick={() => onEditar(c)} style={!mio ? { color: ROJO } : undefined}>{mio ? "Editar" : "Editar (admin)"}</Boton>}
         {mio && !c.archivada && c.aprobada !== false && (c.moderacion || "ok") === "ok" && <Boton peque icono="chincheta" onClick={fijar} style={{ color: fijada ? ROJO : undefined }}>{fijada ? "Quitar del perfil" : "Fijar en el perfil"}</Boton>}
-        {mio && <Boton peque icono="candado" onClick={archivar}>{c.archivada ? "Desarchivar" : "Archivar"}</Boton>}
+        {(mio || esAdmin) && <Boton peque icono="candado" onClick={archivar}>{c.archivada ? "Desarchivar" : "Archivar"}{!mio ? " (admin)" : ""}</Boton>}
         {(mio || esAdmin) && (borrar
           ? <><Boton peque tipo="peligro" onClick={quitar}>Sí, borrar</Boton><Boton peque onClick={() => setBorrar(false)}>No</Boton></>
           : <Boton peque tipo="peligro" icono="basura" onClick={() => setBorrar(true)}>Borrar</Boton>)}
         {!mio && <Boton peque tipo="nada" icono="bandera" onClick={() => setDenunciar(true)} style={{ color: "var(--text-3)" }}>Denunciar</Boton>}
       </div>
       {denunciar && <Denunciar comida={c} onCerrar={() => setDenunciar(false)} />}
+      {copiado && <Aviso texto={copiado} onFin={() => setCopiado("")} />}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <b style={{ fontSize: 14 }}>Comentarios{d.comentarios.length ? " (" + d.comentarios.length + ")" : ""}</b>
         {!d.comentarios.length && <span style={{ fontSize: 13, color: "var(--text-3)" }}>Aún no hay comentarios.</span>}

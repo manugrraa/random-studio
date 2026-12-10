@@ -12,10 +12,10 @@
  *    entra sin permiso), grupos públicos o privados, «Descubrir grupos» y «Avisarme cuando suba» en cada perfil.
  * Los datos se piden al abrir, al volver a la app y al cambiar algo (sin sondeos: la cuota de Supabase). */
 import React from "react";
-import { api, cacheGuardar, cacheLeer, salir as salirCuenta, borrarFotos } from "./api";
+import { api, cacheGuardar, cacheLeer, salir as salirCuenta, borrarFotos, modoAdmin } from "./api";
 import { TIPOS, colorNota, desacuerdo, esTop, fmtNota, repetirDe, tipoDe } from "./criterios";
 import { Avatar, EditorAvatar, Nombre, Verificado } from "./avatar";
-import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros, TirarParaActualizar } from "./ui";
+import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, PantallaCarga, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros, TirarParaActualizar } from "./ui";
 import { MisReportes, AdminReportes, Denunciar } from "./reportes";
 import { Subir } from "./subir";
 import { FichaComida, HechoPor } from "./comida";
@@ -59,10 +59,19 @@ input[type=range].rfo-rango{-webkit-appearance:auto}
 `;
 
 export function FoodApp({ yo, onYo, onSalir }) {
-  const esAdmin = !!(yo && yo.admin);
+  // (10-12, 4.79.0) MODO ADMIN. Él: «en ajustes y actividad… una opción, que será la primera, de modo admin… activará el modo
+  // administrador… y también se le activará el apartado de Admin en la barra de abajo, pero si tienen el modo admin
+  // desactivado, serán un perfil normal y corriente». puedeAdmin = la cuenta lo es; esAdmin = además, el modo puesto.
+  const puedeAdmin = !!(yo && yo.admin);
+  const [modo, setModo] = useState(() => puedeAdmin && modoAdmin());
+  const esAdmin = puedeAdmin && modo;
+  const cambiarModo = (si) => { try { if (si) localStorage.setItem("rfo_modo_admin", "1"); else localStorage.removeItem("rfo_modo_admin"); } catch (e) {} setModo(si); if (!si) setVista(v => v === "admin" ? "inicio" : v); };
   // (4.73.0) en el navegador del iPhone, la dirección lleva siempre una llave para que el icono entre sin contraseña
   useEffect(() => llaveAutomatica(), []);
-  const [vista, setVista] = useState(() => { try { return localStorage.getItem("rfo_vista") || "inicio"; } catch (e) { return "inicio"; } });
+  // (10-12, 4.79.0) él: «cuando elimines la aplicación de segundo plano y te metas otra vez… la pantalla de carga y te salga
+  // la pantalla de inicio… en la pestaña de para ti». Al abrir, siempre Inicio › Para ti (ya no se vuelve a la última pestaña).
+  const [vista, setVista] = useState("inicio"), [pestana, setPestana] = useState("parati");
+  const [carga, setCarga] = useState(true), t0 = useRef(Date.now());
   const [datos, setDatos] = useState(() => ({ ideas: [], ...(cacheLeer() || { comidas: [], grupos: [], usuarios: {} }) }));
   const [mas, setMas] = useState(false), [fichaIdea, setFichaIdea] = useState(null), [editIdea, setEditIdea] = useState(null);
   const [cargando, setCargando] = useState(true), [error, setError] = useState("");
@@ -73,12 +82,13 @@ export function FoodApp({ yo, onYo, onSalir }) {
   const cargar = useCallback(async () => {
     try {
       const [r, ri] = await Promise.all([api("comidas"), api("ideas").catch(() => null)]);
-      setDatos(prev => { const d = { comidas: r.comidas, grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [], solicitudes: r.solicitudes || [], sin_leer: r.sin_leer || 0, etiquetas_pendientes: r.etiquetas_pendientes || 0,
+      setDatos(prev => { const d = { comidas: r.comidas, para_ti: r.para_ti || null, sigo: r.sigo || [], grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [], solicitudes: r.solicitudes || [], sin_leer: r.sin_leer || 0, etiquetas_pendientes: r.etiquetas_pendientes || 0,
         seguir_pendientes: r.seguir_pendientes || 0, por_aprobar: r.por_aprobar || 0, grupos_info: r.grupos_info || {}, privado: !!r.privado }; cacheGuardar(d); return d; });
       setError("");
     }
     catch (e) { if (e.sesion) return onSalir(); setError(e.message || String(e)); }
     setCargando(false);
+    setTimeout(() => setCarga(false), Math.max(0, 700 - (Date.now() - t0.current)));
     if (esAdmin) api("admin_resumen").then(r => setPendAdmin((r.resumen.pendientes || 0) + (r.resumen.reportes || 0) + (r.resumen.revision || 0))).catch(() => {});
   }, [esAdmin]);
   useEffect(() => {
@@ -87,7 +97,9 @@ export function FoodApp({ yo, onYo, onSalir }) {
     document.addEventListener("visibilitychange", v);
     return () => document.removeEventListener("visibilitychange", v);
   }, [cargar]);
-  useEffect(() => { try { localStorage.setItem("rfo_vista", vista); } catch (e) {} const s = document.querySelector("[data-scroll-app]"); if (s) s.scrollTop = 0; }, [vista]);
+  useEffect(() => { const s = document.querySelector("[data-scroll-app]"); if (s) s.scrollTop = 0; }, [vista]);
+  // sin conexión, la pantalla de carga no se queda para siempre: a los 6 s, lo guardado de la última vez
+  useEffect(() => { const t = setTimeout(() => setCarga(false), 6000); return () => clearTimeout(t); }, []);
   // (9-12) él: «la barra de abajo, que esté fija, porque a veces se buguea y se desfija». Ya no es «fixed»: la app es una
   // columna de alto fijo (cabecera · contenido que se desliza · barra) y el documento no se mueve nunca. En el iPhone,
   // al cerrar el teclado o con el rebote, lo «fixed» se quedaba a media pantalla.
@@ -114,6 +126,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
       cargar();
     };
     abrirAviso(location.href);
+    try { const g = sessionStorage.getItem("rfo_abrir"); if (g) { sessionStorage.removeItem("rfo_abrir"); if (!new URLSearchParams(location.search).get("abrir")) abrirAviso("?abrir=" + encodeURIComponent(g)); } } catch (e) {}
     try { const u = new URL(location.href); if (u.searchParams.has("abrir")) { u.searchParams.delete("abrir"); history.replaceState(null, "", u.pathname + u.search + u.hash); } } catch (e) {}
     const m = (e) => { if (e.data && e.data.aviso) abrirAviso(e.data.aviso); };
     if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", m);
@@ -135,6 +148,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
   const actualizar = useCallback(async () => { setCargando(true); setRefresco(n => n + 1); await cargar(); }, [cargar]);
   return <div className="rfo-app">
     <style>{CSS}</style>
+    {carga && <PantallaCarga />}
     <header className="rfo-cab">
       <Logo tam={21} />
       <span style={{ flex: 1 }} />
@@ -149,10 +163,10 @@ export function FoodApp({ yo, onYo, onSalir }) {
       <TirarParaActualizar onActualizar={actualizar} />
       {error && <div style={{ fontSize: 13, color: "#F87171", padding: "8px 12px", borderRadius: 10, background: "rgba(248,113,113,.1)" }}>{error}</div>}
       <React.Fragment key={refresco}>
-      {vista === "inicio" && <Inicio {...comun} pendientes={pendientes} />}
+      {vista === "inicio" && <Inicio {...comun} pendientes={pendientes} pestana={pestana} setPestana={setPestana} />}
       {vista === "registro" && <Registro {...comun} />}
       {vista === "grupos" && <Grupos {...comun} recargar={cargar} onAbrirAvisos={() => setAvisos(true)} grupoIr={grupoIr} onGrupoIr={() => setGrupoIr(null)} />}
-      {vista === "perfil" && <Perfil {...comun} id={yoU.id} propio onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} esAdmin={esAdmin} />}
+      {vista === "perfil" && <Perfil {...comun} id={yoU.id} propio onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} esAdmin={esAdmin} puedeAdmin={puedeAdmin} modo={modo} onModo={cambiarModo} />}
       {vista === "admin" && esAdmin && <Admin dueno={!!yo.dueno} yoId={yo.usuario.id} onCambio={cargar} />}
       </React.Fragment>
     </div></main>
@@ -175,35 +189,50 @@ export function FoodApp({ yo, onYo, onSalir }) {
     {subir && <Subir yo={{ ...yoU, privado: !!datos.privado }} grupos={datos.grupos} usuarios={datos.usuarios} comida={subir.comida} idea={subir.idea} onCerrar={() => setSubir(null)} onHecho={(id) => { setSubir(null); cargar(); setVista("inicio"); if (id) setFicha(id); }} />}
     {avisos && <PanelAvisos yoId={yo.usuario.id} grupos={datos.grupos} onAdmin={() => { setAvisos(false); setVista("admin"); }} onCerrar={() => setAvisos(false)} onCambio={cargar}
       onComida={(id) => { setAvisos(false); setFicha(id); }} onGrupo={(id) => { setAvisos(false); setVista("grupos"); setGrupoIr(id); }} onPerfil={(id) => { setAvisos(false); setPerfilDe(id); }} />}
-    {perfilDe && <Ventana titulo="Perfil" onCerrar={() => setPerfilDe(null)} ancho={620}><Perfil key={perfilDe} {...comun} id={perfilDe} propio={perfilDe === yo.usuario.id} onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} abrir={(c) => { setPerfilDe(null); abrir(c); }} /></Ventana>}
+    {perfilDe && <Ventana titulo="Perfil" onCerrar={() => setPerfilDe(null)} ancho={620}><Perfil key={perfilDe} {...comun} id={perfilDe} puedeAdmin={puedeAdmin} modo={modo} onModo={cambiarModo} onBorrado={() => { setPerfilDe(null); cargar(); }} propio={perfilDe === yo.usuario.id} onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} abrir={(c) => { setPerfilDe(null); abrir(c); }} /></Ventana>}
     {normas && <Normas onCerrar={() => setNormas(false)} />}
-    {grupoVer && <GrupoAjeno id={grupoVer} datos={datos} onCerrar={() => setGrupoVer(null)} abrir={(c) => { setGrupoVer(null); abrir(c); }} onPerfil={(id) => { setGrupoVer(null); setPerfilDe(id); }} onDentro={() => { setGrupoVer(null); cargar(); }} />}
+    {grupoVer && <GrupoAjeno id={grupoVer} datos={datos} esAdmin={esAdmin} yo={yoU} onCambio={cargar} onCerrar={() => setGrupoVer(null)} abrir={(c) => { setGrupoVer(null); abrir(c); }} onPerfil={(id) => { setGrupoVer(null); setPerfilDe(id); }} onDentro={() => { setGrupoVer(null); cargar(); }} />}
   </div>;
 }
 
 /* ───────────── Inicio ───────────── */
-function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmin }) {
-  const [ruleta, setRuleta] = useState(false);
-  // (9-12) en el inicio, solo lo publicado (lo archivado, por aprobar o en revisión está en el perfil de cada uno)
-  const lista = datos.comidas.filter(c => !c.archivada && c.aprobada !== false && (c.moderacion || "ok") === "ok");
+/* (10-12, 4.79.0) Dos pestañas. Él: «para ti… un algoritmo… según tu comida y los hashtags que uses, o los hashtags que más
+ * veas, o los hashtags que más me gusta le des» y «en siguiendo… la gente que sigues en orden». El orden de «Para ti» lo
+ * calcula el servidor (food.js › paraTi) y llega como una lista de ids; lo tuyo y lo que no puntúa va detrás, por fecha.
+ * «¿Qué comemos hoy?» se ha ido a Registro (el dado dorado). */
+const publicadaC = (c) => !c.archivada && c.aprobada !== false && (c.moderacion || "ok") === "ok";
+const porSubida = (a, b) => (a.creado || a.fecha) < (b.creado || b.fecha) ? 1 : -1;
+function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmin, pestana, setPestana }) {
+  const lista = useMemo(() => datos.comidas.filter(publicadaC), [datos.comidas]);
+  const paraTi = useMemo(() => {
+    const pos = Object.fromEntries((datos.para_ti || []).map((id, i) => [id, i]));
+    return [...lista.filter(c => pos[c.id] != null).sort((a, b) => pos[a.id] - pos[b.id]), ...lista.filter(c => pos[c.id] == null).sort(porSubida)];
+  }, [lista, datos.para_ti]);
+  const siguiendo = useMemo(() => { const s = new Set(datos.sigo || []); return lista.filter(c => s.has(c.usuario_id)).sort(porSubida); }, [lista, datos.sigo]);
+  const pestanas = <div style={{ display: "flex", justifyContent: "center", gap: 26, margin: "-4px 0 -2px" }}>
+    {[["parati", "Para ti"], ["siguiendo", "Siguiendo"]].map(([id, t]) => <button key={id} type="button" onClick={() => setPestana(id)}
+      style={{ padding: "4px 2px 7px", fontSize: 15.5, fontWeight: 800, color: pestana === id ? "var(--text)" : "var(--text-3)", borderBottom: "2.5px solid " + (pestana === id ? ROJO : "transparent") }}>{t}</button>)}
+  </div>;
   if (!lista.length) return <>
+    {pestanas}
     <Vacio texto="Aún no hay comidas. Haz una foto a lo próximo que comas y puntúala.">
       <Boton tipo="rojo" icono="camara" onClick={() => ir("subir")}>Subir la primera</Boton>
       {!datos.grupos.length && <Boton icono="grupos" onClick={() => ir("grupos")}>Crear un grupo</Boton>}
     </Vacio></>;
+  const ver = pestana === "siguiendo" ? siguiendo : paraTi;
   return <>
+    {pestanas}
     {pendientes.length > 0 && <button type="button" onClick={() => abrir(pendientes[0])} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "rgba(255,77,61,.1)", border: "1px solid rgba(255,77,61,.4)", textAlign: "left", color: "var(--text)" }}>
       <Foto foto={pendientes[0].fotos[0]} peque style={{ width: 46, height: 46, borderRadius: 10, flex: "none" }} />
       <div style={{ flex: 1, minWidth: 0 }}><b style={{ color: ROJO }}>{pendientes.length === 1 ? "Te falta 1 nota" : "Te faltan " + pendientes.length + " notas"}</b>
         <div style={{ fontSize: 13, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pendientes[0].plato}{pendientes.length > 1 ? " y " + (pendientes.length - 1) + " más" : ""}</div></div>
       <Ic n="der" color={ROJO} /></button>}
-    <button type="button" onClick={() => setRuleta(true)} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "linear-gradient(120deg, rgba(250,204,21,.14), rgba(255,77,61,.12))", border: "1px solid rgba(250,204,21,.35)", textAlign: "left", color: "var(--text)" }}>
-      <Ic n="dado" tam={26} color="#FACC15" /><div style={{ flex: 1 }}><b>¿Qué comemos hoy?</b><div style={{ fontSize: 12.5, color: "var(--text-2)" }}>La ruleta elige entre lo mejor que habéis probado</div></div><Ic n="der" /></button>
-    {lista.map(c => <TarjetaComida key={c.id} c={c} us={datos.usuarios} grupos={datos.grupos} gruposInfo={datos.grupos_info} yo={yo} esAdmin={esAdmin} onAbrir={() => abrir(c)} onPonerNota={() => abrir(c)} onPerfil={setPerfilDe} onGrupo={onGrupo} />)}
-    {ruleta && <Ruleta comidas={lista} onCerrar={() => setRuleta(false)} onAbrir={(c) => { setRuleta(false); abrir(c); }} />}
+    {!ver.length && <Vacio icono="perfil" texto={(datos.sigo || []).length ? "La gente que sigues aún no ha subido nada." : "Aún no sigues a nadie. Entra en un perfil y dale a «Seguir»: lo que suba saldrá aquí, por orden."} />}
+    {ver.map(c => <TarjetaComida key={c.id} c={c} us={datos.usuarios} grupos={datos.grupos} gruposInfo={datos.grupos_info} yo={yo} esAdmin={esAdmin} onAbrir={() => abrir(c)} onPonerNota={() => abrir(c)} onPerfil={setPerfilDe} onGrupo={onGrupo} />)}
   </>;
 }
-/** La ruleta: elige al azar entre lo que tiene buena nota (o lo que «repetiríais»), con filtro de casa / fuera. */
+/** La ruleta: elige al azar entre lo que tiene buena nota (o lo que «repetiríais»), con filtro de casa / fuera.
+ *  (4.79.0) Se abre con el dado dorado de Registro, entre el buscador y el orden. */
 function Ruleta({ comidas, onCerrar, onAbrir }) {
   const [donde, setDonde] = useState("todo"), [minimo, setMinimo] = useState(8), [sale, setSale] = useState(null), [girando, setGirando] = useState(false);
   const bolsa = comidas.filter(c => !c.a_ciegas && c.nota_media != null && c.nota_media >= minimo && (donde === "todo" || (donde === "casa" ? c.tipo === "casa" : c.tipo !== "casa")) && !c.notas.some(n => n.repetir === "no"));
@@ -213,6 +242,7 @@ function Ruleta({ comidas, onCerrar, onAbrir }) {
     const t = setInterval(() => { setSale(bolsa[Math.floor(Math.random() * bolsa.length)]); if (++i > 14) { clearInterval(t); setGirando(false); } }, 90);
   };
   return <Ventana titulo="¿Qué comemos hoy?" onCerrar={onCerrar} ancho={460} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cerrar</Boton><Boton tipo="rojo" icono="dado" disabled={!bolsa.length || girando} onClick={girar} style={{ flex: 2 }}>{sale ? "Otra vez" : "Girar"}</Boton></>}>
+    <span style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, color: "var(--text-2)" }}><Ic n="dado" tam={22} color="#FACC15" />La ruleta elige entre lo mejor que habéis probado</span>
     <Seg opciones={[{ id: "todo", nombre: "Todo" }, { id: "casa", nombre: "En casa" }, { id: "fuera", nombre: "Fuera" }]} valor={donde} onCambio={(x) => { setDonde(x); setSale(null); }} />
     <Seg opciones={[{ id: 7, nombre: "7 o más" }, { id: 8, nombre: "8 o más" }, { id: 9, nombre: "Solo TOP" }]} valor={minimo} onCambio={(x) => { setMinimo(x); setSale(null); }} />
     <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{bolsa.length ? "Entran " + bolsa.length + " comidas (sin las de «Nunca más»)." : "Con esto no entra ninguna: baja la nota o cambia el filtro."}</span>
@@ -228,6 +258,7 @@ function Ruleta({ comidas, onCerrar, onAbrir }) {
 /* ───────────── Registro ───────────── */
 const ORDENES = [{ id: "nuevo", nombre: "Lo último" }, { id: "mejor", nombre: "Mejor nota" }, { id: "peor", nombre: "Peor nota" }, { id: "viejo", nombre: "Lo primero" }];
 function Registro({ datos, yo, abrir, abrirIdea }) {
+  const [ruleta, setRuleta] = useState(false);
   const [f, setF] = useState(() => { try { return JSON.parse(localStorage.getItem("rfo_filtros") || "null") || {}; } catch (e) { return {}; } });
   const poner = (k, v) => setF(x => { const n = { ...x, [k]: v }; try { localStorage.setItem("rfo_filtros", JSON.stringify(n)); } catch (e) {} return n; });
   const tipo = f.tipo || "todo", orden = f.orden || "nuevo";
@@ -248,6 +279,9 @@ function Registro({ datos, yo, abrir, abrirIdea }) {
     <div style={{ display: "flex", gap: 8 }}>
       <div style={{ position: "relative", flex: 1 }}><span style={{ position: "absolute", left: 11, top: 13, color: "var(--text-3)" }}><Ic n="buscar" tam={18} /></span>
         <Entrada value={f.q || ""} placeholder="Buscar plato, sitio o etiqueta" onChange={e => poner("q", e.target.value)} style={{ paddingLeft: 38 }} /></div>
+      {/* (4.79.0) él: «entre busca plato… y el filtro de lo último… un dado… el dado dorado… al pulsarlo salga… qué comemos hoy» */}
+      <button type="button" onClick={() => setRuleta(true)} aria-label="¿Qué comemos hoy?" title="¿Qué comemos hoy?" style={{ flex: "none", width: 46, height: 46, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
+        background: "linear-gradient(145deg, rgba(250,204,21,.22), rgba(250,204,21,.08))", border: "1px solid rgba(250,204,21,.55)", color: "#FACC15", boxShadow: "0 0 18px rgba(250,204,21,.18)" }}><Ic n="dado" tam={24} grueso={2.2} /></button>
       <select value={orden} onChange={e => poner("orden", e.target.value)} aria-label="Orden" style={{ ...estiloInput, width: "auto", flex: "none", paddingRight: 8 }}>{ORDENES.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
     </div>
     <Seg opciones={[{ id: "todo", nombre: "Todo" }, ...TIPOS.map(t => ({ id: t.id, nombre: t.corto || t.nombre, icono: t.id }))]} valor={tipo} onCambio={(x) => poner("tipo", x)} />
@@ -275,6 +309,7 @@ function Registro({ datos, yo, abrir, abrirIdea }) {
           <span style={{ position: "absolute", top: 5, right: 5 }}><BolaNota nota={c.nota_media} tam={36} oculta={c.a_ciegas} /></span>
           <span style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "16px 6px 5px", background: "linear-gradient(transparent, rgba(0,0,0,.8))", color: "#fff", fontSize: 11.5, fontWeight: 800, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.plato}</span>
         </button>)}</div>}
+    {ruleta && <Ruleta comidas={datos.comidas.filter(publicadaC)} onCerrar={() => setRuleta(false)} onAbrir={(c) => { setRuleta(false); abrir(c); }} />}
   </>;
 }
 
@@ -434,7 +469,7 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirId
             <Avatar u={u} tam={34} onClick={() => onPerfil(id)} />
             <div style={{ minWidth: 0, flex: 1, display: "flex", alignItems: "center", gap: 6 }}><Nombre u={u} tam={14} conUsuario /><Corona g={g} uid={id} tam={16} /></div>
             {esCreador ? <span style={{ fontSize: 11.5, color: "#FACC15", fontWeight: 700 }}>Creador</span> : esAd ? <span style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700 }}>Admin</span> : null}
-            {soyAdmin && id !== yo.id && !esCreador && <button type="button" aria-label="Opciones" onClick={() => setMenuDe(menuDe === id ? null : id)} style={{ padding: "4px 8px", fontWeight: 900, color: "var(--text-2)" }}>···</button>}
+            {soyAdmin && id !== yo.id && (!esCreador || esAdmin) && <button type="button" aria-label="Opciones" onClick={() => setMenuDe(menuDe === id ? null : id)} style={{ padding: "4px 8px", fontWeight: 900, color: "var(--text-2)" }}>···</button>}
           </div>
           {menuDe === id && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", paddingLeft: 44 }}>
             <Boton peque icono="corona" onClick={() => accion("grupo_rol", { usuario_id: id, admin: !esAd })}>{esAd ? "Quitar admin" : "Hacer admin"}</Boton>
@@ -453,13 +488,23 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirId
       <Boton peque icono="ajustes" onClick={() => setEditar(true)}>{soyAdmin ? "Ajustes del grupo" : "Nombre e icono"}</Boton>
       {salir ? <><Boton peque tipo="peligro" onClick={() => { accion("grupo_sacar", { usuario_id: yo.id }); onCerrar(); }}>Sí, salir</Boton><Boton peque onClick={() => setSalir(false)}>No</Boton></>
         : <Boton peque tipo="peligro" icono="salir" onClick={() => setSalir(true)}>Salir del grupo</Boton>}
+      {esAdmin && <BorrarGrupoAdmin g={g} onHecho={() => { onCerrar(); recargar(); }} />}
     </div>
     {salir && g.creado_por === yo.id && g.miembros.length > 1 && <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Eres el creador: si sales, la corona dorada pasa al administrador más antiguo (o al miembro más antiguo).</span>}
     {editar && <EditarGrupo g={g} yo={yo} esAdmin={esAdmin} usuarios={datos.usuarios} onCerrar={() => setEditar(false)} onHecho={() => { setEditar(false); recargar(); }} />}
   </Ventana>;
 }
 /** (9-12) Un grupo en el que no estoy (desde la cabecera de una foto): su icono, su gente y entrar o pedirlo. */
-function GrupoAjeno({ id, datos, onCerrar, abrir, onPerfil, onDentro }) {
+/** (4.79.0) Modo admin: borrar un grupo. Lo que tenía vuelve a quien lo subió, archivado. */
+function BorrarGrupoAdmin({ g, onHecho }) {
+  const [error, setError] = useState("");
+  const borrar = async () => {
+    if (!window.confirm("¿Borrar el grupo «" + g.nombre + "»? Se va para todos. Lo que se subió en él vuelve a quien lo subió, archivado.")) return;
+    try { await api("grupo_borrar", { id: g.id }); onHecho(); } catch (e) { setError(e.message); }
+  };
+  return <><Boton peque tipo="peligro" icono="escudo" onClick={borrar}>Borrar el grupo (admin)</Boton>{error && <span style={{ fontSize: 12.5, color: "#F87171" }}>{error}</span>}</>;
+}
+function GrupoAjeno({ id, datos, onCerrar, abrir, onPerfil, onDentro, esAdmin, yo, onCambio }) {
   const [r, setR] = useState(null), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
   const cargar = () => api("grupo_info", { id }).then(setR).catch(e => setError(e.message));
   useEffect(() => { cargar(); }, [id]);
@@ -487,6 +532,13 @@ function GrupoAjeno({ id, datos, onCerrar, abrir, onPerfil, onDentro }) {
         : g.acceso === "solicitud" ? <Boton disabled={ocupado} onClick={pedir}>Pedir entrar</Boton>
         : <span style={{ fontSize: 13, color: "var(--text-3)", textAlign: "center" }}>Este grupo es solo por invitación.</span>}
       {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
+      {/* (4.79.0) modo admin: sacar a cualquiera (también al creador) y borrar el grupo, aunque no estés dentro */}
+      {esAdmin && <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 14, border: "1px solid rgba(255,77,61,.35)", background: "rgba(255,77,61,.05)" }}>
+        <b style={{ fontSize: 13, color: ROJO, display: "flex", alignItems: "center", gap: 6 }}><Ic n="escudo" tam={15} />Modo admin</b>
+        {g.miembros.map(uid => <div key={uid} style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar u={r.usuarios[uid]} tam={30} /><span style={{ flex: 1, minWidth: 0 }}><Nombre u={r.usuarios[uid]} tam={13.5} /></span>
+          {uid !== (yo && yo.id) && <Boton peque tipo="peligro" onClick={async () => { if (!window.confirm("¿Sacar a esta persona del grupo?")) return; try { await api("grupo_sacar", { id, usuario_id: uid }); cargar(); onCambio && onCambio(); } catch (e) { setError(e.message); } }}>Sacar</Boton>}</div>)}
+        <BorrarGrupoAdmin g={g} onHecho={() => { onCambio && onCambio(); onCerrar(); }} />
+      </div>}
       {fotos.length > 0 && <div className="rfo-rejilla">{fotos.map(c => <button key={c.id} type="button" onClick={() => abrir(c)} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0 }}>
         <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} /><span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={c.nota_media} tam={32} /></span></button>)}</div>}
     </>}
@@ -532,8 +584,8 @@ function Compatibilidad({ g, cs, usuarios, abrir }) {
 }
 
 /* ───────────── Perfil ───────────── */
-function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIdea, nuevaIdea, setPerfilDe, onGrupo }) {
-  const [otro, setOtro] = useState(null), [editar, setEditar] = useState(false), [ajustes, setAjustes] = useState(false), [lista, setLista] = useState(null), [menu, setMenu] = useState(false), [parte, setParte] = useState("subidas"), [denunciar, setDenunciar] = useState(false);
+function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIdea, nuevaIdea, setPerfilDe, onGrupo, puedeAdmin, modo, onModo, onBorrado }) {
+  const [otro, setOtro] = useState(null), [editar, setEditar] = useState(false), [editarOtro, setEditarOtro] = useState(false), [ajustes, setAjustes] = useState(false), [lista, setLista] = useState(null), [menu, setMenu] = useState(false), [parte, setParte] = useState("subidas"), [denunciar, setDenunciar] = useState(false);
   const [n, setN] = useState(0);
   // (9-12) el perfil de cualquiera (también el mío, para los contadores de seguidores) viene del servidor
   useEffect(() => { api("perfil_de", { id }).then(setOtro).catch(() => setOtro({ error: true })); }, [id, n]);
@@ -559,6 +611,13 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
   const subidasOrden = [...fijadasC, ...subidas.filter(c => !idsFij.includes(c.id))];
   const [ordenar, setOrdenar] = useState(false), [vistazo, setVistazo] = useState(null);
   const bloquear = async (si) => { if (si && !window.confirm("¿Bloquear a " + ((u && (u.nombre || "@" + u.usuario)) || "esta cuenta") + "? No verá lo tuyo, no te seguirá ni te comentará. No se le avisa.")) return; setMenu(false); await api("bloquear", { id, si }).catch(() => {}); setN(x => x + 1); };
+  // (4.79.0) modo admin: borrar la cuenta de otra persona (con todo lo suyo)
+  const borrarCuenta = async () => {
+    setMenu(false);
+    const t = window.prompt("Se borra la cuenta de " + ((u && (u.nombre || "@" + u.usuario)) || "esta persona") + " con sus comidas, fotos, notas y comentarios. No se puede deshacer. Escribe BORRAR:");
+    if (t !== "BORRAR") return;
+    try { const r = await api("admin_borrar_cuenta", { id, confirmar: "BORRAR" }); await borrarFotos(r.fotos); onBorrado && onBorrado(); } catch (e) { window.alert(e.message); }
+  };
   if (!u) return <Vacio texto={otro && otro.error ? "No se pudo abrir este perfil." : "Cargando…"} icono="perfil" />;
   const rejilla = (cs, borde, alAbrir) => <div className="rfo-rejilla">{cs.map(c => <CeldaRejilla key={c.id} onAbrir={() => { alAbrir && alAbrir(); abrir(c); }} onVistazo={(si) => setVistazo(si ? c : null)} style={{ border: borde || "none" }}>
     <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} />
@@ -573,6 +632,8 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
       {propio ? <button type="button" aria-label="Ajustes y actividad" onClick={() => setAjustes(true)} style={{ position: "absolute", right: 0, top: 0, padding: 8, color: "var(--text)" }}><Ic n="menu" tam={26} /></button>
         : id !== yo.id && <button type="button" aria-label="Más opciones" onClick={() => setMenu(!menu)} style={{ position: "absolute", right: 0, top: 0, padding: 8, color: "var(--text-2)", fontSize: 22, fontWeight: 900, lineHeight: 1 }}>···</button>}
       {menu && <div style={{ position: "absolute", right: 0, top: 40, zIndex: 5, display: "flex", flexDirection: "column", padding: 6, borderRadius: 12, background: "var(--card-2, #1c1c20)", border: "1px solid var(--border)", boxShadow: "0 10px 30px rgba(0,0,0,.5)" }}>
+        {esAdmin && <Boton tipo="nada" icono="escudo" onClick={() => { setMenu(false); setEditarOtro(true); }} style={{ color: ROJO }}>Editar perfil (admin)</Boton>}
+        {esAdmin && <Boton tipo="nada" icono="basura" onClick={borrarCuenta} style={{ color: "#F87171" }}>Borrar la cuenta (admin)</Boton>}
         <Boton tipo="nada" onClick={() => { setMenu(false); setDenunciar(true); }}>Denunciar</Boton>
         <Boton tipo="nada" onClick={() => bloquear(!(otro && otro.bloqueado))} style={{ color: "#F87171" }}>{otro && otro.bloqueado ? "Desbloquear" : "Bloquear"}</Boton></div>}
       <Avatar u={u} tam={104} />
@@ -620,7 +681,8 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
       : subidas.length ? rejilla(subidasOrden) : <Vacio texto={propio ? "Aún no has subido nada." : "Aún no ha subido nada."} />}
     </>}
     {editar && <EditarPerfil u={yo} onCerrar={() => setEditar(false)} onHecho={(nu) => { setEditar(false); onYo(nu); setN(x => x + 1); }} />}
-    {ajustes && <Ajustes yo={yo} onCerrar={() => setAjustes(false)} onYo={(nu) => { onYo(nu); setN(x => x + 1); }} onSalir={onSalir}
+    {editarOtro && <EditarPerfil u={u} de={id} onCerrar={() => setEditarOtro(false)} onHecho={() => { setEditarOtro(false); setN(x => x + 1); }} />}
+    {ajustes && <Ajustes yo={yo} puedeAdmin={puedeAdmin} modo={modo} onModo={onModo} abrir={abrir} onCerrar={() => setAjustes(false)} onYo={(nu) => { onYo(nu); setN(x => x + 1); }} onSalir={onSalir}
       onEditar={() => { setAjustes(false); setEditar(true); }} nArchivo={archivadas.length} archivo={rejilla(archivadas, null, () => setAjustes(false))} />}
     {ordenar && <OrdenarFijadas cs={fijadasC} onCerrar={() => setOrdenar(false)} onHecho={(nu) => { setOrdenar(false); onYo(nu); }} />}
     {vistazo && <Vistazo c={vistazo} u={datos.usuarios[vistazo.usuario_id] || (vistazo.usuario_id === id ? u : null)} nota={notaSuya(vistazo)} />}
@@ -693,11 +755,11 @@ function OrdenarFijadas({ cs, onCerrar, onHecho }) {
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </Ventana>;
 }
-function EditarPerfil({ u, onCerrar, onHecho }) {
+function EditarPerfil({ u, de, onCerrar, onHecho }) {
   const [nombre, setNombre] = useState(u.nombre || ""), [usuario, setUsuario] = useState(u.usuario || ""), [bio, setBio] = useState(u.bio || ""), [avatar, setAvatar] = useState(u.avatar || null), [enlaces, setEnlaces] = useState(u.enlaces || []);
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [conAvatar, setConAvatar] = useState(false);
-  const guardar = async () => { setOcupado(true); setError(""); try { const r = await api("perfil_guardar", { nombre: nombre.trim(), usuario, bio, avatar, enlaces }); onHecho(r.usuario); } catch (e) { setError(e.message); setOcupado(false); } };
-  return <Ventana titulo="Editar perfil" onCerrar={onCerrar} ancho={540} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado || !nombre.trim() || !/^[a-z0-9_.]{3,20}$/.test(usuario)} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Comprobando…" : "Guardar"}</Boton></>}>
+  const guardar = async () => { setOcupado(true); setError(""); try { const r = await api("perfil_guardar", { nombre: nombre.trim(), usuario, bio, avatar, enlaces, ...(de ? { de } : {}) }); onHecho(r.usuario); } catch (e) { setError(e.message); setOcupado(false); } };
+  return <Ventana titulo={de ? "Editar perfil (admin)" : "Editar perfil"} onCerrar={onCerrar} ancho={540} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado || !nombre.trim() || !/^[a-z0-9_.]{3,20}$/.test(usuario)} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Comprobando…" : "Guardar"}</Boton></>}>
     {/* (10-12, 4.75.0) Él: «en editar perfil… debe haber un botón para editar el avatar… al lado del avatar, y luego ya
         que cuando le das… te salga lo de al azar»; primero nombre, usuario, descripción y enlaces. Se guarda con el perfil. */}
     <div style={{ display: "flex", alignItems: "center", gap: 14 }}>

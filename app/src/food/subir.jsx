@@ -394,7 +394,8 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         <Boton peque disabled={!nueva.trim()} onClick={() => { setEtiquetas(x => [...new Set([...x, nueva.trim().toLowerCase()])].slice(0, 8)); setNueva(""); }}>Añadir</Boton></div>
     </Campo>
     <Campo etiqueta={tipo === "casa" ? "Receta o notas (opcional)" : "Notas (opcional)"}><textarea value={texto} maxLength={1500} rows={3} onChange={e => setTexto(e.target.value)} placeholder={tipo === "casa" ? "Ingredientes, pasos, lo que cambiaríais…" : "Lo que pedisteis, el servicio…"} style={{ ...estiloInput, resize: "vertical" }} /></Campo>
-    <Campo etiqueta="¿Dónde la subes?">
+    {/* (4.79.0) el modo admin cambia una publicación de otra persona: sigue donde estaba (su grupo o su perfil) */}
+    {editar && comida.usuario_id && comida.usuario_id !== yo.id ? <div style={{ fontSize: 12.5, color: ROJO, display: "flex", gap: 6, alignItems: "center" }}><Ic n="escudo" tam={14} />Modo admin: cambias la publicación de otra persona. Sigue siendo suya y en el mismo sitio.</div> : <Campo etiqueta="¿Dónde la subes?">
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         <Chip on={!grupo} onClick={() => setGrupo("")}>Mi perfil</Chip>
         {grupos.map(g => <Chip key={g.id} on={grupo === g.id} color={g.color || ROJO} onClick={() => puedoPublicar(g) ? setGrupo(g.id) : setError("En «" + g.nombre + "» solo publican los administradores")}>{g.nombre}</Chip>)}</div>
@@ -402,7 +403,7 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         <span>{grupo ? ((grupos.find(g => g.id === grupo) || {}).visible === "publico" ? "Grupo público: la ve todo el mundo. La puntúa el grupo; los demás pueden dar me gusta y comentar." : "Grupo privado: solo la ve el grupo. Cada uno pone su nota y sale la media.")
           : yo.privado ? "Tu perfil es privado: la ven tus seguidores." : "Tu perfil es público: la ve todo el mundo."}
         {conAprobacion(grupos.find(g => g.id === grupo)) ? " Antes la aprueba un administrador del grupo." : ""}</span></span>
-    </Campo>
+    </Campo>}
     <Chip on={sinComentarios} icono="comentario" onClick={() => setSinComentarios(!sinComentarios)}>{sinComentarios ? "Comentarios desactivados" : "Desactivar comentarios"}</Chip>
     {!editar && <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 4, borderTop: "1px solid var(--border)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, paddingTop: 10 }}>

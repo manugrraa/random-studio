@@ -5,7 +5,28 @@ import React from "react";
 import { Ventana } from "./ui";
 
 export const CONTACTO = "rderandom.colaboraciones@gmail.com";
-export const ACTUALIZADO = "9 de diciembre de 2026";
+export const ACTUALIZADO = "10 de diciembre de 2026";
+
+/* (10-12, 4.79.0) Él: «en la base legal tiene que salir que los administradores pueden hacer todo… eliminar publicaciones,
+ * modificarlas, eliminar comentarios, eliminar grupos, eliminar gente de grupos, eliminar perfiles, borrar cuentas…
+ * modificar avatares, modificar descripciones, eliminar enlaces de perfiles… todo lo que se puede hacer como usuario,
+ * más todo lo que se puede hacer como administrador». Sale en la privacidad y en los términos. */
+const PODERES = [
+  "Ver cualquier publicación, perfil o grupo, aunque sea privado o esté archivado.",
+  "Cambiar o borrar cualquier publicación (fotos, textos, etiquetas, sitio y notas) y archivarla.",
+  "Borrar cualquier comentario.",
+  "Borrar grupos, sacar a cualquiera de un grupo (también a quien lo creó) y cambiar sus ajustes, administradores y permisos.",
+  "Cambiar o quitar el avatar, el nombre, el nombre de usuario, la descripción y los enlaces de cualquier perfil.",
+  "Aprobar, rechazar, verificar y borrar cuentas (con todo lo que tengan).",
+  "Y, además, todo lo que puede hacer cualquier persona con cuenta.",
+];
+export function PoderesAdmin() {
+  return <>
+    <P>Los administradores de RandomFood (hoy, solo Manu) pueden activar el «Modo admin». Con él activado pueden:</P>
+    <L items={PODERES} />
+    <P>Lo usan para moderar, atender denuncias y reclamaciones, corregir errores y hacer cumplir estas condiciones y las Normas de la comunidad. Los cambios importantes (borrar una cuenta o un grupo, cambiar un perfil ajeno) quedan registrados.</P>
+  </>;
+}
 
 const P = ({ children }) => <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55, color: "var(--text-2)" }}>{children}</p>;
 const H = ({ children }) => <b style={{ fontSize: 15, marginTop: 6 }}>{children}</b>;
@@ -39,10 +60,12 @@ export function PoliticaPrivacidad() {
     <H>Quién más ve tus datos</H>
     <L items={[
       "Las personas de RandomFood, según tus ajustes: lo público lo ve cualquiera con cuenta; lo de una cuenta privada, tus seguidores; lo de un grupo privado, su gente.",
-      "Los administradores de la app, para aprobar cuentas y moderar.",
+      "Los administradores de la app, para aprobar cuentas y moderar (lo que pueden hacer está más abajo, en «Los administradores»).",
       "Proveedores que alojan y hacen funcionar la app, con contrato y solo para eso: Supabase (base de datos, en Londres), Cloudflare (servidor, fotos y filtro), Google (inicio de sesión), GitHub (la página de la app) y OpenStreetMap (búsqueda de sitios y mapa, sin tus datos personales).",
     ]} />
     <P>Algunos de estos proveedores pueden tratar datos fuera del Espacio Económico Europeo; lo hacen con las garantías del RGPD (decisión de adecuación, como la del Reino Unido, o cláusulas contractuales tipo).</P>
+    <H>Los administradores</H>
+    <PoderesAdmin />
     <H>Cuánto tiempo</H>
     <P>Mientras tengas la cuenta. Si la borras (Ajustes › Cuenta › Borrar mi cuenta) se borran tu perfil, tus comidas, tus fotos y tus notas. Lo borrado puede tardar hasta 30 días en desaparecer de las copias de seguridad. Las denuncias y registros de seguridad se guardan el tiempo necesario para atender reclamaciones.</P>
     <H>Tus derechos</H>
@@ -71,6 +94,8 @@ export function TerminosUso() {
       "Solo puedes subir fotos tuyas o que tengas derecho a usar, y no puedes subir datos personales de otros sin su permiso.",
       "Las fotos pasan un filtro automático y pueden quedar en revisión. Los administradores pueden ocultar o borrar lo que incumpla las normas.",
     ]} />
+    <H>Los administradores</H>
+    <PoderesAdmin />
     <H>Lo que no se puede hacer</H>
     <P>Todo lo que prohíben las Normas de la comunidad: desnudos o sexo, violencia, odio, acoso, spam, suplantar a alguien, intentar saltarse la seguridad o usar la app para algo ilegal.</P>
     <H>Denuncias</H>
