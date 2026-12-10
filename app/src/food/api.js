@@ -14,7 +14,24 @@ const escribir = (k, v) => { try { v == null ? localStorage.removeItem(k) : loca
 export const falsa = () => import.meta.env.DEV && typeof window !== "undefined" && window.__foodApiFalsa;
 
 export const cuenta = () => falsa() ? falsa().cuenta() : leer(K_CUENTA);
-export function salir() { escribir(K_CUENTA, null); try { localStorage.removeItem("rfo_cache"); } catch (e) {} }
+export function salir() {
+  // (Food 0.17.0) la sesión de usuario y contraseña también se borra en el servidor (sin esperar)
+  const t = leer(K_CUENTA);
+  if (t && String(t.access_token || "").startsWith("rfs_")) fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + t.access_token },
+    body: JSON.stringify({ accion: "sesion_cerrar" }), keepalive: true }).catch(() => {});
+  if (falsa()) { try { localStorage.removeItem("rfo_falsa_dentro"); localStorage.removeItem("rfo_falsa_yo"); } catch (e) {} }
+  escribir(K_CUENTA, null); try { localStorage.removeItem("rfo_cache"); } catch (e) {}
+}
+/** (Food 0.17.0) Entrar o registrarse con usuario y contraseña. La sesión que da el servidor no caduca («rfs_…»). */
+export async function entrarConClave({ usuario, clave, nuevo }) {
+  if (falsa()) return falsa().entrarClave({ usuario, clave, nuevo });
+  const r = await fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accion: nuevo ? "registro" : "entrar", usuario, clave }), signal: AbortSignal.timeout(25000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success || !j.sesion || !j.sesion.access_token) throw Object.assign(new Error(j.error || "No se pudo entrar (error " + r.status + ")"), { codigo: r.status });
+  escribir(K_CUENTA, { access_token: j.sesion.access_token });
+  return j.sesion;
+}
 
 /** Entrar con Google. En el PC vuelve con el código; en la web la página se va a Google y vuelve a la raíz. */
 export async function entrarGoogle() {

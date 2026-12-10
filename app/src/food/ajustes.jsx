@@ -6,7 +6,7 @@ import { HISTORIAL, VERSION_FOOD } from "./version";
 import React from "react";
 import { api, borrarFotos } from "./api";
 import { Avatar, Nombre } from "./avatar";
-import { Boton, Campo, Entrada, Ic, ROJO, Seg, Vacio, Ventana } from "./ui";
+import { Boton, Campo, Entrada, Ic, LogoMarca, ROJO, Seg, Vacio, Ventana } from "./ui";
 import { CONTACTO, LEGAL } from "./legal";
 import { TarjetaPush } from "./avisos";
 import { MisReportes } from "./reportes";
@@ -162,8 +162,8 @@ function DatosPantalla() {
 // (10-12) RandomFood lleva su propia versión (ver version.js); la del Studio sale aparte, en pequeño, en «Acerca de».
 const VERSION = VERSION_FOOD, STUDIO = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "";
 const TITULOS = { menu: "Ajustes y actividad", guardados: "Guardados", megusta: "Tus me gusta", config: "Configuración y privacidad", avisos: "Avisos", bloqueadas: "Cuentas bloqueadas", archivo: "Archivo",
-  conectar: "Conectar la app del icono", reportes: "Reportar un problema", normas: "Normas de la comunidad", acerca: "Acerca de RandomFood", ...Object.fromEntries(Object.entries(LEGAL).map(([k, v]) => ["legal_" + k, v.titulo])) };
-const PADRE = { guardados: "menu", megusta: "menu", conectar: "menu", config: "menu", avisos: "config", bloqueadas: "config", archivo: "menu", reportes: "menu", normas: "menu", acerca: "menu", legal_privacidad: "menu", legal_terminos: "menu", legal_aviso: "menu" };
+  conectar: "Conectar la app del icono", clave: "Usuario y contraseña", reportes: "Reportar un problema", normas: "Normas de la comunidad", acerca: "Acerca de RandomFood", ...Object.fromEntries(Object.entries(LEGAL).map(([k, v]) => ["legal_" + k, v.titulo])) };
+const PADRE = { guardados: "menu", megusta: "menu", conectar: "menu", clave: "menu", config: "menu", avisos: "config", bloqueadas: "config", archivo: "menu", reportes: "menu", normas: "menu", acerca: "menu", legal_privacidad: "menu", legal_terminos: "menu", legal_aviso: "menu" };
 const FilaMenu = ({ ic, titulo, sub, onClick, valor, color }) => <button type="button" onClick={onClick} style={{ display: "flex", alignItems: "center", gap: 14, padding: "12px 2px", width: "100%", textAlign: "left", color: color || "var(--text)", borderBottom: "1px solid var(--border)" }}>
   {ic && <Ic n={ic} tam={22} color={color || "var(--text-2)"} />}
   <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", fontSize: 15, fontWeight: 700 }}>{titulo}</span>{sub && <span style={{ display: "block", fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.4 }}>{sub}</span>}</span>
@@ -204,6 +204,7 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
       <FilaMenu ic="corazon" titulo="Tus me gusta" sub="Todo a lo que le has dado me gusta" onClick={() => setPag("megusta")} />
       <Apartado t="Tu cuenta" />
       <FilaMenu ic="lapiz" titulo="Editar perfil" sub="Nombre, usuario, avatar, descripción y enlaces" onClick={onEditar} />
+      <FilaMenu ic="candado" titulo="Usuario y contraseña" sub="Para entrar sin Google y que el móvil la guarde" onClick={() => setPag("clave")} />
       <FilaMenu ic="archivo" titulo="Archivo" sub="Lo archivado, lo que espera aprobación y lo que está en revisión" valor={nArchivo || null} onClick={() => setPag("archivo")} />
       <Apartado t="Configuración" />
       <FilaMenu ic="ajustes" titulo="Configuración y privacidad" sub="Cuenta privada, comentarios, me gusta, bloqueos, avisos y tu cuenta" onClick={() => setPag("config")} />
@@ -220,6 +221,7 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
       <div style={{ height: 6 }} />
       <FilaMenu ic="salir" titulo="Cerrar sesión" color="#F87171" onClick={onSalir} />
     </>
+    : pag === "clave" ? <PonerClave />
     : pag === "config" ? <>
       <Apartado t="Privacidad de la cuenta" />
       <Fila titulo="Cuenta privada" sub={a.privado ? "Solo te ven quienes aceptes. Lo que subas a un grupo lo ve su gente, según el grupo." : "Cualquiera ve lo que subes y te puede seguir sin pedirlo."}>
@@ -259,7 +261,7 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
     : pag === "reportes" ? <MisReportes />
     : pag === "normas" ? <TextoNormas />
     : pag === "acerca" ? <>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "10px 0" }}><b style={{ fontSize: 22, fontWeight: 900 }}>RandomFood</b><span style={{ color: "var(--text-3)" }}>Versión {VERSION}</span></div>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "10px 0" }}><LogoMarca tam={76} /><b style={{ fontSize: 22, fontWeight: 900, marginTop: 4 }}>RandomFood</b><span style={{ color: "var(--text-3)" }}>Versión {VERSION}</span></div>
       <span style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>Hecha por Manu (RandomStudio). Contacto: <a href={"mailto:" + CONTACTO} style={{ color: ROJO, fontWeight: 700, overflowWrap: "anywhere" }}>{CONTACTO}</a></span>
       <span style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.5 }}>Avatares: Open Peeps de Pablo Stanley (CC0). Mapas: © colaboradores de OpenStreetMap (ODbL).</span>
       <Apartado t="Novedades" />
@@ -284,4 +286,40 @@ function BorrarCuenta({ onCerrar, onHecho }) {
     <div style={{ display: "flex", gap: 8 }}><Boton peque onClick={onCerrar}>Cancelar</Boton><Boton peque tipo="peligro" disabled={t !== "BORRAR"} onClick={borrar}>Borrar mi cuenta</Boton></div>
     {error && <span style={{ fontSize: 13, color: "#F87171" }}>{error}</span>}
   </div>;
+}
+
+/** (Food 0.17.0) ≡ › Usuario y contraseña. Él: «que se puedan registrar con… su nombre de usuario y… una contraseña sin usar
+ *  Google… y esas credenciales se le podrán guardar en el móvil». Una cuenta de Google también se puede poner una y entrar
+ *  de las dos maneras. Es un <form> con autocomplete para que el móvil ofrezca guardarla. */
+function PonerClave() {
+  const [yo, setYo] = useState(null), [actual, setActual] = useState(""), [clave, setClave] = useState(""), [clave2, setClave2] = useState("");
+  const [ver, setVer] = useState(false), [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [hecho, setHecho] = useState(false);
+  useEffect(() => { api("yo").then(setYo).catch(e => setError(e.message)); }, []);
+  if (!yo) return <span style={{ color: error ? "#F87171" : "var(--text-3)" }}>{error || "Cargando…"}</span>;
+  const usuario = (yo.usuario && yo.usuario.usuario) || "", tiene = !!yo.con_clave;
+  const listo = clave.length >= 6 && clave === clave2 && (!tiene || actual.length > 0);
+  const enviar = async (e) => {
+    e.preventDefault(); if (!listo || ocupado) return;
+    setOcupado(true); setError("");
+    try {
+      await api("clave_poner", { clave, actual: tiene ? actual : undefined });
+      try { if (window.PasswordCredential && navigator.credentials) await navigator.credentials.store(new window.PasswordCredential({ id: usuario, password: clave, name: "@" + usuario })); } catch (x) {}
+      setHecho(true); setYo({ ...yo, con_clave: true }); setActual(""); setClave(""); setClave2("");
+    } catch (x) { setError(x.message || String(x)); }
+    setOcupado(false);
+  };
+  return <form onSubmit={enviar} method="post" action="#" autoComplete="on" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <span style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>
+      {tiene ? <>Ya puedes entrar con <b style={{ color: "var(--text)" }}>@{usuario}</b> y tu contraseña. Aquí la puedes cambiar.</>
+        : <>Ponte una contraseña y podrás entrar con <b style={{ color: "var(--text)" }}>@{usuario}</b> sin Google: en la pantalla de entrada, «Entrar». El móvil te ofrecerá guardarla.</>}</span>
+    {hecho && <span style={{ fontSize: 13.5, color: "#4ADE80", fontWeight: 700 }}>Contraseña guardada.</span>}
+    <Campo etiqueta="Nombre de usuario"><Entrada name="username" value={usuario} readOnly autoComplete="username" style={{ opacity: .7 }} /></Campo>
+    {tiene && <Campo etiqueta="Contraseña de ahora"><Entrada name="current-password" type={ver ? "text" : "password"} value={actual} maxLength={200} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setActual(e.target.value)} /></Campo>}
+    <Campo etiqueta={tiene ? "Contraseña nueva" : "Contraseña"}><Entrada name="new-password" type={ver ? "text" : "password"} value={clave} maxLength={200} placeholder="Mínimo 6 caracteres" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setClave(e.target.value)} /></Campo>
+    <Campo etiqueta="Repite la contraseña"><Entrada name="new-password-2" type={ver ? "text" : "password"} value={clave2} maxLength={200} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={e => setClave2(e.target.value)} /></Campo>
+    <button type="button" onClick={() => setVer(v => !v)} style={{ alignSelf: "flex-start", fontSize: 13, color: "var(--text-2)", textDecoration: "underline" }}>{ver ? "Ocultar las contraseñas" : "Ver las contraseñas"}</button>
+    {clave2 && clave !== clave2 && <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Las dos contraseñas no son iguales.</span>}
+    {error && <span style={{ fontSize: 13, color: "#F87171" }}>{error}</span>}
+    <Boton type="submit" tipo="rojo" disabled={!listo || ocupado}>{ocupado ? "Guardando…" : tiene ? "Cambiar la contraseña" : "Poner la contraseña"}</Boton>
+  </form>;
 }

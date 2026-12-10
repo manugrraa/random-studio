@@ -95,9 +95,16 @@ export function FoodApp({ yo, onYo, onSalir }) {
   const [etiqueta, setEtiqueta] = useState(null);
   useEffect(() => { const h = (e) => setEtiqueta(e.detail); window.addEventListener("rfo-etiqueta", h); return () => window.removeEventListener("rfo-etiqueta", h); }, []);
   const [refresco, setRefresco] = useState(0);   // (9-12) tirar hacia abajo: las pestañas con datos propios (Perfil, Grupos, Admin) vuelven a cargar
+  /* (Food 0.17.0) «Para ti» cambia al actualizar. Él: «si le das a actualizar… te debe enseñar otra cosa diferente». Cada
+   * «tirada» (al abrir la app, al tirar para actualizar o al volver tras 10 min fuera) es una semilla nueva para el azar del
+   * servidor, y va con las 8 que estaban arriba («antes») para que bajen. Entre tiradas el orden no cambia: si das un me
+   * gusta y se recarga, no salta todo. */
+  const tirada = useRef({ t: Math.random().toString(36).slice(2, 10), antes: [] }), ultimoPara = useRef([]), oculto = useRef(0);
+  const nuevaTirada = () => { tirada.current = { t: Math.random().toString(36).slice(2, 10), antes: ultimoPara.current.slice(0, 8) }; };
   const cargar = useCallback(async () => {
     try {
-      const [r, ri] = await Promise.all([api("comidas"), api("ideas").catch(() => null)]);
+      const [r, ri] = await Promise.all([api("comidas", { tirada: tirada.current.t, antes: tirada.current.antes }), api("ideas").catch(() => null)]);
+      if (r.para_ti) ultimoPara.current = r.para_ti;
       setDatos(prev => { const d = { comidas: r.comidas, para_ti: r.para_ti || null, sigo: r.sigo || [], sigo_grupos: r.sigo_grupos || [], seguidores_grupos: r.seguidores_grupos || {}, grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [], solicitudes: r.solicitudes || [], sin_leer: r.sin_leer || 0, etiquetas_pendientes: r.etiquetas_pendientes || 0,
         seguir_pendientes: r.seguir_pendientes || 0, por_aprobar: r.por_aprobar || 0, grupos_info: r.grupos_info || {}, privado: !!r.privado }; cacheGuardar(d); return d; });
       setError("");
@@ -109,7 +116,11 @@ export function FoodApp({ yo, onYo, onSalir }) {
   }, [esAdmin]);
   useEffect(() => {
     cargar();
-    const v = () => { if (document.visibilityState === "visible") cargar(); };
+    const v = () => {
+      if (document.visibilityState !== "visible") { oculto.current = Date.now(); return; }
+      if (oculto.current && Date.now() - oculto.current > 10 * 60000) nuevaTirada();
+      cargar();
+    };
     document.addEventListener("visibilitychange", v);
     return () => document.removeEventListener("visibilitychange", v);
   }, [cargar]);
@@ -161,7 +172,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
   const onGrupo = (gid) => { if (datos.grupos.some(g => g.id === gid)) { setFicha(null); setPerfilDe(null); setVista("grupos"); setGrupoIr(gid); } else setGrupoVer(gid); };
   const comun = { datos, yo: { ...yoU, privado: datos.privado != null ? datos.privado : yoU.privado }, abrir, ir, setPerfilDe, abrirIdea, nuevaIdea, esAdmin, onGrupo };
   const idea = fichaIdea && (datos.ideas || []).find(i => i.id === fichaIdea);
-  const actualizar = useCallback(async () => { setCargando(true); setRefresco(n => n + 1); await cargar(); }, [cargar]);
+  const actualizar = useCallback(async () => { setCargando(true); setRefresco(n => n + 1); nuevaTirada(); await cargar(); }, [cargar]);
   return <div className="rfo-app">
     <style>{CSS}</style>
     {carga && <PantallaCarga />}
@@ -870,7 +881,7 @@ function Admin({ dueno, yoId, onCambio }) {
         <Avatar u={u} tam={40} />
         <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}>
           <Nombre u={u} tam={14.5} conUsuario />
-          <span style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.email || u.nombre_google || u.id}{u.comidas ? " · " + u.comidas + (u.comidas === 1 ? " comida" : " comidas") : ""}</span>
+          <span style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.email || u.nombre_google || (String(u.id).startsWith("c") ? "Con usuario y contraseña" : u.id)}{u.comidas ? " · " + u.comidas + (u.comidas === 1 ? " comida" : " comidas") : ""}</span>
         </div>
         {u.id === "dueno" ? <span style={{ fontSize: 11.5, fontWeight: 800, color: "#FACC15" }}>Dueño</span> : u.admin && <span style={{ fontSize: 11.5, fontWeight: 800, color: ROJO }}>Admin</span>}
       </div>

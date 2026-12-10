@@ -39,7 +39,7 @@ Nunca se mete en el menú del Studio.
 ## Reglas
 
 ### Entrar
-- Se entra con Google.
+- Se entra con Google o, desde la 0.17.0, con usuario y contraseña (ver «Usuario y contraseña…» más abajo).
 - Las cuentas nuevas quedan **pendientes** hasta que Manu las aprueba en Admin.
 - El dueño (`rderandom22`) entra aprobado y verificado.
 - Una cuenta pendiente solo puede llamar a `yo`, `perfil_guardar` y `borrar_cuenta`.
@@ -96,6 +96,24 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - En ≡ › Acerca de sale una línea de medidas (ventana, pantalla, visible, zona segura, app, documento, icono o navegador). Si la barra vuelve a fallar en un móvil, pedirle una captura de esa línea ANTES de tocar nada.
 - Servidor, análisis de Fable (C1): `cuentaGoogle` ahora exige que el token sea de nuestro cliente (`tokeninfo`, aud/azp = `GOOGLE_CLIENT_ID`). Antes valía el token de cualquier web con «Entrar con Google». Copia del anterior en `food.js.bak_c1`.
 - El análisis completo de Fable 5.2 (cliente, servidor y mercado) está en `E:/A RdeRandom/RandomClon/tmp_analisis/` (fable_cliente.md, fable_servidor.md, fable_mercado.md).
+
+### Usuario y contraseña, logo en la entrada y «Para ti» que cambia (10-12, Food 0.17.0 · Studio 4.85.0)
+- **Entrar sin Google** (él: «que se puedan registrar con… su nombre de usuario y… una contraseña sin usar Google… habrá gente que le cueste con Google… esas credenciales se le podrán guardar en el móvil»).
+  - Pantalla de entrar (`entrada.jsx › ConClave`): «Entrar» / «Crear cuenta», usuario y contraseña (con «Ver»), y debajo «Entrar con Google» y el código de 8 letras.
+  - Es un `<form>` de verdad con `autocomplete` `username` / `current-password` / `new-password`: el iPhone (Llavero) ofrece guardarla al enviar y la rellena sola después, también en el icono de la pantalla de inicio. En Android, además, `navigator.credentials.store(PasswordCredential)`.
+  - El usuario para entrar ES su @usuario (`food_usuarios.usuario`): si lo cambia en el perfil, entra con el nuevo. Contraseña de 6 o más.
+  - Al crearla: id `c…`, sin correo, «pendiente» (alguien la acepta, igual que con Google). Pasa por «Tu perfil» (nombre + avatar) porque aún no tiene avatar (`!u.avatar` solo para ids `c…`).
+  - Servidor (`food.js`): acciones sin sesión `registro` y `entrar`; con sesión `clave_poner {clave, actual}` y `sesion_cerrar`; `yo` dice `con_clave`. Huella PBKDF2-SHA256 100.000 vueltas con sal (`lib/credenciales.js`, lo mismo que el MDM) en `food_credenciales`; 5 fallos seguidos bloquean ese usuario 15 min.
+  - Sesión propia `rfs_…` que no caduca hasta «Cerrar sesión» (que la borra en el servidor). En `food_sesiones` solo va su SHA-256. La llave del icono y el código de 8 letras también valen con ella (al canjearlos se crea otra sesión).
+  - ≡ › **Usuario y contraseña** (`ajustes.jsx › PonerClave`): una cuenta de Google se pone contraseña y entra de las dos maneras; si ya tenía, pide la de ahora.
+  - En Admin › cuentas, las de usuario y contraseña salen como «Con usuario y contraseña» (no tienen correo).
+- **Logo nuevo en todas partes** (él: «el logo nuevo tienes que aplicarlo en todas las partes que fuese anteriormente visible… la pantalla de iniciar sesión o registrarte… Muy importante»): la pantalla de entrar tenía todavía el cuadro rojo con el tenedor viejo. Ahora `LogoMarca` en entrar, «pendiente/sin acceso», «Tu perfil» (pequeño, junto a RandomFood) y ≡ › Acerca de. La pantalla de carga y los iconos ya lo tenían.
+- **«Para ti» con lo reciente primero y otro orden al actualizar** (él: «darle prioridad a las cosas que se han subido más recientemente… si le das a actualizar… te debe enseñar otra cosa diferente»). `paraTi()` en food.js (y copia en falsa.js):
+  - frescura 30 % (la mitad cada 2 días) + 0,12 si es de las últimas 24 h y no la has abierto; afinidad 26 %, calidad 12 %, interés 10 %, cercanía 8 %, azar 14 %.
+  - El azar sale de la **tirada** que manda el móvil (`comidas {tirada, antes}`): nueva al abrir la app, al tirar para actualizar y al volver tras 10 min fuera. Con la misma tirada el orden no cambia (un me gusta recarga sin que salte todo).
+  - `antes` = las 8 que estaban arriba: las 3 primeras ×0,5 (y sin el plus de novedad), de la 4.ª a la 8.ª ×0,85. Así arriba sale otra cosa en cada actualización y lo nuevo vuelve en la siguiente.
+  - Probado con 8 publicaciones (pruebas/parati.mjs): misma tirada = mismo orden; cada actualización cambia la primera (c1 → c2 → c7) y lo más nuevo sigue cerca de arriba.
+- **Mock**: `?foodfalsa=1&entrada=1` enseña la pantalla de entrar (sin eso, entra directo como siempre). Pruebas en WebKit: `login.mjs` (crear, perfil, pendiente, contraseña mala, volver a entrar), `clave_ajustes.mjs`, `parati.mjs`.
 
 ### Seguir grupos y quién puntúa (10-12, Food 0.16.0 · Studio 4.84.0)
 - **Seguir un grupo** (él: «el grupo solo puede tener seguidores… dos opciones: seguir y unirte»). Solo los públicos. Tabla `food_grupo_seguidores` (grupo_id, usuario_id); acción `grupo_seguir { id, si }`. Seguir = sus fotos salen en «Siguiendo» (`sigo_grupos` en `comidas`); unirse = subir y puntuar (abierto: directo; con solicitud: se pide). Al pasar un grupo a privado se borran sus seguidores. Se ven «N miembros · M seguidores» (`cuantos()` en criterios.js, `Cifras` en FoodApp, `seguidores_grupos` en `comidas`/`grupos`, `seguidores`/`sigo` en `grupo_info` y `grupos_buscar`). En Descubrir y en la ficha de un grupo ajeno, dos botones: Unirme/Pedir unirme y Seguir.
