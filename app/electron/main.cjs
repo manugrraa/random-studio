@@ -908,15 +908,19 @@ ipcMain.handle("segunda-estado", async () => ({ ok: true, abierta: !!(segundaWin
 const APPS_PC = {
   cash: { titulo: "RandomCash", ancho: 1240, id: "com.rderandom.cash", desc: "Tus cuentas" },
   fit: { titulo: "RandomFit", ancho: 1200, id: "com.rderandom.fit", desc: "Tu gimnasio" },
-  mdm: { titulo: "MDM Studio", ancho: 1280, id: "com.rderandom.mdm", desc: "Ideas, grabaciones y vídeos de MDM", sinAcceso: true },   // (10-12) sin acceso directo propio: se abre desde MDM
+  food: { titulo: "RandomFood", ancho: 1100, id: "com.rderandom.food", desc: "Comida con Claudia" },   // (10-12) en el PC como las demás
+  mdm: { titulo: "MDM Studio", ancho: 1280, id: "com.rderandom.mdm", desc: "Ideas, grabaciones y vídeos de MDM" },   // (10-12, él: «hacerle .exe… que se puedan manejar desde el ordenador»)
 };
 const appDeArgs = (argv) => { const a = (argv || []).find(x => /^--app=/i.test(String(x))); const t = a && String(a).slice(6).toLowerCase(); return APPS_PC[t] ? t : null; };
 const appWins = {};
 /** El .ico de la app FUERA del asar (los accesos directos y la barra de tareas no leen dentro).
  * (4.32.6) Con su huella en el nombre (cash-1a2b3c4d.ico): si el nombre no cambia, Windows sigue enseñando el icono
  * viejo de su caché aunque el archivo sea nuevo (le pasó con los logos nuevos del 1-12). */
+// (4.94.0) junto al .exe (App\versiones\iconos), no en la carpeta de datos: la misma que usa tools/instalar.mjs al instalar,
+// y así un Studio abierto dentro de la burbuja de Claude no deja los iconos donde Windows no los ve
+const dirIconos = () => app.isPackaged ? path.join(path.dirname(process.execPath), "versiones", "iconos") : path.join(app.getPath("userData"), "iconos");
 function iconoApp(t) {
-  const dir = path.join(app.getPath("userData"), "iconos");
+  const dir = dirIconos();
   try {
     const orig = fs.readFileSync(path.join(__dirname, "..", "build", t + ".ico"));
     // (2-12, «-r»: un nombre que Windows no haya visto: con el Studio abierto dentro de la burbuja de Claude, Windows buscó el
@@ -950,7 +954,7 @@ function iconosAlDia() {
     }
   }
   // los .ico de antes (sin huella o de otra versión) sobran
-  try { const dir = path.join(app.getPath("userData"), "iconos"), vivos = new Set(["icon", ...Object.keys(APPS_PC)].map(t => path.basename(iconoApp(t))));
+  try { const dir = dirIconos(), vivos = new Set(["icon", ...Object.keys(APPS_PC)].map(t => path.basename(iconoApp(t))));
     for (const f of fs.readdirSync(dir)) if (!vivos.has(f)) try { fs.unlinkSync(path.join(dir, f)); } catch (e) {} } catch (e) {}
   if (cambio) { try { require("child_process").spawn("ie4uinit.exe", ["-show"], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch (e) {}
     try { require("./registro.cjs").anotar("apps", "iconos de los accesos directos al día"); } catch (x) {} }
@@ -976,6 +980,7 @@ function abrirAppPC(t) {
 ipcMain.handle("cash-abrir", async () => { abrirAppPC("cash"); return true; });
 ipcMain.handle("fit-abrir", async () => { abrirAppPC("fit"); return true; });
 ipcMain.handle("mdm-abrir", async () => { abrirAppPC("mdm"); return true; });   // (10-12) MDM Studio en su ventana
+ipcMain.handle("food-abrir", async () => { abrirAppPC("food"); return true; });
 /** Los accesos directos de RandomCash y RandomFit (escritorio y menú Inicio), una sola vez por equipo: si él los borra o
  *  los mueve, no se vuelven a crear solos. */
 function crearAccesosApps() {
