@@ -35,6 +35,17 @@ Sobre todo en el **móvil** (iPhone), y dentro del Studio para no tener más app
   grupo `com.rderandom.editor`; si no hay Studio abierto, al cerrarla se cierra la app). El logo de RandomFood del PC
   (`build/food.ico`) va redondeado como los demás (`marca_food.py › solo_pc`); el de la web y el móvil sigue cuadrado. Con el Studio abierto la ventana
   sale de él (`second-instance`); si no, se abre sola y al cerrarla se cierra todo. Claude funciona (es la app del PC).
+  **4.96.0 (10-12, él: «siempre pasa lo mismo con los logos y los .exe… si clico en él… se abre… con el logo anterior»).**
+  Dos fallos: (1) los accesos (sobre todo los ANCLADOS, que Windows crea sin él) no llevaban el AppUserModelID de su ventana
+  (`com.rderandom.studio.ventana`, `com.rderandom.mdm`…), así que la ventana salía en OTRO botón con el icono que Windows
+  tenía guardado para ese identificador (el viejo); (2) `package.json › build.files` solo metía en el asar los iconos de
+  Studio, Cash y Fit: sin `build/mdm|food|editor.ico`, `iconoApp` caía al nombre sin huella e `iconosAlDia` BORRABA los
+  `.ico` buenos que acababa de dejar el instalador (y las ventanas salían sin su `.png`). Ahora `build/*.ico` y `build/*.png`
+  entran todos; `iconosAlDia()` (cada arranque) pone a cada acceso de escritorio, menú Inicio, anclados y carpeta su icono
+  Y su identificador (`idDeApp`), convierte lo anclado desde los lanzadores de `RandomStudio\Apps` en el acceso de verdad
+  (`RandomStudio.exe --app=…`; un lanzador se cierra al momento y nunca puede agrupar la ventana) y solo borra `.ico` viejos
+  si esta versión tiene todos los suyos. **Regla para logos nuevos:** cualquier `build/<app>.ico` nuevo entra solo (comodín),
+  y la ventana de cada app usa el mismo identificador que su acceso: no inventar identificadores nuevos.
 - **Entradas (antes de la 4.31.0):** PC → «RandomCash» en la barra lateral del Studio (solo equipos admin) abre su ventana (`cash-abrir`,
   `#cash?perfil=…` con la sesión de Google de la ventana principal). Móvil → `cash.html` (misma build, con su nombre,
   `cash.webmanifest` e iconos `cash-180/192/512.png`); «Añadir a pantalla de inicio» deja su icono verde. Google siempre

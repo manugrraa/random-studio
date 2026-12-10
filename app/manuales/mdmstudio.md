@@ -317,6 +317,10 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
   recomienda una más larga.
 
 ## Historial
+- 10-12-2026: 0.7.2 (Studio 4.96.0): en el iPhone los campos de fecha y hora se salían por la derecha (Safari les da un ancho mínimo propio e ignora width:100%). `MdmApp.jsx › CSS_IOS` les quita la apariencia del sistema y los iguala a los demás campos; también agranda los + y − del mapa en pantallas táctiles. Ojo: lo de Safari no sale en el simulador de Chrome; con fechas y horas, probar en el iPhone.
+- 10-12-2026: MDM Studio 0.8.0 (Studio 4.96.0): ordenar los negocios arrastrando (Negocios › «Ordenar», solo admin).
+  Acción `negocios_ordenar` de `/api/mdm` (escribe `perfiles.orden`, el mismo orden que los perfiles del Studio, que manda en
+  toda la app). El arrastre es `src/arrastre.js` (pointer events: dedo y ratón), compartido con la pantalla de perfiles.
 - 10-12-2026: Studio 4.94.0: MDM Studio con acceso directo propio en el PC y su `MDM Studio.exe` en `<RandomStudio>\Apps`
   (ver randomcash.md, «En el PC»).
 - 10-12-2026: MDM Studio 0.7.1 (Studio 4.93.0): ideas de Claude desde la sesión (lunes y jueves, tarea programada, buzón

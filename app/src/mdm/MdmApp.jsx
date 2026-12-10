@@ -9,6 +9,7 @@
  * reportes y tareas (trabajo.jsx). El plan y lo que falta: manuales/mdmstudio.md. */
 import React from "react";
 import { api } from "./api";
+import { useArrastre, CSS_ARRASTRE } from "../arrastre";
 import { Captacion, EstadoChip, useProspectos, vencido } from "./captacion";
 import { FASES, FichaVideo, Ideas, Videos, faseDe, fechaCorta, negociosDeVista, tarde, useContenido, sumar } from "./contenido";
 import { Calendario, EnlaceCalendario, grabacionesDeVista, useGrabaciones, ESTADOS_GRAB } from "./calendario";
@@ -24,6 +25,15 @@ function useAncho() {
   return a;
 }
 const guardado = (k, def) => { try { return localStorage.getItem(k) || def; } catch (e) { return def; } };
+
+// (0.7.2, 10-12) él, con foto del iPhone: el «Día de subida» de «Vídeo para subir» se salía por la derecha. Safari da a los
+// campos de fecha y hora un ancho mínimo propio (y más alto y centrado) e ignora width:100%. Aquí se igualan a los demás campos.
+const CSS_IOS = `input[type=date],input[type=time],input[type=datetime-local]{-webkit-appearance:none;appearance:none;display:block;
+min-width:0;max-width:100%;width:100%;min-height:44px;text-align:left;line-height:1.25}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value,
+input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.25em}
+input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8);cursor:pointer}
+@media (pointer:coarse){.leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px;font-size:20px}}`;
 
 export function MdmApp({ datos, setDatos, recargar, onSalir }) {
   const pc = useAncho() >= 900;
@@ -51,6 +61,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
     background: "#1C1C20", border: "1px solid var(--border)", borderRadius: 12, padding: "10px 16px", fontSize: 14, boxShadow: "0 10px 30px rgba(0,0,0,.5)", maxWidth: "calc(100vw - 32px)" }}>{toast}</div>;
 
   if (pc) return <div style={{ display: "flex", minHeight: "100vh", background: "var(--bg, #09090B)", color: "var(--text)", fontFamily: "Inter, system-ui, sans-serif" }}>
+    <style>{CSS_IOS}</style>
     <aside style={{ width: 236, flex: "none", borderRight: "1px solid var(--border)", padding: "18px 12px", display: "flex", flexDirection: "column", gap: 4, position: "sticky", top: 0, height: "100vh", boxSizing: "border-box" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 8px 16px" }}><LogoMarca tam={34} /><Logo tam={17} /></div>
       {secciones.map(s => { const on = s.id === actual;
@@ -72,6 +83,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
   </div>;
 
   return <div style={{ minHeight: "100dvh", background: "var(--bg, #09090B)", color: "var(--text)", fontFamily: "Inter, system-ui, sans-serif" }}>
+    <style>{CSS_IOS}</style>
     <header style={{ position: "sticky", top: 0, zIndex: 50, background: "rgba(9,9,11,.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderBottom: "1px solid var(--border)",
       padding: "calc(10px + env(safe-area-inset-top, 0px)) 14px 10px", display: "flex", alignItems: "center", gap: 10 }}>
       <LogoMarca tam={30} /><Logo tam={16} /><div style={{ flex: 1 }} />{selector}
@@ -249,11 +261,22 @@ function Negocios({ datos, setDatos, admin, aviso, vista }) {
   const nicho = (id) => (datos.nichos.find(x => x.id === id) || {}).nombre;
   const quien = (id) => datos.equipo.find(u => u.id === id);
   const neg = datos.negocios.find(n => n.id === abierto);
+  // (10-12, él: «reorganizar como tú quieras… arrastrarlos para poner uno delante de otro») el mismo orden que en los
+  // perfiles del Studio (perfiles.orden): manda en toda la app (selector de vista, calendario…)
+  const arr = useArrastre(async (ids) => {
+    try { const r = await api("negocios_ordenar", { ids }); setDatos({ ...datos, negocios: r.negocios }); } catch (e) { aviso("No se pudo guardar el orden: " + e.message); }
+  });
+  const enOrden = arr.orden ? arr.orden.map(id => lista.find(n => n.id === id)).filter(Boolean) : lista;
+  const puedeOrdenar = admin && lista.length > 1 && lista.length === datos.negocios.length;
   return <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-    <Titulo accion={admin && <Boton tipo="amarillo" peque icono="mas" onClick={() => setNuevo(true)}>Negocio</Boton>}>Negocios</Titulo>
+    <style>{CSS_ARRASTRE}</style>
+    <Titulo accion={admin && <div style={{ display: "flex", gap: 8 }}>
+      {puedeOrdenar && <Boton peque onClick={() => arr.editando ? arr.terminar() : arr.empezar(lista.map(n => n.id))}>{arr.editando ? "Hecho" : "Ordenar"}</Boton>}
+      {!arr.editando && <Boton tipo="amarillo" peque icono="mas" onClick={() => setNuevo(true)}>Negocio</Boton>}</div>}>Negocios</Titulo>
+    {arr.editando && <div style={{ fontSize: 13, color: "var(--text-3)", marginTop: -8 }}>Arrastra los negocios para cambiarlos de sitio. Este orden sale en toda la app y en los perfiles del Studio.</div>}
     {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>{admin ? "Aún no hay negocios." : "Manu todavía no te ha abierto ningún negocio."}</div></Tarjeta>}
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
-      {lista.map(n => <Tarjeta key={n.id} onClick={() => setAbierto(n.id)} style={{ borderLeft: "4px solid " + (n.color || "#52525B") }}>
+      {enOrden.map(n => <div key={n.id} {...arr.props(n.id)} className={arr.clase(n.id)} style={{ minWidth: 0 }}><Tarjeta onClick={arr.editando ? undefined : () => setAbierto(n.id)} style={{ borderLeft: "4px solid " + (n.color || "#52525B") }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <div style={{ fontWeight: 800, fontSize: 16, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{n.nombre}</div>
           {admin && <div style={{ display: "flex" }}>{[{ id: "dueno" }, ...(n.ven || []).map(id => ({ id }))].map((x, i) => { const u = quien(x.id);
@@ -261,7 +284,7 @@ function Negocios({ datos, setDatos, admin, aviso, vista }) {
         </div>
         <div style={{ fontSize: 13, color: n.nicho ? "var(--text-2)" : AMARILLO, margin: "3px 0 10px" }}>{nicho(n.nicho) || "Sin nicho"}{n.ciudad ? " · " + n.ciudad : ""}</div>
         <Dias dias={n.dias_subida} tam={24} />
-      </Tarjeta>)}
+      </Tarjeta></div>)}
     </div>
     {admin && <Nichos datos={datos} setDatos={setDatos} aviso={aviso} />}
     {neg && <FichaNegocio neg={neg} datos={datos} setDatos={setDatos} admin={admin} aviso={aviso} onCerrar={() => setAbierto(null)} />}

@@ -937,34 +937,61 @@ function iconoApp(t) {
     return dest;
   } catch (e) { return path.join(dir, t + ".ico"); }
 }
-/** (4.32.6) Al abrir: los accesos directos de RandomStudio, RandomCash y RandomFit (escritorio, menú Inicio y anclados a la
- * barra de tareas) se ponen al icono de esta versión. Solo cambia el icono; no se crea ni se borra ninguno. */
+/** (4.32.6) Al abrir: los accesos directos de RandomStudio y de cada app (escritorio, menú Inicio y anclados a la barra de
+ * tareas) se ponen al icono de esta versión. No se crea ni se borra ninguno.
+ * (4.96.0, 10-12, él: «tengo el logo del Random Studio nuevo. Si clico en él… se abre el Random Studio, pero con el logo
+ * anterior… siempre pasa lo mismo con los logos y los .exe») Dos causas:
+ *  1. El acceso anclado no llevaba el identificador (AppUserModelID) de la ventana (com.rderandom.studio.ventana,
+ *     com.rderandom.mdm…): Windows la trataba como OTRA app y le ponía otro botón con el icono que tenía guardado para ese
+ *     identificador (el viejo). Ahora cada acceso lleva el mismo identificador que su ventana, y la ventana se abre DENTRO
+ *     del botón anclado, con su icono.
+ *  2. Lo anclado desde los .exe de RandomStudio\Apps (lanzadores que se cierran al momento) nunca podía agrupar la ventana:
+ *     se cambia por el acceso de verdad (RandomStudio.exe --app=…), con el mismo icono y el mismo nombre. */
+const ID_STUDIO = "com.rderandom.studio.ventana";
+const idDeApp = (t) => t === "icon" ? ID_STUDIO : t === "editor" ? EDITOR_PC.id : APPS_PC[t].id;
 function iconosAlDia() {
   if (process.platform !== "win32" || !app.isPackaged || process.env.STUDIO_CAPTURA) return;
-  const exe = process.execPath.toLowerCase();
+  const exe = process.execPath.toLowerCase(), carpeta = path.dirname(path.dirname(process.execPath));
+  // los lanzadores de RandomStudio\Apps (RandomCash.exe…) → su app
+  const lanzadores = {};
+  for (const [t, c] of [...Object.entries(APPS_PC), ["editor", EDITOR_PC]]) lanzadores[path.join(carpeta, "Apps", c.titulo + ".exe").toLowerCase()] = t;
   const dirs = [app.getPath("desktop"), path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs"),
-    path.join(app.getPath("appData"), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"), path.dirname(path.dirname(process.execPath))];
+    path.join(app.getPath("appData"), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"), carpeta];
   let cambio = false;
   for (const dir of dirs) {
     let lista = []; try { lista = fs.readdirSync(dir).filter(f => /\.lnk$/i.test(f)); } catch (e) { continue; }
     for (const f of lista) {
       const lnk = path.join(dir, f);
       try {
-        const d = shell.readShortcutLink(lnk);
-        if (!d.target || d.target.toLowerCase() !== exe) continue;
-        const m = /--app=(\w+)/.exec(d.args || ""), t = m && (APPS_PC[m[1]] || m[1] === "editor") ? m[1] : "icon";
-        const ico = iconoApp(t);
-        if ((d.icon || "").toLowerCase() === ico.toLowerCase()) continue;
-        shell.writeShortcutLink(lnk, "update", { icon: ico, iconIndex: 0 });
+        const d = shell.readShortcutLink(lnk), destino = (d.target || "").toLowerCase();
+        const deLanzador = lanzadores[destino];
+        if (destino !== exe && !deLanzador) continue;
+        const m = /--app=(\w+)/.exec(d.args || "");
+        const t = deLanzador || (m && (APPS_PC[m[1]] || m[1] === "editor") ? m[1] : "icon");
+        const ico = iconoApp(t), id = idDeApp(t);
+        if (deLanzador) {
+          const c = t === "editor" ? EDITOR_PC : APPS_PC[t];
+          shell.writeShortcutLink(lnk, "replace", { target: process.execPath, args: "--app=" + t, cwd: path.dirname(process.execPath),
+            icon: ico, iconIndex: 0, appUserModelId: id, description: c.titulo });
+          cambio = true; continue;
+        }
+        if ((d.icon || "").toLowerCase() === ico.toLowerCase() && d.appUserModelId === id) continue;
+        shell.writeShortcutLink(lnk, "update", { icon: ico, iconIndex: 0, appUserModelId: id });
         cambio = true;
       } catch (e) {}
     }
   }
-  // los .ico de antes (sin huella o de otra versión) sobran
-  try { const dir = dirIconos(), vivos = new Set(["icon", "editor", ...Object.keys(APPS_PC)].map(t => path.basename(iconoApp(t))));
-    for (const f of fs.readdirSync(dir)) if (!vivos.has(f)) try { fs.unlinkSync(path.join(dir, f)); } catch (e) {} } catch (e) {}
+  // los .ico de antes (sin huella o de otra versión) sobran. (4.96.0) Solo si TODOS los de esta versión están: si a esta le
+  // falta alguno dentro (le pasó a la 4.94-4.95 con MDM Studio, RandomFood y RandomEditor), borraba los buenos del instalador
+  try {
+    const dir = dirIconos(), tipos = ["icon", "editor", ...Object.keys(APPS_PC)];
+    if (tipos.every(t => fs.existsSync(path.join(__dirname, "..", "build", t + ".ico")))) {
+      const vivos = new Set(tipos.map(t => path.basename(iconoApp(t))));
+      for (const f of fs.readdirSync(dir)) if (!vivos.has(f)) try { fs.unlinkSync(path.join(dir, f)); } catch (e) {}
+    }
+  } catch (e) {}
   if (cambio) { try { require("child_process").spawn("ie4uinit.exe", ["-show"], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch (e) {}
-    try { require("./registro.cjs").anotar("apps", "iconos de los accesos directos al día"); } catch (x) {} }
+    try { require("./registro.cjs").anotar("apps", "iconos e identificadores de los accesos directos al día"); } catch (x) {} }
 }
 function abrirAppPC(t) {
   const w0 = appWins[t];
@@ -1082,7 +1109,7 @@ function createWindow() {
   // Con esto el anclado usa el .ico de esta versión, como RandomCash y RandomFit.
   // (2-12) identificador nuevo para el grupo de la barra de tareas: con el de antes, Windows se quedó con la hoja en blanco que
   // vio cuando el Studio se abrió dentro de la burbuja de la app de Claude (y ya no la soltaba aunque el icono existiera)
-  if (process.platform === "win32" && app.isPackaged) try { mainWindow.setAppDetails({ appId: "com.rderandom.studio.ventana", appIconPath: iconoApp("icon"), appIconIndex: 0,
+  if (process.platform === "win32" && app.isPackaged) try { mainWindow.setAppDetails({ appId: ID_STUDIO, appIconPath: iconoApp("icon"), appIconIndex: 0,
     relaunchCommand: '"' + process.execPath + '"', relaunchDisplayName: "RandomStudio" }); } catch (e) {}
   if (process.env.STUDIO_CAPTURA) { aPortatil(mainWindow); mainWindow.showInactive(); }
   else if (v.max) mainWindow.maximize();

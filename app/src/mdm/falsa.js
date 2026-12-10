@@ -83,6 +83,7 @@ export function instalar() {
         case "negocio_guardar": { soloAdmin(); const n = d.negocios.find(x => x.id === b.id); if (!n) throw fallo("Ese negocio no es de MDM", 404);
           for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "color", "dias_subida", "notas", "ven"]) if (k in b) n[k] = b[k];
           if (b.nombre && b.nombre.trim().length >= 2) n.nombre = b.nombre.trim(); return fin({ negocios: negocios() }); }
+        case "negocios_ordenar": { soloAdmin(); const ids = b.ids || []; d.negocios.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id)); d.negocios.forEach((n, i) => { n.orden = i; }); return fin({ negocios: negocios() }); }
         case "negocio_crear": { soloAdmin(); const nombre = String(b.nombre || "").trim(); if (nombre.length < 2) throw fallo("Ponle un nombre al negocio");
           const id = "reachit-" + nombre.toLowerCase().replace(/[^a-z0-9]+/g, ""); d.negocios.push({ id, nombre, orden: d.negocios.length, nicho: b.nicho || null, contacto: "", telefono: "", direccion: "", ciudad: "", color: null, dias_subida: [], notas: "", ven: [] }); return fin({ id, negocios: negocios() }); }
         case "nicho_crear": { soloAdmin(); const nombre = String(b.nombre || "").trim(); if (nombre.length < 2) throw fallo("Ponle un nombre al nicho");

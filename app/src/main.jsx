@@ -84,6 +84,7 @@ const paginaApp = esFit ? "fit.html" : esCash ? "cash.html" : esFood ? "food.htm
 if (codigoEntrar) history.replaceState(null, "", paginaApp && !location.hash && !/\.html$/i.test(location.pathname) ? location.pathname.replace(/[^/]*$/, paginaApp) : location.pathname);
 // vuelta de Google dentro de un perfil (o la renovación silenciosa en un iframe): directo a la app, que recoge el token
 if (import.meta.env.DEV && q.get("diseno") && q.get("manu")) await import("./manu/nube_falsa");
+if (import.meta.env.DEV && q.get("diseno") && q.get("perfiles")) await import("./perfiles_falsa");   // (10-12) la pantalla de perfiles con cuentas de prueba
 const vueltaGoogle = !codigoEntrar && (/access_token=|[?&#]code=|error=/.test(location.hash + location.search) || window.self !== window.top);
 // (2-12, 4.38.4) la web publicada se pone al día sola (Safari enseñaba la versión vieja guardada)
 iniciarActualizarWeb({ saltarArranque: !!codigoEntrar || vueltaGoogle });
@@ -172,6 +173,7 @@ function Inicio() {
   if (PruebaMovil && q.get("editormovil")) return <React.Suspense fallback={null}><PruebaMovil/></React.Suspense>;
   // solo en desarrollo (vite): ?diseno=1 abre la app sin cuenta para revisar la interfaz; no existe en la versión publicada
   if (import.meta.env.DEV && q.get("diseno") && q.get("manu")) return <ManuApp onSalir={() => {}}/>;   // (con src/manu/nube_falsa.js)
+  if (import.meta.env.DEV && q.get("diseno") && q.get("perfiles")) return <PantallaPerfiles onElegir={() => {}} onManu={() => {}} inicial={{ dispositivo: { estado: "aprobado", rol: "dueno" } }}/>;
   if (import.meta.env.DEV && q.get("diseno")) { if (q.get("perfil") && !esChat) usarPerfilPuesto(q.get("perfil")); return <App/>; }   // (&perfil=<id> para ver un perfil)
   if (estado === null) return null;
   if (estado.bloqueado) return <PantallaBloqueo ip={estado.ip}/>;
