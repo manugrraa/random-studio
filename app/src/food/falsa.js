@@ -145,7 +145,7 @@ function resolver(db, yo, accion, b) {
     .forEach(p => db.avisos.unshift({ id: nuevoId(), usuario_id: p, leido: false, creado: new Date().toISOString(), comida_id: null, grupo_id: null, solicitud_id: null, texto: null, ...a }));
   const entrar = (g, uid, sid, quien) => {
     const antes = miembrosDe(g.id);
-    db.gseg = (db.gseg || []).filter(x => !(x.grupo_id === g.id && x.usuario_id === uid));
+    (db.gseg || []).forEach(x => { if (x.grupo_id === g.id && x.usuario_id === uid) x.aceptado = true; });
     db.solicitudes = db.solicitudes.filter(s => !(s.grupo_id === g.id && s.usuario_id === uid));
     if (antes.includes(uid)) return;
     db.miembros.push({ grupo_id: g.id, usuario_id: uid, rol: "miembro", unido: new Date().toISOString() });
@@ -217,8 +217,7 @@ function resolver(db, yo, accion, b) {
     case "grupos": { const gs = misGrupos(), ss = pendientes(gs); return { grupos: gs, solicitudes: ss, usuarios: usuarios([...gs.flatMap(g => g.miembros), ...ss.flatMap(s => [s.usuario_id, s.de_id])]), seguidores_grupos: Object.fromEntries(gs.map(g => [g.id, nSeg(g.id)])) }; }
     case "grupo_seguir": { const g = db.grupos.find(x => x.id === b.id); if (!g) err("Ese grupo ya no existe");
       if (b.si === false) { db.gseg = db.gseg.filter(x => !(x.grupo_id === g.id && x.usuario_id === yo)); return { sigo: false, seguidores: nSeg(g.id) }; }
-      if (miembrosDe(g.id).includes(yo)) err("Ya estás dentro del grupo");
-      if (!db.gseg.some(x => x.grupo_id === g.id && x.usuario_id === yo)) { const pub = g.visible === "publico"; db.gseg.push({ grupo_id: g.id, usuario_id: yo, aceptado: pub, creado: new Date().toISOString() });
+      if (!db.gseg.some(x => x.grupo_id === g.id && x.usuario_id === yo)) { const pub = g.visible === "publico" || miembrosDe(g.id).includes(yo); db.gseg.push({ grupo_id: g.id, usuario_id: yo, aceptado: pub, creado: new Date().toISOString() });
         if (!pub) avisar(permDe(g).aceptar === "todos" ? miembrosDe(g.id) : miembrosDe(g.id).filter(x => esAdminG(g, x)), { tipo: "grupo_seguir_pide", de_id: yo, grupo_id: g.id, texto: g.nombre }); }
       return { sigo: sigoG(g.id), pedido: pedG(g.id), seguidores: nSeg(g.id) }; }
     case "grupo_seguidor_responder": { const g = db.grupos.find(x => x.id === b.id); if (!g) err("Ese grupo ya no existe");

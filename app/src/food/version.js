@@ -6,6 +6,7 @@
  * siendo la del Studio, que es quien lo publica. Cada vez que se publique algo de RandomFood, se suma aquí y en el
  * historial (la más nueva arriba). `studio` = la versión del Studio con la que salió. */
 export const HISTORIAL = [
+  { v: "0.18.3", studio: "4.86.3", fecha: "10-12", que: "Los miembros también pueden seguir su propio grupo («Seguir el grupo» en la ficha): sus fotos salen en «Siguiendo»" },
   { v: "0.18.2", studio: "4.86.2", fecha: "10-12", que: "«Nombre · Siguiendo» con el mismo hueco a los dos lados del punto (también en «subido por @x · Seguir» de los grupos)" },
   { v: "0.18.1", studio: "4.86.1", fecha: "10-12", que: "«Hecho por» también en lo del supermercado. En las tarjetas, si ya la sigues pone «Siguiendo» escrito (no es botón); dejar de seguir, desde su perfil" },
   { v: "0.18.0", studio: "4.86.0", fecha: "10-12", que: "Grupos privados como cuentas: se pide seguirlos y lo aceptan los del grupo; de fuera solo se ve que es privado, la foto, los miembros, los seguidores y la media. Botón «Seguir» junto al nombre en las publicaciones" },
