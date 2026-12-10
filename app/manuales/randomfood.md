@@ -97,6 +97,10 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - Servidor, análisis de Fable (C1): `cuentaGoogle` ahora exige que el token sea de nuestro cliente (`tokeninfo`, aud/azp = `GOOGLE_CLIENT_ID`). Antes valía el token de cualquier web con «Entrar con Google». Copia del anterior en `food.js.bak_c1`.
 - El análisis completo de Fable 5.2 (cliente, servidor y mercado) está en `E:/A RdeRandom/RandomClon/tmp_analisis/` (fable_cliente.md, fable_servidor.md, fable_mercado.md).
 
+### «Hecho por» en el súper y «Siguiendo» escrito (10-12, Food 0.18.1 · Studio 4.86.1)
+- Él: «en supermercado también tiene que poner hecho por, que sea opcional… a lo mejor es algo que se ha comprado en el supermercado, pero está hecho por». El campo «¿Quién lo ha hecho?» sale en Casa y en Súper (`subir.jsx`, `falsa.js` y `food.js › guardar`, que antes lo borraba si no era casa).
+- Él: «si ya lo sigues… que salga ya siguiendo, pero que el siguiendo no sea un botón, que sea ya escrito… si lo quieres dejar de seguir, te tendrás que meter en su perfil». `SeguirRapido`: solo «Seguir» es botón; «Siguiendo» y «Pedido» son texto gris. Ahora también sale en quien ya seguías al cargar. `comidas` devuelve `pedidos` (cuentas privadas que he pedido seguir) para que salga «Pedido» y no otra vez «Seguir».
+
 ### Grupos privados como cuentas y «Seguir» en las tarjetas (10-12, Food 0.18.0 · Studio 4.86.0)
 - Él: «que se pueda solicitar seguir a grupos, que los grupos sean como cuentas… Una cosa es seguir un grupo para verlo… y otra cosa es unirte… si es privado… sale que es privado, la media y la foto de perfil del grupo… los miembros que hay y los seguidores… y no se muestra nada más».
 - Base de datos: `food_grupo_seguidores.aceptado` (por defecto true). En un grupo público seguir es directo; en uno privado queda `aceptado=false` hasta que lo acepte quien puede aceptar gente (admins, o todos si el permiso «aceptar» es «todos»).

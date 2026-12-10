@@ -6,6 +6,7 @@
  * siendo la del Studio, que es quien lo publica. Cada vez que se publique algo de RandomFood, se suma aquí y en el
  * historial (la más nueva arriba). `studio` = la versión del Studio con la que salió. */
 export const HISTORIAL = [
+  { v: "0.18.1", studio: "4.86.1", fecha: "10-12", que: "«Hecho por» también en lo del supermercado. En las tarjetas, si ya la sigues pone «Siguiendo» escrito (no es botón); dejar de seguir, desde su perfil" },
   { v: "0.18.0", studio: "4.86.0", fecha: "10-12", que: "Grupos privados como cuentas: se pide seguirlos y lo aceptan los del grupo; de fuera solo se ve que es privado, la foto, los miembros, los seguidores y la media. Botón «Seguir» junto al nombre en las publicaciones" },
   { v: "0.17.3", studio: "4.85.3", fecha: "10-12", que: "El color del pelo ya cambia en todos los peinados (antes 32 se quedaban siempre negros)" },
   { v: "0.17.2", studio: "4.85.2", fecha: "10-12", que: "Instalar en Android: el identificador de la app ya es el que pide Chrome y, al darle a «Instalar», explica dónde sale el icono (y el permiso de Xiaomi)" },
