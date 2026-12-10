@@ -107,6 +107,7 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
   - Las variantes que no eligió (A, B, C, C2, C3, D, invitaciones 1-4, 3B y 3C) siguen en el html.
   - Bocetos en `RandomStudio\App comida - bocetos\Logo e invitación`.
 - En `food.html` la imagen va con `?v=2`: WhatsApp guarda la vista previa por dirección, y sin ese cambio seguiría enseñando la vieja. Si se vuelve a cambiar la imagen, sube el número en `tools/publicar.mjs`.
+- Los iconos de la app (`food-512/192/180`, `build/food.png/.ico`) van **cuadrados 1:1, sin redondear**, con el rojo hasta el borde: iPhone, Android y Windows ponen cada uno sus esquinas (él: «en Android las esquinas son diferentes que en iPhone»). El cuadrado con esquinas redondeadas se queda para las imágenes, como la invitación y lo que se haga («me gusta más que un cuadrado»).
 - En el iPhone, el icono de la pantalla de inicio no cambia solo: hay que quitarlo y volver a añadirlo desde Safari.
 
 ### Raya de los avatares, fijadas y mantener pulsado (10-12, 4.77.0)

@@ -28,7 +28,7 @@ def pintar(params, ancho, alto, salida, transparente=False):
     return Image.open(salida)
 
 
-def icono(tam, redondo=True, ocupa=None):
+def icono(tam, redondo=False, ocupa=None):
     """Se pinta a 1024 y se reduce (bordes finos y limpios en los tamaños pequeños)."""
     tmp = os.path.join(tempfile.gettempdir(), "rfo_icono.png")
     p = "ver=icono&logo=%s&tam=1024&redondo=%d" % (LOGO, 1 if redondo else 0) + ("&ocupa=%s" % ocupa if ocupa else "")
@@ -37,9 +37,12 @@ def icono(tam, redondo=True, ocupa=None):
 
 
 def escribir():
-    icono(512).save(os.path.join(RAIZ, "food-512.png"))
-    icono(192).save(os.path.join(RAIZ, "food-192.png"))
-    icono(180, redondo=False).convert("RGB").save(os.path.join(RAIZ, "food-180.png"))        # iPhone: sin transparencia, él redondea
+    # (10-12) él: «no redondees las esquinas para el logo, porque en Android las esquinas son diferentes que en iPhone…
+    # extiende el color y que sea un cuadrado 1:1». Los iconos van cuadrados y el sistema pone sus esquinas. El cuadrado
+    # redondeado se queda para las imágenes (la invitación y lo que se haga): «me gusta más que un cuadrado».
+    icono(512).convert("RGB").save(os.path.join(RAIZ, "food-512.png"))
+    icono(192).convert("RGB").save(os.path.join(RAIZ, "food-192.png"))
+    icono(180).convert("RGB").save(os.path.join(RAIZ, "food-180.png"))
     icono(512, redondo=False, ocupa=.5).convert("RGB").save(os.path.join(RAIZ, "food-maskable-512.png"))   # Android recorta en círculo
     grande = icono(256)
     grande.save(os.path.join(APP, "build", "food.png"))
