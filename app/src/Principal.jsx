@@ -7,7 +7,7 @@ import { DirectosView, ClipsView } from "./clon";
 import { BrutosView } from "./brutos";
 import { esPerfilDeEmpresa, reconectarEmpresa, terminarReconexionEmpresa } from "./brutos_drive";
 import { esLocal, perfilActual as perfilDeAhora, esSegundaVentana, PERFILES as PERFILES_TODOS } from "./perfiles";
-import { tipoPerfil } from "./perfil_estado";
+import { tipoPerfil, empresaDe } from "./perfil_estado";
 import { ConvertidorView } from "./convertidor";
 import { ConvertidorRedesView } from "./convertidor_redes";
 import { HistoriasView } from "./historias";
@@ -111,7 +111,9 @@ export function App() {
     // 30-11: RandomCash, en su ventana (PC) o en su página (móvil, con su propio icono)
     if(v==="cash"){ if(window.studioFS && window.studioFS.abrirCash) window.studioFS.abrirCash(); else location.href = "cash.html"; return; }
     // 1-12: RandomFit (su gimnasio), igual que RandomCash
-    if(v==="fit"){ if(window.studioFS && window.studioFS.abrirFit) window.studioFS.abrirFit(); else location.href = "fit.html"; return; } if(v==="randomchat" && chatEnVentana){ window.studioFS.chatVentana(); return; } setView0(v); };
+    if(v==="fit"){ if(window.studioFS && window.studioFS.abrirFit) window.studioFS.abrirFit(); else location.href = "fit.html"; return; }
+    // 10-12: MDM Studio (la organización de MDM), igual: su ventana en el PC y mdm.html en el móvil
+    if(v==="mdm"){ if(window.studioFS && window.studioFS.abrirMdm) window.studioFS.abrirMdm(); else location.href = "mdm.html"; return; } if(v==="randomchat" && chatEnVentana){ window.studioFS.chatVentana(); return; } setView0(v); };
   useEffect(()=>{ try { localStorage.setItem("rds_vista", view); } catch(e){} },[view]);
   const [plegada, setPlegada] = useState(()=>{ try { return localStorage.getItem("rds_barra_plegada")==="1"; } catch(e){ return false; } });
   useEffect(()=>{ try { localStorage.setItem("rds_barra_plegada", plegada?"1":"0"); } catch(e){} },[plegada]);
@@ -891,6 +893,8 @@ export function App() {
     // (8-12, 4.60.0) en Telepizza Jaén también en el móvil: lo pide ahí y lo baja el Ordenador (convertir_nube.js)
     {id:"convertidor", soloPC: perfilDeAhora() !== "reachit-telepizzajaen", desc: perfilDeAhora() === "reachit-telepizzajaen" ? "YouTube, Instagram y TikTok" : "YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
     {id:"randomchat", soloPC:true, desc:"El chat de los directos, en su propia ventana", label:"RandomChat", icon:Icons.chat, grupo:"produccion", pc:true},
+    // (10-12) MDM Studio: ideas, grabaciones y vídeos de MDM, solo en MDM y sus negocios (se abre aparte: mdm.html)
+    ...(empresaDe(perfilDeAhora()) === "reachit" ? [{id:"mdm", desc:"Ideas, grabaciones y vídeos de MDM", label:"MDM Studio", icon:Icons.kanban, primary:true, grupo:"produccion"}] : []),
     {id:"agent", desc:"Plantillas para Claude", label:"Agente", icon:Icons.sparkles, grupo:"asistente"},
     // (30-11, 4.22.0) una checklist por apartado (RandomHistorias, RandomCash, RandomStudio…), la misma en todos los perfiles y el móvil
     {id:"checklists", desc:"Lo pendiente de cada apartado", label:"Checklists", icon:Icons.tasks, grupo:"asistente"},

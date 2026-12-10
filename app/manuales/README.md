@@ -21,6 +21,7 @@ pruebas, trampas conocidas, historial corto de versiones.
 | RandomCash (sus cuentas, cifradas; ventana en PC y cash.html en el móvil) | [randomcash.md](randomcash.md) |
 | RandomFit (su gimnasio: rutinas, entreno en marcha, progreso; ventana en PC y fit.html en el móvil) | [randomfit.md](randomfit.md) |
 | RandomFood (comida con Claudia: fotos, notas por criterios, grupos con media; food.html en el móvil) | [randomfood.md](randomfood.md) |
+| MDM Studio (organización de MDM con Dani: carrete de ideas por nicho, fases de cada vídeo, calendario de grabaciones, reportes; mdm.html) | [mdmstudio.md](mdmstudio.md) |
 | Convertidor de redes (YouTube, Instagram y TikTok; solo MDM › Telepizza Jaén; también desde el móvil) | [convertidor-redes.md](convertidor-redes.md) |
 | Redes (Instagram, TikTok, YouTube) | (pendiente) |
 | Nube (Supabase, backend Vercel) | (pendiente) |

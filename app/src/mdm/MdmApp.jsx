@@ -1,0 +1,512 @@
+/* MDM Studio (10-12-2026), fase 1 (0.1.0): la app por dentro.
+ *  - Inicio: lo que se sube esta semana en cada negocio (sus días fijos) y, para Manu, lo que falta por configurar.
+ *  - Negocios: los de MDM (los mismos perfiles que Brutos del Studio) con su nicho, días de subida, contacto y quién los ve.
+ *  - Equipo (solo admin): dar de alta usuarios con la contraseña que pone Manu, desbloquear, cerrar sesiones y qué
+ *    negocios ve cada uno.
+ *  - Ajustes: mi contraseña, la versión y cerrar sesión.
+ * Arriba, el selector de vista (General / Mío / un negocio). Móvil: barra de abajo; PC (≥ 900 px): barra lateral.
+ * Lo que viene (captación y mapa, ideas, calendario…): manuales/mdmstudio.md. */
+import React from "react";
+import { api } from "./api";
+import { HISTORIAL, VERSION_MDM } from "./version";
+import { AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
+  Selector, Tarjeta, Titulo, VERDE, Ventana, avisoClave, hace } from "./ui";
+const { useState, useEffect, useMemo, useCallback } = React;
+
+function useAncho() {
+  const [a, setA] = useState(() => window.innerWidth);
+  useEffect(() => { const f = () => setA(window.innerWidth); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  return a;
+}
+const guardado = (k, def) => { try { return localStorage.getItem(k) || def; } catch (e) { return def; } };
+
+export function MdmApp({ datos, setDatos, recargar, onSalir }) {
+  const pc = useAncho() >= 900;
+  const yo = datos.usuario, admin = yo.rol === "admin";
+  const [sec, setSec0] = useState(() => guardado("rmdm_sec", "inicio"));
+  const [vista, setVista0] = useState(() => guardado("rmdm_vista", "general"));
+  const [toast, setToast] = useState("");
+  const setSec = (s) => { setSec0(s); try { localStorage.setItem("rmdm_sec", s); } catch (e) {} window.scrollTo(0, 0); };
+  const setVista = (v) => { setVista0(v); try { localStorage.setItem("rmdm_vista", v); } catch (e) {} };
+  const aviso = useCallback((t) => { setToast(t); clearTimeout(aviso._t); aviso._t = setTimeout(() => setToast(""), 3200); }, []);
+  const secciones = [{ id: "inicio", n: "Inicio", ic: "inicio" }, { id: "negocios", n: "Negocios", ic: "negocio" },
+    ...(admin ? [{ id: "equipo", n: "Equipo", ic: "equipo" }] : []), { id: "ajustes", n: "Ajustes", ic: "ajustes" }];
+  const actual = secciones.some(s => s.id === sec) ? sec : "inicio";
+  const vistaOk = vista === "general" || vista === "mio" || datos.negocios.some(n => n.id === vista) ? vista : "general";
+  const p = { datos, setDatos, recargar, yo, admin, aviso, vista: vistaOk, setSec };
+  const cuerpo = actual === "negocios" ? <Negocios {...p} /> : actual === "equipo" ? <Equipo {...p} /> : actual === "ajustes" ? <Ajustes {...p} onSalir={onSalir} /> : <Inicio {...p} />;
+  const selector = <SelectorVista datos={datos} vista={vistaOk} setVista={setVista} />;
+  const pieToast = toast && <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: pc ? 24 : "calc(84px + env(safe-area-inset-bottom, 0px))", zIndex: 900,
+    background: "#1C1C20", border: "1px solid var(--border)", borderRadius: 12, padding: "10px 16px", fontSize: 14, boxShadow: "0 10px 30px rgba(0,0,0,.5)", maxWidth: "calc(100vw - 32px)" }}>{toast}</div>;
+
+  if (pc) return <div style={{ display: "flex", minHeight: "100vh", background: "var(--bg, #09090B)", color: "var(--text)", fontFamily: "Inter, system-ui, sans-serif" }}>
+    <aside style={{ width: 236, flex: "none", borderRight: "1px solid var(--border)", padding: "18px 12px", display: "flex", flexDirection: "column", gap: 4, position: "sticky", top: 0, height: "100vh", boxSizing: "border-box" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 8px 16px" }}><LogoMarca tam={34} /><Logo tam={17} /></div>
+      {secciones.map(s => { const on = s.id === actual;
+        return <button key={s.id} onClick={() => setSec(s.id)} style={{ display: "flex", alignItems: "center", gap: 11, padding: "10px 12px", borderRadius: 11, border: "none", cursor: "pointer", fontFamily: "inherit",
+          background: on ? AMARILLO_SUAVE : "transparent", color: on ? AMARILLO : "var(--text-2)", fontWeight: 700, fontSize: 14.5, textAlign: "left" }}><Ic n={s.ic} tam={18} />{s.n}</button>; })}
+      <div style={{ flex: 1 }} />
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 8px", borderTop: "1px solid var(--border)" }}>
+        <Inicial nombre={yo.nombre} color={yo.color} /><div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{yo.nombre}</div>
+          <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{admin ? "Administrador" : "Equipo"} · v{VERSION_MDM}</div></div></div>
+    </aside>
+    <main style={{ flex: 1, minWidth: 0, padding: "22px 28px 40px" }}>
+      <div style={{ maxWidth: 1000, margin: "0 auto" }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>{selector}</div>
+        {cuerpo}
+      </div>
+    </main>
+    {pieToast}
+  </div>;
+
+  return <div style={{ minHeight: "100dvh", background: "var(--bg, #09090B)", color: "var(--text)", fontFamily: "Inter, system-ui, sans-serif" }}>
+    <header style={{ position: "sticky", top: 0, zIndex: 50, background: "rgba(9,9,11,.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderBottom: "1px solid var(--border)",
+      padding: "calc(10px + env(safe-area-inset-top, 0px)) 14px 10px", display: "flex", alignItems: "center", gap: 10 }}>
+      <LogoMarca tam={30} /><Logo tam={16} /><div style={{ flex: 1 }} />{selector}
+    </header>
+    <main style={{ padding: "14px 14px calc(96px + env(safe-area-inset-bottom, 0px))" }}>{cuerpo}</main>
+    <nav style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "rgba(12,12,14,.96)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)",
+      borderTop: "1px solid var(--border)", display: "flex", padding: "6px 6px calc(6px + env(safe-area-inset-bottom, 0px))" }}>
+      {secciones.map(s => { const on = s.id === actual;
+        return <button key={s.id} onClick={() => setSec(s.id)} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: "7px 2px", border: "none", borderRadius: 12,
+          background: on ? AMARILLO_SUAVE : "transparent", color: on ? AMARILLO : "var(--text-3)", fontSize: 11, fontWeight: 700, fontFamily: "inherit", cursor: "pointer" }}><Ic n={s.ic} tam={21} />{s.n}</button>; })}
+    </nav>
+    {pieToast}
+  </div>;
+}
+
+/* ---------------------------------------------------------------- selector de vista */
+function SelectorVista({ datos, vista, setVista }) {
+  const [abierto, setAbierto] = useState(false);
+  const neg = datos.negocios.find(n => n.id === vista);
+  const nombre = vista === "general" ? "General" : vista === "mio" ? "Mío" : neg ? neg.nombre : "General";
+  const op = (id, txt, color) => <button key={id} onClick={() => { setVista(id); setAbierto(false); }}
+    style={{ display: "flex", alignItems: "center", gap: 9, width: "100%", padding: "10px 12px", border: "none", borderRadius: 9, cursor: "pointer", fontFamily: "inherit", textAlign: "left", fontSize: 14,
+      background: vista === id ? AMARILLO_SUAVE : "transparent", color: vista === id ? AMARILLO : "var(--text)", fontWeight: vista === id ? 700 : 500 }}>
+    {color !== undefined && <span style={{ width: 9, height: 9, borderRadius: "50%", background: color || "#71717A", flex: "none" }} />}{txt}</button>;
+  return <div style={{ position: "relative" }}>
+    <button onClick={() => setAbierto(!abierto)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 11px", borderRadius: 999, border: "1px solid var(--border)", background: "rgba(255,255,255,.05)",
+      color: "var(--text)", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", maxWidth: 170 }}>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombre}</span><Ic n="abajo" tam={14} /></button>
+    {abierto && <>
+      <div onClick={() => setAbierto(false)} style={{ position: "fixed", inset: 0, zIndex: 70 }} />
+      <div style={{ position: "absolute", right: 0, top: "calc(100% + 6px)", zIndex: 71, width: 230, maxHeight: "60vh", overflow: "auto", background: "#151518", border: "1px solid var(--border)", borderRadius: 13, padding: 5, boxShadow: "0 14px 40px rgba(0,0,0,.55)" }}>
+        {op("general", "General: todo junto")}{op("mio", "Mío: lo que me toca")}
+        {datos.negocios.length > 0 && <div style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700, padding: "8px 12px 4px", textTransform: "uppercase", letterSpacing: .5 }}>Negocios</div>}
+        {datos.negocios.map(n => op(n.id, n.nombre, n.color))}
+      </div></>}
+  </div>;
+}
+
+/* ---------------------------------------------------------------- Inicio */
+function lunesDe(f) { const d = new Date(f); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
+function Inicio({ datos, yo, admin, vista, setSec }) {
+  const negocios = vista === "general" || vista === "mio" ? datos.negocios : datos.negocios.filter(n => n.id === vista);
+  const [usuarios, setUsuarios] = useState(null);
+  useEffect(() => { if (admin) api("admin_usuarios").then(r => setUsuarios(r.usuarios)).catch(() => {}); }, [admin]);
+  const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+  const semana = Array.from({ length: 7 }, (_, i) => { const d = lunesDe(hoy); d.setDate(d.getDate() + i); return d; });
+  const total = negocios.reduce((s, n) => s + (n.dias_subida || []).length, 0);
+  const pendientes = [];
+  if (admin) {
+    for (const n of datos.negocios) {
+      if (!n.nicho) pendientes.push({ t: n.nombre + " no tiene nicho: sin él no le llegarán ideas del carrete.", ir: "negocios" });
+      if (!(n.dias_subida || []).length) pendientes.push({ t: n.nombre + " no tiene días de subida.", ir: "negocios" });
+    }
+    for (const u of usuarios || []) {
+      if (u.rol !== "admin" && !datos.negocios.some(n => (n.ven || []).includes(u.id))) pendientes.push({ t: u.nombre + " todavía no ve ningún negocio.", ir: "equipo" });
+      if (u.clave_debil) pendientes.push({ t: "La contraseña de " + u.nombre + " es corta o solo de números: con el bloqueo por intentos aguanta, pero mejor una de 8 o más caracteres con letras.", ir: "equipo" });
+      if (u.bloqueado_hasta) pendientes.push({ t: u.nombre + " está bloqueado por intentos fallidos hasta las " + new Date(u.bloqueado_hasta).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) + ".", ir: "equipo" });
+    }
+  }
+  const fecha = hoy.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+  return <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <div style={{ padding: "2px 2px 0" }}>
+      <div style={{ fontFamily: "Sora, Inter, sans-serif", fontSize: 22, fontWeight: 800, letterSpacing: -0.4 }}>Hola, {yo.nombre}</div>
+      <div style={{ color: "var(--text-2)", fontSize: 13.5, marginTop: 2 }}>{fecha.charAt(0).toUpperCase() + fecha.slice(1)}</div>
+    </div>
+    <Tarjeta>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
+        <div style={{ fontWeight: 800, fontSize: 15.5 }}>Esta semana se sube</div>
+        <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{total} {total === 1 ? "vídeo" : "vídeos"}</div></div>
+      {!negocios.length ? <div style={{ color: "var(--text-3)", fontSize: 13.5 }}>{admin ? "Aún no hay negocios." : "Manu todavía no te ha abierto ningún negocio."}</div> :
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gap: 5 }}>
+          {semana.map(d => { const esHoy = d.getTime() === hoy.getTime(), pasado = d < hoy, dia = DIAS.find(x => x.d === d.getDay());
+            const toca = negocios.filter(n => (n.dias_subida || []).includes(d.getDay()));
+            return <div key={d.getTime()} style={{ borderRadius: 11, padding: "7px 3px 8px", minHeight: 78, display: "flex", flexDirection: "column", alignItems: "center", gap: 5,
+              background: esHoy ? AMARILLO_SUAVE : "rgba(255,255,255,.03)", border: "1px solid " + (esHoy ? "rgba(250,204,21,.45)" : "var(--border)"), opacity: pasado ? .55 : 1 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, color: esHoy ? AMARILLO : "var(--text-3)" }}>{dia.c}</div>
+              <div style={{ fontSize: 15, fontWeight: 800 }}>{d.getDate()}</div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 3, justifyContent: "center" }}>
+                {toca.map(n => <span key={n.id} title={n.nombre} style={{ width: 9, height: 9, borderRadius: "50%", background: n.color || "#A1A1AA" }} />)}</div>
+            </div>; })}
+        </div>}
+      {negocios.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", marginTop: 12 }}>
+        {negocios.map(n => <span key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--text-2)" }}>
+          <span style={{ width: 9, height: 9, borderRadius: "50%", background: n.color || "#A1A1AA" }} />{n.nombre} · {(n.dias_subida || []).length}/sem</span>)}</div>}
+    </Tarjeta>
+    {admin && pendientes.length > 0 && <Tarjeta>
+      <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 10 }}>Por configurar</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {pendientes.map((x, i) => <button key={i} onClick={() => setSec(x.ir)} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", background: "rgba(250,204,21,.06)", border: "1px solid rgba(250,204,21,.22)",
+          borderRadius: 11, padding: "9px 11px", color: "var(--text)", fontSize: 13.5, lineHeight: 1.4, cursor: "pointer", fontFamily: "inherit" }}>
+          <span style={{ color: AMARILLO }}><Ic n="aviso" tam={16} /></span><span style={{ flex: 1 }}>{x.t}</span><Ic n="der" tam={15} color="var(--text-3)" /></button>)}
+      </div></Tarjeta>}
+    <Tarjeta>
+      <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 4 }}>Lo que viene</div>
+      <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 10 }}>MDM Studio se construye por fases; cada una sale como versión nueva.</div>
+      {[["mapa", "Captación de clientes con el mapa", "0.2"], ["idea", "Carrete de ideas por nicho y plan de publicación por días", "0.3"], ["calendario", "Calendario de grabaciones", "0.4"],
+        ["video", "Montado y revisado desde RandomStudio", "0.5"], ["idea", "10 ideas virales los lunes y jueves", "0.6"], ["etiqueta", "Reportes con voz y tareas del equipo", "0.7"]].map(([ic, t, v]) =>
+        <div key={v} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderTop: "1px solid var(--border)", fontSize: 13.5 }}>
+          <span style={{ color: "var(--text-3)" }}><Ic n={ic} tam={16} /></span><span style={{ flex: 1, color: "var(--text-2)" }}>{t}</span><span style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 700 }}>{v}</span></div>)}
+    </Tarjeta>
+  </div>;
+}
+
+/* ---------------------------------------------------------------- Negocios */
+function Negocios({ datos, setDatos, admin, aviso, vista }) {
+  const [abierto, setAbierto] = useState(null), [nuevo, setNuevo] = useState(false);
+  const lista = vista === "general" || vista === "mio" ? datos.negocios : datos.negocios.filter(n => n.id === vista);
+  const nicho = (id) => (datos.nichos.find(x => x.id === id) || {}).nombre;
+  const quien = (id) => datos.equipo.find(u => u.id === id);
+  const neg = datos.negocios.find(n => n.id === abierto);
+  return <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <Titulo accion={admin && <Boton tipo="amarillo" peque icono="mas" onClick={() => setNuevo(true)}>Negocio</Boton>}>Negocios</Titulo>
+    {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>{admin ? "Aún no hay negocios." : "Manu todavía no te ha abierto ningún negocio."}</div></Tarjeta>}
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 12 }}>
+      {lista.map(n => <Tarjeta key={n.id} onClick={() => setAbierto(n.id)} style={{ borderLeft: "4px solid " + (n.color || "#52525B") }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ fontWeight: 800, fontSize: 16, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{n.nombre}</div>
+          {admin && <div style={{ display: "flex" }}>{[{ id: "dueno" }, ...(n.ven || []).map(id => ({ id }))].map((x, i) => { const u = quien(x.id);
+            return u ? <span key={x.id} style={{ marginLeft: i ? -6 : 0 }}><Inicial nombre={u.nombre} color={u.color} tam={24} /></span> : null; })}</div>}
+        </div>
+        <div style={{ fontSize: 13, color: n.nicho ? "var(--text-2)" : AMARILLO, margin: "3px 0 10px" }}>{nicho(n.nicho) || "Sin nicho"}{n.ciudad ? " · " + n.ciudad : ""}</div>
+        <Dias dias={n.dias_subida} tam={24} />
+      </Tarjeta>)}
+    </div>
+    {admin && <Nichos datos={datos} setDatos={setDatos} aviso={aviso} />}
+    {neg && <FichaNegocio neg={neg} datos={datos} setDatos={setDatos} admin={admin} aviso={aviso} onCerrar={() => setAbierto(null)} />}
+    {nuevo && <NuevoNegocio datos={datos} setDatos={setDatos} aviso={aviso} onCerrar={() => setNuevo(false)} onCreado={(id) => { setNuevo(false); setAbierto(id); }} />}
+  </div>;
+}
+function NuevoNegocio({ datos, setDatos, aviso, onCerrar, onCreado }) {
+  const [nombre, setNombre] = useState(""), [nicho, setNicho] = useState(datos.nichos[0] ? datos.nichos[0].id : ""), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const crear = async () => {
+    setOcupado(true); setError("");
+    try { const r = await api("negocio_crear", { nombre, nicho }); setDatos({ ...datos, negocios: r.negocios }); aviso("Negocio creado: también sale en Brutos del Studio"); onCreado(r.id); }
+    catch (e) { setError(e.message); }
+    setOcupado(false);
+  };
+  return <Ventana titulo="Negocio nuevo" onCerrar={onCerrar} ancho={440}
+    pie={<Boton tipo="amarillo" onClick={crear} disabled={ocupado || nombre.trim().length < 2} style={{ width: "100%" }}>{ocupado ? "Creando…" : "Crear negocio"}</Boton>}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Campo etiqueta="Nombre"><Entrada value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Trasierra Motor" autoFocus /></Campo>
+      <Campo etiqueta="Nicho"><Selector value={nicho} onChange={e => setNicho(e.target.value)}><option value="">Sin nicho</option>{datos.nichos.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</Selector></Campo>
+      <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.5 }}>Se crea como negocio de MDM en RandomStudio (sale en Brutos). Después le pones los días de subida, el contacto y quién lo ve.</div>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+    </div>
+  </Ventana>;
+}
+function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
+  const [f, setF] = useState(() => ({ nombre: neg.nombre, nicho: neg.nicho || "", color: neg.color || "", dias_subida: neg.dias_subida || [], contacto: neg.contacto, telefono: neg.telefono,
+    direccion: neg.direccion, ciudad: neg.ciudad, notas: neg.notas, ven: neg.ven || [] }));
+  const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const miembros = datos.equipo.filter(u => u.id !== "dueno" && u.rol !== "admin");
+  const tel = String(f.telefono || "").replace(/[^\d+]/g, ""), wa = tel ? (tel.startsWith("+") ? tel.slice(1) : tel.length === 9 ? "34" + tel : tel) : "";
+  const maps = f.direccion || f.ciudad ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([neg.nombre, f.direccion, f.ciudad].filter(Boolean).join(", ")) : null;
+  const guardar = async () => {
+    setOcupado(true); setError("");
+    try { const r = await api("negocio_guardar", { id: neg.id, ...f, nicho: f.nicho || null, color: f.color || null }); setDatos({ ...datos, negocios: r.negocios }); aviso("Guardado"); onCerrar(); }
+    catch (e) { setError(e.message); }
+    setOcupado(false);
+  };
+  const atajos = (tel || maps) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+    {tel && <a href={"tel:" + tel} style={{ textDecoration: "none" }}><Boton peque icono="telefono">Llamar</Boton></a>}
+    {wa && <a href={"https://wa.me/" + wa} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="whatsapp">WhatsApp</Boton></a>}
+    {maps && <a href={maps} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="pin">Cómo llegar</Boton></a>}</div>;
+  if (!admin) return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={460}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Fila t="Nicho">{(datos.nichos.find(x => x.id === neg.nicho) || {}).nombre || "Sin nicho"}</Fila>
+      <Fila t="Días de subida"><Dias dias={neg.dias_subida} /></Fila>
+      {neg.contacto && <Fila t="Contacto">{neg.contacto}{neg.telefono ? " · " + neg.telefono : ""}</Fila>}
+      {(neg.direccion || neg.ciudad) && <Fila t="Dirección">{[neg.direccion, neg.ciudad].filter(Boolean).join(", ")}</Fila>}
+      {atajos}
+      {neg.notas && <Fila t="Notas"><div style={{ whiteSpace: "pre-wrap" }}>{neg.notas}</div></Fila>}
+    </div></Ventana>;
+  return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={520}
+    pie={<Boton tipo="amarillo" onClick={guardar} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
+      <Campo etiqueta="Nombre"><Entrada value={f.nombre} onChange={e => pon("nombre", e.target.value)} /></Campo>
+      <Campo etiqueta="Nicho" ayuda="Los negocios del mismo nicho comparten el carrete de ideas."><Selector value={f.nicho} onChange={e => pon("nicho", e.target.value)}>
+        <option value="">Sin nicho</option>{datos.nichos.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</Selector></Campo>
+      <Campo etiqueta="Días de subida" ayuda={f.dias_subida.length ? f.dias_subida.length + " vídeos a la semana: " + DIAS.filter(x => f.dias_subida.includes(x.d)).map(x => x.n.toLowerCase()).join(", ") : "Toca los días en que se sube un vídeo."}>
+        <Dias dias={f.dias_subida} onCambio={v => pon("dias_subida", v)} tam={36} /></Campo>
+      <Campo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 30, height: 30, borderRadius: "50%", background: c, cursor: "pointer",
+          border: f.color === c ? "3px solid #fff" : "2px solid transparent", boxShadow: f.color === c ? "0 0 0 2px " + c : "none" }} />)}</div></Campo>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+        <Campo etiqueta="Persona de contacto"><Entrada value={f.contacto} onChange={e => pon("contacto", e.target.value)} /></Campo>
+        <Campo etiqueta="Teléfono"><Entrada value={f.telefono} onChange={e => pon("telefono", e.target.value)} inputMode="tel" /></Campo>
+        <Campo etiqueta="Dirección"><Entrada value={f.direccion} onChange={e => pon("direccion", e.target.value)} /></Campo>
+        <Campo etiqueta="Ciudad"><Entrada value={f.ciudad} onChange={e => pon("ciudad", e.target.value)} /></Campo>
+      </div>
+      {atajos}
+      <Campo etiqueta="Notas"><textarea value={f.notas} onChange={e => pon("notas", e.target.value)} rows={3} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px",
+        color: "var(--text)", fontSize: 16, width: "100%", boxSizing: "border-box", fontFamily: "inherit", resize: "vertical" }} /></Campo>
+      <Campo etiqueta="Quién lo ve" ayuda="Tú siempre lo ves. Los demás solo ven los negocios que marques aquí.">
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {!miembros.length && <div style={{ fontSize: 13, color: "var(--text-3)", fontWeight: 400 }}>Aún no hay nadie más en el equipo (Equipo › Usuario).</div>}
+          {miembros.map(u => <div key={u.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <Inicial nombre={u.nombre} color={u.color} tam={28} /><span style={{ flex: 1, fontWeight: 600, color: "var(--text)" }}>{u.nombre}</span>
+            <Interruptor si={f.ven.includes(u.id)} onCambio={si => pon("ven", si ? [...f.ven, u.id] : f.ven.filter(x => x !== u.id))} /></div>)}
+        </div></Campo>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+    </div>
+  </Ventana>;
+}
+function Fila({ t, children }) {
+  return <div><div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", marginBottom: 4 }}>{t}</div><div style={{ fontSize: 14.5 }}>{children}</div></div>;
+}
+function Nichos({ datos, setDatos, aviso }) {
+  const [nuevo, setNuevo] = useState(""), [editando, setEditando] = useState(null), [ocupado, setOcupado] = useState(false);
+  const uso = (id) => datos.negocios.filter(n => n.nicho === id).length;
+  const hacer = async (accion, d, txt) => {
+    setOcupado(true);
+    try { const r = await api(accion, d); setDatos({ ...datos, nichos: r.nichos || datos.nichos, negocios: r.negocios || datos.negocios }); if (txt) aviso(txt); setNuevo(""); setEditando(null); }
+    catch (e) { aviso(e.message); }
+    setOcupado(false);
+  };
+  return <Tarjeta>
+    <div style={{ fontWeight: 800, fontSize: 15.5 }}>Nichos</div>
+    <div style={{ fontSize: 12.5, color: "var(--text-3)", margin: "3px 0 10px" }}>Cada nicho tiene su carrete de ideas, que se reparte entre sus negocios.</div>
+    {datos.nichos.map(x => <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 0", borderTop: "1px solid var(--border)" }}>
+      {editando && editando.id === x.id ? <>
+        <Entrada value={editando.nombre} onChange={e => setEditando({ ...editando, nombre: e.target.value })} style={{ padding: "8px 10px" }} autoFocus />
+        <Boton peque tipo="amarillo" disabled={ocupado} onClick={() => hacer("nicho_editar", { id: x.id, nombre: editando.nombre })}>Guardar</Boton>
+        <Boton peque tipo="nada" onClick={() => setEditando(null)}>Cancelar</Boton></> : <>
+        <span style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>{x.nombre}</span>
+        <span style={{ fontSize: 12, color: "var(--text-3)" }}>{uso(x.id)} {uso(x.id) === 1 ? "negocio" : "negocios"}</span>
+        <button onClick={() => setEditando({ id: x.id, nombre: x.nombre })} aria-label="Cambiar nombre" style={{ background: "none", border: "none", color: "var(--text-3)", padding: 6, cursor: "pointer" }}><Ic n="lapiz" tam={16} /></button>
+        <button onClick={() => { if (confirm("¿Borrar el nicho «" + x.nombre + "»?" + (uso(x.id) ? " Sus negocios se quedan sin nicho." : ""))) hacer("nicho_borrar", { id: x.id }, "Nicho borrado"); }} aria-label="Borrar"
+          style={{ background: "none", border: "none", color: "var(--text-3)", padding: 6, cursor: "pointer" }}><Ic n="basura" tam={16} /></button></>}
+    </div>)}
+    <div style={{ display: "flex", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+      <Entrada value={nuevo} onChange={e => setNuevo(e.target.value)} placeholder="Nicho nuevo (talleres, gimnasios…)" style={{ padding: "9px 11px" }}
+        onKeyDown={e => { if (e.key === "Enter" && nuevo.trim().length >= 2) hacer("nicho_crear", { nombre: nuevo }, "Nicho creado"); }} />
+      <Boton peque disabled={ocupado || nuevo.trim().length < 2} onClick={() => hacer("nicho_crear", { nombre: nuevo }, "Nicho creado")} icono="mas">Añadir</Boton>
+    </div>
+  </Tarjeta>;
+}
+
+/* ---------------------------------------------------------------- Equipo (admin) */
+function Equipo({ datos, setDatos, recargar, yo, aviso }) {
+  const [usuarios, setUsuarios] = useState(null), [abierto, setAbierto] = useState(null), [nuevo, setNuevo] = useState(false), [error, setError] = useState("");
+  const cargar = useCallback(() => api("admin_usuarios").then(r => { setUsuarios(r.usuarios); setError(""); }).catch(e => setError(e.message)), []);
+  useEffect(() => { cargar(); }, [cargar]);
+  const al = async () => { await cargar(); await recargar(); };
+  const u = (usuarios || []).find(x => x.id === abierto);
+  const ve = (id) => datos.negocios.filter(n => (n.ven || []).includes(id));
+  return <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <Titulo accion={<Boton tipo="amarillo" peque icono="mas" onClick={() => setNuevo(true)}>Usuario</Boton>}>Equipo</Titulo>
+    {error && <Aviso tipo="error">{error}</Aviso>}
+    {!usuarios && !error && <div style={{ color: "var(--text-3)", fontSize: 14 }}>Cargando…</div>}
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 12 }}>
+      {(usuarios || []).map(x => <Tarjeta key={x.id} onClick={() => setAbierto(x.id)}>
+        <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+          <Inicial nombre={x.nombre} color={x.color} tam={40} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 7 }}><span style={{ fontWeight: 800, fontSize: 15.5 }}>{x.nombre}</span>
+              <span style={{ fontSize: 11, fontWeight: 800, padding: "2px 7px", borderRadius: 999, background: x.rol === "admin" ? AMARILLO_SUAVE : "rgba(255,255,255,.07)", color: x.rol === "admin" ? AMARILLO : "var(--text-2)" }}>{x.rol === "admin" ? "Admin" : "Equipo"}</span></div>
+            <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 2 }}>{x.usuario ? "@" + x.usuario : "sin usuario"} · {x.id === yo.id ? "tú" : "entró " + hace(x.ultimo)}</div>
+          </div><Ic n="der" tam={16} color="var(--text-3)" /></div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+          {x.estado !== "activo" && <Chip c={ROJO}>Desactivado</Chip>}
+          {x.bloqueado_hasta && <Chip c={ROJO}>Bloqueado por intentos</Chip>}
+          {x.id !== "dueno" && !x.tiene_clave && <Chip c={AMARILLO}>Sin contraseña</Chip>}
+          {x.clave_debil && <Chip c={AMARILLO}>Contraseña floja</Chip>}
+          {x.rol !== "admin" && <Chip c={ve(x.id).length ? VERDE : AMARILLO}>{ve(x.id).length ? "Ve " + ve(x.id).map(n => n.nombre).join(", ") : "No ve ningún negocio"}</Chip>}
+          {x.rol === "admin" && <Chip c={AZUL}>Ve todos los negocios</Chip>}
+        </div>
+      </Tarjeta>)}
+    </div>
+    {u && <FichaUsuario u={u} yo={yo} datos={datos} setDatos={setDatos} aviso={aviso} onCambio={al} onCerrar={() => setAbierto(null)} />}
+    {nuevo && <NuevoUsuario datos={datos} setDatos={setDatos} aviso={aviso} onCerrar={() => setNuevo(false)} onCreado={async () => { setNuevo(false); await al(); }} />}
+  </div>;
+}
+const Chip = ({ c, children }) => <span style={{ fontSize: 12, fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: c + "1A", color: c, border: "1px solid " + c + "40", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{children}</span>;
+
+function CampoClave({ valor, onCambio, etiqueta = "Contraseña", autoFocus }) {
+  const [ver, setVer] = useState(false);
+  const a = avisoClave(valor);
+  return <Campo etiqueta={etiqueta}>
+    <div style={{ position: "relative" }}>
+      <Entrada type={ver ? "text" : "password"} value={valor} onChange={e => onCambio(e.target.value)} autoComplete="new-password" autoFocus={autoFocus} style={{ paddingRight: 44 }} />
+      <button type="button" onClick={() => setVer(!ver)} aria-label={ver ? "Ocultar" : "Ver"} style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: "var(--text-3)", padding: 8, cursor: "pointer" }}>
+        <Ic n={ver ? "ojo_no" : "ojo"} tam={18} /></button>
+    </div>
+    {a && <div style={{ fontWeight: 400 }}><Aviso tipo={a.tipo}>{a.txt}</Aviso></div>}
+  </Campo>;
+}
+const sinAcentos = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 30);
+
+function NuevoUsuario({ datos, setDatos, aviso, onCerrar, onCreado }) {
+  const [f, setF] = useState({ nombre: "", usuario: "", clave: "", rol: "miembro", color: COLORES[1], email: "", ven: [] });
+  const [tocado, setTocado] = useState(false), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const pon = (k, v) => setF(x => ({ ...x, [k]: v, ...(k === "nombre" && !tocado ? { usuario: sinAcentos(v.split(" ")[0]) } : {}) }));
+  const crear = async () => {
+    setOcupado(true); setError("");
+    try {
+      const r = await api("usuario_crear", { nombre: f.nombre, usuario: f.usuario, clave: f.clave, rol: f.rol, color: f.color, email: f.email });
+      let negocios = datos.negocios;
+      for (const id of f.ven) { const n = negocios.find(x => x.id === id); const r2 = await api("negocio_guardar", { id, ven: [...(n.ven || []), r.id] }); negocios = r2.negocios; }
+      setDatos({ ...datos, negocios });
+      aviso(f.nombre + " ya puede entrar en MDM Studio con @" + f.usuario);
+      await onCreado();
+    } catch (e) { setError(e.message); }
+    setOcupado(false);
+  };
+  return <Ventana titulo="Usuario nuevo" onCerrar={onCerrar} ancho={480}
+    pie={<Boton tipo="amarillo" onClick={crear} disabled={ocupado || f.nombre.trim().length < 2 || f.usuario.length < 3 || f.clave.length < 4} style={{ width: "100%" }}>{ocupado ? "Creando…" : "Crear usuario"}</Boton>}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Campo etiqueta="Nombre"><Entrada value={f.nombre} onChange={e => pon("nombre", e.target.value)} placeholder="Dani" autoFocus /></Campo>
+      <Campo etiqueta="Usuario para entrar" ayuda="Sin acentos ni espacios. Al entrar da igual mayúsculas o minúsculas.">
+        <Entrada value={f.usuario} onChange={e => { setTocado(true); pon("usuario", sinAcentos(e.target.value)); }} autoCapitalize="none" autoCorrect="off" /></Campo>
+      <CampoClave valor={f.clave} onCambio={v => pon("clave", v)} etiqueta="Contraseña (la pones tú y se la dices)" />
+      <Campo etiqueta="Qué negocios ve">
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {f.rol === "admin" ? <div style={{ fontSize: 13, color: "var(--text-3)", fontWeight: 400 }}>Un administrador los ve todos.</div> : datos.negocios.map(n => <div key={n.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span style={{ width: 10, height: 10, borderRadius: "50%", background: n.color || "#71717A" }} /><span style={{ flex: 1, fontWeight: 600, color: "var(--text)" }}>{n.nombre}</span>
+            <Interruptor si={f.ven.includes(n.id)} onCambio={si => pon("ven", si ? [...f.ven, n.id] : f.ven.filter(x => x !== n.id))} /></div>)}
+        </div></Campo>
+      <Campo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 28, height: 28, borderRadius: "50%", background: c, cursor: "pointer",
+          border: f.color === c ? "3px solid #fff" : "2px solid transparent" }} />)}</div></Campo>
+      <Campo etiqueta="Rol"><Selector value={f.rol} onChange={e => pon("rol", e.target.value)}><option value="miembro">Equipo: ve los negocios que le abras</option><option value="admin">Administrador: lo ve y lo cambia todo</option></Selector></Campo>
+      <Campo etiqueta="Correo de Google (opcional)" ayuda="Si lo pones, también podrá entrar con ese Google."><Entrada type="email" value={f.email} onChange={e => pon("email", e.target.value)} autoCapitalize="none" /></Campo>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+    </div>
+  </Ventana>;
+}
+function FichaUsuario({ u, yo, datos, setDatos, aviso, onCambio, onCerrar }) {
+  const [f, setF] = useState({ nombre: u.nombre, usuario: u.usuario || "", color: u.color || "", rol: u.rol, estado: u.estado, email: u.email || "" });
+  const [clave, setClave] = useState(""), [ponerClave, setPonerClave] = useState(false), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const soyYo = u.id === yo.id, esDueno = u.id === "dueno";
+  const hacer = async (accion, d, txt, cerrar) => {
+    setOcupado(true); setError("");
+    try { const r = await api(accion, { id: u.id, ...d }); if (r.negocios) setDatos({ ...datos, negocios: r.negocios }); if (txt) aviso(txt); await onCambio(); if (cerrar) onCerrar(); return true; }
+    catch (e) { setError(e.message); return false; }
+    finally { setOcupado(false); }
+  };
+  const cambiarVe = async (n, si) => {
+    setOcupado(true); setError("");
+    try { const r = await api("negocio_guardar", { id: n.id, ven: si ? [...(n.ven || []), u.id] : (n.ven || []).filter(x => x !== u.id) }); setDatos({ ...datos, negocios: r.negocios }); }
+    catch (e) { setError(e.message); }
+    setOcupado(false);
+  };
+  const guardar = () => hacer("usuario_editar", { nombre: f.nombre, usuario: f.usuario, color: f.color || null, ...(esDueno ? {} : { email: f.email }), ...(soyYo || esDueno ? {} : { rol: f.rol, estado: f.estado }) }, "Guardado", true);
+  return <Ventana titulo={u.nombre} onCerrar={onCerrar} ancho={500}
+    pie={<Boton tipo="amarillo" onClick={guardar} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
+        <Campo etiqueta="Nombre"><Entrada value={f.nombre} onChange={e => pon("nombre", e.target.value)} /></Campo>
+        <Campo etiqueta="Usuario para entrar"><Entrada value={f.usuario} onChange={e => pon("usuario", sinAcentos(e.target.value))} autoCapitalize="none" autoCorrect="off" /></Campo>
+      </div>
+      <Campo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 28, height: 28, borderRadius: "50%", background: c, cursor: "pointer",
+          border: f.color === c ? "3px solid #fff" : "2px solid transparent" }} />)}</div></Campo>
+      {!soyYo && !esDueno && <>
+        <Campo etiqueta="Rol"><Selector value={f.rol} onChange={e => pon("rol", e.target.value)}><option value="miembro">Equipo: ve los negocios que le abras</option><option value="admin">Administrador: lo ve y lo cambia todo</option></Selector></Campo>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}><span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>Puede entrar</span>
+          <Interruptor si={f.estado === "activo"} onCambio={si => pon("estado", si ? "activo" : "bloqueado")} /></div>
+      </>}
+      {!esDueno && <Campo etiqueta="Correo de Google (opcional)" ayuda="Con él también puede entrar con Google."><Entrada type="email" value={f.email} onChange={e => pon("email", e.target.value)} autoCapitalize="none" /></Campo>}
+
+      <Bloque t="Contraseña">
+        <div style={{ fontSize: 13, color: "var(--text-2)" }}>{u.tiene_clave ? "Puesta " + hace(u.clave_cambiada) + "." : esDueno ? "Entras con Google; si quieres, ponte también una." : "Todavía no tiene contraseña."}
+          {u.clave_debil && <span style={{ color: AMARILLO }}> Es corta o solo de números.</span>}</div>
+        {u.bloqueado_hasta && <Aviso tipo="error">Bloqueado por intentos fallidos hasta las {new Date(u.bloqueado_hasta).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}.
+          <div style={{ marginTop: 8 }}><Boton peque onClick={() => hacer("usuario_desbloquear", {}, "Desbloqueado")} disabled={ocupado}>Desbloquear ahora</Boton></div></Aviso>}
+        {!ponerClave ? <div><Boton peque icono="candado" onClick={() => setPonerClave(true)}>{u.tiene_clave ? "Poner una contraseña nueva" : "Poner contraseña"}</Boton></div> : <>
+          <CampoClave valor={clave} onCambio={setClave} etiqueta="Contraseña nueva" autoFocus />
+          <div style={{ display: "flex", gap: 8 }}>
+            <Boton peque tipo="amarillo" disabled={ocupado || clave.length < 4} onClick={async () => { if (await hacer("usuario_clave", { clave }, "Contraseña cambiada" + (soyYo ? "" : ": se han cerrado sus sesiones"))) { setClave(""); setPonerClave(false); } }}>Guardar contraseña</Boton>
+            <Boton peque tipo="nada" onClick={() => { setClave(""); setPonerClave(false); }}>Cancelar</Boton></div>
+          {!soyYo && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Al cambiarla se cierran sus sesiones abiertas: tendrá que entrar con la nueva.</div>}
+        </>}
+      </Bloque>
+
+      {u.rol !== "admin" && <Bloque t="Qué negocios ve">
+        {datos.negocios.map(n => <div key={n.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ width: 10, height: 10, borderRadius: "50%", background: n.color || "#71717A" }} /><span style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>{n.nombre}</span>
+          <Interruptor si={(n.ven || []).includes(u.id)} disabled={ocupado} onCambio={si => cambiarVe(n, si)} /></div>)}
+      </Bloque>}
+
+      {!soyYo && <Bloque t="Sesiones abiertas">
+        {!u.sesiones.length ? <div style={{ fontSize: 13, color: "var(--text-3)" }}>Ninguna con usuario y contraseña.</div> :
+          u.sesiones.map((s, i) => <div key={i} style={{ fontSize: 13.5, color: "var(--text-2)" }}>{s.equipo || "Equipo"} · {hace(s.ultimo)}</div>)}
+        {u.sesiones.length > 0 && <div><Boton peque onClick={() => hacer("usuario_cerrar_sesiones", {}, "Sesiones cerradas")} disabled={ocupado} icono="salir">Cerrar sus sesiones</Boton></div>}
+      </Bloque>}
+
+      {!soyYo && !esDueno && <div><Boton peque tipo="peligro" icono="basura" disabled={ocupado}
+        onClick={() => { if (confirm("¿Borrar a " + u.nombre + " de MDM Studio? No podrá volver a entrar.")) hacer("usuario_borrar", {}, u.nombre + " borrado", true); }}>Borrar usuario</Boton></div>}
+      {error && <Aviso tipo="error">{error}</Aviso>}
+    </div>
+  </Ventana>;
+}
+function Bloque({ t, children }) {
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 14, borderTop: "1px solid var(--border)" }}>
+    <div style={{ fontWeight: 800, fontSize: 14.5 }}>{t}</div>{children}</div>;
+}
+
+/* ---------------------------------------------------------------- Ajustes */
+function Ajustes({ yo, admin, aviso, recargar, onSalir }) {
+  const [cambiar, setCambiar] = useState(false), [actual, setActual] = useState(""), [nueva, setNueva] = useState(""), [otra, setOtra] = useState("");
+  const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [historial, setHistorial] = useState(false);
+  const pideActual = yo.tiene_clave && !yo.google;
+  const guardar = async () => {
+    if (nueva !== otra) { setError("Las dos contraseñas nuevas no son iguales"); return; }
+    setOcupado(true); setError("");
+    try { await api("mi_clave", { actual, nueva }); aviso("Contraseña cambiada: tus otras sesiones se han cerrado"); setCambiar(false); setActual(""); setNueva(""); setOtra(""); await recargar(); }
+    catch (e) { setError(e.message); }
+    setOcupado(false);
+  };
+  return <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 620 }}>
+    <Titulo>Ajustes</Titulo>
+    <Tarjeta>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <Inicial nombre={yo.nombre} color={yo.color} tam={46} />
+        <div style={{ minWidth: 0 }}><div style={{ fontWeight: 800, fontSize: 17 }}>{yo.nombre}</div>
+          <div style={{ fontSize: 13, color: "var(--text-3)" }}>{yo.usuario ? "@" + yo.usuario + " · " : ""}{admin ? "Administrador" : "Equipo"} · {yo.google ? "entraste con Google" : "entraste con usuario y contraseña"}</div></div>
+      </div>
+    </Tarjeta>
+    <Tarjeta>
+      <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 6 }}>Mi contraseña</div>
+      {!cambiar ? <>
+        <div style={{ fontSize: 13, color: "var(--text-2)", marginBottom: 10 }}>{yo.tiene_clave ? "Tienes contraseña para entrar con @" + yo.usuario + "." : "No tienes contraseña: entras con Google."}</div>
+        <Boton peque icono="candado" onClick={() => setCambiar(true)}>{yo.tiene_clave ? "Cambiar mi contraseña" : "Ponerme una contraseña"}</Boton></> :
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {pideActual && <Campo etiqueta="Contraseña actual"><Entrada type="password" value={actual} onChange={e => setActual(e.target.value)} autoComplete="current-password" /></Campo>}
+          <CampoClave valor={nueva} onCambio={setNueva} etiqueta="Contraseña nueva" />
+          <Campo etiqueta="Repite la nueva"><Entrada type="password" value={otra} onChange={e => setOtra(e.target.value)} autoComplete="new-password" /></Campo>
+          {error && <Aviso tipo="error">{error}</Aviso>}
+          <div style={{ display: "flex", gap: 8 }}><Boton tipo="amarillo" peque disabled={ocupado || nueva.length < 4 || (pideActual && !actual)} onClick={guardar}>{ocupado ? "Guardando…" : "Guardar"}</Boton>
+            <Boton peque tipo="nada" onClick={() => { setCambiar(false); setError(""); }}>Cancelar</Boton></div>
+        </div>}
+    </Tarjeta>
+    <Tarjeta>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <LogoMarca tam={40} /><div style={{ flex: 1 }}><div style={{ fontWeight: 800 }}>MDM Studio {VERSION_MDM}</div>
+          <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Una rama de RandomStudio para organizar MDM</div></div>
+        <Boton peque tipo="nada" onClick={() => setHistorial(!historial)}>{historial ? "Ocultar" : "Novedades"}</Boton></div>
+      {historial && <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+        {HISTORIAL.map(h => <div key={h.v} style={{ borderTop: "1px solid var(--border)", paddingTop: 10 }}>
+          <div style={{ fontWeight: 800, fontSize: 13.5 }}>{h.v} <span style={{ color: "var(--text-3)", fontWeight: 500 }}>· {h.fecha}</span></div>
+          <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 3, lineHeight: 1.45 }}>{h.que}</div></div>)}
+      </div>}
+    </Tarjeta>
+    <div><Boton tipo="peligro" icono="salir" onClick={() => { if (confirm("¿Cerrar sesión en este dispositivo?")) onSalir(); }}>Cerrar sesión</Boton></div>
+  </div>;
+}

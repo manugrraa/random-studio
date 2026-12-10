@@ -908,6 +908,7 @@ ipcMain.handle("segunda-estado", async () => ({ ok: true, abierta: !!(segundaWin
 const APPS_PC = {
   cash: { titulo: "RandomCash", ancho: 1240, id: "com.rderandom.cash", desc: "Tus cuentas" },
   fit: { titulo: "RandomFit", ancho: 1200, id: "com.rderandom.fit", desc: "Tu gimnasio" },
+  mdm: { titulo: "MDM Studio", ancho: 1280, id: "com.rderandom.mdm", desc: "Ideas, grabaciones y vídeos de MDM", sinAcceso: true },   // (10-12) sin acceso directo propio: se abre desde MDM
 };
 const appDeArgs = (argv) => { const a = (argv || []).find(x => /^--app=/i.test(String(x))); const t = a && String(a).slice(6).toLowerCase(); return APPS_PC[t] ? t : null; };
 const appWins = {};
@@ -974,6 +975,7 @@ function abrirAppPC(t) {
 }
 ipcMain.handle("cash-abrir", async () => { abrirAppPC("cash"); return true; });
 ipcMain.handle("fit-abrir", async () => { abrirAppPC("fit"); return true; });
+ipcMain.handle("mdm-abrir", async () => { abrirAppPC("mdm"); return true; });   // (10-12) MDM Studio en su ventana
 /** Los accesos directos de RandomCash y RandomFit (escritorio y menú Inicio), una sola vez por equipo: si él los borra o
  *  los mueve, no se vuelven a crear solos. */
 function crearAccesosApps() {
@@ -983,6 +985,7 @@ function crearAccesosApps() {
   const inicio = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs");
   let cambio = false;
   for (const [t, c] of Object.entries(APPS_PC)) {
+    if (c.sinAcceso) continue;
     for (const [donde, dir] of [["escritorio", app.getPath("desktop")], ["inicio", inicio]]) {
       const k = t + ":" + donde, lnk = path.join(dir, c.titulo + ".lnk");
       if (hechos[k] === process.execPath && fs.existsSync(lnk)) continue;

@@ -1,0 +1,71 @@
+/* MDM Studio (10-12-2026): quién eres y cómo se habla con el servidor (/api/mdm).
+ *  - Manu entra con su Google (solo nombre y correo). Los demás, con el usuario y la contraseña que les pone Manu.
+ *  - La sesión se queda en este dispositivo («rmdm_cuenta»). La de Google se renueva sola; la de usuario y contraseña
+ *    («mdms_…») no caduca hasta «Cerrar sesión».
+ * En `vite` dev, ?mdmfalsa=1 pone un servidor de mentira (mdm/falsa.js) para probar a 393×852 sin cuenta. */
+import { googleElegirCuenta, ytCanjear, YT_BACKEND } from "../datos";
+
+const K_CUENTA = "rmdm_cuenta";
+export const SCOPE = "openid email profile";
+export const ENLACE = "https://manugrraa.github.io/random-studio/mdm.html";
+const leer = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
+const escribir = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+export const falsa = () => import.meta.env.DEV && typeof window !== "undefined" && window.__mdmApiFalsa;
+
+export const cuenta = () => falsa() ? falsa().cuenta() : leer(K_CUENTA);
+export function salir() {
+  const t = leer(K_CUENTA);
+  if (falsa()) falsa().salir();
+  else if (t && String(t.access_token || "").startsWith("mdms_")) fetch(YT_BACKEND + "/api/mdm", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + t.access_token },
+    body: JSON.stringify({ accion: "sesion_cerrar" }), keepalive: true }).catch(() => {});
+  escribir(K_CUENTA, null);
+  try { localStorage.removeItem("rmdm_cache"); } catch (e) {}
+}
+export async function entrarConClave({ usuario, clave }) {
+  if (falsa()) return falsa().entrarClave({ usuario, clave });
+  const r = await fetch(YT_BACKEND + "/api/mdm", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accion: "entrar", usuario, clave }), signal: AbortSignal.timeout(25000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success || !j.sesion || !j.sesion.access_token) throw Object.assign(new Error(j.error || "No se pudo entrar (error " + r.status + ")"), { codigo: r.status });
+  escribir(K_CUENTA, { access_token: j.sesion.access_token });
+  return j.sesion;
+}
+/** Entrar con Google. En el PC vuelve con el código; en la web la página se va a Google y vuelve a la raíz. */
+export async function entrarGoogle() {
+  if (falsa()) return falsa().entrarGoogle();
+  try { sessionStorage.setItem("rmdm_social", "1"); } catch (e) {}
+  const code = await googleElegirCuenta(SCOPE);
+  return code ? canjear(code) : null;
+}
+export async function canjear(code) {
+  try { sessionStorage.removeItem("rmdm_social"); } catch (e) {}
+  const t = await ytCanjear(code);
+  if (!t || !t.access_token) throw new Error("No se pudo completar el inicio de sesión con Google");
+  if (t.baneado) throw new Error("Acceso bloqueado");
+  escribir(K_CUENTA, t);
+  return t;
+}
+async function token() {
+  const t = leer(K_CUENTA);
+  if (!t) return null;
+  if (!t.expires_at || t.expires_at - Date.now() > 60000 || !t.refresh_token) return t.access_token;
+  const r = await fetch(YT_BACKEND + "/api/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: t.refresh_token }), signal: AbortSignal.timeout(20000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) { if (r.status === 401) { salir(); throw Object.assign(new Error("La sesión de Google caducó: vuelve a entrar"), { sesion: true }); } return t.access_token; }
+  const n = { ...t, access_token: j.access_token, expires_at: Date.now() + (j.expires_in || 3600) * 1000 };
+  escribir(K_CUENTA, n);
+  return n.access_token;
+}
+/** Una petición a /api/mdm. */
+export async function api(accion, datos = {}) {
+  if (falsa()) return falsa().api(accion, datos);
+  const tk = await token();
+  const r = await fetch(YT_BACKEND + "/api/mdm", { method: "POST", headers: { "Content-Type": "application/json", ...(tk ? { Authorization: "Bearer " + tk } : {}) },
+    body: JSON.stringify({ accion, ...datos }), signal: AbortSignal.timeout(25000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw Object.assign(new Error(j.error || ("Error " + r.status)), { codigo: r.status, sesion: !!j.sesion });
+  return j;
+}
+/** Lo último que se cargó, para abrir al momento sin esperar a la red. */
+export const cacheLeer = () => leer("rmdm_cache");
+export const cacheGuardar = (d) => escribir("rmdm_cache", d);

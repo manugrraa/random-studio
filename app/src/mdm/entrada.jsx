@@ -1,0 +1,77 @@
+/* MDM Studio (10-12-2026): la puerta de mdm.html.
+ *  - Usuario y contraseña (Dani y los que dé de alta Manu en Equipo) o «Entrar con Google» (Manu, el administrador).
+ *  - Google vuelve a la raíz con el código: main.jsx lo trae aquí gracias a sessionStorage «rmdm_app». */
+import React from "react";
+import { api, canjear, cuenta, entrarConClave, entrarGoogle, salir } from "./api";
+import { Aviso, Boton, Campo, Entrada, Ic, Logo, LogoMarca } from "./ui";
+import { MdmApp } from "./MdmApp";
+const { useState, useEffect } = React;
+
+const pantalla = { minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16,
+  padding: "calc(24px + env(safe-area-inset-top, 0px)) 22px calc(24px + env(safe-area-inset-bottom, 0px))", background: "var(--bg, #09090B)",
+  fontFamily: "Inter, system-ui, sans-serif", color: "var(--text)", boxSizing: "border-box" };
+
+export function MdmEntrada({ codigo }) {
+  const [fase, setFase] = useState("cargando");   // cargando | entrar | dentro
+  const [datos, setDatos] = useState(null), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
+  const [usuario, setUsuario] = useState(""), [clave, setClave] = useState(""), [ver, setVer] = useState(false);
+  const mirar = async () => {
+    try { const r = await api("yo"); setDatos(r); setFase("dentro"); }
+    catch (e) {
+      if (e.sesion || e.codigo === 401 || e.codigo === 403) { salir(); setError(e.codigo === 401 && !e.message.startsWith("Inicia") ? e.message : e.codigo === 403 ? e.message : ""); setFase("entrar"); }
+      else { setError(e.message || String(e)); setFase("entrar"); }
+    }
+  };
+  useEffect(() => {
+    document.title = "MDM Studio";
+    if (import.meta.env.DEV && new URLSearchParams(location.search).get("mdmfalsa")) { import("./falsa").then(m => { m.instalar(); if (cuenta()) mirar(); else setFase("entrar"); }); return; }
+    let social = false; try { social = sessionStorage.getItem("rmdm_social") === "1"; } catch (e) {}
+    if (codigo && social) {
+      setOcupado(true);
+      canjear(codigo).then(() => {
+        // Google vuelve a la raíz (con el manifiesto del Studio): se vuelve a mdm.html para que «Añadir a pantalla de inicio» sea MDM Studio
+        if (!window.studioFS && !import.meta.env.DEV && !/mdm\.html$/i.test(location.pathname)) { location.replace(location.pathname.replace(/[^/]*$/, "mdm.html")); return; }
+        mirar();
+      }).catch(e => { setError(e.message); setFase("entrar"); }).finally(() => setOcupado(false));
+      return;
+    }
+    if (cuenta()) mirar(); else setFase("entrar");
+  }, []);
+  const conClave = async (e) => {
+    e && e.preventDefault();
+    if (!usuario.trim() || !clave) { setError("Escribe tu usuario y tu contraseña"); return; }
+    setOcupado(true); setError("");
+    try { await entrarConClave({ usuario: usuario.trim(), clave }); setClave(""); await mirar(); }
+    catch (x) { setError(x.message || String(x)); }
+    setOcupado(false);
+  };
+  const conGoogle = async () => {
+    setOcupado(true); setError("");
+    try { const t = await entrarGoogle(); if (t) await mirar(); }
+    catch (x) { setError(x.message || String(x)); }
+    setOcupado(false);
+  };
+  if (fase === "dentro" && datos) return <MdmApp datos={datos} setDatos={setDatos} recargar={mirar} onSalir={() => { salir(); setDatos(null); setFase("entrar"); }} />;
+  if (fase === "cargando") return <div style={pantalla}><LogoMarca tam={88} /><Logo tam={22} /></div>;
+  return <div style={pantalla}>
+    <LogoMarca tam={84} />
+    <div style={{ textAlign: "center" }}><Logo tam={26} />
+      <div style={{ fontSize: 13.5, color: "var(--text-2)", marginTop: 6 }}>Ideas, grabaciones y vídeos de MDM</div></div>
+    <form onSubmit={conClave} style={{ width: "min(360px, 100%)", display: "flex", flexDirection: "column", gap: 12, marginTop: 6 }}>
+      <Campo etiqueta="Usuario"><Entrada value={usuario} onChange={e => setUsuario(e.target.value)} autoCapitalize="none" autoCorrect="off" autoComplete="username" placeholder="Tu usuario" /></Campo>
+      <Campo etiqueta="Contraseña">
+        <div style={{ position: "relative" }}>
+          <Entrada type={ver ? "text" : "password"} value={clave} onChange={e => setClave(e.target.value)} autoComplete="current-password" placeholder="Tu contraseña" style={{ paddingRight: 44 }} />
+          <button type="button" onClick={() => setVer(!ver)} aria-label={ver ? "Ocultar" : "Ver"} style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: "var(--text-3)", padding: 8, cursor: "pointer" }}>
+            <Ic n={ver ? "ojo_no" : "ojo"} tam={18} /></button>
+        </div>
+      </Campo>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      <Boton type="submit" tipo="amarillo" disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Entrando…" : "Entrar"}</Boton>
+    </form>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, width: "min(360px, 100%)", color: "var(--text-3)", fontSize: 12 }}>
+      <span style={{ flex: 1, height: 1, background: "var(--border)" }} />o<span style={{ flex: 1, height: 1, background: "var(--border)" }} /></div>
+    <Boton onClick={conGoogle} disabled={ocupado} icono="google" style={{ width: "min(360px, 100%)" }}>Entrar con Google</Boton>
+    <div style={{ fontSize: 12, color: "var(--text-3)", textAlign: "center", maxWidth: 320, lineHeight: 1.5 }}>Si no tienes usuario, pídeselo a Manu.</div>
+  </div>;
+}
