@@ -97,6 +97,11 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - Servidor, análisis de Fable (C1): `cuentaGoogle` ahora exige que el token sea de nuestro cliente (`tokeninfo`, aud/azp = `GOOGLE_CLIENT_ID`). Antes valía el token de cualquier web con «Entrar con Google». Copia del anterior en `food.js.bak_c1`.
 - El análisis completo de Fable 5.2 (cliente, servidor y mercado) está en `E:/A RdeRandom/RandomClon/tmp_analisis/` (fable_cliente.md, fable_servidor.md, fable_mercado.md).
 
+### Seguir tu propio grupo (10-12, Food 0.18.3 · Studio 4.86.3)
+- Él: «los miembros de un grupo también deben poder seguir a ese grupo… a mí ahora no me sale la opción de seguir a mi grupo».
+- `grupo_seguir`: un miembro sigue directo (aceptado), también en los privados. `entrar` ya no borra el seguimiento: si lo seguía o lo había pedido, queda aceptado.
+- App: en la ficha de tu grupo, debajo de miembros/seguidores, botón «Seguir el grupo» / «Siguiendo» (`SeguirMiGrupo`); sus fotos salen en «Siguiendo». Prueba: `pruebas/seguir_mi_grupo.mjs`.
+
 ### «Hecho por» en el súper y «Siguiendo» escrito (10-12, Food 0.18.1 · Studio 4.86.1)
 - Él: «en supermercado también tiene que poner hecho por, que sea opcional… a lo mejor es algo que se ha comprado en el supermercado, pero está hecho por». El campo «¿Quién lo ha hecho?» sale en Casa y en Súper (`subir.jsx`, `falsa.js` y `food.js › guardar`, que antes lo borraba si no era casa).
 - Él: «si ya lo sigues… que salga ya siguiendo, pero que el siguiendo no sea un botón, que sea ya escrito… si lo quieres dejar de seguir, te tendrás que meter en su perfil». `SeguirRapido`: solo «Seguir» es botón; «Siguiendo» y «Pedido» son texto gris. Ahora también sale en quien ya seguías al cargar. `comidas` devuelve `pedidos` (cuentas privadas que he pedido seguir) para que salga «Pedido» y no otra vez «Seguir».

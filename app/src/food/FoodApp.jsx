@@ -482,6 +482,8 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirId
     </div>
     <span style={{ fontSize: 12.5, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 6, justifyContent: "center", flexWrap: "wrap", textAlign: "center" }}><Ic n={g.visible === "publico" ? "mundo" : "candado"} tam={13} />{TXT_VISIBLE[g.visible || "privado"]} · {TXT_ACCESO[g.acceso || "solicitud"].split(":")[0]}</span>
     <Cifras miembros={g.miembros.length} seguidores={(datos.seguidores_grupos || {})[g.id] || 0} />
+    {/* (Food 0.18.3) él: «los miembros de un grupo también deben poder seguir a ese grupo… yo quiero poder seguirlo». Sus fotos salen en «Siguiendo». */}
+    <SeguirMiGrupo g={g} sigo={(datos.sigo_grupos || []).includes(g.id)} onCambio={recargar} />
     {porAprobar.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 14, background: "rgba(250,204,21,.07)", border: "1px solid rgba(250,204,21,.35)" }}>
       <b style={{ fontSize: 14 }}>Por aprobar ({porAprobar.length})</b>
       {porAprobar.map(c => <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -537,6 +539,15 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirId
 }
 /** (Food 0.16.0) «12 miembros · 340 seguidores» (él: «el número de personas que tiene, para que vean lo grandes que son»).
  *  Los privados no tienen seguidores (seguidores = null). */
+function SeguirMiGrupo({ g, sigo, onCambio }) {
+  const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const cambiar = async () => { setOcupado(true); setError(""); try { await api("grupo_seguir", { id: g.id, si: !sigo }); await onCambio(); } catch (e) { setError(e.message); } setOcupado(false); };
+  return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+    <Boton peque icono={sigo ? "check" : "mas"} disabled={ocupado} onClick={cambiar}>{sigo ? "Siguiendo" : "Seguir el grupo"}</Boton>
+    {!sigo && <span style={{ fontSize: 12, color: "var(--text-3)", textAlign: "center" }}>Si lo sigues, sus fotos también te salen en «Siguiendo».</span>}
+    {error && <span style={{ fontSize: 12.5, color: "#F87171" }}>{error}</span>}
+  </div>;
+}
 function Cifras({ miembros, seguidores, media }) {
   const caja = (n, t) => <span style={{ display: "flex", flexDirection: "column", alignItems: "center", minWidth: 70 }}><b style={{ fontSize: 18, fontVariantNumeric: "tabular-nums" }}>{n}</b><span style={{ fontSize: 12, color: "var(--text-3)" }}>{t}</span></span>;
   return <div style={{ display: "flex", justifyContent: "center", gap: 18 }}>{caja(miembros, miembros === 1 ? "miembro" : "miembros")}{seguidores != null && caja(seguidores, seguidores === 1 ? "seguidor" : "seguidores")}{media !== undefined && caja(media == null ? "–" : String(media).replace(".", ","), "media")}</div>;
