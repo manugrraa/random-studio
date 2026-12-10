@@ -6,6 +6,7 @@ import { AVATAR_HISTORIAS, AVATAR_RDR } from "./perfiles_img";
 import { YT_BACKEND, googleElegirCuenta, ytCanjear } from "./datos";
 import { fijarPerfilEnUso, fijarTiposPerfil } from "./perfil_estado";
 import { accesoApi, olvidarEquipo } from "./seguridad";
+import { useArrastre, CSS_ARRASTRE } from "./arrastre";
 
 /* ============================ PERFILES (v3.21; v3.30 cuentas con permiso) ============================
  * Pantalla de inicio. Cada perfil es una cuenta de Google con canal de YouTube (su foto es la del canal).
@@ -53,6 +54,19 @@ function ponerPerfiles(lista) {
 }
 
 const K_PERFIL = "rs_perfil", K_SIEMPRE = "rs_perfil_siempre", K_CUENTAS = "rs_perfil_cuentas";
+/* (10-12, él: «se deben poder reorganizar… arrastrarlos para poner uno delante de otro») El orden de las cuentas y de los
+ * negocios va en la nube (perfiles.orden, accion «orden»): el mismo en todos los equipos. Los perfiles locales y la tarjeta
+ * Manu solo existen aquí: su sitio se guarda en este equipo (rs_orden_perfiles, la lista entera tal como se dejó). */
+const K_ORDEN = "rs_orden_perfiles";
+const soloAqui = (id) => id === "manu" || esLocal(id);
+function conOrdenLocal(items) {
+  let g = []; try { g = JSON.parse(localStorage.getItem(K_ORDEN) || "[]"); } catch (e) {}
+  if (!Array.isArray(g) || !g.length) return items;
+  const res = items.filter(x => !soloAqui(x.id));
+  items.filter(x => soloAqui(x.id)).map(x => ({ x, i: g.indexOf(x.id) })).sort((a, b) => (a.i < 0 ? 1e9 : a.i) - (b.i < 0 ? 1e9 : b.i))
+    .forEach(({ x, i }) => { if (i < 0) res.push(x); else res.splice(Math.min(i, res.length), 0, x); });
+  return res;
+}
 let _sesion = null;                       // perfil elegido en esta ejecución
 
 export function perfilActual() { return _sesion; }
@@ -256,7 +270,7 @@ function Fondo({ children, saliendo, rojo }) {
       // iPhone: la isla de la cámara y la barra de abajo (viewport-fit=cover) no tapan nada
       padding: "calc(env(safe-area-inset-top, 0px) + 92px) 16px calc(env(safe-area-inset-bottom, 0px) + 64px)",
       animation: saliendo ? "rsp-sale .42s ease forwards" : "none" }}>
-      <style>{CSS}</style>
+      <style>{CSS + CSS_ARRASTRE}</style>
       <div style={{ position: "fixed", left: "50%", top: "38%", width: "90vmax", height: "90vmax", borderRadius: "50%",
         background: `radial-gradient(circle, rgba(${c},.20) 0%, rgba(${c},.06) 35%, transparent 65%)`, animation: "rsp-brillo 7s ease-in-out infinite", pointerEvents: "none" }} />
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none" }}><Particulas color={rojo ? "#DC2626" : "#D4AF37"} /></div>
@@ -303,6 +317,8 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini, onManu }) {
   const [cred, setCred] = useState(null);                       // (5-12) entrar en una empresa con usuario y contraseña { usuario, clave }
   const subir = useRef(null);
   const antes = useRef(new Set(PERFILES.filter(p => p.activo).map(p => p.id)));
+  const arr = useArrastre((ids) => guardarOrden(ids));
+  useEffect(() => { arr.terminar(); }, [empresaAbierta]);   // al entrar o salir de una empresa se deja de ordenar
   const size = Math.min(160, Math.max(108, Math.round(window.innerWidth / 7.5)));
 
   const actualizar = async () => {
@@ -503,12 +519,58 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
     } catch (e) { alert("La foto se queda en este equipo, pero no se pudo poner de serie: " + e.message); }
   };
 
+  const guardarOrden = async (ids) => {
+    if (!empresaAbierta) try { localStorage.setItem(K_ORDEN, JSON.stringify(ids)); } catch (e) {}
+    const nube = ids.filter(id => !soloAqui(id)), pos = new Map(nube.map((id, i) => [id, i]));
+    // la lista de este equipo, ya en el orden nuevo (los huecos de los que se mueven se rellenan en su orden)
+    const huecos = PERFILES.map((p, i) => pos.has(p.id) ? i : -1).filter(i => i >= 0);
+    const movidos = huecos.map(i => PERFILES[i]).sort((a, b) => pos.get(a.id) - pos.get(b.id));
+    huecos.forEach((h, k) => { PERFILES[h] = movidos[k]; });
+    setLista([...PERFILES]);
+    if (nube.length < 2) return;
+    try { await accesoApi(YT_BACKEND, "orden", null, { ids: nube }); }
+    catch (e) { setError("El orden se queda en este equipo: no se pudo guardar en la nube (" + e.message + ")"); }
+  };
+
   if (bloqueo !== null) return <PantallaBloqueo ip={bloqueo} />;
 
   const rechazado = disp && disp.estado === "revocado";
   const empresaVista = empresaAbierta && lista.find(p => p.id === empresaAbierta);
   const vistos = empresaVista ? lista.filter(p => p.padre === empresaVista.id) : lista.filter(p => p.tipo !== "negocio");
   const primera = lista.find(p => p.activo);
+  const conManu = !empresaVista && esAdminDisp && onManu && primera;
+  const items = [...vistos.map(p => ({ id: p.id, p })), ...(conManu ? [{ id: "manu" }] : [])];
+  const ordenados = arr.orden ? arr.orden.map(id => items.find(x => x.id === id)).filter(Boolean) : empresaVista ? items : conOrdenLocal(items);
+  const puedeOrdenar = esAdminDisp && items.length > 1 && !rechazado;
+
+  /* (10-12) el perfil personal «Manu»: solo en sus equipos administradores; se abre con su PIN (src/manu) */
+  const cartaManu = (i) => (
+          <div key="manu" {...arr.props("manu")} role="button" tabIndex={0} onClick={() => { if (!ocupado && !arr.editando) onManu(primera.id); }} className={"rsp-carta" + arr.clase("manu")} title="Tu perfil personal: el calendario de todo, tu agenda y tus checklists"
+            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, cursor: "pointer", position: "relative", width: size + 30, outline: "none",
+              animation: `rsp-entra .6s ease ${0.12 + i * 0.1}s both` }}>
+            <div className="rsp-avatar" style={{ position: "relative", borderRadius: size * 0.2, boxShadow: "0 0 0 1px #2a2a2a" }}>
+              <img src={leer(kFoto("manu")) || inicial("Manu")} alt="" style={{ width: size, height: size, borderRadius: size * 0.2, display: "block", objectFit: "cover" }} />
+              {!arr.editando && <button className="rsp-lapiz" title="Cambiar la foto" onClick={(e) => { e.stopPropagation(); setMenu(m => m === "manu" ? null : "manu"); }}
+                style={{ position: "absolute", right: -6, bottom: -6, width: 32, height: 32, borderRadius: 99, display: "flex", alignItems: "center",
+                  justifyContent: "center", background: "#141414", border: "1px solid #3a3119", color: "#D4AF37", boxShadow: "0 4px 14px rgba(0,0,0,.6)", zIndex: 2 }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+              </button>}
+              {menu === "manu" && (
+                <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", top: "calc(100% + 12px)", left: "50%", transform: "translateX(-50%)", zIndex: 5,
+                  minWidth: 200, whiteSpace: "nowrap", background: "#141414", border: "1px solid #3a3119", borderRadius: 12, padding: 6, boxShadow: "0 18px 50px rgba(0,0,0,.7)",
+                  display: "flex", flexDirection: "column", gap: 2 }}>
+                  <button onClick={() => subir.current && subir.current.click()} className="rsp-op">Subir una foto…</button>
+                  <button disabled={!leer(kFoto("manu"))} onClick={() => { guardar(kFoto("manu"), null); refrescar(n => n + 1); setMenu(null); fotoDeSerie("manu", null); }}
+                    className="rsp-op" style={{ opacity: leer(kFoto("manu")) ? 1 : 0.4 }}>Quitar la foto</button>
+                </div>)}
+              <div style={{ position: "absolute", left: -6, top: -6, width: 26, height: 26, borderRadius: 99, background: "#141414", border: "1px solid #3a3119",
+                display: "flex", alignItems: "center", justifyContent: "center", color: "#D4AF37" }}><Candado s={13} /></div>
+            </div>
+            <div style={{ textAlign: "center" }}>
+              <div className="rsp-nombre" style={{ fontFamily: "'Sora'", fontWeight: 700, fontSize: 17 }}>Manu</div>
+              <div style={{ fontSize: 12, color: "#A3A3A3", marginTop: 3, fontWeight: 600 }}>Personal · solo tú</div>
+            </div>
+          </div>  );
 
   return (
     <Fondo saliendo={saliendo}>
@@ -522,6 +584,14 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
             : "Inicia sesión con tu cuenta de Google (el portátil tendrá que darte permiso) o con el usuario y la contraseña de una empresa."}</div>
       </div>
 
+      {puedeOrdenar && (
+        <div style={{ position: "relative", marginTop: 14, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "center", fontSize: 13 }}>
+          {arr.editando && <span style={{ color: "#A3A3A3" }}>Arrastra {empresaVista ? "los negocios" : "los perfiles"} para cambiarlos de sitio</span>}
+          <button className="rsp-op" style={{ color: "#FFD700", border: "1px solid #3a3119", padding: "7px 14px" }}
+            onClick={(e) => { e.stopPropagation(); setMenu(null); arr.editando ? arr.terminar() : arr.empezar(ordenados.map(x => x.id)); }}>
+            {arr.editando ? "Hecho" : empresaVista ? "Ordenar negocios" : "Ordenar perfiles"}</button>
+        </div>)}
+
       {rechazado && (
         <div style={{ position: "relative", marginTop: 26, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "center",
           background: "rgba(220,38,38,.08)", border: "1px solid rgba(220,38,38,.4)", borderRadius: 12, padding: "10px 14px", fontSize: 13 }}>
@@ -532,10 +602,11 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
       <div style={{ position: "relative", display: "flex", gap: "clamp(22px,5vw,52px)", marginTop: 40, flexWrap: "wrap", justifyContent: "center" }}>
         {empresaVista && !vistos.length && <div style={{ fontSize: 13, color: "#A3A3A3", maxWidth: 360, textAlign: "center" }}>
           Todavía no tiene negocios: entra en «⚙ Ajustes de {empresaVista.nombre}» y créalos en Configuración.</div>}
-        {vistos.map((p, i) => {
-          const bloq = !p.activo;
+        {ordenados.map((it, i) => {
+          if (!it.p) return cartaManu(i);
+          const p = it.p, bloq = !p.activo;
           return (
-            <div key={p.id} role="button" tabIndex={bloq ? -1 : 0} onClick={() => elegir(p)} className={"rsp-carta" + (bloq ? " bloq" : "")}
+            <div key={p.id} {...arr.props(p.id)} role="button" tabIndex={bloq ? -1 : 0} onClick={() => { if (!arr.editando) elegir(p); }} className={"rsp-carta" + (bloq ? " bloq" : "") + arr.clase(p.id)}
               title={bloq ? "Esperando permiso del portátil" : p.tipo === "empresa" ? "Ver los negocios de " + p.nombre : "Entrar como " + p.nombre}
               style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, cursor: bloq ? "default" : "pointer", position: "relative",
                 animation: `rsp-entra .6s ease ${0.12 + i * 0.1}s both`, outline: "none", width: size + 30 }}>
@@ -545,7 +616,7 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
                   onError={(e) => { if (e.currentTarget.src !== p.avatar) e.currentTarget.src = p.avatar; }}
                   style={{ width: size, height: size, borderRadius: size * 0.2, display: "block", objectFit: "cover",
                     filter: bloq ? "grayscale(.85) brightness(.4)" : "none", transition: "filter .6s" }} />
-                {!bloq && (
+                {!bloq && !arr.editando && (
                   <button className="rsp-lapiz" title="Cambiar la foto" onClick={(e) => { e.stopPropagation(); setMenu(m => m === p.id ? null : p.id); }}
                     style={{ position: "absolute", right: -6, bottom: -6, width: 32, height: 32, borderRadius: 99, display: "flex", alignItems: "center",
                       justifyContent: "center", background: "#141414", border: "1px solid #3a3119", color: "#D4AF37", boxShadow: "0 4px 14px rgba(0,0,0,.6)", zIndex: 2 }}>
@@ -582,38 +653,9 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
             </div>);
         })}
 
-        {/* (10-12) el perfil personal «Manu»: solo en sus equipos administradores; se abre con su PIN (src/manu) */}
-        {!empresaVista && esAdminDisp && onManu && primera && (
-          <div role="button" tabIndex={0} onClick={() => { if (!ocupado) onManu(primera.id); }} className="rsp-carta" title="Tu perfil personal: el calendario de todo, tu agenda y tus checklists"
-            style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, cursor: "pointer", position: "relative", width: size + 30, outline: "none",
-              animation: `rsp-entra .6s ease ${0.12 + vistos.length * 0.1}s both` }}>
-            <div className="rsp-avatar" style={{ position: "relative", borderRadius: size * 0.2, boxShadow: "0 0 0 1px #2a2a2a" }}>
-              <img src={leer(kFoto("manu")) || inicial("Manu")} alt="" style={{ width: size, height: size, borderRadius: size * 0.2, display: "block", objectFit: "cover" }} />
-              <button className="rsp-lapiz" title="Cambiar la foto" onClick={(e) => { e.stopPropagation(); setMenu(m => m === "manu" ? null : "manu"); }}
-                style={{ position: "absolute", right: -6, bottom: -6, width: 32, height: 32, borderRadius: 99, display: "flex", alignItems: "center",
-                  justifyContent: "center", background: "#141414", border: "1px solid #3a3119", color: "#D4AF37", boxShadow: "0 4px 14px rgba(0,0,0,.6)", zIndex: 2 }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
-              </button>
-              {menu === "manu" && (
-                <div onClick={(e) => e.stopPropagation()} style={{ position: "absolute", top: "calc(100% + 12px)", left: "50%", transform: "translateX(-50%)", zIndex: 5,
-                  minWidth: 200, whiteSpace: "nowrap", background: "#141414", border: "1px solid #3a3119", borderRadius: 12, padding: 6, boxShadow: "0 18px 50px rgba(0,0,0,.7)",
-                  display: "flex", flexDirection: "column", gap: 2 }}>
-                  <button onClick={() => subir.current && subir.current.click()} className="rsp-op">Subir una foto…</button>
-                  <button disabled={!leer(kFoto("manu"))} onClick={() => { guardar(kFoto("manu"), null); refrescar(n => n + 1); setMenu(null); fotoDeSerie("manu", null); }}
-                    className="rsp-op" style={{ opacity: leer(kFoto("manu")) ? 1 : 0.4 }}>Quitar la foto</button>
-                </div>)}
-              <div style={{ position: "absolute", left: -6, top: -6, width: 26, height: 26, borderRadius: 99, background: "#141414", border: "1px solid #3a3119",
-                display: "flex", alignItems: "center", justifyContent: "center", color: "#D4AF37" }}><Candado s={13} /></div>
-            </div>
-            <div style={{ textAlign: "center" }}>
-              <div className="rsp-nombre" style={{ fontFamily: "'Sora'", fontWeight: 700, fontSize: 17 }}>Manu</div>
-              <div style={{ fontSize: 12, color: "#A3A3A3", marginTop: 3, fontWeight: 600 }}>Personal · solo tú</div>
-            </div>
-          </div>)}
-
         {/* añadir un perfil: con una cuenta de Google o (v3.40, solo si este equipo ya tiene permiso) uno LOCAL sin Google.
             Él: "haz que el + para crear otro perfil te dé la opción de crear un perfil con una cuenta de Google o local" */}
-        {!empresaVista && <div role="button" tabIndex={0} onClick={(e) => { if (ocupado) return; e.stopPropagation(); setMenu(m => m === "+" ? null : "+"); }}
+        {!empresaVista && !arr.editando && <div role="button" tabIndex={0} onClick={(e) => { if (ocupado) return; e.stopPropagation(); setMenu(m => m === "+" ? null : "+"); }}
           className="rsp-carta rsp-nueva" title={puedeLocal ? "Añadir un perfil: con una cuenta de Google, con usuario y contraseña o local" : "Iniciar sesión con Google o con el usuario y la contraseña de una empresa"}
           style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, cursor: ocupado ? "wait" : "pointer", width: size + 30, position: "relative",
             animation: `rsp-entra .6s ease ${0.12 + lista.length * 0.1}s both`, outline: "none" }}>

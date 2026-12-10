@@ -186,3 +186,15 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
   comprobación previa: el registro del Worker muestra el OPTIONS 204 sin el POST. El PC no lo nota porque Electron no
   aplica CORS. Por eso el móvil nunca renovaba la sesión y tampoco podía volver a entrar. Ahora las tres rutas usan
   `CABECERAS` de `lib/seguridad.js`. Cualquier cabecera nueva va SIEMPRE en `CABECERAS` y nunca en listas propias.
+
+## Ordenar los perfiles y los negocios (10-12, 4.96.0)
+- Él: «los perfiles del Random Studio y también los de MDM Studio… entrar en modo edición y arrastrarlos para poner uno
+  delante de otro». En la pantalla de perfiles, «Ordenar perfiles» (dentro de una empresa, «Ordenar negocios»), solo en
+  equipos administradores: las tarjetas tiemblan y se arrastran con el ratón o el dedo (`src/arrastre.js`); «Hecho» sale.
+- Cada vez que se suelta una tarjeta que ha cambiado de sitio se guarda. Las cuentas y los negocios van a la nube: accion
+  `orden` de `/api/acceso` (equipo dueño o admin con permiso para todos; o todo cuentas, o los negocios de UNA empresa) que
+  escribe `perfiles.orden`; `perfilesDe` ordena las cuentas por `orden` (los negocios ya iban por `orden`). Es el mismo
+  orden en todos los equipos y en MDM Studio (`negocios_ordenar` escribe la misma columna).
+- Los perfiles locales y la tarjeta Manu solo existen en este equipo: su sitio va en `localStorage › rs_orden_perfiles`
+  (la lista entera tal como se dejó; `conOrdenLocal` los mete en su posición entre las cuentas).
+- Para probarla sin servidor: `vite` con `?diseno=1&perfiles=1` (`src/perfiles_falsa.js`).
