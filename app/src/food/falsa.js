@@ -109,7 +109,7 @@ function resolver(db, yo, accion, b) {
       likes: aj.ocultar_likes && c.usuario_id !== yo ? null : l.length, megusta: l.some(x => x.usuario_id === yo), comentarios: db.comentarios.filter(x => x.comida_id === c.id).length, comentarios_cerrados: cerrados, puedo_comentar: puedo, guardada: db.guardados.some(x => x.usuario_id === yo && x.comida_id === c.id) }; });
   // (4.79.0) «Para ti»: la misma cuenta que el servidor (afinidad, calidad, interés, frescura, cercanía; lo visto baja)
   const azarDe = (sem, id) => { let h = 2166136261; const t = sem + "|" + id; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; };
-  const paraTi = (cs, semilla = String(b.tirada || "x"), arriba = new Map((b.antes || []).slice(0, 8).map((id, i) => [id, i < 3 ? .5 : .85]))) => {
+  const paraTi = (cs, semilla = String(b.tirada || "x"), arriba = new Map((b.arriba || []).slice(0, 8).map((id, i) => [id, i < 3 ? .5 : .85]))) => {
     const gusto = {}, cid = (id) => db.comidas.find(x => x.id === id);
     const sumar = (id, w) => { const c = cid(id); if (!c) return; (c.etiquetas || []).forEach(t => { gusto["#" + t] = (gusto["#" + t] || 0) + w; }); gusto["tipo:" + c.tipo] = (gusto["tipo:" + c.tipo] || 0) + w * .4; if (c.usuario_id !== yo) gusto["u:" + c.usuario_id] = (gusto["u:" + c.usuario_id] || 0) + w * .5; };
     db.comidas.filter(c => c.usuario_id === yo).forEach(c => sumar(c.id, 1));

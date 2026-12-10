@@ -113,6 +113,7 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
   - El azar sale de la **tirada** que manda el móvil (`comidas {tirada, antes}`): nueva al abrir la app, al tirar para actualizar y al volver tras 10 min fuera. Con la misma tirada el orden no cambia (un me gusta recarga sin que salte todo).
   - `antes` = las 8 que estaban arriba: las 3 primeras ×0,5 (y sin el plus de novedad), de la 4.ª a la 8.ª ×0,85. Así arriba sale otra cosa en cada actualización y lo nuevo vuelve en la siguiente.
   - Probado con 8 publicaciones (pruebas/parati.mjs): misma tirada = mismo orden; cada actualización cambia la primera (c1 → c2 → c7) y lo más nuevo sigue cerca de arriba.
+- **(0.17.1) Arreglo «Supabase 400… timestamp with time zone: ""»** (su captura en Inicio): mandé la lista de «Para ti» como `antes`, que en `comidas` YA era la fecha para cargar más (`creado=lt.`). Ahora se llama `arriba`, y el servidor solo usa `antes` como fecha si es texto (los móviles con la 0.17.0 dejan de fallar sin actualizar). Ojo al añadir parámetros a `comidas`: mirar antes qué nombres usa. El mock no hace la paginación, por eso no saltó en las pruebas.
 - **Mock**: `?foodfalsa=1&entrada=1` enseña la pantalla de entrar (sin eso, entra directo como siempre). Pruebas en WebKit: `login.mjs` (crear, perfil, pendiente, contraseña mala, volver a entrar), `clave_ajustes.mjs`, `parati.mjs`.
 
 ### Seguir grupos y quién puntúa (10-12, Food 0.16.0 · Studio 4.84.0)

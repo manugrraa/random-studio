@@ -6,6 +6,7 @@
  * siendo la del Studio, que es quien lo publica. Cada vez que se publique algo de RandomFood, se suma aquí y en el
  * historial (la más nueva arriba). `studio` = la versión del Studio con la que salió. */
 export const HISTORIAL = [
+  { v: "0.17.1", studio: "4.85.1", fecha: "10-12", que: "Arreglado: en Inicio salía «Supabase 400… timestamp» (la lista de «Para ti» iba en el sitio de la fecha de cargar más)" },
   { v: "0.17.0", studio: "4.85.0", fecha: "10-12", que: "Entrar y crear la cuenta con usuario y contraseña, sin Google (el móvil la guarda), el logo nuevo en la pantalla de entrar y «Para ti» con lo más reciente primero y otro orden cada vez que actualizas" },
   { v: "0.16.1", studio: "4.84.1", fecha: "10-12", que: "Arreglado: en «Súper», tocar Mercadona (o «Poner» con otro súper) no lo dejaba puesto en el iPhone" },
   { v: "0.16.0", studio: "4.84.0", fecha: "10-12", que: "Seguir grupos públicos (con miembros y seguidores), elegir quién puntúa cada publicación de un grupo, la descripción abre la publicación, X a la derecha en las fotos y «Súper» solo con el nombre del súper" },
