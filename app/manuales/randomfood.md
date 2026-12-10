@@ -107,6 +107,7 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - **Avisos** arrastrable: hacia arriba pantalla completa, hacia abajo vuelve o se cierra; la X cierra (`Ventana arrastrable` en fit/ui.jsx, compartida con Fit, opcional).
 - **Avatar sin costura en iPhone:** `montar()` intercala trazo a trazo la mitad buena y la espejada (máscaras `EJE+402` y `EJE+412`), así la piel nunca queda encima de la camiseta en la línea del centro.
 - **Caras del icono de grupo:** hasta 4, con el torso entero (tabla `FOTO` en icono.jsx; 3 = una detrás arriba, 4 = dos y dos). El servidor guarda como mucho 4 semillas.
+- **(0.13.1 · 4.81.0) Fotos de grupo en armonía** (él: «distribuir bien los avatares en la foto de perfil… que haya una armonía»). `svgAvatar(a, semilla, true)` da un avatar «largo» (viewBox 704×`LARGO`=1030, el torso sigue hacia abajo) y `IconoGrupo` lo usa: la fila de atrás puede ir más arriba sin enseñar el corte. Tabla `FOTO`: 1 = entero; 2 = lado a lado; 3 = dos detrás y el primero delante en el centro; 4 = dos y dos, la fila de atrás entera por encima de las cabezas de delante. Ninguna cara tapa a otra. Se prueba con `Herramientas/playwright/pruebas/icono_real.mjs` (WebKit, el componente real).
 - **Prueba de estilos:** `food-estilos.html` (raíz de random-studio, en Pages) con el actual + 7 estilos (Sello, Cristal, Carta, Neón, Tonal, Revista, Pegatinas) para que él elija. No es parte de la app.
 
 ### Modo admin, guardados, Para ti / Siguiendo y pantalla de carga (10-12, 4.79.0)
