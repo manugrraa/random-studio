@@ -136,6 +136,11 @@ Informe completo, con cada problema, su gravedad, cómo se probó y cómo quedó
   - La nota de cada persona en la tarjeta tiene `aria-label` y 32 px de alto.
 - **Pruebas para repetir:** `Herramientas/playwright/pruebas/textos_raros.mjs` y `accesibilidad.mjs` (WebKit, 393×852).
 
+### Registro sin chips de filtro (10-12, Food 0.19.1 · Studio 4.87.1)
+- Él: «vamos a quitar… lo de top, me falta mi nota, subidas por mí… los grupos y los usuarios… y los hashtags… vamos a dejar lo de todo, casa, bar, calle, súper… y debajo… 4 comidas, media, fotos, mapa… los filtros solo se van a poder elegir desde arriba a la derecha (lo último, mejor nota, peor nota, lo primero)… no necesitamos más filtros por ahora».
+- `Registro`: se fue la fila `.rfo-filtros` y su lógica (los `top`, `sinMi`, `mias`, `grupo`, `persona`, `etiqueta` que quedaran guardados en `rfo_filtros` ya no filtran). Quedan el buscador, el dado, el orden, los tipos y la línea «N comidas · media · Fotos/Mapa».
+- El desplegable del orden ahora lleva `appearance: none` y una flecha propia: en WebKit el del sistema salía blanco y no se leía. Prueba: `pruebas/registro_filtros.mjs`.
+
 ### Seguir tu propio grupo (10-12, Food 0.18.3 · Studio 4.86.3)
 - Él: «los miembros de un grupo también deben poder seguir a ese grupo… a mí ahora no me sale la opción de seguir a mi grupo».
 - `grupo_seguir`: un miembro sigue directo (aceptado), también en los privados. `entrar` ya no borra el seguimiento: si lo seguía o lo había pedido, queda aceptado.

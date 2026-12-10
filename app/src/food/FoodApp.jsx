@@ -309,19 +309,16 @@ function Registro({ datos, yo, abrir, abrirIdea }) {
   const [f, setF] = useState(() => { try { return JSON.parse(localStorage.getItem("rfo_filtros") || "null") || {}; } catch (e) { return {}; } });
   const poner = (k, v) => setF(x => { const n = { ...x, [k]: v }; try { localStorage.setItem("rfo_filtros", JSON.stringify(n)); } catch (e) {} return n; });
   const tipo = f.tipo || "todo", orden = f.orden || "nuevo";
-  const etiquetas = useMemo(() => { const m = {}; datos.comidas.forEach(c => (c.etiquetas || []).forEach(t => { m[t] = (m[t] || 0) + 1; })); return Object.keys(m).sort((a, b) => m[b] - m[a]); }, [datos.comidas]);
-  const personas = useMemo(() => [...new Set(datos.comidas.map(c => c.usuario_id))].map(id => datos.usuarios[id]).filter(Boolean), [datos]);
   const texto = (f.q || "").trim().toLowerCase();
   let lista = datos.comidas.filter(c =>
-    (tipo === "todo" || c.tipo === tipo) && (!f.grupo || c.grupo_id === f.grupo) && (!f.persona || c.usuario_id === f.persona) && (!f.etiqueta || (c.etiquetas || []).includes(f.etiqueta))
-    && (!f.top || esTop(c.nota_media)) && (!f.sinMi || (c.me_toca && !c.mia)) && (!f.mias || c.usuario_id === yo.id)
+    (tipo === "todo" || c.tipo === tipo)
     && (!texto || (c.plato + " " + (c.sitio ? c.sitio.nombre + " " + (c.sitio.ciudad || "") : "") + " " + (c.etiquetas || []).join(" ")).toLowerCase().includes(texto)));
   const n = (c) => c.nota_media == null ? -1 : c.nota_media;
   lista = [...lista].sort(orden === "mejor" ? (a, b) => n(b) - n(a) : orden === "peor" ? (a, b) => (a.nota_media == null ? 99 : a.nota_media) - (b.nota_media == null ? 99 : b.nota_media)
     : orden === "viejo" ? (a, b) => (a.fecha + a.creado < b.fecha + b.creado ? -1 : 1) : (a, b) => (a.fecha + a.creado < b.fecha + b.creado ? 1 : -1));
   const conNota = lista.filter(c => c.nota_media != null);
   const media = conNota.length ? conNota.reduce((s, c) => s + c.nota_media, 0) / conNota.length : null;
-  const algo = f.grupo || f.persona || f.etiqueta || f.top || f.sinMi || f.mias || texto || tipo !== "todo";
+  const algo = texto || tipo !== "todo";
   return <>
     <div style={{ display: "flex", gap: 8 }}>
       <div style={{ position: "relative", flex: 1 }}><span style={{ position: "absolute", left: 11, top: 13, color: "var(--text-3)" }}><Ic n="buscar" tam={18} /></span>
@@ -329,18 +326,17 @@ function Registro({ datos, yo, abrir, abrirIdea }) {
       {/* (4.79.0) él: «entre busca plato… y el filtro de lo último… un dado… el dado dorado… al pulsarlo salga… qué comemos hoy» */}
       <button type="button" onClick={() => setRuleta(true)} aria-label="¿Qué comemos hoy?" title="¿Qué comemos hoy?" style={{ flex: "none", width: 46, height: 46, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
         background: "linear-gradient(145deg, rgba(250,204,21,.22), rgba(250,204,21,.08))", border: "1px solid rgba(250,204,21,.55)", color: "#FACC15", boxShadow: "0 0 18px rgba(250,204,21,.18)" }}><Ic n="dado" tam={24} grueso={2.2} /></button>
-      <select value={orden} onChange={e => poner("orden", e.target.value)} aria-label="Orden" style={{ ...estiloInput, width: "auto", flex: "none", paddingRight: 8 }}>{ORDENES.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
+      {/* (Food 0.19.1) ahora es el único filtro: con el estilo de la app (con el del sistema salía blanco y sin leerse) */}
+      <span style={{ position: "relative", flex: "none", display: "flex" }}>
+        <select value={orden} onChange={e => poner("orden", e.target.value)} aria-label="Orden" style={{ ...estiloInput, width: "auto", WebkitAppearance: "none", MozAppearance: "none", appearance: "none", paddingRight: 30, fontWeight: 700 }}>{ORDENES.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
+        <span style={{ position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", color: "var(--text-3)", display: "flex" }}><Ic n="abajo" tam={16} /></span>
+      </span>
     </div>
     {/* (Food 0.15.0) con «Súper» son 5: sin iconos, para que quepan los nombres enteros en el móvil */}
     <Seg opciones={[{ id: "todo", nombre: "Todo" }, ...TIPOS.map(t => ({ id: t.id, nombre: t.corto || t.nombre }))]} valor={tipo} onCambio={(x) => poner("tipo", x)} />
-    <div className="rfo-filtros">
-      <Chip on={!!f.top} color="#FACC15" icono="trofeo" onClick={() => poner("top", !f.top)}>TOP</Chip>
-      <Chip on={!!f.sinMi} onClick={() => poner("sinMi", !f.sinMi)}>Me falta mi nota</Chip>
-      <Chip on={!!f.mias} onClick={() => poner("mias", !f.mias)}>Subidas por mí</Chip>
-      {datos.grupos.map(g => <Chip key={g.id} on={f.grupo === g.id} color={g.color || ROJO} icono="grupos" onClick={() => poner("grupo", f.grupo === g.id ? "" : g.id)}>{g.nombre}</Chip>)}
-      {personas.length > 1 && personas.map(p => <Chip key={p.id} on={f.persona === p.id} onClick={() => poner("persona", f.persona === p.id ? "" : p.id)}><Avatar u={p} tam={20} />{p.nombre || p.usuario}</Chip>)}
-      {etiquetas.map(t => <Chip key={t} on={f.etiqueta === t} onClick={() => poner("etiqueta", f.etiqueta === t ? "" : t)}>#{t}</Chip>)}
-    </div>
+    {/* (Food 0.19.1) él: «vamos a quitar… lo de top, me falta mi nota, subidas por mí… los grupos y los usuarios… y los
+        hashtags… vamos a dejar lo de todo, casa, bar, calle, súper… los filtros solo se van a poder elegir desde arriba a la
+        derecha (lo último, mejor nota, peor nota, lo primero)». Los filtros viejos guardados en rfo_filtros ya no se aplican. */}
     <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--text-2)" }}>
       <span><b style={{ color: "var(--text)" }}>{lista.length}</b> {lista.length === 1 ? "comida" : "comidas"}</span>
       {media != null && <span>· media <b style={{ color: colorNota(media) }}>{fmtNota(media)}</b></span>}
