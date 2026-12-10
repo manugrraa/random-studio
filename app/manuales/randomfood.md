@@ -97,6 +97,14 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - Servidor, análisis de Fable (C1): `cuentaGoogle` ahora exige que el token sea de nuestro cliente (`tokeninfo`, aud/azp = `GOOGLE_CLIENT_ID`). Antes valía el token de cualquier web con «Entrar con Google». Copia del anterior en `food.js.bak_c1`.
 - El análisis completo de Fable 5.2 (cliente, servidor y mercado) está en `E:/A RdeRandom/RandomClon/tmp_analisis/` (fable_cliente.md, fable_servidor.md, fable_mercado.md).
 
+### El color del pelo en todos los peinados (10-12, Food 0.17.3 · Studio 4.85.3)
+- Él: «los pelos no se cambian de color… mi madre se ha puesto un pelo que es negro y se lo quiere poner rubio… debes de hacer que se puedan cambiar todos los pelos de color».
+- Causa: en Open Peeps el «Pelo» (`headContrastColor`) solo pinta los peinados que traen su zona de color aparte. En 32 (long, afro, medium1, bun…) el pelo es negro macizo en el MISMO trazo que los contornos.
+- Arreglo (`avatar.jsx › pintarPelo`, lista `PELO_NEGRO`): encima de la cabeza va una copia de lo negro con un filtro SVG: `feMorphology` encoge 8 (se borran las líneas finas) y agranda 5, y se rellena con el color. Queda el pelo de color con un borde negro de 3. Con el color más oscuro (2c1b18) no se pone capa.
+- Fuera: hatHip (sombrero) e hijab (no son pelo); noHair1/2, turban y bear no tienen pelo que pintar.
+- Trampas: el `<svg>` de DiceBear lleva `fill="none"`, así que los trazos copiados sin `fill` (afro, buns, flatTopLong, shaved1 van dentro de `<g fill="#000">`) necesitan `fill="#000"` en la capa. La zona del filtro tiene que ser grande (x/y -600, 1900): con 800 quedaba una franja negra a la izquierda en los pelos largos.
+- Comprobado en WebKit: los 32 en negro, rubio y morado, y en la app (perfil y editor).
+
 ### Instalar en Android (10-12, Food 0.17.2 · Studio 4.85.2)
 - Él: «en Android, al darle a instalar, sale la ventana… perfecto, pero… luego no aparece en el móvil».
 - Lo que se miró: Chrome (Edge con CDP `Page.getInstallabilityErrors`, `Herramientas/playwright/pruebas/instalable.mjs <url>`) no ve ningún fallo en el manifiesto; el botón solo abre la ventana de Chrome (`aviso.prompt()`), lo demás lo hace Android.

@@ -81,6 +81,31 @@ function montar(svg, largo) {
   return largo ? fuera.replace('viewBox="0 0 704 704"', 'viewBox="0 0 704 ' + LARGO + '"').replace(/(<mask id="viewboxMask">\s*<rect[^>]*?)height="704"/, '$1height="' + LARGO + '"') : fuera;
 }
 export const LARGO = 1030;
+/* (Food 0.17.3) Él: «los pelos no se cambian de color… mi madre se ha puesto un pelo que es negro y se lo quiere poner rubio…
+ * debes de hacer que se puedan cambiar todos los pelos de color». En Open Peeps, el «Pelo» (headContrastColor) solo pinta
+ * los peinados que traen su zona de color aparte (short4, bangs…). En estos 32 el pelo es negro macizo y va en el MISMO
+ * trazo que los contornos, así que no se puede separar a mano. Se pinta encima una capa con el color del pelo hecha con
+ * un filtro: se encoge el negro 8 unidades (desaparecen las líneas finas: contornos, mechones) y se vuelve a agrandar 5,
+ * así el color queda dentro de lo grueso (el pelo) con un borde negro de 3 alrededor. Comprobado en WebKit con los 32
+ * peinados en negro, rubio y morado. Fuera quedan el sombrero (hatHip) y el hiyab (no son pelo) y los que no tienen pelo
+ * que pintar (noHair, turban, bear). Si el color es el más oscuro (2c1b18), no hace falta capa. */
+const PELO_NEGRO = new Set(["short1", "short2", "short3", "short5", "medium1", "medium2", "medium3", "mediumStraight", "mediumBangs", "mediumBangs3", "long", "longBangs",
+  "longCurly", "longAfro", "afro", "bangs2", "bun", "bun2", "buns", "bantuKnots", "cornrows2", "dreads1", "dreads2", "flatTop", "flatTopLong", "pomp", "shaved1", "shaved2", "shaved3",
+  "twists", "twists2", "hatBeanie"]);
+function pintarPelo(svg, head, color) {
+  if (!PELO_NEGRO.has(head) || !/^[0-9a-f]{6}$/i.test(color || "") || color === "2c1b18") return svg;
+  const ini = svg.indexOf('<g transform="matrix(.99789 0 0 1 156 62)">'), fin = svg.indexOf('<g transform="translate(315 248)">');
+  if (ini < 0 || fin < ini) return svg;
+  const cab = svg.slice(ini, fin);
+  // lo negro de la cabeza: con fill="#000" o sin fill (van dentro de un <g fill="#000">; ojo, el <svg> lleva fill="none")
+  const negros = (cab.match(/<path[^>]*\/>/g) || []).filter(x => /fill="#000"/.test(x) || !/ fill="/.test(x)).join("");
+  if (!negros) return svg;
+  const capa = '<defs><filter id="rfoPelo" filterUnits="userSpaceOnUse" x="-600" y="-600" width="1900" height="1900" color-interpolation-filters="sRGB">'
+    + '<feMorphology in="SourceAlpha" operator="erode" radius="8" result="e"/><feMorphology in="e" operator="dilate" radius="5" result="d"/>'
+    + '<feFlood flood-color="#' + color + '"/><feComposite in2="d" operator="in"/></filter></defs><g filter="url(#rfoPelo)" fill="#000">' + negros + '</g>';
+  const ult = cab.lastIndexOf("</g>");
+  return svg.slice(0, ini) + cab.slice(0, ult) + capa + cab.slice(ult) + svg.slice(fin);
+}
 // (los dibujos ya hechos se guardan: el editor pinta decenas de miniaturas en cada toque)
 const CACHE = new Map();
 export function svgAvatar(a, semilla, largo = false) {
@@ -91,7 +116,7 @@ export function svgAvatar(a, semilla, largo = false) {
   if (v.accessories) o.accessories = [v.accessories];
   const k = JSON.stringify(o) + (largo ? "L" : "");
   let r = CACHE.get(k);
-  if (!r) { r = "data:image/svg+xml;utf8," + encodeURIComponent(montar(createAvatar(openPeeps, o).toString(), largo)); if (CACHE.size > 600) CACHE.clear(); CACHE.set(k, r); }
+  if (!r) { r = "data:image/svg+xml;utf8," + encodeURIComponent(montar(pintarPelo(createAvatar(openPeeps, o).toString(), v.head, v.headContrastColor), largo)); if (CACHE.size > 600) CACHE.clear(); CACHE.set(k, r); }
   return r;
 }
 
