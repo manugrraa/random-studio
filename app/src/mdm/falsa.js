@@ -183,6 +183,7 @@ export function instalar() {
           return fin({ grabacion: g, ...(videos ? { videos } : {}) }); }
         case "grabacion_borrar": d.grabaciones = (d.grabaciones || []).filter(x => x.id !== b.id); return fin();
         case "ics_enlace": return { success: true, clave: "falsa" + Math.random().toString(36).slice(2).padEnd(30, "0") };
+        case "osm_buscar": throw fallo("Sin servidor de mapas en el modo de prueba", 503);   // → se busca directo en Overpass
         default: throw fallo("Acción no válida");
       }
     },

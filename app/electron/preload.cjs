@@ -152,6 +152,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   estudioIdeasColaQuitar: (id) => ipcRenderer.invoke("estudio-ideas-cola-quitar", id),
   agendaEntrada: () => ipcRenderer.invoke("agenda-entrada"),                         // (10-12) buzón de la agenda (perfil Manu)
   agendaHechos: (archivos) => ipcRenderer.invoke("agenda-hechos", archivos),
+  mdmIdeasEntrada: () => ipcRenderer.invoke("mdm-ideas-entrada"),                     // (10-12) buzón de las ideas de MDM Studio
+  mdmIdeasHechas: (archivo, resultado) => ipcRenderer.invoke("mdm-ideas-hechas", archivo, resultado),
   checklistsEntrada: () => ipcRenderer.invoke("checklists-entrada"),                 // (30-11) buzón de las checklists
   checklistsHechos: (archivos) => ipcRenderer.invoke("checklists-hechos", archivos),
   checklistsEspejo: (datos) => ipcRenderer.invoke("checklists-espejo", datos),

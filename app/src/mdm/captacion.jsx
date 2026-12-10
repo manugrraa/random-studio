@@ -60,7 +60,19 @@ async function overpass(q) {
   }
   throw new Error(saturado ? "El buscador de mapas está saturado: prueba en un minuto" : "El buscador de mapas no responde ahora. Prueba en un rato o busca por nombre.");
 }
+/* (0.7.1, 10-12, él: «el mapa es un punto fuerte… ¿por qué tarda tanto?») La búsqueda por tipo la hace el servidor: en
+ * España tiene guardados todos los negocios de OpenStreetMap (responde al momento); fuera de España pregunta a Overpass.
+ * Si el servidor no contesta, se prueba como antes, directamente contra Overpass desde aquí. */
 async function buscarTipo(tipo, b) {
+  try {
+    const r = await api("osm_buscar", { tipo: tipo.id, caja: [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(x => +x.toFixed(4)) });
+    return r.lugares || [];
+  } catch (e) {
+    if (e.codigo === 400) throw e;          // «Acerca un poco más el mapa»…
+    return await buscarTipoDirecto(tipo, b);
+  }
+}
+async function buscarTipoDirecto(tipo, b) {
   const caja = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(x => x.toFixed(4)).join(",");
   const q = "[out:json][timeout:25];(" + tipo.q.map(f => "nwr" + f + "[name](" + caja + ");").join("") + ");out center tags 300;";
   const j = await overpass(q);
@@ -162,7 +174,7 @@ function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
   const buscar = async (porNombre) => {
     const m = mapa.current; if (!m) return;
     if (!porNombre && m.getZoom() < 11) { setMsg("Acerca más el mapa (una ciudad o un barrio) para buscar por tipo."); return; }
-    setBuscando(true); setMsg(porNombre ? "" : "Buscando en OpenStreetMap… (a veces tarda medio minuto)"); setElegido(null);
+    setBuscando(true); setMsg(porNombre ? "" : "Buscando…"); setElegido(null);
     try {
       const r = porNombre ? await buscarNombre(texto, m.getBounds()) : await buscarTipo(TIPOS.find(t => t.id === tipo), m.getBounds());
       setResultados(r);
