@@ -97,6 +97,19 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - Servidor, análisis de Fable (C1): `cuentaGoogle` ahora exige que el token sea de nuestro cliente (`tokeninfo`, aud/azp = `GOOGLE_CLIENT_ID`). Antes valía el token de cualquier web con «Entrar con Google». Copia del anterior en `food.js.bak_c1`.
 - El análisis completo de Fable 5.2 (cliente, servidor y mercado) está en `E:/A RdeRandom/RandomClon/tmp_analisis/` (fable_cliente.md, fable_servidor.md, fable_mercado.md).
 
+### Raya de los avatares, fijadas y mantener pulsado (10-12, 4.77.0)
+- Raya en medio del avatar (él: «tienen como una raya en medio… dependiendo del tamaño se ve más o menos»). En el iPhone (WebKit) cada mitad enmascarada del cuerpo se recorta a píxeles enteros y en el eje quedaba una rendija con el fondo. Ahora la mitad en espejo va debajo y pasa 40 unidades del eje; la mitad buena va encima. Si queda rendija, se ve el espejo, que en el eje es el mismo dibujo (`montar` en `avatar.jsx`).
+- Publicaciones fijadas (él: «fijar en la cuadrícula del perfil 3 publicaciones… tuya, personal… y le das a fijar… las puedes reordenar arrastrándolas»).
+  - Columna `food_usuarios.fijadas` (text[], 3 como mucho, en su orden). Va en `limpioUsuario` y en `PUBLICO`.
+  - Acción `fijar { ids }` con la lista entera: sirve para fijar, quitar y ordenar. Solo comidas tuyas y sin archivar.
+  - En la ficha (tuya y publicada): «Fijar en el perfil» / «Quitar del perfil». Con 3 ya fijadas, avisa de que quites una.
+  - En «Publicaciones» van primero, con una chincheta. Con 2 o más, «Ordenar fijadas» abre una lista que se ordena arrastrando (`OrdenarFijadas`).
+- Mantener pulsado una foto (él: «si mantienes pulsado sobre una imagen… se selecciona la imagen… en vez de abrir una vista previa de cómo es la publicación»).
+  - Las imágenes de la app ya no se seleccionan ni ofrecen «Guardar imagen» (`-webkit-touch-callout:none` en `.rfo-app img`).
+  - En la cuadrícula del perfil, mantener pulsado enseña un vistazo de la publicación mientras dejas el dedo, como Instagram (`CeldaRejilla` y `Vistazo`). Al soltar se cierra sin abrir la ficha.
+- «Agitar para deshacer» del iPhone: lo pone el sistema y una web no lo puede quitar. Se desactiva en Ajustes › Accesibilidad › Tocar › Agitar para deshacer.
+- La ficha lleva ahora `key={ficha}` (del análisis de Fable: un «Sí, borrar» se quedaba armado al saltar a otro plato).
+
 ### Plato combinado (10-12, 4.76.0)
 - Él eligió en combinado.html (variantes A-D): «la B, la de la rueda, pero con notas». Una comida con varias comidas dentro (dos bocadillos, un surtido de sushi, un buffet libre).
 - Datos: columna `food_comidas.partes` (jsonb) = `[{ id, titulo, foto }]`, 2 a 12 comidas. `fotos[0]` es la portada; `foto` es el id de una de sus fotos (sin foto propia, usa la portada). Hasta 13 fotos.

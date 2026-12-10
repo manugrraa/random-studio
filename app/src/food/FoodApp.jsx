@@ -26,7 +26,7 @@ import { invitar, llaveAutomatica } from "./instalar";
 import { TarjetaComida, Visor } from "./feed";
 import { Ajustes, BotonesSeguir, ListaSeguidores, EnlacesPerfil, EditorEnlaces, Normas } from "./ajustes";
 import { IconoGrupo, EditorIcono } from "./icono";
-const { useState, useEffect, useMemo, useCallback } = React;
+const { useState, useEffect, useMemo, useCallback, useRef } = React;
 
 const VISTAS = [
   { id: "inicio", nombre: "Inicio", icono: "inicio" },
@@ -48,6 +48,8 @@ html.rfo-html body{margin:0;overscroll-behavior:none;background:#0E0E11}
 .rfo-abajo button.on{color:${ROJO}}
 .rfo-abajo .mas{width:46px;height:34px;border-radius:12px;background:${ROJO};color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(255,77,61,.4)}
 .rfo-abajo .punto{position:absolute;top:2px;left:calc(50% + 6px);min-width:16px;height:16px;border-radius:8px;background:${ROJO};color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.rfo-app img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+.rfo-celda{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .rfo-rejilla{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 @media(min-width:620px){.rfo-rejilla{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .rfo-filtros{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
@@ -162,7 +164,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
         {v.id === "admin" && pendientesAdmin > 0 && <span className="punto">{pendientesAdmin}</span>}
       </button>)}
     </nav>
-    {ficha && <FichaComida id={ficha} yo={yoU} esAdmin={esAdmin} onCerrar={() => setFicha(null)} onCambio={cargar} onPerfil={(id) => { setFicha(null); setPerfilDe(id); }}
+    {ficha && <FichaComida key={ficha} id={ficha} yo={yoU} esAdmin={esAdmin} onYo={(u) => onYo({ ...yo, usuario: u })} onCerrar={() => setFicha(null)} onCambio={cargar} onPerfil={(id) => { setFicha(null); setPerfilDe(id); }}
       onEditar={(c) => { setFicha(null); setSubir({ comida: c }); }} />}
     {mas && <ElegirMas onCerrar={() => setMas(false)} onComida={() => { setMas(false); setSubir({}); }} onIdea={() => { setMas(false); nuevaIdea(null); }} />}
     {idea && <FichaIdea idea={idea} usuarios={datos.usuarios} yo={yoU} esAdmin={esAdmin} grupos={datos.grupos} onCerrar={() => setFichaIdea(null)}
@@ -551,11 +553,17 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
   const top = [...new Map([...subidas, ...hechas].map(c => [c.id, c])).values()].filter(c => !c.a_ciegas && notaSuya(c) != null)
     .sort((a, b) => notaSuya(b) - notaSuya(a)).slice(0, 5);
   const cerrado = !propio && otro && otro.cerrado;
+  // (4.77.0) las fijadas (3 como mucho) van primero en «Publicaciones», en el orden que elija
+  const idsFij = (u && u.fijadas) || [];
+  const fijadasC = idsFij.map(x => subidas.find(c => c.id === x)).filter(Boolean);
+  const subidasOrden = [...fijadasC, ...subidas.filter(c => !idsFij.includes(c.id))];
+  const [ordenar, setOrdenar] = useState(false), [vistazo, setVistazo] = useState(null);
   const bloquear = async (si) => { if (si && !window.confirm("¿Bloquear a " + ((u && (u.nombre || "@" + u.usuario)) || "esta cuenta") + "? No verá lo tuyo, no te seguirá ni te comentará. No se le avisa.")) return; setMenu(false); await api("bloquear", { id, si }).catch(() => {}); setN(x => x + 1); };
   if (!u) return <Vacio texto={otro && otro.error ? "No se pudo abrir este perfil." : "Cargando…"} icono="perfil" />;
-  const rejilla = (cs, borde, alAbrir) => <div className="rfo-rejilla">{cs.map(c => <button key={c.id} type="button" onClick={() => { alAbrir && alAbrir(); abrir(c); }} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0, border: borde || "none" }}>
-    <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} />{(c.a_ciegas || notaSuya(c) != null) && <span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={notaSuya(c)} tam={32} oculta={c.a_ciegas} /></span>}
-    {(c.archivada || c.aprobada === false || (c.moderacion || "ok") !== "ok") && <span style={{ position: "absolute", left: 4, bottom: 4, fontSize: 10.5, fontWeight: 800, padding: "2px 6px", borderRadius: 6, background: "rgba(0,0,0,.7)", color: "#FBBF24" }}>{c.archivada ? "Archivada" : c.aprobada === false ? "Por aprobar" : "En revisión"}</span>}</button>)}</div>;
+  const rejilla = (cs, borde, alAbrir) => <div className="rfo-rejilla">{cs.map(c => <CeldaRejilla key={c.id} onAbrir={() => { alAbrir && alAbrir(); abrir(c); }} onVistazo={(si) => setVistazo(si ? c : null)} style={{ border: borde || "none" }}>
+    <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} />
+    {idsFij.includes(c.id) && fijadasC.includes(c) && <span aria-label="Fijada" style={{ position: "absolute", top: 5, left: 5, width: 24, height: 24, borderRadius: "50%", background: "rgba(0,0,0,.62)", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }}><Ic n="chincheta" tam={14} /></span>}{(c.a_ciegas || notaSuya(c) != null) && <span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={notaSuya(c)} tam={32} oculta={c.a_ciegas} /></span>}
+    {(c.archivada || c.aprobada === false || (c.moderacion || "ok") !== "ok") && <span style={{ position: "absolute", left: 4, bottom: 4, fontSize: 10.5, fontWeight: 800, padding: "2px 6px", borderRadius: 6, background: "rgba(0,0,0,.7)", color: "#FBBF24" }}>{c.archivada ? "Archivada" : c.aprobada === false ? "Por aprobar" : "En revisión"}</span>}</CeldaRejilla>)}</div>;
   const contador = (k, v, fn) => <button type="button" onClick={fn} disabled={!fn} style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "2px 6px", color: "var(--text)", minWidth: 64 }}>
     <b style={{ fontSize: 18, fontWeight: 900, fontVariantNumeric: "tabular-nums" }}>{v}</b><span style={{ fontSize: 12, color: "var(--text-3)" }}>{k}</span></button>;
   const nSeg = otro && !otro.error ? otro.seguidores : null, nSig = otro && !otro.error ? otro.siguiendo : null;
@@ -604,16 +612,86 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
     {/* (4.72.0) Él: «un apartado de publicaciones… la cuadrícula principal, y luego un apartado como cocinado… todos los
         platos hechos por ti, en los que estás etiquetado». Lo archivado va al menú ≡ › Archivo. */}
     <Seg opciones={[{ id: "subidas", nombre: "Publicaciones", icono: "rejilla" }, { id: "hechas", nombre: "Cocinado" + (hechas.length ? " (" + hechas.length + ")" : ""), icono: "olla" }]} valor={parte} onCambio={setParte} />
-    <span style={{ fontSize: 12, color: "var(--text-3)", marginTop: -6 }}>{propio ? "Cada foto lleva tu nota. Dentro de cada plato, la media de todos." : "Cada foto lleva su nota. Dentro de cada plato, la media de todos."}</span>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: -6 }}>
+      <span style={{ flex: 1, fontSize: 12, color: "var(--text-3)", lineHeight: 1.4 }}>{propio ? "Cada foto lleva tu nota. Dentro de cada plato, la media de todos." + (parte === "subidas" && !fijadasC.length && subidas.length ? " Puedes fijar 3 arriba desde su ficha." : "") : "Cada foto lleva su nota. Dentro de cada plato, la media de todos."}</span>
+      {propio && parte === "subidas" && fijadasC.length >= 2 && <Boton peque icono="chincheta" onClick={() => setOrdenar(true)} style={{ flex: "none" }}>Ordenar fijadas</Boton>}
+    </div>
     {parte === "hechas" ? (hechas.length ? rejilla(hechas) : <Vacio icono="olla" texto={propio ? "Cuando alguien suba un plato y diga que lo hiciste tú (o lo subas tú diciendo quién lo hizo), saldrá aquí." : "Aún no hay platos cocinados por esta persona."} />)
-      : subidas.length ? rejilla(subidas) : <Vacio texto={propio ? "Aún no has subido nada." : "Aún no ha subido nada."} />}
+      : subidas.length ? rejilla(subidasOrden) : <Vacio texto={propio ? "Aún no has subido nada." : "Aún no ha subido nada."} />}
     </>}
     {editar && <EditarPerfil u={yo} onCerrar={() => setEditar(false)} onHecho={(nu) => { setEditar(false); onYo(nu); setN(x => x + 1); }} />}
     {ajustes && <Ajustes yo={yo} onCerrar={() => setAjustes(false)} onYo={(nu) => { onYo(nu); setN(x => x + 1); }} onSalir={onSalir}
       onEditar={() => { setAjustes(false); setEditar(true); }} nArchivo={archivadas.length} archivo={rejilla(archivadas, null, () => setAjustes(false))} />}
+    {ordenar && <OrdenarFijadas cs={fijadasC} onCerrar={() => setOrdenar(false)} onHecho={(nu) => { setOrdenar(false); onYo(nu); }} />}
+    {vistazo && <Vistazo c={vistazo} u={datos.usuarios[vistazo.usuario_id] || (vistazo.usuario_id === id ? u : null)} nota={notaSuya(vistazo)} />}
     {denunciar && <Denunciar reportado={id} nombre={u.nombre || "@" + u.usuario} onCerrar={() => setDenunciar(false)} />}
     {lista && <ListaSeguidores id={id} lista={lista} propio={propio} onCerrar={() => setLista(null)} onPerfil={(pid) => { setLista(null); setPerfilDe && setPerfilDe(pid); }} />}
   </>;
+}
+/** (4.77.0) Una foto de la cuadrícula. Él: «si mantienes pulsado sobre una imagen… se selecciona la imagen [para
+ *  descargarla]… en vez de abrir una vista previa de cómo es la publicación». Mantener pulsado ya no selecciona ni ofrece
+ *  descargar (CSS de .rfo-app img): enseña un vistazo de la publicación mientras dejas el dedo, como Instagram. Un toque
+ *  normal la abre. Si el dedo se mueve (desplazar la página), no hay vistazo. */
+function CeldaRejilla({ onAbrir, onVistazo, style, children }) {
+  const r = useRef({ t: null, x: 0, y: 0, largo: false });
+  const fin = () => { clearTimeout(r.current.t); r.current.t = null; if (r.current.largo) onVistazo(false); };
+  return <button type="button" className="rfo-celda"
+    onTouchStart={e => { const p = e.touches[0]; r.current = { x: p.clientX, y: p.clientY, largo: false, t: setTimeout(() => { r.current.largo = true; r.current.t = null; try { navigator.vibrate && navigator.vibrate(12); } catch (er) {} onVistazo(true); }, 420) }; }}
+    onTouchMove={e => { const p = e.touches[0], k = r.current; if (k.t && (Math.abs(p.clientX - k.x) > 10 || Math.abs(p.clientY - k.y) > 10)) { clearTimeout(k.t); k.t = null; } }}
+    onTouchEnd={e => { const largo = r.current.largo; fin(); if (largo) e.preventDefault(); }} onTouchCancel={fin}
+    onContextMenu={e => e.preventDefault()}
+    onClick={() => { if (r.current.largo) { r.current.largo = false; return; } onAbrir(); }}
+    style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0, ...style }}>{children}</button>;
+}
+/** El vistazo: la publicación en grande, sobre el fondo difuminado, mientras se mantiene el dedo. */
+function Vistazo({ c, u, nota }) {
+  return <div style={{ position: "fixed", inset: 0, zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 22, background: "rgba(0,0,0,.45)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", pointerEvents: "none", animation: "rfo-vistazo .16s ease-out" }}>
+    <style>{"@keyframes rfo-vistazo{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}"}</style>
+    <div style={{ width: "100%", maxWidth: 420, borderRadius: 18, overflow: "hidden", background: "var(--card)", border: "1px solid var(--border)", boxShadow: "0 20px 60px rgba(0,0,0,.6)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px" }}>
+        <Avatar u={u} tam={32} /><div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}><Nombre u={u} tam={13.5} />
+          <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{fechaCorta(c.fecha)}{c.sitio ? " · " + c.sitio.nombre : ""}</span></div></div>
+      <div style={{ position: "relative" }}>
+        <Foto foto={c.fotos[0]} style={{ width: "100%", aspectRatio: "4 / 5", maxHeight: "60vh" }} />
+        {(c.a_ciegas || nota != null) && <span style={{ position: "absolute", top: 10, right: 10 }}><BolaNota nota={nota} tam={52} oculta={c.a_ciegas} /></span>}
+        <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "34px 14px 12px", background: "linear-gradient(transparent, rgba(0,0,0,.8))", color: "#fff", fontSize: 18, fontWeight: 900 }}>{c.plato}</div>
+      </div>
+    </div>
+  </div>;
+}
+/** (4.77.0) Ordenar las fijadas arrastrándolas (él: «cuando las fijes, las puedes reordenar arrastrándolas»). */
+function OrdenarFijadas({ cs, onCerrar, onHecho }) {
+  const ALTO = 74;
+  const [orden, setOrden] = useState(cs), [arr, setArr] = useState(null), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const a = useRef(null);
+  const bajar = (e, i) => { e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) {} a.current = { i, y0: e.clientY }; setArr({ i, dy: 0 }); };
+  const mover = (e) => {
+    const k = a.current; if (!k) return;
+    let dy = e.clientY - k.y0;
+    // el intercambio con los índices de AHORA (el actualizador de React se ejecuta después, cuando k.i ya ha cambiado)
+    const cambiar = (x, y) => setOrden(o => { const n = [...o]; [n[x], n[y]] = [n[y], n[x]]; return n; });
+    while (dy > ALTO / 2 && k.i < orden.length - 1) { cambiar(k.i, k.i + 1); k.i++; k.y0 += ALTO; dy -= ALTO; }
+    while (dy < -ALTO / 2 && k.i > 0) { cambiar(k.i, k.i - 1); k.i--; k.y0 -= ALTO; dy += ALTO; }
+    setArr({ i: k.i, dy });
+  };
+  const soltar = () => { a.current = null; setArr(null); };
+  const guardar = async () => { setOcupado(true); setError(""); try { const r = await api("fijar", { ids: orden.map(c => c.id) }); onHecho(r.usuario); } catch (e) { setError(e.message); setOcupado(false); } };
+  return <Ventana titulo="Ordenar fijadas" onCerrar={onCerrar} ancho={440} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Guardando…" : "Guardar el orden"}</Boton></>}>
+    <span style={{ fontSize: 13, color: "var(--text-3)" }}>Arrastra para cambiar el orden. La primera sale arriba a la izquierda.</span>
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {orden.map((c, i) => { const en = arr && arr.i === i;
+        return <div key={c.id} onPointerDown={e => bajar(e, i)} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}
+          style={{ height: ALTO - 8, display: "flex", alignItems: "center", gap: 12, padding: "0 12px 0 8px", borderRadius: 14, background: "var(--card)", border: "1px solid " + (en ? "rgba(255,77,61,.6)" : "var(--border)"),
+            touchAction: "none", userSelect: "none", WebkitUserSelect: "none", cursor: en ? "grabbing" : "grab", position: "relative", zIndex: en ? 2 : 1,
+            transform: en ? "translateY(" + arr.dy + "px) scale(1.03)" : "none", transition: en ? "none" : "transform .15s", boxShadow: en ? "0 10px 30px rgba(0,0,0,.5)" : "none" }}>
+          <b style={{ width: 16, color: "var(--text-3)", textAlign: "center" }}>{i + 1}</b>
+          <Foto foto={c.fotos[0]} peque style={{ width: 52, height: 52, borderRadius: 10, flex: "none", pointerEvents: "none" }} />
+          <span style={{ flex: 1, minWidth: 0, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.plato}</span>
+          <Ic n="agarrar" tam={22} grueso={3.2} color="var(--text-3)" />
+        </div>; })}
+    </div>
+    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
+  </Ventana>;
 }
 function EditarPerfil({ u, onCerrar, onHecho }) {
   const [nombre, setNombre] = useState(u.nombre || ""), [usuario, setUsuario] = useState(u.usuario || ""), [bio, setBio] = useState(u.bio || ""), [avatar, setAvatar] = useState(u.avatar || null), [enlaces, setEnlaces] = useState(u.enlaces || []);

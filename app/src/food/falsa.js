@@ -110,6 +110,9 @@ function resolver(db, yo, accion, b) {
   const gInfo = (ids) => Object.fromEntries([...new Set(ids.filter(Boolean))].map(id => db.grupos.find(g => g.id === id)).filter(Boolean).map(g => [g.id, { id: g.id, nombre: g.nombre, color: g.color, icono: g.icono, visible: g.visible, miembros: miembrosDe(g.id).slice(0, 3) }]));
   switch (accion) {
     case "yo": return { usuario: u, admin: esAdminApp, dueno: yo === "dueno", ajustes: u.ajustes || {} };
+    case "fijar": { const ids = [...new Set(b.ids || [])]; if (ids.length > 3) err("Se pueden fijar 3 como mucho: quita una primero");
+      if (ids.some(x => { const c = db.comidas.find(y => y.id === x); return !c || c.usuario_id !== yo || c.archivada; })) err("Solo puedes fijar publicaciones tuyas (y sin archivar)");
+      u.fijadas = ids; return { usuario: u }; }
     case "perfil_guardar": {
       if (/https?:\/\/|www\./i.test(b.bio || "")) err("En la descripción no se pueden poner enlaces: usa «Enlaces»");
       const en = (b.enlaces || []).slice(0, 6).map(e => ({ tipo: e.tipo, valor: String(e.valor).replace(/^@/, "").trim() }));

@@ -48,7 +48,7 @@ export function HechoPor({ c, us, onPerfil, enFoto, yoId, onCambio }) {
   </div>;
 }
 
-export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onPerfil }) {
+export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onPerfil, onYo }) {
   const [d, setD] = useState(null), [error, setError] = useState(""), [notaAbierta, setNotaAbierta] = useState(false);
   const [foto, setFoto] = useState(0), [texto, setTexto] = useState(""), [enviando, setEnviando] = useState(false), [borrar, setBorrar] = useState(false), [denunciar, setDenunciar] = useState(false);
   const [respondiendo, setResp] = useState(null);   // el comentario al que se responde
@@ -74,6 +74,13 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
     try { const r = await api("comida_borrar", { id: c.id }); borrarFotos(r.fotos); onCambio && onCambio(); onCerrar(); } catch (e) { setError(e.message); }
   };
   const mio = c && c.usuario_id === yo.id;
+  // (4.77.0) Él: «fijar en la cuadrícula del perfil 3 publicaciones… las que tú quieras… tuya, personal… y le das a fijar»
+  const fijadas = (yo && yo.fijadas) || [], fijada = !!c && fijadas.includes(c.id);
+  const fijar = async () => {
+    setError("");
+    if (!fijada && fijadas.length >= 3) return setError("Ya tienes 3 fijadas en el perfil: quita una primero (desde su ficha).");
+    try { const r = await api("fijar", { ids: fijada ? fijadas.filter(x => x !== c.id) : [...fijadas, c.id] }); onYo && onYo(r.usuario); } catch (e) { setError(e.message); }
+  };
   const likeCom = async (m) => {
     const si = !m.megusta;
     setD(x => ({ ...x, comentarios: x.comentarios.map(y => y.id === m.id ? { ...y, megusta: si, likes: (y.likes || 0) + (si ? 1 : -1) } : y) }));
@@ -155,6 +162,7 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <Boton peque onClick={like} style={{ color: c.megusta ? ROJO : undefined }}><Ic n="corazon" tam={16} relleno={c.megusta} color={c.megusta ? ROJO : "currentColor"} />{c.likes == null ? "" : c.likes || ""} Me gusta</Boton>
         {mio && <Boton peque icono="lapiz" onClick={() => onEditar(c)}>Editar</Boton>}
+        {mio && !c.archivada && c.aprobada !== false && (c.moderacion || "ok") === "ok" && <Boton peque icono="chincheta" onClick={fijar} style={{ color: fijada ? ROJO : undefined }}>{fijada ? "Quitar del perfil" : "Fijar en el perfil"}</Boton>}
         {mio && <Boton peque icono="candado" onClick={archivar}>{c.archivada ? "Desarchivar" : "Archivar"}</Boton>}
         {(mio || esAdmin) && (borrar
           ? <><Boton peque tipo="peligro" onClick={quitar}>Sí, borrar</Boton><Boton peque onClick={() => setBorrar(false)}>No</Boton></>

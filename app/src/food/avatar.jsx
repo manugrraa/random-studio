@@ -59,9 +59,14 @@ function montar(svg) {
   const i = svg.indexOf('<g fill-rule="evenodd" clip-rule="evenodd">'), j = svg.indexOf("</g>", i) + 4, fin = svg.lastIndexOf("</g></svg>");
   if (i < 0 || fin < j) return svg;
   const cuerpo = svg.slice(i, j), resto = svg.slice(j, fin);
-  return svg.slice(0, i) + '<defs><mask id="rfoMitad" maskUnits="userSpaceOnUse" x="-1000" y="-1000" width="4000" height="4000"><rect x="-400" y="-400" width="' + (EJE + 403) + '" height="1600" fill="#fff"/></mask></defs>'
+  // (4.77.0) Él: «los avatares tienen como una raya en medio… dependiendo del tamaño se ve más o menos». En el iPhone
+  // (WebKit) cada mitad enmascarada se recorta a píxeles enteros y en el eje quedaba una rendija por la que se veía el
+  // fondo. Ahora la mitad en espejo va DEBAJO y pasa 40 unidades del eje; la mitad buena va encima y tapa ese sobrante.
+  // Si encima queda una rendija, por ella se ve el espejo, que en el eje es el mismo dibujo: ya no hay raya.
+  const mascara = (id, ancho) => '<mask id="' + id + '" maskUnits="userSpaceOnUse" x="-1000" y="-1000" width="4000" height="4000"><rect x="-400" y="-400" width="' + ancho + '" height="1600" fill="#fff"/></mask>';
+  return svg.slice(0, i) + '<defs>' + mascara("rfoMitad", EJE + 402) + mascara("rfoEspejo", EJE + 440) + '</defs>'
     + '<g transform="translate(352 352) scale(' + ESCALA + ') translate(' + (-EJE) + ' ' + (-ALTO) + ')">'
-    + '<g mask="url(#rfoMitad)">' + cuerpo + '</g><g transform="translate(' + (2 * EJE) + ' 0) scale(-1 1)"><g mask="url(#rfoMitad)">' + cuerpo + '</g></g>'
+    + '<g transform="translate(' + (2 * EJE) + ' 0) scale(-1 1)"><g mask="url(#rfoEspejo)">' + cuerpo + '</g></g><g mask="url(#rfoMitad)">' + cuerpo + '</g>'
     + resto + '</g>' + svg.slice(fin);
 }
 // (los dibujos ya hechos se guardan: el editor pinta decenas de miniaturas en cada toque)
