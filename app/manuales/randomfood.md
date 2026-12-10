@@ -474,6 +474,8 @@ Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier 
 - **Editor de avatar.** Pinta decenas de miniaturas en cada toque. `svgAvatar` guarda los dibujos ya hechos (`CACHE`) y las imágenes no llevan `loading="lazy"`, que las hacía parpadear en blanco.
 
 ## Siguientes fases (ideas aceptadas en el plan)
+- **(10-12) LO SIGUIENTE: análisis completo de pruebas** (él: «tienes que intentar hackear de todas las maneras posibles nuestra aplicación… y también un análisis de usabilidad… nombres súper largos, emojis… un convertidor de letras… copia y pega que rompen la interfaz… las de accesibilidad, las de todo… tírate lo que te haga falta… cuando lo acabes me avisas»). Seguridad (servidor `food.js`, permisos, sesiones, fotos, inyecciones, abuso), usabilidad, accesibilidad y textos raros (emojis, letras «bonitas» de convertidores, textos larguísimos, caracteres que rompen la interfaz). Sin prisa; al acabar, avisarle.
+- **(10-12) DESPUÉS del análisis: preparar RandomFood para App Store y Google Play** (él quiere comercializarla; antes de que acabe diciembre).
 - Recetas que mejoran con el tiempo (la nota de cada vez).
 - (10-12) **Cuentas de restaurante** (él: «para la checklist… iniciar sesión como restaurante… sería increíble»). Un restaurante crea su grupo, la gente sube sus platos y cada uno pone su nota y comentarios, como reseñas. Sin empezar; hay que diseñarlo con él antes. Lo que él fijó el 10-12:
   - Suscripción: **9,99 €/mes, IVA incluido**. Los **100 primeros** restaurantes que se apunten: **4,99 €/mes, IVA incluido**.
