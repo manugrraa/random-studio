@@ -97,6 +97,14 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - Servidor, análisis de Fable (C1): `cuentaGoogle` ahora exige que el token sea de nuestro cliente (`tokeninfo`, aud/azp = `GOOGLE_CLIENT_ID`). Antes valía el token de cualquier web con «Entrar con Google». Copia del anterior en `food.js.bak_c1`.
 - El análisis completo de Fable 5.2 (cliente, servidor y mercado) está en `E:/A RdeRandom/RandomClon/tmp_analisis/` (fable_cliente.md, fable_servidor.md, fable_mercado.md).
 
+### Instalar en Android (10-12, Food 0.17.2 · Studio 4.85.2)
+- Él: «en Android, al darle a instalar, sale la ventana… perfecto, pero… luego no aparece en el móvil».
+- Lo que se miró: Chrome (Edge con CDP `Page.getInstallabilityErrors`, `Herramientas/playwright/pruebas/instalable.mjs <url>`) no ve ningún fallo en el manifiesto; el botón solo abre la ventana de Chrome (`aviso.prompt()`), lo demás lo hace Android.
+- Arreglado: `"id": "./food.html"` se resolvía a `manugrraa.github.io/food.html` (fuera de /random-studio/). Ahora `"id": "/random-studio/food.html"` (lo que recomienda Chrome). `food.webmanifest` es un archivo fijo en la raíz del repo, no lo crea publicar.mjs. Al cambiar el id, un RandomFood ya instalado en Android cuenta como otra app.
+- Al aceptar «Instalar», ya no dice «Instalada» al momento: explica que tarda unos segundos, que puede quedar solo entre todas las apps (deslizar hacia arriba) y el permiso de Xiaomi/Redmi/POCO (Chrome › Otros permisos › «Accesos directos en pantalla de inicio»).
+- Ojo: RandomFood, RandomStudio, RandomFit y RandomCash comparten scope `/random-studio/`. No se ha cambiado (el login de Google vuelve a index.html y, con un scope propio, se saldría de la app). Si en un móvil con otra de ellas instalada falla, mirar esto.
+- Sin probar en un Android de verdad: si sigue sin salir, preguntar marca y modelo y si aparece entre todas las apps.
+
 ### Usuario y contraseña, logo en la entrada y «Para ti» que cambia (10-12, Food 0.17.0 · Studio 4.85.0)
 - **Entrar sin Google** (él: «que se puedan registrar con… su nombre de usuario y… una contraseña sin usar Google… habrá gente que le cueste con Google… esas credenciales se le podrán guardar en el móvil»).
   - Pantalla de entrar (`entrada.jsx › ConClave`): «Entrar» / «Crear cuenta», usuario y contraseña (con «Ver»), y debajo «Entrar con Google» y el código de 8 letras.
