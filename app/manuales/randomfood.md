@@ -97,6 +97,18 @@ El amarillo queda solo para TOP: antes un 5 y un 9 se veían iguales.
 - Servidor, análisis de Fable (C1): `cuentaGoogle` ahora exige que el token sea de nuestro cliente (`tokeninfo`, aud/azp = `GOOGLE_CLIENT_ID`). Antes valía el token de cualquier web con «Entrar con Google». Copia del anterior en `food.js.bak_c1`.
 - El análisis completo de Fable 5.2 (cliente, servidor y mercado) está en `E:/A RdeRandom/RandomClon/tmp_analisis/` (fable_cliente.md, fable_servidor.md, fable_mercado.md).
 
+### Logo nuevo e imagen de invitación (10-12, 4.78.0)
+- Logo: una R blanca con cubiertos sobre el degradado rojo de siempre (#FC6449 → #E2291E). Él eligió la **C1**: el palo de la R es un tenedor y la pata, un cuchillo de mango fino («para que se note más que es un cuchillo»).
+- La R va **siempre centrada** (él: «la R céntrala en medio siempre»). Se centra midiendo lo que se ve, píxel a píxel, porque `getBBox` no cuenta el grosor de los trazos y la R salía corrida.
+- Invitación (la imagen al compartir el enlace, `food-og.png`, 1200 × 630): la **3A «neón»**. En el centro van el logo, RandomFood, la frase y «Te invitan a probarla». Alrededor hay bolas de nota con luz, en espejo, y también notas malas «para que haya variedad»: 9,6 · 5,4 · 10 · 3,2 · 8,4 · 6,7.
+- Todo sale de `tools/marca_food.html`, que se pinta con Chrome sin ventana desde `python tools/marca_food.py`. Ese script escribe `food-512/192/180/maskable-512.png`, `food-og.png` y `build/food.png/.ico`.
+  - `?ver=logos` da la hoja de variantes.
+  - `?ver=og&logo=C1&inv=3A` da una invitación.
+  - Las variantes que no eligió (A, B, C, C2, C3, D, invitaciones 1-4, 3B y 3C) siguen en el html.
+  - Bocetos en `RandomStudio\App comida - bocetos\Logo e invitación`.
+- En `food.html` la imagen va con `?v=2`: WhatsApp guarda la vista previa por dirección, y sin ese cambio seguiría enseñando la vieja. Si se vuelve a cambiar la imagen, sube el número en `tools/publicar.mjs`.
+- En el iPhone, el icono de la pantalla de inicio no cambia solo: hay que quitarlo y volver a añadirlo desde Safari.
+
 ### Raya de los avatares, fijadas y mantener pulsado (10-12, 4.77.0)
 - Raya en medio del avatar (él: «tienen como una raya en medio… dependiendo del tamaño se ve más o menos»). En el iPhone (WebKit) cada mitad enmascarada del cuerpo se recorta a píxeles enteros y en el eje quedaba una rendija con el fondo. Ahora la mitad en espejo va debajo y pasa 40 unidades del eje; la mitad buena va encima. Si queda rendija, se ve el espejo, que en el eje es el mismo dibujo (`montar` en `avatar.jsx`).
 - Publicaciones fijadas (él: «fijar en la cuadrícula del perfil 3 publicaciones… tuya, personal… y le das a fijar… las puedes reordenar arrastrándolas»).

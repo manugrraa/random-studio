@@ -56,8 +56,8 @@ for (const [re, por] of [
     + '<meta property="og:type" content="website"><meta property="og:site_name" content="RandomFood"><meta property="og:title" content="RandomFood">'
     + '<meta property="og:description" content="Fotos de lo que comes, notas con tu gente y lo que merece repetirse.">'
     + '<meta property="og:url" content="https://manugrraa.github.io/random-studio/food.html">'
-    + '<meta property="og:image" content="https://manugrraa.github.io/random-studio/food-og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
-    + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://manugrraa.github.io/random-studio/food-og.png">'],
+    + '<meta property="og:image" content="https://manugrraa.github.io/random-studio/food-og.png?v=2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+    + '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://manugrraa.github.io/random-studio/food-og.png?v=2">'],
   [/<link rel="apple-touch-icon" href="[^"]*">/, '<link rel="apple-touch-icon" href="food-180.png">'],
   [/<link rel="icon" type="image\/svg\+xml" href="[^"]*">/, '<link rel="icon" type="image/png" href="food-192.png">'],
 ]) {

@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<!-- Marca de RandomFood (10-12): logo «R con cubiertos» y la imagen de invitación (la que sale al compartir el enlace).
+     Él: «una R con cubiertos, la R en blanco y el fondo del mismo color que ahora… 4 variantes» y «reordena simétricamente
+     los elementos de la [invitación] que ya tenemos y crea otras 3 variantes».
+     Se pinta con Chrome sin ventana (tools/marca_food.py): ?ver=logos | ?ver=icono&logo=A&tam=512 | ?ver=og&logo=A&inv=1 -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; padding: 0; background: #09090B; font-family: Sora, "Segoe UI", sans-serif; color: #fff; }
+  * { box-sizing: border-box; }
+</style></head><body><div id="r"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const ROJO = "#FF4D3D";
+let n = 0;
+const uid = () => "g" + (n++);
+
+// ---------- piezas (en un lienzo de 512; trazo blanco con puntas redondas) ----------
+const L = (d, w) => '<path d="' + d + '" fill="none" stroke="#fff" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"/>';
+const F = (d) => '<path d="' + d + '" fill="#fff"/>';
+
+// tenedor vertical: dientes arriba (y0), cabeza, mango hasta y1. cx = centro.
+function tenedor(cx, y0, y1, ancho = 66, dienteW = 16, mango = 42) {
+  const iz = cx - ancho / 2, de = cx + ancho / 2, base = y0 + 70;
+  let s = "";
+  for (const x of [iz + dienteW / 2, cx, de - dienteW / 2]) s += L("M" + x + "," + (y0 + dienteW / 2) + " V" + (base + 4), dienteW);
+  // cabeza: une los dientes y se estrecha hasta el mango
+  s += F("M" + iz + "," + base + " H" + de + " C" + de + "," + (base + 34) + " " + (cx + mango / 2) + "," + (base + 44) + " " + (cx + mango / 2) + "," + (base + 66)
+    + " H" + (cx - mango / 2) + " C" + (cx - mango / 2) + "," + (base + 44) + " " + iz + "," + (base + 34) + " " + iz + "," + base + " Z");
+  s += L("M" + cx + "," + (base + 60) + " V" + (y1 - mango / 2), mango);
+  return s;
+}
+// cuchillo que va de (x0,y0) a la punta (x1,y1): mango redondeado y hoja con el filo curvo hasta la punta.
+// o: mango (grosor), h (media altura de la hoja), corte (parte del largo que es mango), guarda (la pieza entre mango y hoja), hueco
+function cuchillo(x0, y0, x1, y1, grueso = 40, filoLado = 1, o = {}) {
+  const dx = x1 - x0, dy = y1 - y0, largo = Math.hypot(dx, dy), ang = Math.atan2(dy, dx) * 180 / Math.PI;
+  const m = largo * (o.corte || .40), h = o.h || grueso / 2 + 4, s = filoLado, gm = o.mango || grueso, hu = o.hueco || 0, gu = o.guarda !== false;
+  const mango = L("M0,0 H" + (m - 6 - hu), gm);
+  const a0 = m - 4 + hu;
+  const hoja = F("M" + a0 + "," + (-s * h) + " H" + largo + " C" + (largo - 10) + "," + (s * h * .4) + " " + (largo - 50) + "," + (s * h) + " " + (largo - 92) + "," + (s * h)
+    + " H" + a0 + " Z");
+  const guarda = gu ? '<rect x="' + (m - 10) + '" y="' + (-(o.guardaAlto || h + 3)) + '" width="' + (o.guardaAncho || 10) + '" height="' + 2 * (o.guardaAlto || h + 3) + '" rx="4" fill="#fff"/>' : "";
+  return '<g transform="translate(' + x0 + " " + y0 + ") rotate(" + ang + ')">' + mango + guarda + hoja + "</g>";
+}
+
+// R de trazo: palo en x=P, de T (arriba) a B (abajo); panza de radio Rr
+const P = 186, T = 112, B = 402, W = 40, Rr = 70, PANZA = T + 2 * Rr;
+const panza = (x = P) => L("M" + x + "," + T + " H" + (P + 82) + " A" + Rr + "," + Rr + " 0 0 1 " + (P + 82) + "," + PANZA + " H" + P, W);
+const pata = () => L("M" + (P + 76) + "," + PANZA + " L" + (P + 156) + "," + B, W);
+
+// palo de tenedor + panza (lo que comparten A, C y sus variantes)
+const palaR = () => tenedor(P, T - 22, B, 74, 18, W) + L("M" + (P + 64) + "," + T + " H" + (P + 86) + " A" + Rr + "," + Rr + " 0 0 1 " + (P + 86) + "," + PANZA + " H" + P, W);
+const LOGOS = {
+  A: { nombre: "Tenedor", txt: "El palo de la R es un tenedor.",
+    svg: () => tenedor(P, T - 22, B, 74, 18, W) + L("M" + (P + 64) + "," + T + " H" + (P + 86) + " A" + Rr + "," + Rr + " 0 0 1 " + (P + 86) + "," + PANZA + " H" + P, W) + pata() },
+  B: { nombre: "Cuchillo", txt: "La pata de la R es un cuchillo.",
+    svg: () => L("M" + P + "," + B + " V" + T, W) + panza() + cuchillo(P + 70, PANZA, P + 182, B + 22, W, -1) },
+  C: { nombre: "Tenedor y cuchillo", txt: "Palo de tenedor y pata de cuchillo.",
+    svg: () => tenedor(P, T - 22, B, 74, 18, W) + L("M" + (P + 64) + "," + T + " H" + (P + 86) + " A" + Rr + "," + Rr + " 0 0 1 " + (P + 86) + "," + PANZA + " H" + P, W) + cuchillo(P + 70, PANZA, P + 182, B + 22, W, -1) },
+  C1: { nombre: "Mango fino", txt: "La C con el mango del cuchillo fino y la hoja como antes.",
+    svg: () => palaR() + cuchillo(P + 70, PANZA, P + 182, B + 22, W, -1, { mango: 20, h: 24, guardaAlto: 22 }) },
+  C2: { nombre: "Hoja ancha", txt: "Mango fino y una hoja más ancha, sin la pieza del medio.",
+    svg: () => palaR() + cuchillo(P + 70, PANZA, P + 186, B + 26, W, -1, { mango: 20, h: 31, corte: .36, guarda: false, hueco: 3 }) },
+  C3: { nombre: "Mango finísimo", txt: "Mango muy fino con remate y la hoja larga.",
+    svg: () => palaR() + cuchillo(P + 70, PANZA, P + 190, B + 30, W, -1, { mango: 15, h: 27, corte: .33, guardaAlto: 15, guardaAncho: 14 }) },
+  D: { nombre: "Entre cubiertos", txt: "La R en medio, con tenedor y cuchillo a los lados, como en la mesa.",
+    svg: () => {
+      const r = '<g transform="translate(256 262) scale(.74) translate(-266 -257)">' + L("M" + P + "," + B + " V" + T, W * 1.25) + panza() .replace('stroke-width="' + W + '"', 'stroke-width="' + W * 1.25 + '"')
+        + pata().replace('stroke-width="' + W + '"', 'stroke-width="' + W * 1.25 + '"') + "</g>";
+      return tenedor(104, 112, 412, 62, 15, 28) + r + F("M380,402 V112 C412,120 432,160 432,214 C432,258 420,276 406,282 V402 A13,13 0 0 1 380,402 Z");
+    } },
+};
+
+// el logo encajado y centrado (mide lo dibujado y lo reescala)
+function marca(k, tam, { fondo = true, redondo = true, color = null, ocupa = null } = {}) {
+  const id = uid();
+  const bg = fondo ? '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FC6449"/><stop offset="1" stop-color="#E2291E"/></linearGradient></defs>'
+    + '<rect width="512" height="512" rx="' + (redondo ? 112 : 0) + '" fill="url(#' + id + ')"/>' : "";
+  let cuerpo = LOGOS[k].svg();
+  if (color) cuerpo = cuerpo.split("#fff").join(color);
+  return '<svg width="' + tam + '" height="' + tam + '" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">' + bg + '<g class="ajustar" data-k="' + k + '" data-ocupa="' + (ocupa || (fondo ? .62 : .74)) + '">' + cuerpo + "</g></svg>";
+}
+// (10-12) él: «la R céntrala en medio siempre». getBBox no cuenta el grosor de los trazos (las puntas redondas del palo,
+// de los dientes y de la pata quedaban fuera de la cuenta y la R salía corrida): se mide lo que se VE, píxel a píxel.
+const medidas = {};
+function medir(k) {
+  if (medidas[k]) return medidas[k];
+  return medidas[k] = new Promise(ok => {
+    const M = 512, svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + 2 * M + '" height="' + 2 * M + '"><g transform="translate(' + M / 2 + " " + M / 2 + ')">' + LOGOS[k].svg() + "</g></svg>";
+    const im = new Image();
+    im.onload = () => {
+      const c = document.createElement("canvas"); c.width = c.height = 2 * M;
+      const x = c.getContext("2d"); x.drawImage(im, 0, 0);
+      const d = x.getImageData(0, 0, 2 * M, 2 * M).data;
+      let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+      for (let y = 0; y < 2 * M; y++) for (let xx = 0; xx < 2 * M; xx++) if (d[(y * 2 * M + xx) * 4 + 3] > 100) { if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      ok({ x: x0 - M / 2, y: y0 - M / 2, width: x1 - x0 + 1, height: y1 - y0 + 1 });
+    };
+    im.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  });
+}
+async function ajustar() {
+  for (const g of document.querySelectorAll("g.ajustar")) {
+    const b = await medir(g.dataset.k), oc = +g.dataset.ocupa, e = 512 * oc / Math.max(b.width, b.height);
+    g.setAttribute("transform", "translate(256 256) scale(" + e + ") translate(" + (-(b.x + b.width / 2)) + " " + (-(b.y + b.height / 2)) + ")");
+  }
+}
+
+// ---------- invitaciones (1200 × 630) ----------
+const LEMA = "Fotos de lo que comes, notas con tu gente<br>y lo que merece repetirse.";
+const marcaTxt = (t) => '<span style="font-weight:800;letter-spacing:-2px;font-size:' + t + 'px;line-height:1"><span style="color:#fff">Random</span><span style="color:' + ROJO + '">Food</span></span>';
+const chip = (txt, est = "") => '<span style="display:inline-block;padding:10px 26px;border:2.5px solid ' + ROJO + ';color:' + ROJO + ';border-radius:999px;font-size:25px;font-weight:600;' + est + '">' + txt + "</span>";
+const bola = (nota, tam, col) => '<div style="width:' + tam + 'px;height:' + tam + 'px;border-radius:50%;border:' + Math.round(tam * .075) + 'px solid ' + col + ';background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:' + Math.round(tam * .34) + 'px;color:' + col + '">' + nota + "</div>";
+const brillo = (x, y, r, a) => '<div style="position:absolute;left:' + (x - r) + 'px;top:' + (y - r) + 'px;width:' + 2 * r + 'px;height:' + 2 * r + 'px;border-radius:50%;background:radial-gradient(circle, rgba(255,77,61,' + a + ') 0%, rgba(255,77,61,0) 70%)"></div>';
+
+const INV = {
+  1: { nombre: "La de ahora, simétrica", html: (k) => '<div style="position:absolute;inset:0;background:#09090B"></div>' + brillo(600, 190, 330, .22)
+    + '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;text-align:center">'
+    + '<div style="filter:drop-shadow(0 18px 50px rgba(255,77,61,.45))">' + marca(k, 168) + "</div>"
+    + '<div style="margin-top:30px">' + marcaTxt(92) + "</div>"
+    + '<div style="margin-top:18px;font-size:29px;line-height:1.42;color:#D4D4D8;font-weight:400">' + LEMA + "</div>"
+    + '<div style="margin-top:26px">' + chip("Te invitan a probarla") + "</div></div>" },
+  2: { nombre: "Roja entera", html: (k) => '<div style="position:absolute;inset:0;background:linear-gradient(135deg,#FC6449,#E2291E)"></div>'
+    + '<div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 30%, rgba(255,255,255,.16), rgba(255,255,255,0) 55%)"></div>'
+    + '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">'
+    + marca(k, 190, { fondo: false })
+    + '<div style="margin-top:22px;font-weight:800;letter-spacing:-2px;font-size:96px;line-height:1;color:#fff">Random<span style="color:#1A0805">Food</span></div>'
+    + '<div style="margin-top:18px;font-size:29px;line-height:1.42;color:rgba(255,255,255,.92)">' + LEMA + "</div>"
+    + '<div style="margin-top:26px"><span style="display:inline-block;padding:11px 28px;background:#fff;color:#E2291E;border-radius:999px;font-size:25px;font-weight:700">Te invitan a probarla</span></div></div>' },
+  3: { nombre: "Con notas alrededor", html: (k) => {
+      const notas = [["9,4", 118, "#FACC15", 150, 150], ["7,8", 96, "#4ADE80", 96, 430], ["10", 104, "#FACC15", 300, 520],
+        ["8,6", 112, "#4ADE80", 1050, 150], ["6,9", 92, "#FB923C", 1104, 430], ["9,1", 100, "#FACC15", 900, 520]];
+      return '<div style="position:absolute;inset:0;background:#09090B"></div>' + brillo(600, 300, 380, .2)
+        + notas.map(([t, s, c, x, y]) => '<div style="position:absolute;left:' + (x - s / 2) + 'px;top:' + (y - s / 2) + 'px;opacity:.9">' + bola(t, s, c) + "</div>").join("")
+        + '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">'
+        + '<div style="filter:drop-shadow(0 18px 50px rgba(255,77,61,.45))">' + marca(k, 150) + "</div>"
+        + '<div style="margin-top:28px">' + marcaTxt(88) + "</div>"
+        + '<div style="margin-top:18px;font-size:28px;line-height:1.42;color:#D4D4D8">' + LEMA + "</div>"
+        + '<div style="margin-top:24px">' + chip("Te invitan a probarla") + "</div></div>";
+    } },
+  4: { nombre: "Partida en dos", html: (k) => '<div style="position:absolute;inset:0;background:#09090B"></div>'
+    + '<div style="position:absolute;left:0;top:0;bottom:0;width:600px;background:linear-gradient(135deg,#FC6449,#E2291E);display:flex;align-items:center;justify-content:center">'
+    + '<div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 45%, rgba(255,255,255,.18), rgba(255,255,255,0) 60%)"></div>'
+    + '<div style="position:relative">' + marca(k, 330, { fondo: false }) + "</div></div>"
+    + '<div style="position:absolute;left:600px;top:0;bottom:0;right:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 40px">'
+    + '<div style="font-size:26px;font-weight:600;color:#A1A1AA;letter-spacing:4px">TE INVITAN A</div>'
+    + '<div style="margin-top:14px">' + marcaTxt(68) + "</div>"
+    + '<div style="margin-top:20px;font-size:25px;line-height:1.45;color:#D4D4D8">Fotos de lo que comes,<br>notas con tu gente<br>y lo que merece repetirse.</div>'
+    + '<div style="margin-top:26px">' + chip("Probarla gratis") + "</div></div>" },
+};
+
+// ---- (10-12) la 3 con más viveza: él «más épicas las puntuaciones… el rollo minimalista, pero métele más viveza» ----
+const colorNota = (n) => n >= 9 ? "#FACC15" : n >= 8.5 ? "#22C55E" : n >= 7 ? "#4ADE80" : n >= 5 ? "#FB923C" : "#F87171";
+const fmt = (n) => n === 10 ? "10" : n.toFixed(1).replace(".", ",");
+// él (10-12): «pon también malas notas para que haya variedad»: oro, verde, naranja y rojo
+const NOTAS = [[9.6, 132, 165, 150, -9], [5.4, 104, 92, 425, 6], [10, 118, 300, 530, -5], [3.2, 120, 1035, 150, 8], [8.4, 104, 1108, 425, -7], [6.7, 110, 900, 530, 5]];
+const estrella = (x, y, t, c, op = 1) => '<svg style="position:absolute;left:' + (x - t / 2) + 'px;top:' + (y - t / 2) + 'px;opacity:' + op + ';filter:drop-shadow(0 0 8px ' + c + ')" width="' + t + '" height="' + t + '" viewBox="0 0 20 20"><path d="M10 0 C11 7 13 9 20 10 C13 11 11 13 10 20 C9 13 7 11 0 10 C7 9 9 7 10 0Z" fill="' + c + '"/></svg>';
+const centro3 = (k) => '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center">'
+  + '<div style="filter:drop-shadow(0 18px 50px rgba(255,77,61,.5))">' + marca(k, 150) + "</div>"
+  + '<div style="margin-top:28px">' + marcaTxt(88) + "</div>"
+  + '<div style="margin-top:18px;font-size:28px;line-height:1.42;color:#D4D4D8">' + LEMA + "</div>"
+  + '<div style="margin-top:24px">' + chip("Te invitan a probarla") + "</div></div>";
+const pos = (x, y, t, rot, dentro) => '<div style="position:absolute;left:' + (x - t / 2) + 'px;top:' + (y - t / 2) + 'px;width:' + t + 'px;height:' + t + 'px;transform:rotate(' + rot + 'deg)">' + dentro + "</div>";
+// A · neón: las bolas de la app, con su luz
+function bolaNeon(n, t) {
+  const c = colorNota(n), top = n >= 9;
+  return '<div style="width:100%;height:100%;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;'
+    + (top ? "background:linear-gradient(140deg,#FEF3C7,#FACC15 45%,#D97706);color:#2a1a00;" : "background:#0b0b0d;color:" + c + ";")
+    + "border:" + Math.round(t * .06) + "px solid " + c + ";box-shadow:0 0 " + Math.round(t * .3) + "px " + c + "aa,0 0 " + Math.round(t * .8) + "px " + c + "55" + (top ? "" : ",inset 0 0 " + Math.round(t * .25) + "px " + c + "55") + '">'
+    + '<b style="font-size:' + Math.round(t * .36) + 'px;font-weight:800;letter-spacing:-1px">' + fmt(n) + "</b>"
+    + (top ? '<span style="font-size:' + Math.round(t * .15) + 'px;font-weight:800;letter-spacing:1px;margin-top:3px">TOP</span>' : "") + "</div>";
+}
+// B · macizas: todas rellenas de su color, con brillo arriba, doble aro y destellos en las de oro
+function bolaMaciza(n, t) {
+  const c = colorNota(n), top = n >= 9, osc = n >= 9 ? "#B45309" : n >= 8.5 ? "#15803D" : n >= 7 ? "#16A34A" : "#C2410C";
+  return '<div style="position:absolute;inset:-' + Math.round(t * .1) + 'px;border-radius:50%;border:2px solid ' + c + '66"></div>'
+    + '<div style="width:100%;height:100%;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;'
+    + "background:radial-gradient(circle at 35% 28%, #ffffffcc 0%, " + c + " 34%, " + osc + " 100%);color:" + (top ? "#2a1a00" : "#052e16") + ";"
+    + "box-shadow:0 16px 40px rgba(0,0,0,.6),0 0 " + Math.round(t * .5) + "px " + c + '66">'
+    + '<b style="font-size:' + Math.round(t * .38) + 'px;font-weight:800;letter-spacing:-1px">' + fmt(n) + "</b>"
+    + (top ? '<span style="font-size:' + Math.round(t * .14) + 'px;font-weight:800;letter-spacing:1px;margin-top:3px">TOP</span>' : "") + "</div>";
+}
+// C · anillos: como la nota grande de la ficha, el aro se llena hasta la nota y brilla
+function bolaAnillo(n, t) {
+  const c = colorNota(n), r = 42, L2 = 2 * Math.PI * r, f = n / 10;
+  return '<svg width="' + t + '" height="' + t + '" viewBox="0 0 100 100" style="overflow:visible;filter:drop-shadow(0 0 ' + Math.round(t * .1) + 'px ' + c + ')">'
+    + '<circle cx="50" cy="50" r="' + (r + 6) + '" fill="#0b0b0d"/>'
+    + '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="' + c + '33" stroke-width="9"/>'
+    + '<circle cx="50" cy="50" r="' + r + '" fill="none" stroke="' + c + '" stroke-width="9" stroke-linecap="round" stroke-dasharray="' + (L2 * f) + " " + L2 + '" transform="rotate(-90 50 50)"/>'
+    + '<text x="50" y="' + (n >= 9 ? 55 : 61) + '" text-anchor="middle" font-family="Sora" font-weight="800" font-size="' + (n === 10 ? 34 : 30) + '" fill="' + c + '">' + fmt(n) + "</text>"
+    + (n >= 9 ? '<text x="50" y="72" text-anchor="middle" font-family="Sora" font-weight="800" font-size="10" letter-spacing="1" fill="' + c + '">TOP</text>' : "") + "</svg>";
+}
+const fondo3 = (luces) => '<div style="position:absolute;inset:0;background:#09090B"></div>' + (luces ? NOTAS.map(([n, t, x, y]) => brillo2(x, y, t * 1.5, colorNota(n), .16)).join("") : "") + brillo(600, 300, 380, .22);
+const brillo2 = (x, y, r, c, a) => '<div style="position:absolute;left:' + (x - r) + 'px;top:' + (y - r) + 'px;width:' + 2 * r + 'px;height:' + 2 * r + 'px;border-radius:50%;background:radial-gradient(circle, ' + c + Math.round(a * 255).toString(16).padStart(2, "0") + ' 0%, transparent 70%)"></div>';
+const ESTRELLAS = [[248, 92, 26], [52, 300, 16], [400, 470, 18], [952, 92, 26], [1148, 300, 16], [800, 470, 18], [215, 610, 12], [985, 610, 12]];
+INV["3A"] = { nombre: "3A · Neón", html: (k) => fondo3(true) + NOTAS.map(([n, t, x, y, rot]) => pos(x, y, t, rot, bolaNeon(n, t))).join("") + centro3(k) };
+INV["3B"] = { nombre: "3B · Macizas con destellos", html: (k) => fondo3(true) + NOTAS.map(([n, t, x, y, rot]) => pos(x, y, t, rot, bolaMaciza(n, t))).join("")
+  + ESTRELLAS.map(([x, y, t], i) => estrella(x, y, t, i % 3 === 2 ? "#ffffff" : "#FDE68A", .9)).join("") + centro3(k) };
+INV["3C"] = { nombre: "3C · Anillos que se llenan", html: (k) => fondo3(true) + NOTAS.map(([n, t, x, y, rot]) => pos(x, y, t * 1.08, 0, bolaAnillo(n, t * 1.08))).join("")
+  + ESTRELLAS.slice(0, 6).map(([x, y, t]) => estrella(x, y, t * .8, "#ffffff", .55)).join("") + centro3(k) };
+
+// ---------- vistas ----------
+const r = document.getElementById("r"), ver = Q.get("ver") || "logos";
+if (ver === "icono") {
+  const tam = +Q.get("tam") || 512;
+  r.innerHTML = marca(Q.get("logo") || "A", tam, { redondo: Q.get("redondo") !== "0", fondo: Q.get("fondo") !== "0", ocupa: +Q.get("ocupa") || null });
+  document.body.style.background = document.documentElement.style.background = "transparent";
+} else if (ver === "og") {
+  r.innerHTML = '<div style="position:relative;width:1200px;height:630px;overflow:hidden">' + INV[Q.get("inv") || 1].html(Q.get("logo") || "A") + "</div>";
+} else {
+  // hoja de logos: grande, en el iPhone (con su nombre debajo, a 60 px), pequeño (32) y en negativo
+  const ks = (Q.get("logos") || "A,B,C,D").split(",");
+  if (Q.get("titulo")) document.title = Q.get("titulo");
+  r.innerHTML = '<div style="padding:40px 50px;width:1400px">'
+    + '<div style="font-size:34px;font-weight:800;margin-bottom:6px">Logo de RandomFood: R con cubiertos</div>'
+    + '<div style="font-size:20px;color:#A1A1AA;margin-bottom:34px">Grande · en la pantalla del iPhone · muy pequeño · en blanco sobre negro</div>'
+    + ks.map(k => '<div style="display:flex;align-items:center;gap:46px;margin-bottom:38px;padding:26px;border-radius:26px;background:#141417;border:1px solid #27272A">'
+      + '<div style="width:120px"><div style="font-size:64px;font-weight:800;color:' + ROJO + '">' + k + '</div><div style="font-size:21px;font-weight:700">' + LOGOS[k].nombre + '</div><div style="font-size:15px;color:#A1A1AA;margin-top:6px">' + LOGOS[k].txt + "</div></div>"
+      + marca(k, 300)
+      + '<div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:26px 30px;border-radius:22px;background:linear-gradient(160deg,#3B4A6B,#1E2433)">'
+      + '<div style="width:120px;height:120px;border-radius:27px;overflow:hidden">' + marca(k, 120, { redondo: false }) + "</div>"
+      + '<div style="font-size:17px;color:#fff;font-family:\'Segoe UI\'">RandomFood</div></div>'
+      + '<div style="display:flex;flex-direction:column;align-items:center;gap:18px">' + marca(k, 60) + marca(k, 32) + "</div>"
+      + '<div style="width:190px;height:190px;border-radius:40px;background:#09090B;border:1px solid #27272A;display:flex;align-items:center;justify-content:center">' + marca(k, 190, { fondo: false }) + "</div>"
+      + "</div>").join("") + "</div>";
+}
+Promise.all([ajustar(), document.fonts ? document.fonts.ready : 0]).then(() => { document.body.dataset.listo = "1"; });
+</script></body></html>
