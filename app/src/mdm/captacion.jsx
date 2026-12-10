@@ -11,7 +11,7 @@ import React from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { api } from "./api";
-import { AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, Dias, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, Ventana, hace } from "./ui";
+import { useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, Dias, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, Ventana, hace } from "./ui";
 const { useEffect, useMemo, useRef, useState, useCallback } = React;
 
 export const ESTADOS = [
@@ -101,11 +101,12 @@ export function useProspectos() {
   const [lista, setLista] = useState(null), [error, setError] = useState("");
   const cargar = useCallback(() => api("prospectos").then(r => { setLista(r.prospectos); setError(""); }).catch(e => setError(e.message)), []);
   useEffect(() => { cargar(); }, [cargar]);
+  useAlVolver(cargar);
   return { lista, setLista, error, cargar };
 }
 
 export function Captacion({ datos, setDatos, yo, admin, aviso, pc }) {
-  const { lista, setLista, error } = useProspectos();
+  const { lista, setLista, error, cargar } = useProspectos();
   const [modo, setModo] = useState(() => { try { return localStorage.getItem("rmdm_capt_modo") || "mapa"; } catch (e) { return "mapa"; } });
   const [abierto, setAbierto] = useState(null), [nuevo, setNuevo] = useState(null);
   const ponModo = (m) => { setModo(m); try { localStorage.setItem("rmdm_capt_modo", m); } catch (e) {} };
@@ -117,7 +118,7 @@ export function Captacion({ datos, setDatos, yo, admin, aviso, pc }) {
       {[["mapa", "Mapa"], ["tablero", "Tablero"]].map(([id, n]) => <button key={id} onClick={() => ponModo(id)} style={{ flex: 1, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
         background: modo === id ? AMARILLO_SUAVE : "transparent", color: modo === id ? AMARILLO : "var(--text-2)" }}>{n}{id === "tablero" && lista ? " · " + lista.length : ""}</button>)}
     </div>
-    {error && <Aviso tipo="error">{error}</Aviso>}
+    {error && !lista && <ErrorCarga error={error} onReintentar={cargar} />}
     {modo === "mapa" ? <Mapa yo={yo} lista={lista || []} onAbrir={setAbierto} onNuevo={setNuevo} pc={pc} aviso={aviso} setLista={setLista} />
       : <Tablero lista={lista} datos={datos} onAbrir={setAbierto} pc={pc} cuenta={cuenta} />}
     {p && <FichaProspecto p={p} datos={datos} setDatos={setDatos} yo={yo} admin={admin} aviso={aviso} setLista={setLista} onCerrar={() => setAbierto(null)} />}
@@ -203,12 +204,12 @@ function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
 .mdm-mapa .leaflet-control-attribution{background:rgba(9,9,11,.75);color:#a1a1aa;font-size:10px}.mdm-mapa .leaflet-control-attribution a{color:#d4d4d8}
 .mdm-mapa .leaflet-bar a{background:#18181b;color:#e4e4e7;border-color:#27272a}${poner ? ".mdm-mapa .leaflet-container{cursor:crosshair}" : ""}`}</style>
     <div style={{ display: "flex", gap: 6, flexWrap: pc ? "nowrap" : "wrap" }}>
-      <Selector value={tipo} onChange={e => { setTipo(e.target.value); try { localStorage.setItem("rmdm_capt_tipo", e.target.value); } catch (x) {} }} style={{ flex: "1 1 200px", padding: "9px 10px", fontSize: 14.5 }}>
+      <Selector value={tipo} onChange={e => { setTipo(e.target.value); try { localStorage.setItem("rmdm_capt_tipo", e.target.value); } catch (x) {} }} style={{ flex: "1 1 200px", padding: "9px 10px", fontSize: 16 }}>
         {TIPOS.map(t => <option key={t.id} value={t.id}>{t.n}</option>)}</Selector>
       <Boton tipo="amarillo" peque disabled={buscando} onClick={() => buscar(false)} style={{ flex: "none" }}>{buscando ? "Buscando…" : "Buscar aquí"}</Boton>
     </div>
     <form onSubmit={e => { e.preventDefault(); if (texto.trim().length >= 2) buscar(true); }} style={{ display: "flex", gap: 6 }}>
-      <Entrada value={texto} onChange={e => setTexto(e.target.value)} placeholder="O por nombre: Trasierra Motor, Jaén" style={{ padding: "9px 11px", fontSize: 15 }} />
+      <Entrada value={texto} onChange={e => setTexto(e.target.value)} placeholder="O por nombre: Trasierra Motor, Jaén" style={{ padding: "9px 11px", fontSize: 16 }} />
       <Boton peque type="submit" disabled={buscando || texto.trim().length < 2}>Buscar</Boton>
     </form>
     <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
@@ -307,7 +308,7 @@ function Hoja({ titulo, sub, color = AMARILLO, onCerrar, children }) {
       <span style={{ color }}><Ic n="pin" /></span>
       <div style={{ flex: 1, minWidth: 0 }}><b style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{titulo}</b>
         {sub && <span style={{ fontSize: 12, color: "var(--text-3)" }}>{sub}</span>}</div>
-      <button type="button" onClick={onCerrar} aria-label="Cerrar" style={{ padding: 6, color: "var(--text-3)", background: "none", border: "none", cursor: "pointer" }}><Ic n="x" tam={18} /></button>
+      <button type="button" onClick={onCerrar} aria-label="Cerrar" style={{ padding: 11, margin: -5, color: "var(--text-3)", background: "none", border: "none", cursor: "pointer" }}><Ic n="x" tam={18} /></button>
     </div>{children}</div>;
 }
 function FiltroChip({ on, c = AMARILLO, onClick, children }) {
@@ -335,7 +336,7 @@ function Tablero({ lista, datos, onAbrir, pc, cuenta }) {
     {!pc && <div style={{ marginTop: 7 }}><EstadoChip id={x.estado} /></div>}
   </Tarjeta>;
   if (!lista.length) return <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14, lineHeight: 1.5 }}>Aún no hay negocios en captación. Búscalos en el mapa y guárdalos con su estado, o añádelos a mano.</div></Tarjeta>;
-  const buscador = <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre o ciudad" style={{ padding: "9px 11px", fontSize: 15 }} />;
+  const buscador = <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre o ciudad" style={{ padding: "9px 11px", fontSize: 16 }} />;
   if (pc) return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{buscador}
     <div style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 8, alignItems: "flex-start" }}>
       {ESTADOS.map(e => { const xs = lista.filter(x => x.estado === e.id && filtra(x)).sort(orden);
@@ -445,7 +446,12 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
         <Grupo etiqueta="Días de subida"><Dias dias={cliente.dias} onCambio={v => setCliente({ ...cliente, dias: v })} tam={34} /></Grupo>
         <div style={{ display: "flex", gap: 8 }}>
           <Boton peque tipo="amarillo" disabled={ocupado} onClick={async () => { setOcupado(true); setError("");
-            try { const r = await api("prospecto_cliente", { id: p.id, nicho: cliente.nicho, dias_subida: cliente.dias }); setLista(r.prospectos); setDatos({ ...datos, negocios: r.negocios }); aviso(p.nombre + " ya es cliente de MDM"); onCerrar(); }
+            try {
+              // (0.8.3) primero se guarda lo escrito en la ficha (teléfono, contacto…): el cliente se crea con ello
+              const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "web", "proximo_fecha", "proximo_paso", "notas"];
+              const d = { id: p.id, nota_cambio: nota }; for (const k of campos) d[k] = f[k] == null ? "" : f[k];
+              await api("prospecto_guardar", d);
+              const r = await api("prospecto_cliente", { id: p.id, nicho: cliente.nicho, dias_subida: cliente.dias }); setLista(r.prospectos); setDatos({ ...datos, negocios: r.negocios }); aviso(p.nombre + " ya es cliente de MDM"); onCerrar(); }
             catch (e) { setError(e.message); } setOcupado(false); }}>Crear cliente</Boton>
           <Boton peque tipo="nada" onClick={() => setCliente(null)}>Cancelar</Boton></div>
       </div>}

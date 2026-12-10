@@ -5,8 +5,8 @@
  *  - Tareas: la checklist del equipo, para alguien o para todos, con negocio y fecha si hace falta. En Inicio salen
  *    las tuyas pendientes. */
 import React from "react";
-import { api, subirAudio, urlAudio } from "./api";
-import { AMARILLO, Aviso, Boton, Campo, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { api, retranscribir, subirAudio, urlAudio } from "./api";
+import { veNegocio, useAlVolver, ErrorCarga, ENLACE_TXT, AMARILLO, Aviso, Boton, Campo, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 import { Chip, Pestanas, fechaCorta, iso } from "./contenido";
 
 const { useState, useEffect, useCallback, useRef } = React;
@@ -21,6 +21,7 @@ export function useTareas() {
   const [lista, setLista] = useState(null), [error, setError] = useState("");
   const cargar = useCallback(() => api("tareas").then(r => { setLista(r.tareas); setError(""); }).catch(e => setError(e.message)), []);
   useEffect(() => { cargar(); }, [cargar]);
+  useAlVolver(cargar);
   const pon = (t) => setLista(x => (x || []).some(y => y.id === t.id) ? x.map(y => y.id === t.id ? t : y) : [...(x || []), t]);
   const quita = (id) => setLista(x => (x || []).filter(y => y.id !== id));
   return { lista, error, cargar, pon, quita };
@@ -35,8 +36,9 @@ function FilaTarea({ t, datos, yo, onAbrir, onMarcar }) {
     t.fecha ? (vencida(t) ? "venció el " : "") + fechaCorta(t.fecha) : null, t.hecha && t.hecha_por ? "hecha por " + (t.hecha_por === yo.id ? "ti" : nombreDe(datos, t.hecha_por)) : null].filter(Boolean).join(" · ");
   return <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 11px", borderRadius: 11, background: "rgba(255,255,255,.03)", border: "1px solid var(--border)", opacity: t.hecha ? .6 : 1 }}>
     <button aria-label={t.hecha ? "Marcar como pendiente" : "Marcar como hecha"} onClick={() => onMarcar(t)}
-      style={{ width: 26, height: 26, flexShrink: 0, borderRadius: "50%", border: "2px solid " + (t.hecha ? VERDE : "var(--text-3)"), background: t.hecha ? VERDE : "transparent", display: "grid", placeItems: "center", cursor: "pointer", padding: 0 }}>
-      {t.hecha && <Ic n="check" tam={15} color="#06120a" grueso={3} />}</button>
+      style={{ width: 40, height: 40, margin: -7, flexShrink: 0, background: "none", border: "none", display: "grid", placeItems: "center", cursor: "pointer", padding: 0 }}>
+      <span style={{ width: 26, height: 26, boxSizing: "border-box", borderRadius: "50%", border: "2px solid " + (t.hecha ? VERDE : "var(--text-3)"), background: t.hecha ? VERDE : "transparent", display: "grid", placeItems: "center" }}>
+      {t.hecha && <Ic n="check" tam={15} color="#06120a" grueso={3} />}</span></button>
     <button onClick={() => onAbrir(t)} style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
       <div style={{ fontWeight: 700, fontSize: 14.5, textDecoration: t.hecha ? "line-through" : "none", lineHeight: 1.3 }}>{t.titulo}</div>
       <div style={{ fontSize: 12, color: vencida(t) ? ROJO : "var(--text-3)", marginTop: 2 }}>{meta}</div></button>
@@ -55,7 +57,7 @@ export function Tareas({ datos, yo, admin, aviso, vista, tareas }) {
   const [filtro, setFiltro] = useState(() => guardadoLS("rmdm_tareas_filtro", "mias"));
   const [nueva, setNueva] = useState(""), [para, setPara] = useState([]), [abierta, setAbierta] = useState(null), [ocupado, setOcupado] = useState(false);
   const ponFiltro = (f) => { setFiltro(f); guardaLS("rmdm_tareas_filtro", f); };
-  if (!tareas.lista) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{tareas.error || "Cargando…"}</div>;
+  if (!tareas.lista) return <ErrorCarga error={tareas.error} onReintentar={tareas.cargar} />;
   const deVista = tareas.lista.filter(t => vista === "general" || vista === "mio" ? true : t.negocio === vista);
   const lista = deVista.filter(t => filtro === "hechas" ? t.hecha : !t.hecha && (filtro === "todas" || esMia(t, yo))).sort(ordenTareas);
   const anadir = async () => {
@@ -70,12 +72,12 @@ export function Tareas({ datos, yo, admin, aviso, vista, tareas }) {
     <Titulo>Tareas</Titulo>
     <Tarjeta pad={12}>
       <div style={{ display: "flex", gap: 8 }}>
-        <Entrada value={nueva} onChange={e => setNueva(e.target.value)} onKeyDown={e => { if (e.key === "Enter") anadir(); }} placeholder="Apunta una tarea" style={{ flex: 1, padding: "9px 11px", fontSize: 15 }} />
+        <Entrada value={nueva} onChange={e => setNueva(e.target.value)} onKeyDown={e => { if (e.key === "Enter") anadir(); }} placeholder="Apunta una tarea" style={{ flex: 1, padding: "9px 11px", fontSize: 16 }} />
         <Boton tipo="amarillo" icono="mas" disabled={ocupado || nueva.trim().length < 2} onClick={anadir}>Añadir</Boton></div>
       <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 9, alignItems: "center" }}>
         <span style={{ fontSize: 12, color: "var(--text-3)", marginRight: 2 }}>Para</span>
         <Chip on={!para.length} onClick={() => setPara([])}>Todos</Chip>
-        {datos.equipo.filter(u => u.estado === "activo").map(u => <Chip key={u.id} on={para.includes(u.id)} onClick={() => setPara(p => p.includes(u.id) ? p.filter(x => x !== u.id) : [...p, u.id])}>{u.id === yo.id ? "Yo" : u.nombre}</Chip>)}
+        {datos.equipo.filter(u => u.estado === "activo" && veNegocio(u, vista !== "general" && vista !== "mio" && datos.negocios.find(n => n.id === vista))).map(u => <Chip key={u.id} on={para.includes(u.id)} onClick={() => setPara(p => p.includes(u.id) ? p.filter(x => x !== u.id) : [...p, u.id])}>{u.id === yo.id ? "Yo" : u.nombre}</Chip>)}
       </div>
     </Tarjeta>
     <Pestanas valor={filtro} onCambio={ponFiltro} ops={[["mias", "Mías"], ["todas", "Todas"], ["hechas", "Hechas"]]} />
@@ -105,7 +107,7 @@ function FichaTarea({ t, datos, yo, admin, aviso, tareas, onCerrar }) {
       <Grupo etiqueta="Para">
         <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
           <Chip on={!f.para.length} onClick={() => setF({ ...f, para: [] })}>Todos</Chip>
-          {datos.equipo.filter(u => u.estado === "activo").map(u => <Chip key={u.id} on={f.para.includes(u.id)} onClick={() => setF({ ...f, para: f.para.includes(u.id) ? f.para.filter(x => x !== u.id) : [...f.para, u.id] })}>{u.id === yo.id ? "Yo" : u.nombre}</Chip>)}</div>
+          {datos.equipo.filter(u => u.estado === "activo" && (veNegocio(u, f.negocio && datos.negocios.find(n => n.id === f.negocio)) || f.para.includes(u.id))).map(u => <Chip key={u.id} on={f.para.includes(u.id)} onClick={() => setF({ ...f, para: f.para.includes(u.id) ? f.para.filter(x => x !== u.id) : [...f.para, u.id] })}>{u.id === yo.id ? "Yo" : u.nombre}</Chip>)}</div>
       </Grupo>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10 }}>
         <Campo etiqueta="Negocio"><Selector value={f.negocio} onChange={e => setF({ ...f, negocio: e.target.value })}><option value="">Ninguno</option>{datos.negocios.map(n => <option key={n.id} value={n.id}>{n.nombre}</option>)}</Selector></Campo>
@@ -127,7 +129,7 @@ export function TareasInicio({ datos, yo, aviso, tareas, setSec }) {
   return <Tarjeta>
     <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
       <div style={{ fontWeight: 800, fontSize: 15.5 }}>Tus tareas{mias.length ? " · " + mias.length : ""}</div>
-      <button onClick={() => setSec("tareas")} style={{ background: "none", border: "none", color: AMARILLO, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>{mias.length ? "Ver todas" : "Apuntar una"}</button></div>
+      <button onClick={() => setSec("tareas")} style={ENLACE_TXT}>{mias.length ? "Ver todas" : "Apuntar una"}</button></div>
     {!mias.length ? <div style={{ color: "var(--text-3)", fontSize: 13.5 }}>No tienes nada pendiente.</div> :
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {mias.slice(0, 5).map(t => <FilaTarea key={t.id} t={t} datos={datos} yo={yo} onAbrir={() => setSec("tareas")} onMarcar={marcar} />)}</div>}
@@ -139,6 +141,7 @@ export function useReportes() {
   const [lista, setLista] = useState(null), [error, setError] = useState("");
   const cargar = useCallback(() => api("reportes").then(r => { setLista(r.reportes); setError(""); }).catch(e => setError(e.message)), []);
   useEffect(() => { cargar(); }, [cargar]);
+  useAlVolver(cargar);
   const pon = (r) => setLista(x => (x || []).some(y => y.id === r.id) ? x.map(y => y.id === r.id ? r : y) : [r, ...(x || [])]);
   const quita = (id) => setLista(x => (x || []).filter(y => y.id !== id));
   return { lista, error, cargar, pon, quita };
@@ -194,7 +197,7 @@ function useGrabadora() {
 
 export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes }) {
   const [nuevo, setNuevo] = useState(false), [abierto, setAbierto] = useState(null);
-  if (!reportes.lista) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{reportes.error || "Cargando…"}</div>;
+  if (!reportes.lista) return <ErrorCarga error={reportes.error} onReintentar={reportes.cargar} />;
   const lista = reportes.lista.filter(r => vista === "general" ? true : vista === "mio" ? r.autor === yo.id : r.negocio === vista);
   const r = abierto && reportes.lista.find(x => x.id === abierto);
   return <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 820 }}>
@@ -224,26 +227,36 @@ export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes }) {
 
 function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
   const [f, setF] = useState({ negocio: datos.negocios.some(n => n.id === vista) ? vista : "", titulo: "", texto: "" });
-  const [paso, setPaso] = useState(""), [error, setError] = useState("");
+  const [paso, setPaso] = useState(""), [error, setError] = useState(""), [hecho, setHecho] = useState(null);   // hecho: el reporte ya guardado, falta su audio
   const dic = useDictado((t) => setF(x => ({ ...x, texto: (x.texto ? x.texto.replace(/\s+$/, "") + " " : "") + t })));
   const gra = useGrabadora();
   const guardar = async () => {
     if (dic.on) dic.parar();
     setError(""); setPaso("Guardando…");
     try {
-      let r = (await api("reporte_guardar", { negocio: f.negocio || null, titulo: f.titulo, texto: f.texto, con_audio: !!gra.blob })).reporte;
+      let r = hecho || (await api("reporte_guardar", { negocio: f.negocio || null, titulo: f.titulo, texto: f.texto, con_audio: !!gra.blob })).reporte;
       reportes.pon(r);
       if (gra.blob) {
+        setHecho(r);
         setPaso("Subiendo el audio y pasándolo a texto…");
+        // (0.8.3) si el audio no sube, la ventana se queda abierta con la grabación para reintentarlo (antes se perdía)
         try { r = await subirAudio(r.id, gra.blob, gra.seg); reportes.pon(r); }
-        catch (e) { aviso("El reporte se guardó, pero el audio no: " + e.message); }
+        catch (e) { setError("El reporte está guardado, pero el audio no ha subido: " + e.message + ". No cierres: dale a «Reintentar subir el audio»."); setPaso(""); return; }
       }
       aviso("Reporte guardado"); onCerrar();
     } catch (e) { setError(e.message); setPaso(""); }
   };
+  const hayAlgo = gra.estado === "grabando" || !!gra.blob || !!f.texto.trim() || !!f.titulo.trim();
+  const cerrar = () => {
+    if (ocupado) return;
+    if (gra.estado === "grabando") { if (!confirm("Estás grabando. ¿Cerrar y tirar la grabación?")) return; }
+    else if (hecho && gra.blob) { if (!confirm("El audio todavía no ha subido. ¿Cerrar y perderlo?")) return; }
+    else if (hayAlgo && !confirm("¿Cerrar sin guardar? Se pierde lo que has puesto.")) return;
+    onCerrar();
+  };
   const ocupado = !!paso;
-  return <Ventana titulo="Reporte nuevo" onCerrar={() => { if (!ocupado) onCerrar(); }} ancho={580}
-    pie={<Boton tipo="amarillo" disabled={ocupado || gra.estado === "grabando" || (!f.texto.trim() && !gra.blob)} onClick={guardar} style={{ width: "100%" }}>{paso || "Guardar reporte"}</Boton>}>
+  return <Ventana titulo="Reporte nuevo" onCerrar={cerrar} ancho={580}
+    pie={<Boton tipo="amarillo" disabled={ocupado || gra.estado === "grabando" || (!f.texto.trim() && !gra.blob)} onClick={guardar} style={{ width: "100%" }}>{paso || (hecho ? "Reintentar subir el audio" : "Guardar reporte")}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
         <Campo etiqueta="Negocio"><Selector value={f.negocio} onChange={e => setF({ ...f, negocio: e.target.value })}><option value="">General</option>{datos.negocios.map(n => <option key={n.id} value={n.id}>{n.nombre}</option>)}</Selector></Campo>
@@ -280,6 +293,7 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   useEffect(() => { if (r.estado !== "procesando") return; const t = setInterval(reportes.cargar, 8000); return () => clearInterval(t); }, [r.estado]);
   const escuchar = async () => { setCargando(true); try { setUrl(await urlAudio(r.id)); } catch (e) { setError(e.message); } finally { setCargando(false); } };
+  const otraVez = async () => { setOcupado(true); setError(""); try { reportes.pon(await retranscribir(r.id)); } catch (e) { setError(e.message); } finally { setOcupado(false); } };
   const guardar = async () => {
     setOcupado(true); setError("");
     try { const x = await api("reporte_guardar", { id: r.id, titulo: f.titulo, texto: f.texto }); reportes.pon(x.reporte); setEditar(false); }
@@ -305,11 +319,12 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
         {r.texto && <div><div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 6 }}>Lo que escribió</div><div style={caja}>{r.texto}</div></div>}
         {r.audio && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ fontWeight: 800, fontSize: 13.5 }}>Audio{r.audio_seg ? " · " + mmss(r.audio_seg) : ""}</div>
-          {url ? <audio src={url} controls autoPlay style={{ width: "100%" }} /> : <div><Boton peque icono="play" disabled={cargando} onClick={escuchar}>{cargando ? "Cargando…" : "Escuchar"}</Boton></div>}
+          {url ? <audio src={url} controls style={{ width: "100%" }} /> : <div><Boton peque icono="play" disabled={cargando} onClick={escuchar}>{cargando ? "Cargando…" : "Escuchar"}</Boton></div>}
           {r.estado === "procesando" && <div style={{ fontSize: 13, color: AMARILLO }}>Pasando el audio a texto…</div>}
           {r.estado === "fallido" && <Aviso tipo="error">No se pudo transcribir: {r.error || "sin motivo"}</Aviso>}
+          {(mio || admin) && (r.estado === "fallido" || (r.estado !== "procesando" && !r.transcripcion)) && <div><Boton peque icono="micro" disabled={ocupado} onClick={otraVez}>{ocupado ? "Pasándolo a texto…" : "Volver a pasarlo a texto"}</Boton></div>}
           {r.transcripcion && <div>
-            <button onClick={() => setVerTrans(!verTrans)} style={{ background: "none", border: "none", padding: 0, color: AMARILLO, fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>{verTrans ? "Ocultar lo que dijo" : "Ver lo que dijo, palabra por palabra"}</button>
+            <button onClick={() => setVerTrans(!verTrans)} style={ENLACE_TXT}>{verTrans ? "Ocultar lo que dijo" : "Ver lo que dijo, palabra por palabra"}</button>
             {verTrans && <div style={{ ...caja, marginTop: 8, color: "var(--text-2)" }}>{r.transcripcion}</div>}</div>}
         </div>}
       </>}

@@ -9,7 +9,7 @@ import React from "react";
 import { api } from "./api";
 import { YT_BACKEND } from "../datos";
 import { FASES, faseDe, fechaCorta, fechaLarga, iso, deIso, sumar, lunes } from "./contenido";
-import { AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useCallback } = React;
 
 export const ESTADOS_GRAB = [
@@ -25,6 +25,7 @@ export function useGrabaciones() {
   const [lista, setLista] = useState(null), [error, setError] = useState("");
   const cargar = useCallback(() => api("grabaciones").then(r => { setLista(r.grabaciones); setError(""); }).catch(e => setError(e.message)), []);
   useEffect(() => { cargar(); }, [cargar]);
+  useAlVolver(cargar);
   const pon = (g) => setLista(x => (x || []).some(y => y.id === g.id) ? x.map(y => y.id === g.id ? g : y) : [...(x || []), g].sort((a, b) => a.inicio.localeCompare(b.inicio)));
   const quita = (id) => setLista(x => (x || []).filter(y => y.id !== id));
   return { lista, error, cargar, pon, quita };
@@ -37,13 +38,15 @@ export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso }) {
   const [mes, setMes] = useState(() => iso(new Date()).slice(0, 7));
   const [abierta, setAbierta] = useState(null), [nueva, setNueva] = useState(null), [hoja, setHoja] = useState(null), [diaSel, setDiaSel] = useState(null), [pasadas, setPasadas] = useState(false);
   const ponModo = (m) => { setModo(m); try { localStorage.setItem("rmdm_cal_modo", m); } catch (e) {} };
-  if (!grab.lista) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{grab.error || "Cargando…"}</div>;
+  if (!grab.lista) return <ErrorCarga error={grab.error} onReintentar={grab.cargar} />;
   const hoy = iso(new Date());
   const gs = grabacionesDeVista(grab.lista, datos, vista, yo);
   const g = abierta && grab.lista.find(x => x.id === abierta), gh = hoja && grab.lista.find(x => x.id === hoja);
-  const tarjeta = (x) => <TarjetaGrab key={x.id} g={x} datos={datos} onAbrir={() => setAbierta(x.id)} />;
+  // (0.8.3) solo cuentan los vídeos que siguen en el plan (antes «2 vídeos» aunque uno ya se hubiera quitado)
+  const existen = cont && cont.videos ? new Set(cont.videos.map(v => v.id)) : null;
+  const tarjeta = (x) => <TarjetaGrab key={x.id} g={existen ? { ...x, videos: (x.videos || []).filter(id => existen.has(id)) } : x} datos={datos} onAbrir={() => setAbierta(x.id)} />;
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-    <Titulo accion={<Boton peque tipo="amarillo" icono="mas" disabled={!datos.negocios.length} onClick={() => setNueva({ fecha: diaSel || hoy })}>Grabación</Boton>}>Calendario</Titulo>
+    <Titulo accion={<Boton peque tipo="amarillo" icono="mas" disabled={!datos.negocios.length} onClick={() => setNueva({ fecha: (modo === "mes" && diaSel) || hoy })}>Grabación</Boton>}>Calendario</Titulo>
     <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 11, padding: 3 }}>
       {[["agenda", "Agenda"], ["mes", "Mes"]].map(([id, n]) => <button key={id} onClick={() => ponModo(id)} style={{ flex: 1, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
         background: modo === id ? AMARILLO_SUAVE : "transparent", color: modo === id ? AMARILLO : "var(--text-2)" }}>{n}</button>)}
@@ -125,11 +128,18 @@ function Mes({ gs, datos, mes, setMes, hoy, diaSel, setDiaSel, tarjeta, pc, onNu
 function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada, onHoja }) {
   const d0 = new Date(g.inicio);
   const [f, setF] = useState(() => ({ negocio: g.negocio || "", fecha: iso(d0), hIni: hora(g.inicio), hFin: g.fin ? hora(g.fin) : "", quien: g.quien || [], estado: g.estado,
-    lugar: g.lugar || "", videos: g.videos || [], material: g.material || [], notas: g.notas || "" }));
+    lugar: g.lugar || "", videos: (g.videos || []).filter(id => !cont || !cont.videos || cont.videos.some(v => v.id === id)), material: g.material || [], notas: g.notas || "" }));
   const [otro, setOtro] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
   const n = datos.negocios.find(x => x.id === f.negocio);
-  useEffect(() => { if (nueva && n && !f.lugar) pon("lugar", [n.direccion, n.ciudad].filter(Boolean).join(", ")); }, [f.negocio]);
+  // (0.8.3) al cambiar de negocio, la dirección cambia con él si seguía siendo la del anterior (antes se quedaba la del primero)
+  const dirDe = (x) => x ? [x.direccion, x.ciudad].filter(Boolean).join(", ") : "";
+  const negAnt = React.useRef(f.negocio);
+  useEffect(() => {
+    const ant = datos.negocios.find(x => x.id === negAnt.current); negAnt.current = f.negocio;
+    if (n && (!f.lugar || (ant && ant !== n && f.lugar === dirDe(ant)))) pon("lugar", dirDe(n));
+    if (n) setF(x => ({ ...x, quien: x.quien.filter(id => { const u = datos.equipo.find(e => e.id === id); return !u || veNegocio(u, n); }) }));
+  }, [f.negocio]);
   const vids = (cont.videos || []).filter(v => v.negocio === f.negocio && (f.videos.includes(v.id) || FASES.findIndex(x => x.id === v.fase) < 2))
     .sort((a, b) => (a.fecha_subida || "9999").localeCompare(b.fecha_subida || "9999"));
   const tel = String((n && n.telefono) || "").replace(/[^\d+]/g, ""), wa = tel ? (tel.startsWith("+") ? tel.slice(1) : tel.length === 9 ? "34" + tel : tel) : "";
@@ -138,7 +148,10 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
   const guardar = async () => {
     setOcupado(true); setError("");
     try {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(f.fecha || "")) throw new Error("Pon el día de la grabación");
       const inicio = new Date(f.fecha + "T" + (f.hIni || "10:00")), fin = f.hFin ? new Date(f.fecha + "T" + f.hFin) : null;
+      if (isNaN(inicio) || (fin && isNaN(fin))) throw new Error("Esa hora no vale");
+      if (fin && fin <= inicio) throw new Error("La hora de fin tiene que ser después de la de inicio");
       const r = await api("grabacion_guardar", { ...(nueva ? {} : { id: g.id }), negocio: f.negocio, inicio: inicio.toISOString(), fin: fin ? fin.toISOString() : null,
         quien: f.quien, estado: f.estado, lugar: f.lugar, videos: f.videos, material: f.material, notas: f.notas });
       grab.pon(r.grabacion); aviso(nueva ? "Grabación apuntada" : "Guardada");
@@ -160,7 +173,7 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
         <Campo etiqueta="Hasta"><Entrada type="time" value={f.hFin} onChange={e => pon("hFin", e.target.value)} /></Campo>
       </div>
       <Grupo etiqueta="Quién va"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {datos.equipo.filter(u => u.estado === "activo").map(u => { const on = f.quien.includes(u.id), c = u.color || "#A1A1AA";
+        {datos.equipo.filter(u => u.estado === "activo" && (veNegocio(u, datos.negocios.find(n => n.id === f.negocio)) || f.quien.includes(u.id))).map(u => { const on = f.quien.includes(u.id), c = u.color || "#A1A1AA";
           return <button key={u.id} type="button" onClick={() => alterna("quien", u.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 11px 6px 6px", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
             background: on ? c + "26" : "transparent", color: on ? c : "var(--text-2)", border: "1px solid " + (on ? c + "66" : "var(--border)") }}><Inicial nombre={u.nombre} color={c} tam={20} />{u.nombre}</button>; })}</div></Grupo>
       <Grupo etiqueta="Estado"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -206,6 +219,8 @@ function HojaRodaje({ g, datos, cont, grab, aviso, onCerrar }) {
   const n = datos.negocios.find(x => x.id === g.negocio);
   const vids = (g.videos || []).map(id => (cont.videos || []).find(v => v.id === id)).filter(Boolean).sort((a, b) => (a.fecha_subida || "9999").localeCompare(b.fecha_subida || "9999"));
   const terminar = async () => {
+    if (hechos.length < vids.length && !confirm(hechos.length ? "Solo has tachado " + hechos.length + " de " + vids.length + ". ¿Terminar igualmente? Los que no están tachados siguen sin grabar."
+      : "No has tachado ningún vídeo. ¿Terminar la grabación igualmente?")) return;
     setOcupado(true); setError("");
     try { const r = await api("grabacion_guardar", { id: g.id, estado: "hecha", grabados: hechos }); grab.pon(r.grabacion); if (r.videos) cont.ponVideos(r.videos);
       try { localStorage.removeItem(clave); } catch (e) {}

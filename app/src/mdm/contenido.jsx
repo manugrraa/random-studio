@@ -9,7 +9,7 @@
  *  - «Revisado» lo marca solo Manu (el servidor lo rechaza a los demás). */
 import React from "react";
 import { api } from "./api";
-import { AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
 export const FASES = [
@@ -40,6 +40,7 @@ export function useContenido() {
   const cargar = useCallback(() => api("contenido").then(r => { setC({ ideas: r.ideas, videos: r.videos, hoy: r.hoy || iso(new Date()) }); setError(""); })
     .catch(e => setError(e.message)), []);
   useEffect(() => { cargar(); }, [cargar]);
+  useAlVolver(cargar);
   const ponIdea = (i) => setC(x => ({ ...x, ideas: x.ideas.some(y => y.id === i.id) ? x.ideas.map(y => y.id === i.id ? i : y) : [...x.ideas, i] }));
   const quitaIdea = (id) => setC(x => ({ ...x, ideas: x.ideas.filter(y => y.id !== id) }));
   const ponVideo = (v) => setC(x => ({ ...x, videos: x.videos.some(y => y.id === v.id) ? x.videos.map(y => y.id === v.id ? v : y) : [...x.videos, v] }));
@@ -67,13 +68,16 @@ export function vuelta(cont, neg) {
 export function FaseChip({ id, peque }) { const f = faseDe(id);
   return <span style={{ fontSize: peque ? 11 : 12, fontWeight: 800, padding: peque ? "2px 7px" : "3px 9px", borderRadius: 999, background: f.c + "1F", color: f.c, border: "1px solid " + f.c + "55", whiteSpace: "nowrap" }}>{f.n}</span>; }
 export function Chip({ on, c = AMARILLO, onClick, children }) {
-  return <button type="button" onClick={onClick} style={{ flex: "none", padding: "6px 11px", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
+  return <button type="button" onClick={onClick} style={{ flex: "none", padding: "6px 12px", minHeight: 36, boxSizing: "border-box", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
     background: on ? c + "26" : "transparent", color: on ? c : "var(--text-2)", border: "1px solid " + (on ? c + "66" : "var(--border)") }}>{children}</button>;
 }
 export function Pestanas({ valor, onCambio, ops }) {
   return <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 11, padding: 3 }}>
-    {ops.map(([id, n]) => <button key={id} type="button" onClick={() => onCambio(id)} style={{ flex: 1, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
-      background: valor === id ? AMARILLO_SUAVE : "transparent", color: valor === id ? AMARILLO : "var(--text-2)" }}>{n}</button>)}
+    {ops.map(([id, n, num]) => <button key={id} type="button" onClick={() => onCambio(id)} style={{ flex: 1, minWidth: 0, minHeight: 38, borderRadius: 8, padding: "8px 6px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
+      display: "flex", alignItems: "center", justifyContent: "center", gap: 6, whiteSpace: "nowrap",
+      background: valor === id ? AMARILLO_SUAVE : "transparent", color: valor === id ? AMARILLO : "var(--text-2)" }}>{n}
+      {num ? <span style={{ fontSize: 11, fontWeight: 800, minWidth: 18, height: 18, padding: "0 5px", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box",
+        background: valor === id ? AMARILLO : "rgba(255,255,255,.12)", color: valor === id ? "#111" : "var(--text)" }}>{num}</span> : null}</button>)}
   </div>;
 }
 const tarea = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 16, width: "100%", boxSizing: "border-box", fontFamily: "inherit", resize: "vertical" };
@@ -88,7 +92,7 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
   const [confirmarRelleno, setConfirmarRelleno] = useState(false), [quitando, setQuitando] = useState(false);
   const negocios = negociosDeVista(datos, vista);
   const ponModo = (m) => { setModo(m); guardaLS("rmdm_videos_modo", m); };
-  if (!cont.videos) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{cont.error || "Cargando…"}</div>;
+  if (!cont.videos) return <ErrorCarga error={cont.error} onReintentar={cont.cargar} />;
   const ids = new Set(negocios.map(n => n.id));
   const videos = cont.videos.filter(v => ids.has(v.negocio));
   const rellenar = async () => {
@@ -281,9 +285,9 @@ function PorFases({ negocios, videos, cont, pc, onAbrir, multi }) {
 function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) {
   const [negocio, setNegocio] = useState(base.negocio || (datos.negocios[0] || {}).id);
   const [fecha, setFecha] = useState(base.fecha || "");
-  const [cands, setCands] = useState(null), [titulo, setTitulo] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const [cands, setCands] = useState(null), [titulo, setTitulo] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [saltada, setSaltada] = useState(null);
   useEffect(() => { if (!negocio) return; setCands(null);
-    api("siguiente_idea", { negocio, fecha }).then(r => setCands(r.candidatas)).catch(e => setError(e.message)); }, [negocio, fecha]);
+    api("siguiente_idea", { negocio, fecha }).then(r => setCands(r.candidatas || [])).catch(e => { setError(e.message); setCands([]); }); }, [negocio, fecha]);
   const crear = async (idea) => {
     setOcupado(true); setError("");
     try { const r = await api("video_guardar", { negocio, fecha_subida: fecha || null, ...(idea ? { idea } : { titulo }) }); cont.ponVideo(r.video); aviso("Vídeo apuntado"); onCreado(r.video.id); }
@@ -291,7 +295,14 @@ function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) 
     setOcupado(false);
   };
   const saltar = async (idea) => {
-    try { const r = await api("idea_saltar", { negocio, idea }); setDatos({ ...datos, negocios: r.negocios }); setCands(c => c.filter(x => x.idea !== idea)); aviso("Saltada para este negocio en esta vuelta"); }
+    try { const r = await api("idea_saltar", { negocio, idea }); setDatos({ ...datos, negocios: r.negocios }); setCands(c => c.filter(x => x.idea !== idea)); setSaltada(idea); aviso("Saltada para este negocio en esta vuelta"); }
+    catch (e) { aviso(e.message); }
+  };
+  // (0.8.3) «No pega» se puede deshacer (el servidor ya lo admitía con «quitar»)
+  const deshacerSalto = async () => {
+    const idea = saltada; if (!idea) return;
+    try { const r = await api("idea_saltar", { negocio, idea, quitar: true }); setDatos({ ...datos, negocios: r.negocios }); setSaltada(null);
+      const x = await api("siguiente_idea", { negocio, fecha }); setCands(x.candidatas || []); aviso("Vuelve a estar entre las que tocan"); }
     catch (e) { aviso(e.message); }
   };
   const neg = datos.negocios.find(n => n.id === negocio);
@@ -304,6 +315,8 @@ function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) 
       <div>
         <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 4 }}>Las que tocan del carrete</div>
         <div style={{ fontSize: 12.5, color: "var(--text-3)", marginBottom: 8, lineHeight: 1.4 }}>Primero las que {neg ? neg.nombre : "este negocio"} no ha hecho nunca; la misma idea en otro negocio, a 30 días si se puede (y nunca a menos de 3).</div>
+        {saltada && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, fontSize: 13, color: "var(--text-2)" }}>
+          <span style={{ flex: 1 }}>Has saltado «{((cont.ideas || []).find(x => x.id === saltada) || {}).titulo || "una idea"}».</span><Boton peque tipo="nada" onClick={deshacerSalto}>Deshacer</Boton></div>}
         {!cands ? <div style={{ color: "var(--text-3)", fontSize: 13 }}>Buscando…</div> : !cands.length ? <Aviso>No queda ninguna idea válida para ese día. Apunta ideas nuevas en el carrete o escribe el título abajo.</Aviso> :
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {cands.slice(0, 5).map((c, i) => { const idea = (cont.ideas || []).find(x => x.id === c.idea); if (!idea) return null;
@@ -311,7 +324,7 @@ function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 13.5 }}>{idea.titulo}</div>
                   <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 2 }}>{c.usos ? "Hecha " + c.usos + (c.usos === 1 ? " vez" : " veces") : "Nunca hecha aquí"}{c.dist != null ? " · en otro negocio a " + c.dist + " días" : ""}</div></div>
-                <button type="button" title="Para este negocio no pega" onClick={() => saltar(c.idea)} style={{ background: "none", border: "none", color: "var(--text-3)", cursor: "pointer", padding: 6 }}><Ic n="saltar" tam={16} /></button>
+                <Boton peque tipo="nada" title="Para este negocio no pega: se salta en esta vuelta" onClick={() => saltar(c.idea)}>No pega</Boton>
                 <Boton peque tipo={i === 0 ? "amarillo" : "normal"} disabled={ocupado} onClick={() => crear(c.idea)}>Usar</Boton></div>; })}
           </div>}
       </div>
@@ -361,7 +374,9 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
   const fase = async (id) => { const r = await guardar({ fase: id }, false); if (r) aviso(r.titulo + ": " + faseDe(id).n.toLowerCase()); };
   const borrar = async () => { if (!confirm("¿Quitar «" + v.titulo + "» del plan?")) return;
     try { await api("video_borrar", { id: v.id }); cont.quitaVideo(v.id); aviso("Quitado del plan"); onCerrar(); } catch (e) { setError(e.message); } };
-  const abrirCambio = () => { setCambiarIdea([]); api("siguiente_idea", { negocio: v.negocio, fecha: f.fecha_subida || null, excepto: v.id }).then(r => setCambiarIdea(r.candidatas)).catch(e => setError(e.message)); };
+  const [buscandoIdea, setBuscandoIdea] = useState(false);
+  const abrirCambio = () => { setCambiarIdea([]); setBuscandoIdea(true);
+    api("siguiente_idea", { negocio: v.negocio, fecha: f.fecha_subida || null, excepto: v.id }).then(r => setCambiarIdea(r.candidatas || [])).catch(e => { setError(e.message); setCambiarIdea(null); }).finally(() => setBuscandoIdea(false)); };
   return <Ventana titulo={v.titulo} onCerrar={onCerrar} ancho={560}
     pie={<Boton tipo="amarillo" disabled={ocupado} onClick={() => guardar({ titulo: f.titulo, fecha_subida: f.fecha_subida || null, enlace: f.enlace, notas: f.notas })} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -376,11 +391,11 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
           <Boton peque tipo="nada" onClick={abrirCambio}>Cambiar</Boton></div>
         {idea.gancho && <div style={{ fontSize: 13.5, color: "var(--text-2)" }}><b>Gancho:</b> {idea.gancho}</div>}
         {idea.guion && <div style={{ fontSize: 13, color: "var(--text-2)", whiteSpace: "pre-wrap", lineHeight: 1.45 }}>{idea.guion}</div>}
-        {(idea.formato || idea.a_camara) && <div style={{ fontSize: 12, color: "var(--text-3)" }}>{[idea.formato, idea.a_camara && "Alguien a cámara"].filter(Boolean).join(" · ")}</div>}
+        {(idea.formato || idea.a_camara) && <div style={{ fontSize: 12, color: "var(--text-3)" }}>{[idea.formato, idea.a_camara && !/c[aá]mara/i.test(idea.formato || "") && "Alguien a cámara"].filter(Boolean).join(" · ")}</div>}
         {idea.referencia && <a href={/^https?:/.test(idea.referencia) ? idea.referencia : "https://" + idea.referencia} target="_blank" rel="noreferrer" style={{ fontSize: 12.5, color: AMARILLO }}>Ver la referencia</a>}
       </div> : <div><Boton peque icono="idea" onClick={abrirCambio}>Ponerle una idea del carrete</Boton></div>}
       {cambiarIdea && <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {!cambiarIdea.length ? <div style={{ fontSize: 13, color: "var(--text-3)" }}>Buscando…</div> : cambiarIdea.slice(0, 5).map(c => { const i = (cont.ideas || []).find(x => x.id === c.idea); if (!i) return null;
+        {buscandoIdea ? <div style={{ fontSize: 13, color: "var(--text-3)" }}>Buscando…</div> : !cambiarIdea.length ? <Aviso>No queda ninguna idea del carrete que valga para este vídeo. Apunta ideas nuevas en Ideas.</Aviso> : cambiarIdea.slice(0, 5).map(c => { const i = (cont.ideas || []).find(x => x.id === c.idea); if (!i) return null;
           return <button key={c.idea} type="button" onClick={async () => { const r = await guardar({ idea: c.idea, titulo: "" }, false); if (r) { setF(x => ({ ...x, titulo: r.titulo })); setCambiarIdea(null); aviso("Idea cambiada"); } }}
             style={{ display: "flex", alignItems: "center", gap: 8, textAlign: "left", padding: "8px 10px", borderRadius: 10, border: "1px solid var(--border)", background: "transparent", color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
             <span style={{ flex: 1, fontWeight: 700, fontSize: 13.5 }}>{i.titulo}</span><span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{c.usos ? "hecha " + c.usos : "nueva"}</span></button>; })}
@@ -437,7 +452,10 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   const [pest, setPest] = useState(() => guardadoLS("rmdm_ideas_pest", "carrete"));
   const nichosVisibles = admin ? datos.nichos : datos.nichos.filter(n => datos.negocios.some(x => x.nicho === n.id));
   const negVista = datos.negocios.find(n => n.id === vista);
-  const [nicho, setNicho] = useState(() => (negVista && negVista.nicho) || guardadoLS("rmdm_ideas_nicho", (nichosVisibles[0] || {}).id || ""));
+  // (0.8.3) el nicho guardado solo vale si sigue existiendo y lo ves (si no, el primero que ves)
+  const [nicho, setNicho] = useState(() => { const g = (negVista && negVista.nicho) || guardadoLS("rmdm_ideas_nicho", "");
+    return (g === "" && admin) || nichosVisibles.some(n => n.id === g) ? g : (nichosVisibles[0] || {}).id || ""; });
+  useEffect(() => { if (nicho && !nichosVisibles.some(n => n.id === nicho)) setNicho((nichosVisibles[0] || {}).id || ""); }, [datos.nichos]);
   useEffect(() => { if (negVista && negVista.nicho) setNicho(negVista.nicho); }, [vista]);
   const [q, setQ] = useState(""), [abierta, setAbierta] = useState(null), [nueva, setNueva] = useState(false);
   const ponPest = (p) => { setPest(p); guardaLS("rmdm_ideas_pest", p); };
@@ -452,7 +470,7 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   const i = abierta && cont.ideas.find(x => x.id === abierta);
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
     <Titulo accion={<Boton peque tipo="amarillo" icono="mas" onClick={() => setNueva(true)}>Idea</Boton>}>Ideas</Titulo>
-    <Pestanas valor={pest} onCambio={ponPest} ops={[["carrete", "Carrete"], ["revisar", "Por revisar" + (propuestas.length ? " · " + propuestas.length : "")], ["archivo", "Archivo"]]} />
+    <Pestanas valor={pest} onCambio={ponPest} ops={[["carrete", "Carrete"], ["revisar", "Por revisar", propuestas.length], ["archivo", "Archivo"]]} />
     {pest !== "revisar" && nichosVisibles.length > 1 && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
       {nichosVisibles.map(n => <Chip key={n.id} on={nicho === n.id} onClick={() => ponNicho(n.id)}>{n.nombre}</Chip>)}</div>}
     {pest === "carrete" && negsNicho.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8 }}>
@@ -463,7 +481,7 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
           <div style={{ height: 5, borderRadius: 3, background: "rgba(255,255,255,.08)", marginTop: 7, overflow: "hidden" }}><div style={{ height: "100%", width: (vu.total ? vu.hechas / vu.total * 100 : 0) + "%", background: AMARILLO }} /></div>
         </Tarjeta>; })}</div>}
     {pest === "revisar" && <IdeasClaude admin={admin} aviso={aviso} cont={cont} />}
-    <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar ideas" style={{ padding: "9px 11px", fontSize: 15 }} />
+    <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar ideas" style={{ padding: "9px 11px", fontSize: 16 }} />
     {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14, lineHeight: 1.5 }}>{pest === "carrete" ? "No hay ideas en el carrete de este nicho. Apunta la primera con «Idea»." : pest === "revisar" ? "No hay nada por revisar." : "El archivo está vacío."}</div></Tarjeta>}
     <div style={{ display: "grid", gridTemplateColumns: pc ? "repeat(auto-fill, minmax(280px, 1fr))" : "1fr", gap: 8 }}>
       {lista.map(x => { const us = usoDe(x.id);
@@ -475,14 +493,14 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
             {x.origen === "claude" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#A78BFA", border: "1px solid rgba(167,139,250,.4)", borderRadius: 6, padding: "1px 5px" }}>IA</span>}
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8, fontSize: 11.5, color: "var(--text-3)" }}>
-            {x.formato && <span>{x.formato}</span>}{x.a_camara && <span>· a cámara</span>}
+            {x.formato && <span>{x.formato}</span>}{x.a_camara && !/c[aá]mara/i.test(x.formato || "") && <span>{x.formato ? "· " : ""}a cámara</span>}
             {datos.negocios.map(n => { const k = us.filter(v => v.negocio === n.id).length; return k ? <span key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 4 }}>
               <span style={{ width: 7, height: 7, borderRadius: "50%", background: n.color || "#A1A1AA" }} />{n.nombre}{k > 1 ? " ×" + k : ""}</span> : null; })}
             {!us.length && pest === "carrete" && <span style={{ color: VERDE }}>Sin usar</span>}
           </div>
           {pest === "revisar" && <div style={{ display: "flex", gap: 6, marginTop: 10 }} onClick={e => e.stopPropagation()}>
             <Boton peque tipo="amarillo" icono="check" onClick={async () => { try { const r = await api("idea_guardar", { id: x.id, estado: "aprobada" }); cont.ponIdea(r.idea); aviso("Al carrete"); } catch (e) { aviso(e.message); } }}>Aprobar</Boton>
-            <Boton peque tipo="nada" onClick={async () => { try { const r = await api("idea_guardar", { id: x.id, estado: "descartada" }); cont.ponIdea(r.idea); aviso("Descartada"); } catch (e) { aviso(e.message); } }}>Descartar</Boton>
+            <Boton peque tipo="nada" onClick={async () => { try { const r = await api("idea_guardar", { id: x.id, estado: "descartada" }); cont.ponIdea(r.idea); aviso("Descartada: la tienes en Archivo por si acaso"); } catch (e) { aviso(e.message); } }}>Descartar</Boton>
           </div>}
         </Tarjeta>; })}
     </div>
@@ -491,7 +509,7 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   </div>;
 }
 function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerrar }) {
-  const [f, setF] = useState(() => ({ nicho: idea.nicho || "", titulo: idea.titulo || "", gancho: idea.gancho || "", guion: idea.guion || "", formato: idea.formato || "",
+  const [f, setF] = useState(() => ({ nicho: idea.nicho || (!admin && nichos[0] ? nichos[0].id : ""), titulo: idea.titulo || "", gancho: idea.gancho || "", guion: idea.guion || "", formato: idea.formato || "",
     a_camara: !!idea.a_camara, referencia: idea.referencia || "", etiquetas: (idea.etiquetas || []).join(", "), notas: idea.notas || "", estado: idea.estado || "aprobada" }));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
