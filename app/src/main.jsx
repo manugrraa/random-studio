@@ -5,6 +5,8 @@ import { App } from "./Principal";
 import { EditorApp } from "./editor/EditorApp";
 import { ChatApp } from "./chatventana";
 import { CashApp } from "./cash/CashApp";
+import { ManuApp } from "./manu/ManuApp";   // (10-12) el perfil personal «Manu»: calendario de todo, agenda y checklists
+import { iniciarAgendaBuzon } from "./manu/buzon_pc";
 import { FitApp } from "./fit/FitApp";   // (1-12) RandomFit: su gimnasio
 import { EntradaApp } from "./entrada_app";
 import { FitEntrada } from "./fit/entrada";   // (2-12) RandomFit compartido: Manu como siempre; los demás, con su Google   // (1-12) RandomCash y RandomFit, aparte: sin pantalla de perfiles
@@ -81,6 +83,7 @@ const codigoEntrar = q.get("state") === "rs_entrar" ? q.get("code") : null;
 const paginaApp = esFit ? "fit.html" : esCash ? "cash.html" : esFood ? "food.html" : esMdm ? "mdm.html" : null;
 if (codigoEntrar) history.replaceState(null, "", paginaApp && !location.hash && !/\.html$/i.test(location.pathname) ? location.pathname.replace(/[^/]*$/, paginaApp) : location.pathname);
 // vuelta de Google dentro de un perfil (o la renovación silenciosa en un iframe): directo a la app, que recoge el token
+if (import.meta.env.DEV && q.get("diseno") && q.get("manu")) await import("./manu/nube_falsa");
 const vueltaGoogle = !codigoEntrar && (/access_token=|[?&#]code=|error=/.test(location.hash + location.search) || window.self !== window.top);
 // (2-12, 4.38.4) la web publicada se pone al día sola (Safari enseñaba la versión vieja guardada)
 iniciarActualizarWeb({ saltarArranque: !!codigoEntrar || vueltaGoogle });
@@ -153,12 +156,13 @@ function InicioSegunda() {
 function Inicio() {
   const [estado, setEstado] = React.useState(null);     // null = comprobando
   const [perfil, setPerfil] = React.useState("");
+  const [manu, setManu] = React.useState(false);        // (10-12) el perfil «Manu» (con la sesión de Google de un perfil suyo)
   React.useEffect(() => {
     if (window.studioFS) setTimeout(publicarSiToca, 4000);   // el portátil deja su versión publicada para los demás equipos
     comprobarAcceso().then(r => {
       // v3.40.1: las historias siguen en marcha en cualquier perfil (y en esta pantalla): el escritorio publica su estado,
       // recoge órdenes y coge pedidos desde que se abre, con la sesión de RandomHistorias
-      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash && !esFit) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); iniciarChecklists(); iniciarIdeasFondo(); iniciarYtFondo(); iniciarMovilPC(); iniciarConvertirPC(); }
+      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash && !esFit) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); iniciarChecklists(); iniciarAgendaBuzon(); iniciarIdeasFondo(); iniciarYtFondo(); iniciarMovilPC(); iniciarConvertirPC(); }
       const auto = r.auto || (vueltaGoogle && (r.lista || []).find(p => p.activo && p.id === localStorage.getItem("rs_perfil")) || {}).id;
       if (!r.bloqueado && auto && !codigoEntrar) entrarEnPerfil(auto).then(() => { setPerfil(auto); setEstado(r); });
       else setEstado(r);
@@ -167,10 +171,12 @@ function Inicio() {
   // solo en desarrollo (vite): ?editormovil=1 abre el RandomEditor del móvil con un proyecto de prueba servido en local
   if (PruebaMovil && q.get("editormovil")) return <React.Suspense fallback={null}><PruebaMovil/></React.Suspense>;
   // solo en desarrollo (vite): ?diseno=1 abre la app sin cuenta para revisar la interfaz; no existe en la versión publicada
+  if (import.meta.env.DEV && q.get("diseno") && q.get("manu")) return <ManuApp onSalir={() => {}}/>;   // (con src/manu/nube_falsa.js)
   if (import.meta.env.DEV && q.get("diseno")) { if (q.get("perfil") && !esChat) usarPerfilPuesto(q.get("perfil")); return <App/>; }   // (&perfil=<id> para ver un perfil)
   if (estado === null) return null;
   if (estado.bloqueado) return <PantallaBloqueo ip={estado.ip}/>;
   // el aviso de versión nueva también en la pantalla de cuentas (encima de todo)
+  if (manu && !perfil) return <ManuApp onSalir={() => setManu(false)}/>;
   if (!perfil) return <><div style={{ position: "fixed", top: "env(safe-area-inset-top, 0px)", left: 0, right: 0, zIndex: 10000 }}><AvisoActualizacion/></div>
     {esCash && <div style={{ textAlign: "center", padding: "calc(14px + env(safe-area-inset-top, 0px)) 16px 0", fontFamily: "Sora, sans-serif", fontWeight: 800, fontSize: 20 }}>
       <span style={{ color: "#fff" }}>Random</span><span style={{ color: "#22C55E" }}>Cash</span>
@@ -178,7 +184,7 @@ function Inicio() {
     {esFit && <div style={{ textAlign: "center", padding: "calc(14px + env(safe-area-inset-top, 0px)) 16px 0", fontFamily: "Sora, sans-serif", fontWeight: 800, fontSize: 20 }}>
       <span style={{ color: "#fff" }}>Random</span><span style={{ color: "#FF7A1A" }}>Fit</span>
       <div style={{ fontFamily: "Inter, sans-serif", fontWeight: 500, fontSize: 13, color: "var(--text-2)", marginTop: 6 }}>Entra con tu cuenta del Studio para abrir tu gimnasio</div></div>}
-    <PantallaPerfiles onElegir={setPerfil} codigo={codigoEntrar} inicial={estado}/></>;
+    <PantallaPerfiles onElegir={setPerfil} codigo={codigoEntrar} inicial={estado} onManu={esCash || esFit ? null : (base) => entrarEnPerfil(base).then(() => setManu(true))}/></>;
   return esCash ? <CashApp/> : esFit ? <FitApp/> : <App/>;
 }
 
