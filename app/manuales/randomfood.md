@@ -524,7 +524,7 @@ Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier 
 
 ## Siguientes fases (ideas aceptadas en el plan)
 - ~~(10-12) Análisis completo de pruebas~~: **hecho en la 0.19.0 (Studio 4.87.0)**. Informe en `manuales/pruebas-randomfood.md`; lo que quedó pendiente está en su apartado «Pendiente».
-- **(10-12) LO SIGUIENTE: preparar RandomFood para App Store y Google Play** (sin empezar) (él quiere comercializarla; antes de que acabe diciembre).
+- **(10-12) EN MARCHA: RandomFood en App Store y Google Play.** Tutorial para él en `manuales/publicar-en-tiendas.md` (cuentas a nombre de «Random Verso»; recomendado: cuenta personal ahora y empresa más adelante, dominio propio para el `assetlinks.json` de Android, Capacitor + Codemagic para iPhone desde Windows, 12 probadores × 14 días en Google). Lo técnico lo hago yo cuando él tenga las cuentas.
 - Recetas que mejoran con el tiempo (la nota de cada vez).
 - (10-12) **Cuentas de restaurante** (él: «para la checklist… iniciar sesión como restaurante… sería increíble»). Un restaurante crea su grupo, la gente sube sus platos y cada uno pone su nota y comentarios, como reseñas. Sin empezar; hay que diseñarlo con él antes. Lo que él fijó el 10-12:
   - Suscripción: **9,99 €/mes, IVA incluido**. Los **100 primeros** restaurantes que se apunten: **4,99 €/mes, IVA incluido**.
