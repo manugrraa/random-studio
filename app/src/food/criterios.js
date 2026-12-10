@@ -8,13 +8,18 @@ export const CRITERIOS = [
   { id: "punto", nombre: "Punto", peso: 1.5, ayuda: "Cocción y temperatura: ni pasado ni crudo, ni frío" },
   { id: "presentacion", nombre: "Presentación", peso: 1, ayuda: "Cómo entra por los ojos" },
   { id: "cantidad", nombre: "Cantidad", peso: 1, ayuda: "¿Te has quedado con hambre o te ha sobrado?" },
-  { id: "precio", nombre: "Calidad-precio", peso: 1.5, tipos: ["bar", "calle"], ayuda: "¿Vale lo que cuesta?" },
+  { id: "precio", nombre: "Calidad-precio", peso: 1.5, tipos: ["bar", "calle", "super"], ayuda: "¿Vale lo que cuesta?" },
 ];
 export const TIPOS = [
   { id: "casa", nombre: "Casa", largo: "Hecha en casa" },
   { id: "bar", nombre: "Bar o restaurante", corto: "Bar", largo: "Bar o restaurante" },
   { id: "calle", nombre: "Calle", largo: "Calle o para llevar" },
+  // (Food 0.15.0) Él: «te la has comido en casa, pero la has comprado en un supermercado, como Mercadona… podrás
+  // seleccionar el supermercado de donde la hayas comprado». El sitio es el súper (la cadena o la tienda concreta).
+  { id: "super", nombre: "Supermercado", corto: "Súper", largo: "Comprada en el súper" },
 ];
+/** Las cadenas de súper más comunes en España: un toque y listo (si no está, se escribe o se busca). */
+export const SUPERS = ["Mercadona", "Lidl", "Carrefour", "Dia", "Aldi", "Alcampo", "Eroski", "Consum", "El Corte Inglés", "Ahorramás", "Covirán", "Spar"];
 export const tipoDe = (id) => TIPOS.find(t => t.id === id) || TIPOS[0];
 export const criteriosDe = (tipo) => CRITERIOS.filter(c => !c.tipos || c.tipos.includes(tipo));
 export const REPETIR = [

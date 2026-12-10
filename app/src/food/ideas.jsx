@@ -16,7 +16,7 @@ import { BuscarSitio } from "./subir";
 const { useState, useRef, useMemo } = React;
 
 const AMARILLO = "#FACC15";
-const verbo = (tipo) => tipo === "casa" ? "Cocinar idea" : "Ir a probarla";
+const verbo = (tipo) => tipo === "casa" ? "Cocinar idea" : tipo === "super" ? "Comprarla" : "Ir a probarla";
 
 /** Texto con los enlaces que se pueden tocar (y los saltos de línea). */
 export function TextoConEnlaces({ texto, style }) {
@@ -85,7 +85,7 @@ export function FichaIdea({ idea, usuarios, yo, esAdmin, grupos, onCerrar, onEdi
   return <Ventana titulo="Idea" onCerrar={onCerrar} ancho={560}
     pie={hecha
       ? <Boton tipo="rojo" icono="der" onClick={() => onVerComida(i.comida_id)} style={{ flex: 1 }}>Ver cómo quedó</Boton>
-      : <Boton tipo="rojo" icono={i.tipo === "casa" ? "olla" : "pin"} onClick={() => onCocinar(i)} style={{ flex: 1 }}>{verbo(i.tipo)}</Boton>}>
+      : <Boton tipo="rojo" icono={i.tipo === "casa" ? "olla" : i.tipo === "super" ? "super" : "pin"} onClick={() => onCocinar(i)} style={{ flex: 1 }}>{verbo(i.tipo)}</Boton>}>
     {i.fotos && i.fotos.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <Foto foto={i.fotos[foto] || i.fotos[0]} style={{ width: "100%", maxHeight: "52vh", objectFit: "contain", borderRadius: 14, background: "#000" }} />
       {i.fotos.length > 1 && <div style={{ display: "flex", gap: 6 }}>{i.fotos.map((f, k) => <button key={f.id} type="button" onClick={() => setFoto(k)} style={{ width: 54, height: 54, padding: 0, borderRadius: 10, overflow: "hidden", border: "2px solid " + (k === foto ? ROJO : "transparent") }}>
@@ -177,7 +177,7 @@ export function EditarIdea({ idea, grupos, grupoInicial, onCerrar, onHecho }) {
     <input ref={input} type="file" accept="image/*" multiple style={{ display: "none" }} onChange={e => elegir(e.target.files)} />
     <Campo etiqueta="¿Qué es?"><Entrada value={titulo} maxLength={80} placeholder="Lasaña de berenjena, el ramen de…" onChange={e => setTitulo(e.target.value)} /></Campo>
     <Campo etiqueta="Para…">
-      <Seg opciones={[{ id: "casa", nombre: "Cocinar", icono: "casa" }, { id: "bar", nombre: "Bar", icono: "bar" }, { id: "calle", nombre: "Calle", icono: "calle" }]} valor={tipo} onCambio={setTipo} />
+      <Seg opciones={[{ id: "casa", nombre: "Cocinar", icono: "casa" }, { id: "bar", nombre: "Bar", icono: "bar" }, { id: "calle", nombre: "Calle", icono: "calle" }, { id: "super", nombre: "Súper", icono: "super" }]} valor={tipo} onCambio={setTipo} />
     </Campo>
     {tipo !== "casa" && <Campo etiqueta="Sitio (opcional)"><BuscarSitio valor={sitio} onCambio={setSitio} tipo={tipo} /></Campo>}
     <Campo etiqueta="Descripción y enlaces">

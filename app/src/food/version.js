@@ -6,6 +6,7 @@
  * siendo la del Studio, que es quien lo publica. Cada vez que se publique algo de RandomFood, se suma aquí y en el
  * historial (la más nueva arriba). `studio` = la versión del Studio con la que salió. */
 export const HISTORIAL = [
+  { v: "0.15.0", studio: "4.83.0", fecha: "10-12", que: "Tipo «Súper» (comprada en el supermercado, con las cadenas y los súper de tu alrededor) y al subir, «Mi perfil» marcado y los grupos con su color y su foto" },
   { v: "0.14.0", studio: "4.82.0", fecha: "10-12", que: "Estilo nuevo «Mezcla»: barra de abajo flotante con la pestaña iluminada entera, botones en pastilla, pestañas de cristal y ventanas opacas" },
   { v: "0.13.1", studio: "4.81.0", fecha: "10-12", que: "Fotos de grupo en armonía (hasta 4 caras, la fila de atrás por encima y sin cortes)" },
   { v: "0.13.0", studio: "4.80.0", fecha: "10-12", que: "Páginas de etiquetas, «Ya lo has visto todo», enlace con la foto del plato, zoom en las fotos, desglose de la nota y avisos a pantalla completa" },

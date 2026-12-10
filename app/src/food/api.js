@@ -122,8 +122,10 @@ export async function buscarSitios(texto, cerca) {
       ciudad: a.city || a.town || a.village || a.municipality || "", lat: +x.lat, lon: +x.lon, osm: (x.osm_type || "").charAt(0) + x.osm_id };
   }).filter(x => x.nombre);
 }
-export async function sitiosCerca(lat, lon) {
-  const q = `[out:json][timeout:15];nwr(around:150,${lat},${lon})[amenity~"^(restaurant|bar|cafe|fast_food|pub|ice_cream|food_court)$"][name];out center 25;`;
+export async function sitiosCerca(lat, lon, tipo) {
+  // (Food 0.15.0) con «super», las tiendas de comida (súper, ultramarinos, fruterías…) en un radio algo mayor
+  const q = tipo === "super" ? `[out:json][timeout:15];nwr(around:400,${lat},${lon})[shop~"^(supermarket|convenience|greengrocer|butcher|bakery|deli|frozen_food)$"][name];out center 25;`
+    : `[out:json][timeout:15];nwr(around:150,${lat},${lon})[amenity~"^(restaurant|bar|cafe|fast_food|pub|ice_cream|food_court)$"][name];out center 25;`;
   const r = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" }, signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error("No se pudieron buscar sitios cerca");
   const j = await r.json();
