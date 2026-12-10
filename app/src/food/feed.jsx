@@ -5,6 +5,7 @@
  *  que se pueda pasar, con el fondo difuminado y más oscuro… «hecho por @manu» con la @ que se pueda tocar… si es de un
  *  grupo, arriba el nombre y el icono del grupo y debajo «subido por @manu»… la insignia de verificado en las @, una vez». */
 import React from "react";
+import { createPortal } from "react-dom";
 import { BotonGuardar, compartirComida, Aviso } from "./guardados";
 import { api, enlaceMapa, urlFoto } from "./api";
 import { colorNota, criteriosDe, desacuerdo, esTop, fmtNota, fotosVista, partesDe, repetirDe, tipoDe } from "./criterios";
@@ -110,7 +111,7 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
       {/* (4.79.0) compartir por enlace (WhatsApp, Instagram, TikTok…) y guardar, como en Instagram */}
       <button type="button" onClick={() => compartirComida(c, setCopiado, us && us[c.usuario_id])} aria-label="Compartir" style={{ padding: 8, display: "flex", color: "var(--text)" }}><Ic n="enviar" tam={24} /></button>
       <BotonGuardar c={c} tam={24} />
-      <button type="button" onClick={onAbrir} aria-label="Abrir la ficha" style={{ padding: 8, display: "flex", color: "var(--text)" }}><Ic n="der" tam={24} /></button>
+      {/* (Food 0.16.0) Él: «la flecha que está al lado del botón de guardar, la quitaría»: la ficha se abre tocando la descripción */}
       {copiado && <Aviso texto={copiado} onFin={() => setCopiado("")} />}
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", paddingRight: 6 }}>
         {c.puntuadores.slice(0, 5).map(p => { const n = c.notas.find(x => x.usuario_id === p), ya = c.han_puntuado.includes(p);
@@ -126,7 +127,10 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
         {!c.a_ciegas && desacuerdo(c.notas) && <span style={{ fontSize: 12.5, fontWeight: 800, color: "#FBBF24" }}>¡No estáis de acuerdo!</span>}
         {r1 && <span style={{ fontSize: 11, fontWeight: 900, padding: "2px 7px", borderRadius: 6, border: "1.5px solid " + r1.color, color: r1.color, textTransform: "uppercase" }}>{r1.nombre}</span>}
       </div>
-      {c.texto && <div style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--text-2)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}><Arroba u={u} onPerfil={onPerfil} tam={13.5} color="var(--text)" /> <TextoConTags texto={c.texto} /></div>}
+      {/* (Food 0.16.0) Él: «si se pulsa la descripción, que se abra la pantalla completa». El @ y los #hashtags siguen yendo a lo suyo. */}
+      {c.texto && <div role="button" tabIndex={0} onClick={e => { const t = e.target.closest("button,a,[role=button]"); if (!t || t === e.currentTarget) onAbrir(); }} onKeyDown={e => { if (e.key === "Enter") onAbrir(); }} style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--text-2)", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", cursor: "pointer" }}><Arroba u={u} onPerfil={onPerfil} tam={13.5} color="var(--text)" /> <TextoConTags texto={c.texto} /></div>}
+      {/* sin descripción, una línea para abrirla igual (ya no está la flecha) */}
+      {!c.texto && <button type="button" onClick={onAbrir} style={{ alignSelf: "flex-start", fontSize: 13, color: "var(--text-3)", padding: "2px 0", textAlign: "left" }}>Ver la publicación completa</button>}
       <LineaEtiquetas tags={c.etiquetas} tam={13} />
       {c.comentarios_cerrados ? <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Comentarios desactivados</span>
         : !coms && <button type="button" onClick={() => setComs(true)} style={{ fontSize: 13, color: "var(--text-3)", padding: "2px 0", textAlign: "left" }}>{c.comentarios ? (c.comentarios === 1 ? "Ver el comentario" : "Ver los " + c.comentarios + " comentarios") : "Añade un comentario…"}</button>}
@@ -281,7 +285,8 @@ export function Visor({ fotos, inicio = 0, titulo, onCerrar }) {
   useEffect(() => { const el = ref.current; if (el) el.scrollLeft = inicio * el.clientWidth; }, []);
   useEffect(() => { const t = (e) => { if (e.key === "Escape") onCerrar(); }; window.addEventListener("keydown", t); return () => window.removeEventListener("keydown", t); }, []);
   const f = fotos[k] || fotos[0];
-  return <div role="dialog" aria-label={titulo || "Foto"} className="rf-fondo-ventana" style={{ position: "fixed", inset: 0, zIndex: 1200, background: "#000", overflow: "hidden", touchAction: zoom ? "none" : "pan-x" }}
+  // (Food 0.16.0) al body: dentro de la tarjeta, un padre con transform/filtro encierra el «fixed» y la X se quedaba fuera de la pantalla
+  return createPortal(<div role="dialog" aria-label={titulo || "Foto"} className="rf-fondo-ventana" style={{ position: "fixed", inset: 0, zIndex: 1200, background: "#000", overflow: "hidden", touchAction: zoom ? "none" : "pan-x" }}
     onTouchStart={e => { y0.current = zoom || e.touches.length > 1 ? null : e.touches[0].clientY; }} onTouchMove={e => { if (y0.current != null && !zoom && e.touches.length === 1) setDy(Math.max(0, e.touches[0].clientY - y0.current)); }}
     onTouchEnd={() => { if (dy > 110) onCerrar(); else setDy(0); y0.current = null; }}>
     {f && <img src={f.vista || urlFoto(f.id, true)} alt="" aria-hidden style={{ position: "absolute", inset: -40, width: "calc(100% + 80px)", height: "calc(100% + 80px)", objectFit: "cover", filter: "blur(28px) brightness(.38) saturate(1.2)", transform: "scale(1.1)" }} />}
@@ -291,12 +296,12 @@ export function Visor({ fotos, inicio = 0, titulo, onCerrar }) {
       {fotos.map((x, i) => <div key={i + ":" + x.id} onClick={(e) => { if (e.target === e.currentTarget && !zoom) onCerrar(); }} style={{ flex: "0 0 100%", height: "100%", scrollSnapAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", padding: "env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)", boxSizing: "border-box" }}>
         <ZoomFoto src={x.vista || urlFoto(x.id)} alt={titulo || ""} onZoom={i === k ? setZoom : undefined} onFondo={onCerrar} /></div>)}
     </div>
-    {/* (4.74.0) Él: «para salirte es poco intuitivo… debería haber arriba a la izquierda una X para salir de la imagen». */}
-    <button type="button" onClick={onCerrar} onTouchStart={e => e.stopPropagation()} aria-label="Cerrar" style={{ position: "absolute", zIndex: 2, top: "calc(10px + env(safe-area-inset-top,0px))", left: "calc(12px + env(safe-area-inset-left,0px))", width: 46, height: 46, borderRadius: "50%", background: "rgba(24,24,27,.78)", border: "1px solid rgba(255,255,255,.28)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", boxShadow: "0 4px 16px rgba(0,0,0,.45)" }}><Ic n="x" tam={24} grueso={2.6} /></button>
-    {fotos.length > 1 && <span style={{ position: "absolute", zIndex: 2, top: "calc(20px + env(safe-area-inset-top,0px))", right: "calc(14px + env(safe-area-inset-right,0px))", padding: "5px 11px", borderRadius: 999, background: "rgba(24,24,27,.78)", color: "#fff", fontSize: 13, fontWeight: 800, fontVariantNumeric: "tabular-nums", pointerEvents: "none" }}>{k + 1} / {fotos.length}</span>}
+    {/* (4.74.0) X para salir. (Food 0.16.0) Él: «en la esquina superior derecha pon una X… la gente suele ser diestra… el pulgar». Blanca, para que se vea. */}
+    <button type="button" onClick={onCerrar} onTouchStart={e => e.stopPropagation()} aria-label="Cerrar" style={{ position: "absolute", zIndex: 2, top: "calc(10px + env(safe-area-inset-top,0px))", right: "calc(12px + env(safe-area-inset-right,0px))", width: 48, height: 48, borderRadius: "50%", background: "#fff", border: "none", color: "#0A0A0C", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 16px rgba(0,0,0,.5)" }}><Ic n="x" tam={24} grueso={2.8} /></button>
+    {fotos.length > 1 && <span style={{ position: "absolute", zIndex: 2, top: "calc(20px + env(safe-area-inset-top,0px))", left: "calc(14px + env(safe-area-inset-left,0px))", padding: "5px 11px", borderRadius: 999, background: "rgba(24,24,27,.78)", color: "#fff", fontSize: 13, fontWeight: 800, fontVariantNumeric: "tabular-nums", pointerEvents: "none" }}>{k + 1} / {fotos.length}</span>}
     {fotos.length > 1 && <div style={{ position: "absolute", bottom: "calc(20px + env(safe-area-inset-bottom,0px))", left: 0, right: 0, display: "flex", justifyContent: "center", gap: 6, pointerEvents: "none" }}>
       {fotos.map((x, i) => <span key={i} style={{ width: 7, height: 7, borderRadius: "50%", background: i === k ? "#fff" : "rgba(255,255,255,.4)" }} />)}</div>}
-  </div>;
+  </div>, document.body);
 }
 
 /** Al tocar la bola de la nota: mi nota con su desglose y mi comentario, y la de los demás (si no es a ciegas). */

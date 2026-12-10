@@ -107,7 +107,7 @@ export function BuscarSitio({ valor, onCambio, tipo }) {
   const t = useRef(null);
   useEffect(() => {
     clearTimeout(t.current);
-    if (texto.trim().length < 3) { setRes([]); return; }
+    if (tipo === "super" || texto.trim().length < 3) { setRes([]); return; }
     t.current = setTimeout(async () => {
       setEstado("Buscando…");
       try { const r = await buscarSitios(texto.trim(), cerca); setRes(r); setEstado(r.length ? "" : "No sale nada: escríbelo tal cual y usa «Poner este nombre»."); }
@@ -122,7 +122,7 @@ export function BuscarSitio({ valor, onCambio, tipo }) {
     setEstado("Mirando dónde estás…");
     navigator.geolocation.getCurrentPosition(async (p) => {
       const c = { lat: p.coords.latitude, lon: p.coords.longitude }; setCerca(c);
-      try { const r = await sitiosCerca(c.lat, c.lon, tipo); setRes(r); setEstado(r.length ? (tipo === "super" ? "Súper cerca de ti:" : "Sitios a tu alrededor:") : tipo === "super" ? "No hay súper apuntados en el mapa a tu lado: elige la cadena o escríbelo." : "No hay bares ni restaurantes apuntados en el mapa a tu lado: búscalo por su nombre."); }
+      try { const r = await sitiosCerca(c.lat, c.lon); setRes(r); setEstado(r.length ? "Sitios a tu alrededor:" : "No hay bares ni restaurantes apuntados en el mapa a tu lado: búscalo por su nombre."); }
       catch (e) { setEstado(e.message); }
     }, (e) => setEstado(e.code === 1 ? "Sin permiso para saber dónde estás (actívalo en los ajustes del navegador)" : "No se pudo saber dónde estás"), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   };
@@ -132,13 +132,20 @@ export function BuscarSitio({ valor, onCambio, tipo }) {
       {(valor.direccion || valor.ciudad) && <div style={{ fontSize: 12.5, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[valor.direccion, valor.ciudad].filter(Boolean).join(" · ")}</div>}</div>
     <Boton peque onClick={() => onCambio(null)}>Cambiar</Boton>
   </div>;
+  // (Food 0.16.0) Él: «no quiero poner la ubicación… da igual de qué Mercadona sea… simplemente el supermercado».
+  // En súper solo se elige la cadena (o se escribe), sin buscar en el mapa ni «Estoy aquí».
+  if (tipo === "super") return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div className="rfo-filtros" style={{ flexWrap: "wrap" }}>{SUPERS.map(n => <Chip key={n} icono="super" onClick={() => elegirSitio({ nombre: n })}>{n}</Chip>)}</div>
+    <div style={{ display: "flex", gap: 8 }}>
+      <Entrada value={texto} placeholder="Otro súper (escríbelo)" maxLength={60} onChange={e => setTexto(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && texto.trim()) { e.preventDefault(); elegirSitio({ nombre: texto.trim() }); } }} />
+      <Boton peque disabled={!texto.trim()} onClick={() => elegirSitio({ nombre: texto.trim() })} style={{ flex: "none" }}>Poner</Boton>
+    </div>
+  </div>;
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
     <div style={{ display: "flex", gap: 8 }}>
-      <Entrada value={texto} placeholder={tipo === "casa" ? "Casa de… (o búscalo)" : tipo === "super" ? "Busca la tienda o escríbelo" : "Nombre del sitio"} onChange={e => setTexto(e.target.value)} />
+      <Entrada value={texto} placeholder={tipo === "casa" ? "Casa de… (o búscalo)" : "Nombre del sitio"} onChange={e => setTexto(e.target.value)} />
       {tipo !== "casa" && <Boton peque icono="gps" onClick={aqui} style={{ flex: "none" }}>Estoy aquí</Boton>}
     </div>
-    {tipo === "super" && !texto.trim() && !res.length && <div className="rfo-filtros" style={{ flexWrap: "wrap" }}>
-      {SUPERS.map(n => <Chip key={n} icono="super" onClick={() => elegirSitio({ nombre: n })}>{n}</Chip>)}</div>}
     {estado && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{estado}</div>}
     {res.map(s => <button key={s.osm + s.nombre} type="button" {...toque(() => elegirSitio(s))} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 10px", borderRadius: 10, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left", minHeight: 48, touchAction: "manipulation", width: "100%", color: "var(--text)" }}>
       <Ic n="pin" tam={16} color="var(--text-3)" /><div style={{ minWidth: 0 }}><div style={{ fontWeight: 700, fontSize: 14 }}>{s.nombre}</div>
@@ -244,7 +251,13 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   const conAprobacion = (g) => g && g.permisos && g.permisos.publicar === "aprobacion" && !(g.admins || []).includes(yo.id) && g.creado_por !== yo.id;
   // (Food 0.15.0) Él: «predeterminadamente a la hora de subir una foto, que esté marcado mi perfil, no ningún grupo».
   // (Una idea de un grupo, o editar, siguen en su grupo.)
-  const [grupo, setGrupo] = useState(comida ? (comida.grupo_id || "") : "");
+  const [grupo, setGrupo0] = useState(comida ? (comida.grupo_id || "") : "");
+  // (Food 0.16.0) quién la puntúa (solo en un grupo). Él: «solo puede puntuarlo él, otra… a quien elija, y otra que
+  // puntúa todo el mundo» (todo el grupo). Por defecto: grupo privado → todo el grupo; público → solo yo.
+  const porDefecto = (gid) => { const g = grupos.find(x => x.id === gid); return g && g.visible === "publico" ? "yo" : "grupo"; };
+  const [puntuan, setPuntuan] = useState(comida && comida.grupo_id && !comida._deIdea ? (comida.puntuan || "grupo") : porDefecto(comida && comida.grupo_id));
+  const [puntuanIds, setPuntuanIds] = useState((comida && comida.puntuan_ids) || []);
+  const setGrupo = (gid) => { setGrupo0(gid); if (!editar || gid !== (comida && comida.grupo_id)) { setPuntuan(porDefecto(gid)); setPuntuanIds([]); } };
   const [sinComentarios, setSinComentarios] = useState(!!(comida && comida.sin_comentarios));
   const [hechoPor, setHechoPor] = useState(() => comida && comida.hecho_por_id ? { id: comida.hecho_por_id } : comida && comida.hecho_por_nombre ? { nombre: comida.hecho_por_nombre } : null);
   const [cr, setCr] = useState(crInicial);
@@ -332,6 +345,13 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
     if (editar && combinado !== combinadoAntes && (comida.n_notas || (comida.notas || []).length) &&
       !window.confirm(combinado ? "Al hacerlo plato combinado se borran las notas que ya tiene (cada comida lleva la suya). ¿Seguir?" : "Al dejar de ser plato combinado se borran las notas que ya tiene. ¿Seguir?")) return;
     const grupoFinal = grupo || null;
+    if (grupoFinal && puntuan === "elegidos" && !puntuanIds.length) return setError("Elige quién la puntúa (o pon «Solo yo»)");
+    // al cerrar quién la puntúa, las notas de quien ya no puede se quitan: se avisa antes
+    if (editar && grupoFinal && grupoFinal === comida.grupo_id) {
+      const vale = new Set([comida.usuario_id, ...(puntuan === "yo" ? [] : puntuan === "elegidos" ? puntuanIds : (grupos.find(g => g.id === grupoFinal) || { miembros: [] }).miembros)]);
+      const fuera = (comida.han_puntuado || []).filter(x => !vale.has(x)).length;
+      if (fuera && !window.confirm(fuera === 1 ? "Una persona que ya la puntuó deja de poder puntuarla y se quita su nota. ¿Seguir?" : fuera + " personas que ya la puntuaron dejan de poder puntuarla y se quitan sus notas. ¿Seguir?")) return;
+    }
     const fotosFinal = combinado ? podar(fotos, ps) : fotos;
     try {
       const listas = [];
@@ -343,6 +363,7 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
       setOcupado("Guardando…");
       const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas: [...new Set([...etiquetas, ...hashtagsDe(texto)])].slice(0, MAX_ETIQUETAS), texto, grupo_id: grupoFinal, sin_comentarios: sinComentarios, fotos: listas,
         partes: ps || [],
+        puntuan: grupoFinal && puntuan !== "grupo" ? puntuan : null, puntuan_ids: grupoFinal && puntuan === "elegidos" ? puntuanIds : null,
         hecho_por: tipo === "casa" && hechoPor ? hechoPor : null,
         mi_nota: conNota ? (ps ? { partes: crFinal, repetir } : { criterios: cr, repetir }) : undefined, idea_id: !editar && idea ? idea.id : undefined });
       if (r.quitadas && r.quitadas.length) borrarFotos(r.quitadas);
@@ -382,11 +403,11 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
       </div>
     </Ventana>}
     <input ref={input} type="file" accept="image/*" multiple style={{ display: "none" }} onChange={e => elegir(e.target.files)} />
-    <Seg opciones={TIPOS.map(t => ({ id: t.id, nombre: t.corto || t.nombre, icono: t.id }))} valor={tipo} onCambio={setTipo} />
+    <Seg opciones={TIPOS.map(t => ({ id: t.id, nombre: t.corto || t.nombre, icono: t.id }))} valor={tipo} onCambio={(t) => { if ((t === "super") !== (tipo === "super")) setSitio(null); setTipo(t); }} />
     <Campo etiqueta={combinado ? "Nombre del plato (sale en la portada)" : "¿Qué es?"}><Entrada value={plato} maxLength={80} placeholder={combinado ? "Plato combinado, Buffet libre, Menú del día…" : "Hamburguesa doble con cheddar"} onChange={e => setPlato(e.target.value)} /></Campo>
     {tipo === "casa" && <Campo etiqueta="¿Quién lo ha hecho? (opcional)"><QuienLoHizo valor={hechoPor} onCambio={setHechoPor} yo={yo} usuarios={usuarios}
       miembros={(grupos.find(g => g.id === grupo) || { miembros: [] }).miembros} /></Campo>}
-    <Campo etiqueta={tipo === "casa" ? "¿Dónde? (opcional)" : tipo === "super" ? "¿En qué súper la compraste?" : "Sitio"}><BuscarSitio valor={sitio} onCambio={setSitio} tipo={tipo} /></Campo>
+    <Campo etiqueta={tipo === "casa" ? "¿Dónde? (opcional)" : tipo === "super" ? "¿En qué súper la compraste? (opcional)" : "Sitio (opcional)"}><BuscarSitio valor={sitio} onCambio={setSitio} tipo={tipo} /></Campo>
     <div style={{ display: "grid", gridTemplateColumns: tipo === "casa" ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(0,1fr)", gap: 10 }}>
       <Campo etiqueta="Día"><input type="date" value={fecha} max={hoyISO()} onChange={e => setFecha(e.target.value)} style={{ ...estiloInput, WebkitAppearance: "none", appearance: "none", height: 46 }} /></Campo>
       {tipo !== "casa" && <Campo etiqueta="Precio (opcional)"><Entrada value={precio} inputMode="decimal" placeholder="12,50 €" onChange={e => setPrecio(e.target.value.replace(/[^0-9.,]/g, ""))} /></Campo>}
@@ -411,10 +432,11 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         {grupos.map(g => <Destino key={g.id} on={grupo === g.id} color={/^#[0-9a-f]{6}$/i.test(g.color || "") ? g.color : ROJO} icono={<IconoGrupo g={g} tam={24} usuarios={usuarios} />}
           onClick={() => puedoPublicar(g) ? setGrupo(g.id) : setError("En «" + g.nombre + "» solo publican los administradores")}>{g.nombre}</Destino>)}</div>
       <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-3)", lineHeight: 1.45, display: "flex", gap: 6 }}><Ic n={(grupo ? (grupos.find(g => g.id === grupo) || {}).visible === "publico" : !yo.privado) ? "mundo" : "candado"} tam={14} />
-        <span>{grupo ? ((grupos.find(g => g.id === grupo) || {}).visible === "publico" ? "Grupo público: la ve todo el mundo. La puntúa el grupo; los demás pueden dar me gusta y comentar." : "Grupo privado: solo la ve el grupo. Cada uno pone su nota y sale la media.")
+        <span>{grupo ? ((grupos.find(g => g.id === grupo) || {}).visible === "publico" ? "Grupo público: la ve todo el mundo. Los de fuera pueden dar me gusta y comentar." : "Grupo privado: solo la ve el grupo.")
           : yo.privado ? "Tu perfil es privado: la ven tus seguidores." : "Tu perfil es público: la ve todo el mundo."}
         {conAprobacion(grupos.find(g => g.id === grupo)) ? " Antes la aprueba un administrador del grupo." : ""}</span></span>
     </Campo>}
+    {grupo && <QuienPuntua g={grupos.find(x => x.id === grupo)} yo={yo} usuarios={usuarios} valor={puntuan} onValor={setPuntuan} ids={puntuanIds} onIds={setPuntuanIds} />}
     <Chip on={sinComentarios} icono="comentario" onClick={() => setSinComentarios(!sinComentarios)}>{sinComentarios ? "Comentarios desactivados" : "Desactivar comentarios"}</Chip>
     {!editar && <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 4, borderTop: "1px solid var(--border)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, paddingTop: 10 }}>
@@ -435,4 +457,24 @@ function Destino({ on, color, icono, children, onClick }) {
     <span style={{ display: "flex", flex: "none", borderRadius: "50%", overflow: "hidden" }}>{icono}</span>
     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{children}</span>
     {on && <Ic n="check" tam={15} />}</button>;
+}
+
+/** (Food 0.16.0) ¿Quién la puntúa? Solo yo / los que elija (del grupo) / todo el grupo. Él: «en los grupos públicos y
+ *  abiertos… todo el mundo puede puntuar sobre la comida y realmente no lo han probado». */
+function QuienPuntua({ g, yo, usuarios, valor, onValor, ids, onIds }) {
+  if (!g) return null;
+  const otros = g.miembros.filter(x => x !== yo.id);
+  const ayuda = valor === "yo" ? "Solo tu nota cuenta. Los demás la ven, dan me gusta y comentan."
+    : valor === "elegidos" ? "Puntúan los que marques (por ejemplo, los que comisteis juntos). Sale la media."
+    : "Todos los del grupo la puntúan y sale la media.";
+  return <Campo etiqueta="¿Quién la puntúa?">
+    <Seg opciones={[{ id: "yo", nombre: "Solo yo" }, { id: "elegidos", nombre: "Los que elija" }, { id: "grupo", nombre: "Todo el grupo" }]} valor={valor} onCambio={onValor} />
+    <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-3)", lineHeight: 1.45 }}>{ayuda}</span>
+    {valor === "elegidos" && (otros.length ? <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {otros.map(uid => { const on = ids.includes(uid), u = usuarios[uid] || {};
+        return <button key={uid} type="button" aria-pressed={on} onClick={() => onIds(on ? ids.filter(x => x !== uid) : [...ids, uid])} style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: 38, padding: "3px 12px 3px 4px", borderRadius: 999, fontSize: 13, fontWeight: 800,
+          border: on ? "1.5px solid " + ROJO : "1px solid var(--border)", background: on ? "rgba(255,77,61,.14)" : "rgba(255,255,255,.04)", color: on ? "#fff" : "var(--text-2)" }}>
+          <Avatar u={u} tam={28} /><span>{u.nombre || (u.usuario ? "@" + u.usuario : "·")}</span>{on && <Ic n="check" tam={14} color={ROJO} />}</button>; })}
+    </div> : <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Aún no hay nadie más en el grupo.</span>)}
+  </Campo>;
 }

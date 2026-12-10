@@ -13,6 +13,7 @@ import { api, estadoPush, activarPush, quitarPush, esIphone, enPantallaInicio } 
 import { Avatar } from "./avatar";
 import { Boton, Entrada, Foto, Ic, ROJO, Seg, Vacio, Ventana } from "./ui";
 import { IconoGrupo } from "./icono";
+import { cuantos } from "./criterios";
 const { useState, useEffect } = React;
 
 export function hace(ts) {
@@ -234,6 +235,8 @@ export function DescubrirGrupos({ onCambio }) {
   useEffect(() => { const t = setTimeout(() => api("grupos_buscar", { q }).then(setR).catch(e => setError(e.message)), q ? 350 : 0); return () => clearTimeout(t); }, [q, n]);
   const pedir = async (g) => { setOcupado(g.id); setError(""); try { await api("grupo_pedir", { id: g.id }); setN(x => x + 1); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
   const cancelar = async (g) => { setOcupado(g.id); setError(""); try { await api("solicitud_responder", { sid: g.sid, si: false }); setN(x => x + 1); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
+  // (Food 0.16.0) seguir un grupo público: sus fotos salen en «Siguiendo»
+  const seguir = async (g) => { setOcupado(g.id); setError(""); try { await api("grupo_seguir", { id: g.id, si: !g.sigo }); setN(x => x + 1); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
   const gs = r ? r.grupos : [];
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
     <b style={{ fontSize: 17, marginTop: 6 }}>Descubrir grupos</b>
@@ -246,13 +249,18 @@ export function DescubrirGrupos({ onCambio }) {
         <b style={{ fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.nombre}</b>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ display: "flex" }}>{g.miembros.slice(0, 5).map((id, i) => <Avatar key={id} u={r.usuarios[id]} tam={24} style={{ marginLeft: i ? -7 : 0, border: "2px solid var(--card)" }} />)}</span>
-          <span style={{ fontSize: 12, color: "var(--text-3)", display: "inline-flex", alignItems: "center", gap: 4 }}><Ic n={g.visible === "publico" ? "mundo" : "candado"} tam={12} />{g.visible === "publico" ? "Público" : "Privado"} · {g.acceso === "abierto" ? "Abierto" : g.acceso === "invitacion" ? "Solo invitación" : "Con solicitud"} · {g.miembros.length} {g.miembros.length === 1 ? "persona" : "personas"}</span>
+          <span style={{ fontSize: 12, color: "var(--text-3)", display: "inline-flex", alignItems: "center", gap: 4 }}><Ic n={g.visible === "publico" ? "mundo" : "candado"} tam={12} />{g.visible === "publico" ? "Público" : "Privado"} · {g.acceso === "abierto" ? "Abierto" : g.acceso === "invitacion" ? "Solo invitación" : "Con solicitud"} </span>
         </div>
+        <span style={{ fontSize: 12, color: "var(--text-2)", fontWeight: 700 }}>{cuantos(g.miembros.length, g.visible === "publico" ? g.seguidores || 0 : null)}</span>
       </div>
-      {g.invitado ? <Boton peque tipo="rojo" disabled={ocupado === g.id} onClick={() => pedir(g)}>Aceptar invitación</Boton>
-        : g.pedida ? <Boton peque tipo="nada" disabled={ocupado === g.id} onClick={() => cancelar(g)}>Pedida · Cancelar</Boton>
-        : g.acceso === "invitacion" ? <span style={{ fontSize: 12, color: "var(--text-3)", textAlign: "right", maxWidth: 90 }}>Solo por invitación</span>
-        : <Boton peque tipo={g.acceso === "abierto" ? "rojo" : "normal"} disabled={ocupado === g.id} onClick={() => pedir(g)}>{g.acceso === "abierto" ? "Unirme" : "Pedir entrar"}</Boton>}
+      {/* (Food 0.16.0) dos botones: unirse (o pedirlo) y, en los públicos, seguir */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "stretch", flex: "none" }}>
+        {g.invitado ? <Boton peque tipo="rojo" disabled={ocupado === g.id} onClick={() => pedir(g)}>Aceptar invitación</Boton>
+          : g.pedida ? <Boton peque tipo="nada" disabled={ocupado === g.id} onClick={() => cancelar(g)}>Pedida · Cancelar</Boton>
+          : g.acceso === "invitacion" ? <span style={{ fontSize: 12, color: "var(--text-3)", textAlign: "center", maxWidth: 96 }}>Solo por invitación</span>
+          : <Boton peque tipo="rojo" disabled={ocupado === g.id} onClick={() => pedir(g)}>{g.acceso === "abierto" ? "Unirme" : "Pedir unirme"}</Boton>}
+        {g.visible === "publico" && <Boton peque icono={g.sigo ? "check" : "mas"} disabled={ocupado === g.id} onClick={() => seguir(g)}>{g.sigo ? "Siguiendo" : "Seguir"}</Boton>}
+      </div>
     </div>)}
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </div>;

@@ -13,7 +13,7 @@
  * Los datos se piden al abrir, al volver a la app y al cambiar algo (sin sondeos: la cuota de Supabase). */
 import React from "react";
 import { api, cacheGuardar, cacheLeer, salir as salirCuenta, borrarFotos, modoAdmin } from "./api";
-import { TIPOS, colorNota, desacuerdo, esTop, fmtNota, repetirDe, tipoDe } from "./criterios";
+import { TIPOS, colorNota, cuantos, desacuerdo, esTop, fmtNota, repetirDe, tipoDe } from "./criterios";
 import { Avatar, EditorAvatar, Nombre, Verificado } from "./avatar";
 import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, PantallaCarga, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros, TirarParaActualizar } from "./ui";
 import { MisReportes, AdminReportes, Denunciar } from "./reportes";
@@ -98,7 +98,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
   const cargar = useCallback(async () => {
     try {
       const [r, ri] = await Promise.all([api("comidas"), api("ideas").catch(() => null)]);
-      setDatos(prev => { const d = { comidas: r.comidas, para_ti: r.para_ti || null, sigo: r.sigo || [], grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [], solicitudes: r.solicitudes || [], sin_leer: r.sin_leer || 0, etiquetas_pendientes: r.etiquetas_pendientes || 0,
+      setDatos(prev => { const d = { comidas: r.comidas, para_ti: r.para_ti || null, sigo: r.sigo || [], sigo_grupos: r.sigo_grupos || [], seguidores_grupos: r.seguidores_grupos || {}, grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [], solicitudes: r.solicitudes || [], sin_leer: r.sin_leer || 0, etiquetas_pendientes: r.etiquetas_pendientes || 0,
         seguir_pendientes: r.seguir_pendientes || 0, por_aprobar: r.por_aprobar || 0, grupos_info: r.grupos_info || {}, privado: !!r.privado }; cacheGuardar(d); return d; });
       setError("");
     }
@@ -225,7 +225,8 @@ function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmi
     const pos = Object.fromEntries((datos.para_ti || []).map((id, i) => [id, i]));
     return [...lista.filter(c => pos[c.id] != null).sort((a, b) => pos[a.id] - pos[b.id]), ...lista.filter(c => pos[c.id] == null).sort(porSubida)];
   }, [lista, datos.para_ti]);
-  const siguiendo = useMemo(() => { const s = new Set(datos.sigo || []); return lista.filter(c => s.has(c.usuario_id)).sort(porSubida); }, [lista, datos.sigo]);
+  // (Food 0.16.0) también lo de los grupos que sigues
+  const siguiendo = useMemo(() => { const s = new Set(datos.sigo || []), sg = new Set(datos.sigo_grupos || []); return lista.filter(c => s.has(c.usuario_id) || (c.grupo_id && sg.has(c.grupo_id))).sort(porSubida); }, [lista, datos.sigo, datos.sigo_grupos]);
   const pestanas = <div className="rfo-pestanas">
     {[["parati", "Para ti"], ["siguiendo", "Siguiendo"]].map(([id, t]) => <button key={id} type="button" onClick={() => setPestana(id)} className={pestana === id ? "on" : ""}>{t}</button>)}
   </div>;
@@ -243,7 +244,7 @@ function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmi
       <div style={{ flex: 1, minWidth: 0 }}><b style={{ color: ROJO }}>{pendientes.length === 1 ? "Te falta 1 nota" : "Te faltan " + pendientes.length + " notas"}</b>
         <div style={{ fontSize: 13, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pendientes[0].plato}{pendientes.length > 1 ? " y " + (pendientes.length - 1) + " más" : ""}</div></div>
       <Ic n="der" color={ROJO} /></button>}
-    {!ver.length && <Vacio icono="perfil" texto={(datos.sigo || []).length ? "La gente que sigues aún no ha subido nada." : "Aún no sigues a nadie. Entra en un perfil y dale a «Seguir»: lo que suba saldrá aquí, por orden."} />}
+    {!ver.length && <Vacio icono="perfil" texto={(datos.sigo || []).length || (datos.sigo_grupos || []).length ? "La gente que sigues aún no ha subido nada." : "Aún no sigues a nadie. Entra en un perfil y dale a «Seguir»: lo que suba saldrá aquí, por orden."} />}
     {ver.map(c => <TarjetaComida key={c.id} c={c} us={datos.usuarios} grupos={datos.grupos} gruposInfo={datos.grupos_info} yo={yo} esAdmin={esAdmin} onAbrir={() => abrir(c)} onPonerNota={() => abrir(c)} onPerfil={setPerfilDe} onGrupo={onGrupo} />)}
     {/* (4.80.0) Él: «al final del feed… "Ya lo has visto todo"». */}
     {ver.length > 0 && <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "26px 10px 34px", textAlign: "center" }}>
@@ -369,7 +370,7 @@ function Grupos({ datos, yo, abrir, recargar, setPerfilDe, abrirIdea, nuevaIdea,
     {porInvitacion > 0 && <button type="button" onClick={onAbrirAvisos} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", color: "var(--text)", textAlign: "left" }}>
       <Ic n="invitar" tam={20} color={ROJO} /><span style={{ flex: 1, fontSize: 13.5 }}>{porInvitacion === 1 ? "Tienes 1 invitación o solicitud por responder" : "Tienes " + porInvitacion + " invitaciones o solicitudes por responder"}</span><Ic n="der" /></button>}
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}><b style={{ fontSize: 20, flex: 1 }}>Tus grupos</b><Boton tipo="rojo" peque icono="mas" onClick={() => setNuevo(true)}>Nuevo grupo</Boton></div>
-    <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>En un grupo, lo que sube uno lo puntúan todos y sale la media. Nadie entra sin permiso: se invita o se pide entrar, y la otra parte acepta.</span>
+    <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>En un grupo, quien sube algo elige quién lo puntúa (solo él, los que elija o todo el grupo) y sale la media. Los grupos públicos también se pueden seguir.</span>
     {!datos.grupos.length && <Vacio icono="grupos" texto="Aún no estás en ningún grupo."><Boton tipo="rojo" icono="mas" onClick={() => setNuevo(true)}>Crear el primero</Boton></Vacio>}
     {datos.grupos.map(gr => { const cs = datos.comidas.filter(c => c.grupo_id === gr.id && c.aprobada !== false && !c.archivada), con = cs.filter(c => c.nota_media != null), m = con.length ? con.reduce((s, c) => s + c.nota_media, 0) / con.length : null, falta = cs.filter(c => c.me_toca && !c.mia).length;
       const piden = esAdminDe(gr, yo.id) || permisosDe(gr).aceptar === "todos" ? (datos.solicitudes || []).filter(s => s.grupo_id === gr.id && s.tipo === "solicitud").length : 0;
@@ -380,6 +381,7 @@ function Grupos({ datos, yo, abrir, recargar, setPerfilDe, abrirIdea, nuevaIdea,
           <b style={{ fontSize: 16, display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{gr.nombre}</span><Ic n={gr.visible === "publico" ? "mundo" : "candado"} tam={13} color="var(--text-3)" /><Corona g={gr} uid={yo.id} /></b>
           <div style={{ display: "flex", alignItems: "center" }}>{gr.miembros.slice(0, 6).map((id, i) => <Avatar key={id} u={datos.usuarios[id]} tam={24} style={{ marginLeft: i ? -7 : 0, border: "2px solid var(--card)" }} />)}
             <span style={{ fontSize: 12.5, color: "var(--text-3)", marginLeft: 8 }}>{cs.length} {cs.length === 1 ? "comida" : "comidas"}{falta ? " · te faltan " + falta : ""}</span></div>
+          <span style={{ fontSize: 12, color: "var(--text-3)" }}>{cuantos(gr.miembros.length, gr.visible === "publico" ? (datos.seguidores_grupos || {})[gr.id] || 0 : null)}</span>
           {(piden > 0 || espera > 0) && <span style={{ fontSize: 12.5, fontWeight: 800, color: ROJO }}>{[piden ? (piden === 1 ? "1 quiere entrar" : piden + " quieren entrar") : "", espera ? (espera === 1 ? "1 foto por aprobar" : espera + " fotos por aprobar") : ""].filter(Boolean).join(" · ")}</span>}
         </div>
         {m != null && <BolaNota nota={m} tam={46} sombra={false} />}
@@ -465,6 +467,7 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirId
       <NotaGrande nota={m} tam={100} sub={con.length ? "Media de " + con.length + (con.length === 1 ? " comida" : " comidas") : "Aún sin notas"} />
     </div>
     <span style={{ fontSize: 12.5, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 6, justifyContent: "center", flexWrap: "wrap", textAlign: "center" }}><Ic n={g.visible === "publico" ? "mundo" : "candado"} tam={13} />{TXT_VISIBLE[g.visible || "privado"]} · {TXT_ACCESO[g.acceso || "solicitud"].split(":")[0]}</span>
+    <Cifras miembros={g.miembros.length} seguidores={g.visible === "publico" ? (datos.seguidores_grupos || {})[g.id] || 0 : null} />
     {porAprobar.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 14, background: "rgba(250,204,21,.07)", border: "1px solid rgba(250,204,21,.35)" }}>
       <b style={{ fontSize: 14 }}>Por aprobar ({porAprobar.length})</b>
       {porAprobar.map(c => <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -518,6 +521,12 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirId
     {editar && <EditarGrupo g={g} yo={yo} esAdmin={esAdmin} usuarios={datos.usuarios} onCerrar={() => setEditar(false)} onHecho={() => { setEditar(false); recargar(); }} />}
   </Ventana>;
 }
+/** (Food 0.16.0) «12 miembros · 340 seguidores» (él: «el número de personas que tiene, para que vean lo grandes que son»).
+ *  Los privados no tienen seguidores (seguidores = null). */
+function Cifras({ miembros, seguidores }) {
+  const caja = (n, t) => <span style={{ display: "flex", flexDirection: "column", alignItems: "center", minWidth: 70 }}><b style={{ fontSize: 18, fontVariantNumeric: "tabular-nums" }}>{n}</b><span style={{ fontSize: 12, color: "var(--text-3)" }}>{t}</span></span>;
+  return <div style={{ display: "flex", justifyContent: "center", gap: 18 }}>{caja(miembros, miembros === 1 ? "miembro" : "miembros")}{seguidores != null && caja(seguidores, seguidores === 1 ? "seguidor" : "seguidores")}</div>;
+}
 /** (9-12) Un grupo en el que no estoy (desde la cabecera de una foto): su icono, su gente y entrar o pedirlo. */
 /** (4.79.0) Modo admin: borrar un grupo. Lo que tenía vuelve a quien lo subió, archivado. */
 function BorrarGrupoAdmin({ g, onHecho }) {
@@ -535,6 +544,8 @@ function GrupoAjeno({ id, datos, onCerrar, abrir, onPerfil, onDentro, esAdmin, y
   const g = r && r.grupo;
   const pedir = async () => { setOcupado(true); setError(""); try { const x = await api("grupo_pedir", { id }); if (x.dentro) onDentro(); else cargar(); } catch (e) { setError(e.message); } setOcupado(false); };
   const cancelar = async () => { setOcupado(true); try { await api("solicitud_responder", { sid: g.sid, si: false }); cargar(); } catch (e) { setError(e.message); } setOcupado(false); };
+  // (Food 0.16.0) seguir (solo los públicos): sus fotos salen en «Siguiendo»
+  const seguir = async () => { setOcupado(true); setError(""); try { const x = await api("grupo_seguir", { id, si: !g.sigo }); setR(v => ({ ...v, grupo: { ...v.grupo, sigo: x.sigo, seguidores: x.seguidores } })); onCambio && onCambio(); } catch (e) { setError(e.message); } setOcupado(false); };
   const fotos = datos.comidas.filter(c => c.grupo_id === id && c.aprobada !== false && !c.archivada);
   return <Ventana titulo={g ? g.nombre : "Grupo"} onCerrar={onCerrar} ancho={520}>
     {!g ? <span style={{ color: "var(--text-3)" }}>{error || "Cargando…"}</span> : <>
@@ -543,18 +554,25 @@ function GrupoAjeno({ id, datos, onCerrar, abrir, onPerfil, onDentro, esAdmin, y
         <b style={{ fontSize: 19 }}>{g.nombre}</b>
         <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{TXT_VISIBLE[g.visible || "privado"]}</span>
         <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{TXT_ACCESO[g.acceso || "solicitud"]}</span>
+        <Cifras miembros={g.miembros.length} seguidores={g.visible === "publico" ? g.seguidores || 0 : null} />
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
         {g.miembros.slice(0, 24).map(uid => <button key={uid} type="button" onClick={() => onPerfil(uid)} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3, padding: 0, width: 62, color: "var(--text-2)" }}>
           <span style={{ position: "relative" }}><Avatar u={r.usuarios[uid]} tam={44} />{esAdminDe(g, uid) && <span style={{ position: "absolute", top: -6, right: -4 }}><Corona g={g} uid={uid} tam={16} /></span>}</span>
           <span style={{ fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 62 }}>{(r.usuarios[uid] || {}).nombre || "·"}</span></button>)}
       </div>
-      {g.dentro ? <Boton tipo="rojo" onClick={onDentro}>Ya estás dentro</Boton>
-        : g.invitado ? <Boton tipo="rojo" disabled={ocupado} onClick={pedir}>Aceptar la invitación</Boton>
-        : g.pedida ? <Boton disabled={ocupado} onClick={cancelar}>Solicitud enviada · Cancelar</Boton>
-        : g.acceso === "abierto" ? <Boton tipo="rojo" disabled={ocupado} onClick={pedir}>Unirme</Boton>
-        : g.acceso === "solicitud" ? <Boton disabled={ocupado} onClick={pedir}>Pedir entrar</Boton>
-        : <span style={{ fontSize: 13, color: "var(--text-3)", textAlign: "center" }}>Este grupo es solo por invitación.</span>}
+      {/* (Food 0.16.0) él: «dos opciones para unirte a un grupo, que es seguir y unirte». Seguir: ver sus fotos en
+          «Siguiendo» (solo los públicos). Unirte: subir, puntuar y comentar (abierto: directo; con solicitud: se pide). */}
+      <div style={{ display: "flex", gap: 8 }}>
+        {!g.dentro && g.visible === "publico" && <Boton icono={g.sigo ? "check" : "mas"} disabled={ocupado} onClick={seguir} style={{ flex: 1 }}>{g.sigo ? "Siguiendo" : "Seguir"}</Boton>}
+        {g.dentro ? <Boton tipo="rojo" onClick={onDentro} style={{ flex: 1 }}>Ya estás dentro</Boton>
+          : g.invitado ? <Boton tipo="rojo" disabled={ocupado} onClick={pedir} style={{ flex: 1 }}>Aceptar la invitación</Boton>
+          : g.pedida ? <Boton disabled={ocupado} onClick={cancelar} style={{ flex: 1 }}>Pedida · Cancelar</Boton>
+          : g.acceso === "abierto" ? <Boton tipo="rojo" disabled={ocupado} onClick={pedir} style={{ flex: 1 }}>Unirme</Boton>
+          : g.acceso === "solicitud" ? <Boton tipo="rojo" disabled={ocupado} onClick={pedir} style={{ flex: 1 }}>Pedir unirme</Boton>
+          : <span style={{ flex: 1, fontSize: 13, color: "var(--text-3)", textAlign: "center", alignSelf: "center" }}>Solo por invitación</span>}
+      </div>
+      {!g.dentro && g.visible === "publico" && <span style={{ fontSize: 12, color: "var(--text-3)", textAlign: "center", lineHeight: 1.45 }}>Si lo sigues, sus fotos te salen en «Siguiendo». Para subir fotos y puntuar, únete.</span>}
       {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
       {/* (4.79.0) modo admin: sacar a cualquiera (también al creador) y borrar el grupo, aunque no estés dentro */}
       {esAdmin && <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 14, border: "1px solid rgba(255,77,61,.35)", background: "rgba(255,77,61,.05)" }}>

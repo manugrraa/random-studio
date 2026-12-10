@@ -157,7 +157,7 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
               <Avatar u={us[p]} tam={30} /><Nombre u={us[p]} tam={13.5} /><span style={{ marginLeft: "auto" }}>Falta su nota</span></div>)}
           </div>
           {c.me_toca && <Boton tipo={c.mia ? "normal" : "rojo"} icono="lapiz" onClick={() => setNotaAbierta(true)}>{c.mia ? "Cambiar mi nota" : "Poner mi nota"}</Boton>}
-          {!c.me_toca && c.grupo_id && <div style={{ fontSize: 12.5, color: "var(--text-3)", textAlign: "center", lineHeight: 1.45 }}>La puntúa su grupo. Tú puedes darle me gusta y comentar.</div>}
+          {!c.me_toca && c.grupo_id && <div style={{ fontSize: 12.5, color: "var(--text-3)", textAlign: "center", lineHeight: 1.45 }}>{c.puntuan === "yo" ? "Solo la puntúa quien la subió." : c.puntuan === "elegidos" ? "La puntúan los que eligió quien la subió." : "La puntúa su grupo."} Tú puedes darle me gusta y comentar.</div>}
         </>}
 
       {!!(c.etiquetas || []).length && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{c.etiquetas.map(t => <button type="button" key={t} onClick={() => abrirEtiqueta(t)} style={{ fontSize: 12.5, fontWeight: 700, padding: "4px 10px", borderRadius: 999, background: "var(--card)", border: "1px solid var(--border)", color: AZUL_TAG }}>#{t}</button>)}</div>}

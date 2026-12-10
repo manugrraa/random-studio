@@ -19,7 +19,7 @@ export const TIPOS = [
   { id: "super", nombre: "Supermercado", corto: "Súper", largo: "Comprada en el súper" },
 ];
 /** Las cadenas de súper más comunes en España: un toque y listo (si no está, se escribe o se busca). */
-export const SUPERS = ["Mercadona", "Lidl", "Carrefour", "Dia", "Aldi", "Alcampo", "Eroski", "Consum", "El Corte Inglés", "Ahorramás", "Covirán", "Spar"];
+export const SUPERS = ["Mercadona", "Dia", "Deza", "El Jamón", "Lidl", "Carrefour", "Aldi", "Alcampo", "Covirán", "Eroski", "Consum", "El Corte Inglés", "Ahorramás", "Spar"];
 export const tipoDe = (id) => TIPOS.find(t => t.id === id) || TIPOS[0];
 export const criteriosDe = (tipo) => CRITERIOS.filter(c => !c.tipos || c.tipos.includes(tipo));
 export const REPETIR = [
@@ -104,3 +104,6 @@ export function fotosVista(c) {
 }
 /** El nombre por defecto de un combinado (él: «de predeterminado… plato combinado, aunque podrás cambiarlo»). */
 export const TITULO_COMBINADO = "Plato combinado";
+
+/** (Food 0.16.0) «12 miembros · 340 seguidores» de un grupo (seguidores = null en los privados, que no se siguen). */
+export const cuantos = (m, s) => m + (m === 1 ? " miembro" : " miembros") + (s == null ? "" : " · " + s + (s === 1 ? " seguidor" : " seguidores"));
