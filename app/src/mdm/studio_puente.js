@@ -43,76 +43,38 @@ export async function marcarMdm(negocio, carpeta, fase) {
   }
 }
 
-/* MDM Studio 0.6: las IDEAS DE CLAUDE. Los lunes y jueves el servidor deja una tanda de 10 ideas «pendiente» (o Manu la
- * pide con «Generar ahora»). Cada Studio de escritorio con Claude Code y la sesión de Google de MDM mira cada 10 min si hay
- * una; el primero que la reclama la escribe con Claude y la entrega. Las ideas salen en MDM Studio → Ideas → Por revisar. */
+/* MDM Studio 0.7.1 (10-12, él: «no se van a poder pedir dentro de MDM Studio. Se hacen desde aquí… y se mandan a MDM
+ * Studio»): las IDEAS DE CLAUDE las investiga una sesión de Claude los lunes y jueves y las deja con mandar_ideas.py en
+ * <RandomStudio>\MDM\ideas\entrada. Este Studio mira el buzón cada 2 min y las sube (studio_ideas_subir) con su firma y la
+ * sesión de Google de MDM. Salen en MDM Studio → Ideas → Por revisar. (Hasta 0.7.0 las escribía este Studio con Claude.) */
 let _ideas = null, _ocupadoIdeas = false;
 const registrar = (t) => { try { if (window.studioFS && window.studioFS.registro) window.studioFS.registro("mdm", t); } catch (e) {} };
 
-function promptTanda(ctx) {
-  const nichos = ctx.nichos.map(x => [
-    "## Nicho «" + x.nombre + "» (id: " + x.id + ") — escribe " + x.cuantas + " ideas",
-    "Negocios: " + (x.negocios.map(g => g.nombre + (g.ciudad ? " (" + g.ciudad + ")" : "") + (g.notas ? ": " + g.notas : "")).join("; ") || "aún ninguno"),
-    "Ideas que YA existen (no repitas ninguna ni hagas variaciones obvias):",
-    ...(x.hechas.length ? x.hechas.map(i => "- " + i.titulo + (i.gancho ? " — " + i.gancho : "")) : ["- (ninguna)"]),
-    x.descartadas.length ? "Ideas que NO gustaron (evita ese estilo):\n" + x.descartadas.map(t => "- " + t).join("\n") : "",
-  ].filter(Boolean).join("\n")).join("\n\n");
-  return [
-    "Eres el guionista de MDM, una agencia de vídeos cortos (TikTok, Reels, Shorts) para negocios locales de España.",
-    "Escribe exactamente " + ctx.n + " ideas NUEVAS de vídeo, repartidas por nichos como se indica. Cada idea debe poder grabarse en el propio negocio",
-    "en menos de una hora, con un móvil, y servir para cualquier negocio de ese nicho (sin depender de un producto concreto).",
-    "Lo que funciona: premisa clara en el primer segundo, curiosidad o polémica sana, contadores y listas, mitos y verdades,",
-    "«lo que nadie te cuenta», reacciones de clientes, comparativas de precio, retos, el antes y el después, humor del día a día.",
-    "",
-    nichos,
-    "",
-    "Responde SOLO con un JSON (sin texto antes ni después, sin ```), una lista de objetos con estos campos:",
-    '[{"nicho":"<id del nicho>","titulo":"<máx. 80 caracteres>","gancho":"<la primera frase del vídeo, literal>",',
-    '"guion":"<3-6 frases: qué se graba y qué se dice, en orden>","formato":"<a cámara | lista o top | antes y después | tour | reacción | comparativa | tutorial | humor>",',
-    '"a_camara":true,"etiquetas":["<2-4 palabras clave>"],"por_que":"<una frase: por qué puede hacerse viral>"}]',
-  ].join("\n");
-}
-
-function leerJson(t) {
-  const s = String(t || ""); const a = s.indexOf("["), b = s.lastIndexOf("]");
-  if (a < 0 || b <= a) throw new Error("Claude no devolvió una lista de ideas");
-  const l = JSON.parse(s.slice(a, b + 1));
-  if (!Array.isArray(l) || !l.length) throw new Error("La lista de ideas venía vacía");
-  return l;
-}
-
 async function vueltaIdeas() {
-  if (_ocupadoIdeas || !window.studioFS || !window.studioFS.claude) return;
+  if (_ocupadoIdeas || !window.studioFS || !window.studioFS.mdmIdeasEntrada) return;
   _ocupadoIdeas = true;
   try {
-    const disp = await window.studioFS.claudeDisponible().catch(() => null);
-    if (!disp || !disp.ok) return;
+    const r = await window.studioFS.mdmIdeasEntrada().catch(() => null);
+    if (!r || !r.lotes || !r.lotes.length) return;
     const { tokenDeEmpresa } = await import("../cola_reachit");
-    if (!(await tokenDeEmpresa(EMPRESA).catch(() => null))) return;        // este equipo no tiene la sesión de MDM
-    const r = await pedir("studio_tanda_reclamar", EMPRESA);
-    if (!r.tanda) return;
-    registrar("ideas de MDM: escribiendo la tanda " + r.tanda.id + " con Claude");
-    let ideas;
-    try {
-      const x = await window.studioFS.claude(promptTanda(r.contexto));
-      if (!x || x.ok === false) throw new Error((x && x.error) || "Claude no respondió");
-      ideas = leerJson(x.texto);
-    } catch (e) {
-      registrar("ideas de MDM: falló (" + e.message + ")");
-      await pedir("studio_tanda_entregar", EMPRESA, { id: r.tanda.id, error: e.message }).catch(() => {});
-      return;
+    if (!(await tokenDeEmpresa(EMPRESA).catch(() => null))) { registrar("ideas de MDM: hay ideas en el buzón pero falta la sesión de Google de MDM"); return; }
+    for (const l of r.lotes) {
+      try {
+        const d = await pedir("studio_ideas_subir", EMPRESA, { ideas: l.ideas });
+        const txt = new Date().toISOString() + ": " + d.ideas + " ideas nuevas" + (d.repetidas ? ", " + d.repetidas + " repetidas (no entran)" : "");
+        await window.studioFS.mdmIdeasHechas(l.archivo, txt);
+        registrar("ideas de MDM: " + l.archivo + " → " + txt);
+        if (d.ideas) try { const { avisar } = await import("../avisos"); avisar("MDM Studio · " + d.ideas + " ideas nuevas", "Están en Ideas → Por revisar", "mdmideas" + l.archivo); } catch (e) {}
+      } catch (e) { registrar("ideas de MDM: " + l.archivo + " no se pudo subir (" + e.message + ")"); }
     }
-    const d = await pedir("studio_tanda_entregar", EMPRESA, { id: r.tanda.id, ideas });
-    registrar("ideas de MDM: entregadas " + d.ideas + " ideas");
-    try { const { avisar } = await import("../avisos"); avisar("MDM Studio · " + d.ideas + " ideas nuevas", "Están en Ideas → Por revisar", "mdmideas" + r.tanda.id); } catch (e) {}
   } catch (e) {
     registrar("ideas de MDM: " + e.message);
   } finally { _ocupadoIdeas = false; }
 }
 
-/** Arranca la vuelta de las ideas de MDM (cada 10 min, la primera al minuto de abrir). Solo en el escritorio. */
+/** Arranca la vuelta del buzón de ideas de MDM (cada 2 min, la primera a los 40 s de abrir). Solo en el escritorio. */
 export function iniciarIdeasMdm() {
   if (_ideas || !window.studioFS) return;
-  _ideas = setInterval(vueltaIdeas, 10 * 60000);
-  setTimeout(vueltaIdeas, 60000);
+  _ideas = setInterval(vueltaIdeas, 2 * 60000);
+  setTimeout(vueltaIdeas, 40000);
 }

@@ -820,6 +820,13 @@ function DetalleCarpeta({ c, mdm, porRel, montarEnEditor, bajarClips, traerProye
   // (MDM Studio 0.5) qué vídeo del plan de MDM Studio es esta carpeta; con el visto bueno (o el botón) pasa a «Revisado»
   const [vidsMdm, setVidsMdm] = useState(null);
   useEffect(() => { if (mdm) videosMdm(perfilActual()).then(setVidsMdm).catch(e => setVidsMdm({ error: e.message })); }, [mdm, c.id]);
+  // (0.7.1) si la carpeta ya está montada, al elegir su vídeo pasa a «Montado» en ese momento (antes esperaba a reabrir Brutos)
+  const elegirMdm = async (vid) => {
+    ponerCar({ mdm_video: vid, mdm_fase: null });
+    if (!vid || c.estado !== "montado") return;
+    const vm = await marcarMdm(perfilActual(), { ...c, mdm_video: vid }, "montado");
+    if (vm) { ponerCar({ mdm_video: vm.id, mdm_fase: vm.fase }); toast("MDM Studio: vídeo en «" + (vm.fase === "montado" ? "Montado" : vm.fase) + "»"); }
+  };
   const revisadoMdm = async (callado) => {
     const vm = await marcarMdm(perfilActual(), c, "revisado");
     if (vm) { ponerCar({ mdm_video: vm.id, mdm_fase: vm.fase }); if (!callado || vm.fase === "revisado") toast("MDM Studio: vídeo en «Revisado»"); }
@@ -847,7 +854,7 @@ function DetalleCarpeta({ c, mdm, porRel, montarEnEditor, bajarClips, traerProye
           placeholder="Ej.: presentar el Arteon R-Line; que salga «Único propietario»; tono de humor; acabar con «pasaros por aquí»…" style={{ ...campo, resize: "vertical", fontFamily: "inherit" }} /></label>
       {mdm && <label style={{ fontSize: 12, color: "var(--text-2)", display: "flex", flexDirection: "column", gap: 4 }}>Vídeo de MDM Studio
         {vidsMdm && vidsMdm.error ? <span style={{ color: "var(--red)" }}>{vidsMdm.error}</span> :
-          <select value={c.mdm_video || ""} onChange={e => ponerCar({ mdm_video: e.target.value || null, mdm_fase: null })} disabled={!vidsMdm} style={campo}>
+          <select value={c.mdm_video || ""} onChange={e => elegirMdm(e.target.value || null)} disabled={!vidsMdm} style={campo}>
             <option value="">{vidsMdm ? "El de su mismo título (o ninguno)" : "Cargando…"}</option>
             {c.mdm_video && vidsMdm && !vidsMdm.some(v => v.id === c.mdm_video) && <option value={c.mdm_video}>(ya revisado o subido)</option>}
             {(Array.isArray(vidsMdm) ? vidsMdm : []).map(v => <option key={v.id} value={v.id}>{v.titulo}{v.fecha_subida ? " · sale el " + v.fecha_subida.slice(8, 10) + "/" + v.fecha_subida.slice(5, 7) : ""} · {v.fase}</option>)}

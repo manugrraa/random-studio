@@ -4,6 +4,7 @@
  * MDM Studio se suma aquí (la más nueva arriba). `studio` = la versión del Studio con la que salió.
  * Plan y fases: manuales/mdmstudio.md. */
 export const HISTORIAL = [
+  { v: "0.7.1", studio: "4.93.0", fecha: "10-12", que: "Ideas de Claude desde la sesión de Claude: los lunes y jueves analiza lo viral en concesionarios, compraventas y talleres y manda 10 ideas a Ideas › Por revisar (ya no hay «Generar ahora»). Mapa de Captación al momento: todos los negocios de España guardados en nuestro servidor. En Brutos, elegir el vídeo de una carpeta ya montada lo pasa a «Montado» en el acto" },
   { v: "0.7.0", studio: "4.91.0", fecha: "10-12", que: "Fase 7: Reportes (escritos, dictados con el móvil o grabados en audio; el audio se pasa a texto solo y, si es largo, se resume con las tareas que salen) y Tareas del equipo (para alguien o para todos, con negocio y fecha; las tuyas salen en Inicio)" },
   { v: "0.6.0", studio: "4.91.0", fecha: "10-12", que: "Fase 6: Ideas de Claude: 10 ideas nuevas los lunes y jueves a las 7:00, que escribe el primer PC con Claude encendido y llegan a Ideas › Por revisar. «Generar ahora», solo para Manu" },
   { v: "0.5.0", studio: "4.91.0", fecha: "10-12", que: "Fase 5: unión con RandomStudio: en cada carpeta de Brutos se elige su vídeo de MDM; al montarse pasa solo a «Montado» y con el visto bueno (o «Revisado en MDM») a «Revisado»" },

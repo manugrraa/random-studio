@@ -40,8 +40,12 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
 - **Fase 2 (0.2.0) Captación** (`captacion.jsx`, tabla `mdm_prospectos`):
   - Mapa Leaflet con teselas de OSM. «Buscar aquí» usa Overpass por tipo (11 grupos de etiquetas, zoom ≥ 11) y Nominatim
     por nombre.
-  - **overpass-api.de banea la IP de casa**: el cliente prueba varios servidores (maps.mail.ru es el que va) y recuerda
-    el último bueno en `rmdm_overpass`. Tarda 8-30 s.
+  - **overpass-api.de banea la IP de casa** («permanently banned») y las réplicas públicas fallan o tardan 10-40 s, también
+    desde Cloudflare. **Desde 0.7.1** la búsqueda por tipo va al servidor (`osm_buscar`): España entera está guardada en R2
+    (`mdm/osm/v2/<tipo>/<bi>_<bj>.json`, bloques de 0,5°, índice `mdm/osm/v2/indice.json`) y responde al momento.
+    Lo genera `rderandom-backend/tools/mapa_osm.py` desde el extracto de Geofabrik (`MDM\mapa_osm\spain-latest.osm.pbf`):
+    `extraer` y `subir`. **Ponerlo al día cada 2-3 meses** (bajar el .pbf de nuevo y repetir). Fuera de España pregunta a
+    Overpass en vivo; si el servidor no contesta, el móvil prueba como antes directo contra Overpass (`buscarTipoDirecto`).
   - Estados: sin_contactar → contactado → esperando → reunión → propuesta → cerrado / rechazado, con historial y próximo
     paso. «Pasar a cliente» (admin) crea el negocio en `perfiles` y `mdm_negocios`.
 - **Fase 3 (0.3.0) Ideas y vídeos** (`contenido.jsx`, tablas `mdm_ideas`, `mdm_videos` y `mdm_negocios.saltadas`):
@@ -64,7 +68,14 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
   - La cola de montaje avisa al acabar. Brutos avisa también de lo montado con «Montar con IA» (una vez por sesión y
     carpeta). El visto bueno y el botón «Revisado en MDM» lo pasan a «Revisado».
   - **Sin probar con un montaje real**: hace falta un PC con la sesión de MDM.
-- **Fase 6 (0.6.0) Ideas de Claude** (tabla `mdm_tandas`):
+- **0.7.1 (10-12)**: las ideas de Claude **ya no las escribe el Studio ni se piden en MDM Studio** (él: «se hacen desde
+  aquí, como las de RandomHistorias»). La tarea programada **«Ideas virales para MDM Studio»** (`ideas-mdm-studio`, lunes y
+  jueves 9:30) investiga lo viral en concesionarios, compraventas y talleres y manda 10 ideas con
+  `RandomStudio\MDM\ideas\mandar_ideas.py` → buzón `MDM\ideas\entrada` → el Studio de ese PC lo sube cada 2 min
+  (`electron/mdm_ideas.cjs`, `studio_puente.js › vueltaIdeas`, acción `studio_ideas_subir` con firma + Google de MDM) y lo
+  pasa a `enviadas` con un `.resultado.txt`. Se apunta como tanda «hecha». `tanda_pedir` responde 410 y el reloj del Worker
+  ya no crea tandas. Lo de abajo (fase 6) queda como historia.
+- **Fase 6 (0.6.0) Ideas de Claude** (tabla `mdm_tandas`) — sustituida por la 0.7.1:
   - El reloj del Worker (cron de las 6 UTC) llama a `crearTanda("reloj")` los lunes y jueves. En invierno son las 7:00 en
     España y en verano las 8:00. «Generar ahora» = `tanda_pedir` (solo admin).
   - Cada Studio de escritorio con Claude Code y la sesión de MDM mira cada 10 min (`iniciarIdeasMdm`, arrancado desde
@@ -146,6 +157,9 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
 - Contador visible: «Carental: 37 de 120 ideas hechas en esta vuelta».
 
 ## 4. El generador de ideas (lunes y jueves)
+
+> **Desde 0.7.1 manda la sesión de Claude** (ver §0, «0.7.1»): tarea programada `ideas-mdm-studio` + `mandar_ideas.py`. Lo
+> de abajo es el plan original.
 
 - Hoy en el Studio no existe un arranque solo de lunes y jueves: los «virales» de RandomHistorias se mandan desde una
   sesión de Claude. Aquí se hace automático:
@@ -303,6 +317,10 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
   recomienda una más larga.
 
 ## Historial
+- 10-12-2026: MDM Studio 0.7.1 (Studio 4.93.0): ideas de Claude desde la sesión (lunes y jueves, tarea programada, buzón
+  del Studio); primera tanda de 10 ideas de coches y talleres mandada a mano; mapa de Captación con España guardada en R2;
+  en Brutos, elegir el vídeo de una carpeta montada la pasa a «Montado». Alta de «Coches a la carta BMW GT» y «Coches Black
+  Friday» (montados el 6-12, sin revisar) para probar «Montado» → «Revisado».
 - 10-12-2026: MDM Studio 0.2.0-0.7.0 (fases 2-7: captación, ideas y vídeos, calendario, unión con RandomStudio, ideas de
   Claude, reportes y tareas). Se publican juntas en la siguiente versión del Studio y Manu lo prueba todo al final.
 - 10-12-2026: MDM Studio 0.1.0 (Studio 4.89.0): fase 1 (entrada, Equipo, negocios, nichos y días de subida).

@@ -336,30 +336,24 @@ function proximaTanda(hoy) {
   const faltan = [1, 4].map(x => ((x - dow + 7) % 7) || 7).sort((a, b) => a - b)[0];
   return fechaCorta(sumar(hoy, faltan));
 }
-function IdeasClaude({ admin, aviso, cont }) {
-  const [ts, setTs] = useState(null), [ocupado, setOcupado] = useState(false);
+function IdeasClaude({ cont }) {
+  const [ts, setTs] = useState(null);
   const cargar = () => api("tandas").then(d => setTs(d.tandas || [])).catch(() => setTs([]));
   useEffect(() => { cargar(); const t = setInterval(cargar, 60000); return () => clearInterval(t); }, []);
   const viva = (ts || []).find(t => t.estado === "pendiente" || t.estado === "trabajando");
   const ultima = (ts || []).find(t => t.estado === "hecha");
   useEffect(() => { if (ultima) cont.cargar && cont.cargar(); }, [ultima && ultima.id]);
-  const pedirYa = async () => {
-    setOcupado(true);
-    try { await api("tanda_pedir"); aviso("Pedidas 10 ideas: las escribe el primer PC con Claude que esté encendido"); cargar(); }
-    catch (e) { aviso(e.message, "error"); } finally { setOcupado(false); }
-  };
   const est = viva ? ESTADO_TANDA[viva.estado] : null;
   return <Tarjeta pad={12}>
     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
       <div style={{ flex: 1, minWidth: 200 }}>
         <div style={{ fontWeight: 800, fontSize: 14.5 }}>Ideas de Claude</div>
         <div style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 3, lineHeight: 1.45 }}>
-          10 ideas nuevas los lunes y jueves a las 7:00{cont.hoy ? " · la próxima, el " + proximaTanda(cont.hoy) : ""}. Apruébalas para el carrete o descártalas.</div>
+          Claude analiza lo que se hace viral en el nicho y manda 10 ideas los lunes y jueves por la mañana{cont.hoy ? " · la próxima, el " + proximaTanda(cont.hoy) : ""}. Apruébalas para el carrete, cámbialas o descártalas.</div>
         {viva && <div style={{ fontSize: 12.5, marginTop: 6, color: est[1], fontWeight: 700 }}>{est[0]}{viva.estado === "trabajando" && viva.equipo_nombre ? " (" + viva.equipo_nombre + ")" : ""}</div>}
         {!viva && ultima && <div style={{ fontSize: 12, marginTop: 6, color: "var(--text-3)" }}>Última tanda: {hace(ultima.actualizado)}, {ultima.ideas} ideas{ultima.equipo_nombre ? " desde " + ultima.equipo_nombre : ""}</div>}
         {!viva && ts && ts[0] && ts[0].estado === "fallida" && <div style={{ fontSize: 12, marginTop: 6, color: ROJO }}>La última falló: {ts[0].error || "sin motivo"}</div>}
       </div>
-      {admin && <Boton peque tipo="amarillo" icono="rayo" disabled={ocupado || !!viva} onClick={pedirYa}>{viva ? "En marcha" : "Generar ahora"}</Boton>}
     </div>
   </Tarjeta>;
 }
