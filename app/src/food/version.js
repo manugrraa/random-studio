@@ -6,6 +6,7 @@
  * siendo la del Studio, que es quien lo publica. Cada vez que se publique algo de RandomFood, se suma aquí y en el
  * historial (la más nueva arriba). `studio` = la versión del Studio con la que salió. */
 export const HISTORIAL = [
+  { v: "0.17.2", studio: "4.85.2", fecha: "10-12", que: "Instalar en Android: el identificador de la app ya es el que pide Chrome y, al darle a «Instalar», explica dónde sale el icono (y el permiso de Xiaomi)" },
   { v: "0.17.1", studio: "4.85.1", fecha: "10-12", que: "Arreglado: en Inicio salía «Supabase 400… timestamp» (la lista de «Para ti» iba en el sitio de la fecha de cargar más)" },
   { v: "0.17.0", studio: "4.85.0", fecha: "10-12", que: "Entrar y crear la cuenta con usuario y contraseña, sin Google (el móvil la guarda), el logo nuevo en la pantalla de entrar y «Para ti» con lo más reciente primero y otro orden cada vez que actualizas" },
   { v: "0.16.1", studio: "4.84.1", fecha: "10-12", que: "Arreglado: en «Súper», tocar Mercadona (o «Poner» con otro súper) no lo dejaba puesto en el iPhone" },

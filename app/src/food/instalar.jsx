@@ -134,7 +134,7 @@ export function PantallaInicio({ onCerrar }) {
   const nav = navegador(), puede = usePuedeInstalar();
   const [llave, setLlave] = useState(esIOS() && !instalada() ? "preparando" : ""), [hecho, setHecho] = useState("");
   useEffect(() => { if (esIOS() && !instalada()) prepararLlave().then(ok => setLlave(ok ? "lista" : "no")).catch(() => setLlave("no")); }, []);
-  const instalar = async () => { if (!aviso) return; aviso.prompt(); const r = await aviso.userChoice.catch(() => null); if (r && r.outcome === "accepted") setHecho("Instalada. Ya la tienes en tu pantalla de inicio."); aviso = null; };
+  const instalar = async () => { if (!aviso) return; aviso.prompt(); const r = await aviso.userChoice.catch(() => null); if (r && r.outcome === "accepted") setHecho("android"); aviso = null; };
   const copiar = () => { try { navigator.clipboard.writeText("https://manugrraa.github.io/random-studio/food.html"); setHecho("Enlace copiado: pégalo en " + (esIOS() ? "Safari" : "Chrome") + "."); } catch (e) {} };
   let cuerpo;
   if (instalada()) cuerpo = <Nota color="#4ADE80">Ya la estás usando desde tu pantalla de inicio.</Nota>;
@@ -167,7 +167,7 @@ export function PantallaInicio({ onCerrar }) {
       : <>
       <Paso n={1}>Toca los <Tecla>⋮</Tecla> de arriba a la derecha de Chrome.</Paso>
       <Paso n={2}>Toca <Tecla icono="mas">Instalar aplicación</Tecla>. Si en tu Chrome pone <Tecla>Añadir a pantalla de inicio</Tecla>, tócalo y elige <b>Instalar</b>.</Paso>
-      <Paso n={3}>Confirma con <Tecla>Instalar</Tecla>. Sale el icono rojo de RandomFood y se abre como una app.</Paso>
+      <Paso n={3}>Confirma con <Tecla>Instalar</Tecla>. Sale el icono rojo de RandomFood y se abre como una app (si no lo ves en la pantalla de inicio, búscalo entre todas tus apps).</Paso>
       <Nota>Si solo te ofrece «Crear acceso directo», es que Chrome aún no ha leído la app: recarga la página, espera unos segundos y vuelve a abrir el menú.</Nota></>}
     <Nota>Ya estás dentro: la app instalada usa la misma sesión que {nav === "samsung" ? "Samsung Internet" : "Chrome"}, no tendrás que volver a entrar.</Nota></>;
   return <Ventana titulo="En tu pantalla de inicio" onCerrar={onCerrar} ancho={440}>
@@ -175,7 +175,15 @@ export function PantallaInicio({ onCerrar }) {
       <img src="food-web-192.png" alt="" width={56} height={56} style={{ flex: "none" }} onError={e => { e.currentTarget.style.display = "none"; }} />
       <span style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.45 }}>Con el icono se abre a pantalla completa, como una app, y te llegan los avisos.</span></div>
     {cuerpo}
-    {hecho && <div style={{ fontSize: 13.5, color: "#4ADE80", fontWeight: 700 }}>{hecho}</div>}
+    {/* (Food 0.17.2) Él: «en Android… al darle a instalar, luego no aparece en el móvil». Android tarda unos segundos en
+        crear la app y, según la marca, la deja solo entre las apps (no en la pantalla de inicio) o necesita un permiso. */}
+    {hecho === "android" ? <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: "12px 14px", borderRadius: 14, background: "rgba(74,222,128,.08)", border: "1px solid rgba(74,222,128,.35)", fontSize: 13.5, lineHeight: 1.5 }}>
+      <b style={{ color: "#4ADE80" }}>Instalando RandomFood…</b>
+      <span>Android tarda unos segundos (a veces hasta un minuto). Cuando acabe, sale un aviso arriba y el icono rojo.</span>
+      <span>Si no lo ves en la pantalla de inicio, desliza hacia arriba para ver todas tus apps y busca «RandomFood»; mantenlo pulsado y arrástralo a donde quieras.</span>
+      <span style={{ color: "var(--text-3)" }}>En Xiaomi, Redmi o POCO: Ajustes › Aplicaciones › Chrome › Otros permisos › activa «Accesos directos en pantalla de inicio» y vuelve a instalarla.</span>
+    </div>
+    : hecho && <div style={{ fontSize: 13.5, color: "#4ADE80", fontWeight: 700 }}>{hecho}</div>}
   </Ventana>;
 }
 
