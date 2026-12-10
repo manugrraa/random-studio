@@ -89,14 +89,16 @@ function resolver(db, yo, accion, b) {
     if (c.moderacion !== "ok") return esAdminApp;
     if (c.archivada) return false;
     if (c.grupo_id) { const g = db.grupos.find(x => x.id === c.grupo_id); if (!g) return false;
-      if (c.aprobada === false) return esAdminG(g, yo); return g.visible === "publico" || miembrosDe(g.id).includes(yo) || c.hecho_por_id === yo; }
+      if (c.aprobada === false) return esAdminG(g, yo); return g.visible === "publico" || miembrosDe(g.id).includes(yo) || c.hecho_por_id === yo || sigoG(g.id); }
     const o = db.usuarios[c.usuario_id] || {}; return !o.privado || !!(rel(yo, c.usuario_id) || {}).aceptado || c.hecho_por_id === yo;
   };
   // (Food 0.16.0) quién puntúa: "yo", "elegidos" (puntuan_ids) o todo el grupo (igual que el servidor)
   const punt = (c) => { const g = c.grupo_id && db.grupos.find(x => x.id === c.grupo_id); if (!g || c.puntuan === "yo") return [c.usuario_id];
     const ms = miembrosDe(g.id).filter(x => c.puntuan !== "elegidos" || (c.puntuan_ids || []).includes(x)); return [...new Set([c.usuario_id, ...ms])]; };
   if (!db.gseg) db.gseg = [];
-  const nSeg = (gid) => db.gseg.filter(x => x.grupo_id === gid).length, sigoG = (gid) => db.gseg.some(x => x.grupo_id === gid && x.usuario_id === yo);
+  const nSeg = (gid) => db.gseg.filter(x => x.grupo_id === gid && x.aceptado !== false).length, sigoG = (gid) => db.gseg.some(x => x.grupo_id === gid && x.usuario_id === yo && x.aceptado !== false);
+  const pedG = (gid) => db.gseg.some(x => x.grupo_id === gid && x.usuario_id === yo && x.aceptado === false);
+  const mediaG = (gid) => { const ns = db.comidas.filter(c => c.grupo_id === gid && !c.archivada && c.aprobada !== false && c.nota_media != null).map(c => Number(c.nota_media)); return ns.length ? Math.round(ns.reduce((a, x) => a + x, 0) / ns.length * 10) / 10 : null; };
   const recalcular = (cid) => { const ns = db.notas.filter(n => n.comida_id === cid), c = db.comidas.find(x => x.id === cid); if (!c) return; c.n_notas = ns.length;
     const pt = partesDe(c);   // (4.76.0) combinado: la media de las medias de sus comidas (igual que el servidor)
     if (pt) { const v = Object.values(mediasPartes(ns, c.tipo, pt)).filter(x => x != null); c.nota_media = v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length * 10) / 10 : null; return; }
@@ -143,6 +145,7 @@ function resolver(db, yo, accion, b) {
     .forEach(p => db.avisos.unshift({ id: nuevoId(), usuario_id: p, leido: false, creado: new Date().toISOString(), comida_id: null, grupo_id: null, solicitud_id: null, texto: null, ...a }));
   const entrar = (g, uid, sid, quien) => {
     const antes = miembrosDe(g.id);
+    db.gseg = (db.gseg || []).filter(x => !(x.grupo_id === g.id && x.usuario_id === uid));
     db.solicitudes = db.solicitudes.filter(s => !(s.grupo_id === g.id && s.usuario_id === uid));
     if (antes.includes(uid)) return;
     db.miembros.push({ grupo_id: g.id, usuario_id: uid, rol: "miembro", unido: new Date().toISOString() });
@@ -213,16 +216,24 @@ function resolver(db, yo, accion, b) {
     case "gente": return { gente: Object.values(db.usuarios).filter(x => x.estado === "aprobado" && x.usuario && (!b.q || (x.nombre + x.usuario).toLowerCase().includes(b.q.toLowerCase()))) };
     case "grupos": { const gs = misGrupos(), ss = pendientes(gs); return { grupos: gs, solicitudes: ss, usuarios: usuarios([...gs.flatMap(g => g.miembros), ...ss.flatMap(s => [s.usuario_id, s.de_id])]), seguidores_grupos: Object.fromEntries(gs.map(g => [g.id, nSeg(g.id)])) }; }
     case "grupo_seguir": { const g = db.grupos.find(x => x.id === b.id); if (!g) err("Ese grupo ya no existe");
-      db.gseg = db.gseg.filter(x => !(x.grupo_id === g.id && x.usuario_id === yo));
-      if (b.si !== false) { if (g.visible !== "publico") err("Solo se pueden seguir los grupos públicos"); db.gseg.push({ grupo_id: g.id, usuario_id: yo }); }
-      return { sigo: b.si !== false, seguidores: nSeg(g.id) }; }
+      if (b.si === false) { db.gseg = db.gseg.filter(x => !(x.grupo_id === g.id && x.usuario_id === yo)); return { sigo: false, seguidores: nSeg(g.id) }; }
+      if (miembrosDe(g.id).includes(yo)) err("Ya estás dentro del grupo");
+      if (!db.gseg.some(x => x.grupo_id === g.id && x.usuario_id === yo)) { const pub = g.visible === "publico"; db.gseg.push({ grupo_id: g.id, usuario_id: yo, aceptado: pub, creado: new Date().toISOString() });
+        if (!pub) avisar(permDe(g).aceptar === "todos" ? miembrosDe(g.id) : miembrosDe(g.id).filter(x => esAdminG(g, x)), { tipo: "grupo_seguir_pide", de_id: yo, grupo_id: g.id, texto: g.nombre }); }
+      return { sigo: sigoG(g.id), pedido: pedG(g.id), seguidores: nSeg(g.id) }; }
+    case "grupo_seguidor_responder": { const g = db.grupos.find(x => x.id === b.id); if (!g) err("Ese grupo ya no existe");
+      if (!puede(g, "aceptar")) err("Las solicitudes las responden los administradores del grupo");
+      const f = db.gseg.find(x => x.grupo_id === g.id && x.usuario_id === b.usuario_id); if (!f) err("Esa solicitud ya no está");
+      if (b.si) { if (f.aceptado === false) avisar([f.usuario_id], { tipo: "grupo_seguir_ok", de_id: yo, grupo_id: g.id, texto: g.nombre }); f.aceptado = true; }
+      else db.gseg = db.gseg.filter(x => x !== f);
+      return { seguidores: nSeg(g.id) }; }
     case "grupo_crear": { const id = nuevoId(), g = { id, nombre: b.nombre, color: b.color, creado_por: yo, visible: b.visible || "privado", acceso: b.acceso || "solicitud", permisos: b.permisos || {}, icono: b.icono || null };
       db.grupos.push(g); db.miembros.push({ grupo_id: id, usuario_id: yo, rol: "admin" }); invitar(g, b.miembros || []); return { id, invitados: (b.miembros || []).length }; }
     case "grupo_editar": { const g = db.grupos.find(x => x.id === b.id); if (!g) err("Ese grupo ya no existe");
       if ((b.nombre != null || b.color != null || b.icono !== undefined) && !puede(g, "editar")) err("Solo los administradores cambian el nombre y el icono");
       if ((b.visible || b.acceso || b.permisos) && !(esAdminApp || esAdminG(g, yo))) err("Solo los administradores cambian el acceso y los permisos");
       const eraAbierto = g.acceso === "abierto";
-      if (b.visible === "privado") db.gseg = db.gseg.filter(x => x.grupo_id !== g.id);
+      if (b.visible === "publico") db.gseg.filter(x => x.grupo_id === g.id).forEach(x => { x.aceptado = true; });
       Object.assign(g, Object.fromEntries(Object.entries({ nombre: b.nombre, color: b.color, icono: b.icono, visible: b.visible, acceso: b.acceso, permisos: b.permisos }).filter(([, v]) => v !== undefined)));
       if (g.acceso === "abierto" && !eraAbierto) db.solicitudes.filter(s => s.grupo_id === g.id && s.tipo === "solicitud").forEach(s => entrar(g, s.usuario_id, s.id, yo));
       return {}; }
@@ -256,20 +267,24 @@ function resolver(db, yo, accion, b) {
       else { c.aprobada = true; c.archivada = true; c.grupo_id = null; c.visibilidad = "todos"; avisar([c.usuario_id], { tipo: "no_aprobada", de_id: yo, comida_id: c.id, grupo_id: g.id, texto: c.plato }); }
       return {}; }
     case "grupo_info": { const g0 = db.grupos.find(x => x.id === b.id); if (!g0) err("Ese grupo ya no existe"); const g = conM(g0), s = db.solicitudes.find(x => x.grupo_id === g.id && x.usuario_id === yo);
-      return { grupo: { ...g, seguidores: nSeg(g.id), sigo: sigoG(g.id), dentro: g.miembros.includes(yo), pedida: !!(s && s.tipo === "solicitud"), invitado: !!(s && s.tipo === "invitacion"), sid: s ? s.id : null }, usuarios: usuarios(g.miembros) }; }
+      const cerrado = g.visible !== "publico" && !g.miembros.includes(yo) && !sigoG(g.id) && !esAdminApp, ic = g.icono && g.icono.tipo === "gente" ? (g.icono.semillas || []).slice(0, 4) : [];
+      if (cerrado) return { grupo: { id: g.id, nombre: g.nombre, color: g.color, icono: g.icono, visible: g.visible, acceso: g.acceso, miembros: [], admins: [], n_miembros: g.miembros.length, seguidores: nSeg(g.id), sigo: false, seguir_pedido: pedG(g.id), media: mediaG(g.id), cerrado: true,
+        dentro: false, pedida: !!(s && s.tipo === "solicitud"), invitado: !!(s && s.tipo === "invitacion"), sid: s ? s.id : null }, usuarios: usuarios(ic) };
+      return { grupo: { ...g, n_miembros: g.miembros.length, media: mediaG(g.id), cerrado: false, seguir_pedido: pedG(g.id), seguidores: nSeg(g.id), sigo: sigoG(g.id), dentro: g.miembros.includes(yo), pedida: !!(s && s.tipo === "solicitud"), invitado: !!(s && s.tipo === "invitacion"), sid: s ? s.id : null }, usuarios: usuarios(g.miembros) }; }
     case "grupos_buscar": { const mios = misGrupos().map(g => g.id), q = (b.q || "").toLowerCase();
-      const gs = db.grupos.filter(g => !mios.includes(g.id) && (g.acceso !== "invitacion" || g.visible === "publico") && (!q || g.nombre.toLowerCase().includes(q))).map(g => { const s = db.solicitudes.find(x => x.grupo_id === g.id && x.usuario_id === yo);
-        return { ...g, seguidores: nSeg(g.id), sigo: sigoG(g.id), miembros: miembrosDe(g.id), pedida: !!(s && s.tipo === "solicitud"), invitado: !!(s && s.tipo === "invitacion"), sid: s ? s.id : null }; }).filter(g => g.miembros.length);
-      return { grupos: gs, usuarios: usuarios(gs.flatMap(g => g.miembros)) }; }
+      const gs = db.grupos.filter(g => !mios.includes(g.id) && (!q || g.nombre.toLowerCase().includes(q))).map(g => { const s = db.solicitudes.find(x => x.grupo_id === g.id && x.usuario_id === yo), cerrado = g.visible !== "publico" && !sigoG(g.id);
+        return { ...g, seguidores: nSeg(g.id), sigo: sigoG(g.id), seguir_pedido: pedG(g.id), cerrado, n_miembros: miembrosDe(g.id).length, miembros: cerrado ? [] : miembrosDe(g.id), pedida: !!(s && s.tipo === "solicitud"), invitado: !!(s && s.tipo === "invitacion"), sid: s ? s.id : null }; }).filter(g => g.n_miembros);
+      return { grupos: gs, usuarios: usuarios(gs.flatMap(g => [...g.miembros, ...(g.icono && g.icono.tipo === "gente" ? g.icono.semillas || [] : [])])) }; }
     case "avisos": { const as = db.avisos.filter(a => a.usuario_id === yo).slice(0, 60), gs = misGrupos(), ss = pendientes(gs);
       const misAdmin = gs.filter(g => esAdminG(g, yo)).map(g => g.id), corta = (c) => ({ ...c, foto: c.fotos[0] });
       const seguir = db.seguidores.filter(x => x.seguido_id === yo && !x.aceptado).map(x => ({ id: x.seguidor_id, creado: x.creado }));
       const porAprobar = db.comidas.filter(c => c.aprobada === false && !c.archivada && misAdmin.includes(c.grupo_id)).map(corta);
-      return { avisos: as, seguir, por_aprobar: porAprobar, comidas: Object.fromEntries(db.comidas.filter(c => as.some(a => a.comida_id === c.id)).map(c => [c.id, { plato: c.plato, foto: c.fotos[0], etiqueta_pendiente: c.hecho_por_id === yo && !c.hecho_por_ok }])),
+      const seguirGrupo = db.gseg.filter(x => x.aceptado === false && gs.some(g => g.id === x.grupo_id && puede(g, "aceptar")));
+      return { avisos: as, seguir, seguir_grupo: seguirGrupo, por_aprobar: porAprobar, comidas: Object.fromEntries(db.comidas.filter(c => as.some(a => a.comida_id === c.id)).map(c => [c.id, { plato: c.plato, foto: c.fotos[0], etiqueta_pendiente: c.hecho_por_id === yo && !c.hecho_por_ok }])),
         grupos_info: Object.fromEntries(db.grupos.map(g => [g.id, g])), solicitudes: ss,
         etiquetas: db.comidas.filter(c => c.hecho_por_id === yo && !c.hecho_por_ok && c.usuario_id !== yo).map(corta),
         etiquetas_enviadas: db.comidas.filter(c => c.usuario_id === yo && c.hecho_por_id && !c.hecho_por_ok).map(corta),
-        usuarios: usuarios([...as.map(a => a.de_id), ...ss.flatMap(s => [s.usuario_id, s.de_id]), ...db.comidas.flatMap(c => [c.usuario_id, c.hecho_por_id]), ...seguir.map(x => x.id)]) }; }
+        usuarios: usuarios([...as.map(a => a.de_id), ...ss.flatMap(s => [s.usuario_id, s.de_id]), ...db.comidas.flatMap(c => [c.usuario_id, c.hecho_por_id]), ...seguir.map(x => x.id), ...seguirGrupo.map(x => x.usuario_id)]) }; }
     case "hecho_por_responder": { const c = db.comidas.find(x => x.id === b.id); if (!c || c.hecho_por_id !== yo) err("Esa etiqueta ya no está");
       const antesOk = c.hecho_por_ok; if (b.si) c.hecho_por_ok = true; else { c.hecho_por_id = null; c.hecho_por_ok = false; }
       if (c.usuario_id !== yo && (b.si || !antesOk)) avisar([c.usuario_id], { tipo: b.si ? "hecho_por_si" : "hecho_por_no", de_id: yo, comida_id: c.id, texto: c.plato });
@@ -296,8 +311,8 @@ function resolver(db, yo, accion, b) {
       const para_ti = paraTi(v);
       return { comidas: v, para_ti, grupos: gs, usuarios: usuarios([...v.flatMap(c => [c.usuario_id, ...c.puntuadores, c.hecho_por_id]), ...gs.flatMap(g => g.miembros), yo, ...ss.flatMap(s => [s.usuario_id, s.de_id]), ...Object.values(gi).flatMap(g => g.miembros)]),
         solicitudes: ss, sin_leer: db.avisos.filter(a => a.usuario_id === yo && !a.leido).length, etiquetas_pendientes: db.comidas.filter(c => c.hecho_por_id === yo && !c.hecho_por_ok && c.usuario_id !== yo).length,
-        seguir_pendientes: db.seguidores.filter(x => x.seguido_id === yo && !x.aceptado).length, por_aprobar: v.filter(c => c.aprobada === false && c.usuario_id !== yo).length,
-        sigo: db.seguidores.filter(x => x.seguidor_id === yo && x.aceptado).map(x => x.seguido_id), sigo_grupos: db.gseg.filter(x => x.usuario_id === yo).map(x => x.grupo_id),
+        seguir_pendientes: db.seguidores.filter(x => x.seguido_id === yo && !x.aceptado).length + db.gseg.filter(x => x.aceptado === false && misGrupos().some(g => g.id === x.grupo_id && puede(g, "aceptar"))).length, por_aprobar: v.filter(c => c.aprobada === false && c.usuario_id !== yo).length,
+        sigo: db.seguidores.filter(x => x.seguidor_id === yo && x.aceptado).map(x => x.seguido_id), sigo_grupos: db.gseg.filter(x => x.usuario_id === yo && x.aceptado !== false).map(x => x.grupo_id),
         seguidores_grupos: Object.fromEntries(misGrupos().map(g => [g.id, nSeg(g.id)])), grupos_info: gi, privado: !!u.privado };
     }
     case "comida": { const c = db.comidas.find(x => x.id === b.id); if (!c || !puedeVer(c)) err("No existe o no la puedes ver");

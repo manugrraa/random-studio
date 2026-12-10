@@ -52,6 +52,8 @@ function frase(a, us, comidas, grupos) {
     case "por_aprobar": return <>{quien} quiere publicar «{plato}» en {g}. <span style={{ color: ROJO, fontWeight: 700 }}>Apruébala o recházala.</span></>;
     case "aprobada": return <>Han publicado tu «{plato}» en {g}.</>;
     case "no_aprobada": return <>No han publicado «{plato}» en {g}. La tienes en tu perfil, archivada.</>;
+    case "grupo_seguir_pide": return <>{quien} quiere seguir {g}. <span style={{ color: ROJO, fontWeight: 700 }}>Acéptalo o recházalo en «Por responder».</span></>;
+    case "grupo_seguir_ok": return <>{quien} te ha aceptado: ya ves lo que se sube a {g}.</>;
     case "admin_grupo": return <>{quien} te ha hecho administrador de {g}.</>;
     case "moderacion": return <>El filtro de fotos ha parado «{plato}» de {quien}. <span style={{ color: ROJO, fontWeight: 700 }}>Revísala en Admin.</span></>;
     case "denuncia": return <>{quien} ha denunciado «{plato}». <span style={{ color: ROJO, fontWeight: 700 }}>Míralo en Admin › Reportes.</span></>;
@@ -83,11 +85,12 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
   const etiqueta = (cid, si) => hacer(cid, () => api("hecho_por_responder", { id: cid, si }));
   const seguidor = (id, si) => hacer("s" + id, () => api("seguir_responder", { id, si }));
   const aprobar = (cid, si) => hacer("a" + cid, () => api("grupo_aprobar", { id: cid, si }));
+  const seguidorGrupo = (x, si) => hacer("g" + x.grupo_id + x.usuario_id, () => api("grupo_seguidor_responder", { id: x.grupo_id, usuario_id: x.usuario_id, si }));
   const ir = (a) => {
     if ((a.tipo === "moderacion" || a.tipo === "denuncia" || a.tipo === "denuncia_perfil") && onAdmin) return onAdmin();
     if (["seguidor", "deja_seguir", "solicitud_seguir", "seguir_aceptado"].includes(a.tipo) && a.de_id) return onPerfil(a.de_id);
     if (a.comida_id && d.comidas[a.comida_id]) return onComida(a.comida_id);
-    if (a.grupo_id && ["unido", "aceptado", "solicitud", "invitacion"].includes(a.tipo)) return onGrupo(a.grupo_id);
+    if (a.grupo_id && ["unido", "aceptado", "solicitud", "invitacion", "grupo_seguir_pide", "grupo_seguir_ok"].includes(a.tipo)) return onGrupo(a.grupo_id);
     if (a.de_id) return onPerfil(a.de_id);
   };
   const p = d ? porResponderDe(d, yoId, grupos) : null;
@@ -104,6 +107,11 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
           {p.seguir.map(x => <Fila key={x.id} izq={<Avatar u={us[x.id]} tam={36} onClick={() => onPerfil(x.id)} />}
             texto={<><b style={{ color: "var(--text)" }}>{nom(us[x.id])}</b>{us[x.id] && us[x.id].usuario ? " (@" + us[x.id].usuario + ")" : ""} quiere seguirte.</>}
             botones={<><Boton peque tipo="rojo" disabled={ocupado === "s" + x.id} onClick={() => seguidor(x.id, true)}>Aceptar</Boton><Boton peque disabled={ocupado === "s" + x.id} onClick={() => seguidor(x.id, false)}>Rechazar</Boton></>} />)}
+        </Apartado>}
+        {p.seguirGrupo.length > 0 && <Apartado titulo="Quieren seguir tus grupos" ayuda="El grupo es privado: si aceptas, verán sus fotos y quién está dentro, pero no podrán subir ni puntuar.">
+          {p.seguirGrupo.map(x => { const k = "g" + x.grupo_id + x.usuario_id; return <Fila key={k} color={(gi[x.grupo_id] || {}).color} izq={<Avatar u={us[x.usuario_id]} tam={36} onClick={() => onPerfil(x.usuario_id)} />}
+            texto={<><b style={{ color: "var(--text)" }}>{nom(us[x.usuario_id])}</b>{us[x.usuario_id] && us[x.usuario_id].usuario ? " (@" + us[x.usuario_id].usuario + ")" : ""} quiere seguir <b style={{ color: "var(--text)" }}>{(gi[x.grupo_id] || {}).nombre || "tu grupo"}</b>.</>}
+            botones={<><Boton peque tipo="rojo" disabled={ocupado === k} onClick={() => seguidorGrupo(x, true)}>Aceptar</Boton><Boton peque disabled={ocupado === k} onClick={() => seguidorGrupo(x, false)}>Rechazar</Boton></>} />; })}
         </Apartado>}
         {p.porAprobar.length > 0 && <Apartado titulo="Por aprobar en tus grupos" ayuda="Eres administrador: decide si se publica. Si no, vuelve a quien la subió, archivada.">
           {p.porAprobar.map(c => <Fila key={c.id} color={(gi[c.grupo_id] || {}).color} izq={<FotoPlato c={c} onClick={() => onComida(c.id)} />}
@@ -163,12 +171,12 @@ export function porResponderDe(d, yoId, grupos) {
   // (9-12) las solicitudes de entrar, solo a quien puede aceptarlas (admins, o todos si el grupo lo permite)
   const puedeAceptar = (gid) => { const g = (grupos || d.grupos || []).find(x => x.id === gid); return !g || !g.permisos || g.permisos.aceptar === "todos" || g.creado_por === yoId || (g.admins || []).includes(yoId); };
   const quieren = ss.filter(s => s.tipo === "solicitud" && s.usuario_id !== yoId && puedeAceptar(s.grupo_id));
-  const seguir = d.seguir || [], porAprobar = d.por_aprobar && Array.isArray(d.por_aprobar) ? d.por_aprobar : [];
-  const extra = Array.isArray(d.seguir) ? seguir.length + porAprobar.length : (d.seguir_pendientes || 0) + (typeof d.por_aprobar === "number" ? d.por_aprobar : 0);
+  const seguir = d.seguir || [], seguirGrupo = d.seguir_grupo || [], porAprobar = d.por_aprobar && Array.isArray(d.por_aprobar) ? d.por_aprobar : [];
+  const extra = Array.isArray(d.seguir) ? seguir.length + seguirGrupo.length + porAprobar.length : (d.seguir_pendientes || 0) + (typeof d.por_aprobar === "number" ? d.por_aprobar : 0);
   const pedidas = ss.filter(s => s.tipo === "solicitud" && s.usuario_id === yoId);
   const invitados = ss.filter(s => s.tipo === "invitacion" && s.usuario_id !== yoId && s.de_id === yoId);
   const etiquetas = d.etiquetas || [], etiquetadas = d.etiquetas_enviadas || [];
-  return { invitaciones, quieren, pedidas, invitados, etiquetas, etiquetadas, seguir, porAprobar,
+  return { invitaciones, quieren, pedidas, invitados, etiquetas, etiquetadas, seguir, seguirGrupo, porAprobar,
     total: invitaciones.length + quieren.length + etiquetas.length + extra, enviadas: pedidas.length + invitados.length + etiquetadas.length };
 }
 function Apartado({ titulo, ayuda, children }) {
@@ -229,29 +237,29 @@ export function TarjetaPush() {
   </div>;
 }
 
-/** Grupos para descubrir: los públicos (entras sin esperar) y los privados que admiten solicitudes. */
-export function DescubrirGrupos({ onCambio }) {
+/** Grupos para descubrir: todos. (Food 0.18.0) De los privados solo se ve el número de miembros y se puede pedir seguirlos. */
+export function DescubrirGrupos({ onCambio, onVer }) {
   const [q, setQ] = useState(""), [r, setR] = useState(null), [ocupado, setOcupado] = useState(""), [error, setError] = useState(""), [n, setN] = useState(0);
   useEffect(() => { const t = setTimeout(() => api("grupos_buscar", { q }).then(setR).catch(e => setError(e.message)), q ? 350 : 0); return () => clearTimeout(t); }, [q, n]);
   const pedir = async (g) => { setOcupado(g.id); setError(""); try { await api("grupo_pedir", { id: g.id }); setN(x => x + 1); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
   const cancelar = async (g) => { setOcupado(g.id); setError(""); try { await api("solicitud_responder", { sid: g.sid, si: false }); setN(x => x + 1); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
   // (Food 0.16.0) seguir un grupo público: sus fotos salen en «Siguiendo»
-  const seguir = async (g) => { setOcupado(g.id); setError(""); try { await api("grupo_seguir", { id: g.id, si: !g.sigo }); setN(x => x + 1); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
+  const seguir = async (g) => { setOcupado(g.id); setError(""); try { await api("grupo_seguir", { id: g.id, si: !(g.sigo || g.seguir_pedido) }); setN(x => x + 1); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
   const gs = r ? r.grupos : [];
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
     <b style={{ fontSize: 17, marginTop: 6 }}>Descubrir grupos</b>
     <div style={{ position: "relative" }}><span style={{ position: "absolute", left: 11, top: 13, color: "var(--text-3)" }}><Ic n="buscar" tam={18} /></span>
       <Entrada value={q} placeholder="Buscar un grupo" onChange={e => setQ(e.target.value)} style={{ paddingLeft: 38 }} /></div>
-    {r && !gs.length && <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{q ? "Ningún grupo con ese nombre." : "No hay más grupos abiertos por ahora."}</span>}
+    {r && !gs.length && <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{q ? "Ningún grupo con ese nombre." : "No hay más grupos por ahora."}</span>}
     {gs.map(g => <div key={g.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
-      <IconoGrupo g={g} usuarios={r.usuarios} tam={44} />
-      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+      <IconoGrupo g={g} usuarios={r.usuarios} tam={44} onClick={onVer ? () => onVer(g.id) : undefined} />
+      <div onClick={onVer ? () => onVer(g.id) : undefined} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6, cursor: onVer ? "pointer" : undefined }}>
         <b style={{ fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.nombre}</b>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ display: "flex" }}>{g.miembros.slice(0, 5).map((id, i) => <Avatar key={id} u={r.usuarios[id]} tam={24} style={{ marginLeft: i ? -7 : 0, border: "2px solid var(--card)" }} />)}</span>
           <span style={{ fontSize: 12, color: "var(--text-3)", display: "inline-flex", alignItems: "center", gap: 4 }}><Ic n={g.visible === "publico" ? "mundo" : "candado"} tam={12} />{g.visible === "publico" ? "Público" : "Privado"} · {g.acceso === "abierto" ? "Abierto" : g.acceso === "invitacion" ? "Solo invitación" : "Con solicitud"} </span>
         </div>
-        <span style={{ fontSize: 12, color: "var(--text-2)", fontWeight: 700 }}>{cuantos(g.miembros.length, g.visible === "publico" ? g.seguidores || 0 : null)}</span>
+        <span style={{ fontSize: 12, color: "var(--text-2)", fontWeight: 700 }}>{cuantos(g.n_miembros != null ? g.n_miembros : g.miembros.length, g.seguidores || 0)}</span>
       </div>
       {/* (Food 0.16.0) dos botones: unirse (o pedirlo) y, en los públicos, seguir */}
       <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "stretch", flex: "none" }}>
@@ -259,7 +267,7 @@ export function DescubrirGrupos({ onCambio }) {
           : g.pedida ? <Boton peque tipo="nada" disabled={ocupado === g.id} onClick={() => cancelar(g)}>Pedida · Cancelar</Boton>
           : g.acceso === "invitacion" ? <span style={{ fontSize: 12, color: "var(--text-3)", textAlign: "center", maxWidth: 96 }}>Solo por invitación</span>
           : <Boton peque tipo="rojo" disabled={ocupado === g.id} onClick={() => pedir(g)}>{g.acceso === "abierto" ? "Unirme" : "Pedir unirme"}</Boton>}
-        {g.visible === "publico" && <Boton peque icono={g.sigo ? "check" : "mas"} disabled={ocupado === g.id} onClick={() => seguir(g)}>{g.sigo ? "Siguiendo" : "Seguir"}</Boton>}
+        <Boton peque icono={g.sigo ? "check" : g.seguir_pedido ? "reloj" : "mas"} disabled={ocupado === g.id} onClick={() => seguir(g)}>{g.sigo ? "Siguiendo" : g.seguir_pedido ? "Pedido" : g.visible === "publico" ? "Seguir" : "Pedir seguir"}</Boton>
       </div>
     </div>)}
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
