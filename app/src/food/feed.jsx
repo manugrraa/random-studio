@@ -5,13 +5,13 @@
  *  que se pueda pasar, con el fondo difuminado y más oscuro… «hecho por @manu» con la @ que se pueda tocar… si es de un
  *  grupo, arriba el nombre y el icono del grupo y debajo «subido por @manu»… la insignia de verificado en las @, una vez». */
 import React from "react";
-import { api, urlFoto } from "./api";
-import { colorNota, criteriosDe, desacuerdo, esTop, fmtNota, repetirDe, tipoDe } from "./criterios";
+import { api, enlaceMapa, urlFoto } from "./api";
+import { colorNota, criteriosDe, desacuerdo, esTop, fmtNota, fotosVista, partesDe, repetirDe, tipoDe } from "./criterios";
 import { Avatar, Nombre, Verificado } from "./avatar";
 import { BolaNota, Boton, Foto, Ic, ROJO, Ventana, fechaCorta } from "./ui";
 import { IconoGrupo } from "./icono";
-import { Comentario } from "./comida";
-const { useState, useEffect, useRef } = React;
+import { Comentario, DesgloseCombinado } from "./comida";
+const { useState, useEffect, useLayoutEffect, useRef } = React;
 
 /** «@usuario» con la insignia (una sola vez) y tocable. */
 export function Arroba({ u, onPerfil, tam = 13.5, color, peso = 800, nombreSiNoHay }) {
@@ -29,6 +29,7 @@ const CSS_FEED = `
 @keyframes rfo-subir{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
 .rfo-carrusel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .rfo-carrusel::-webkit-scrollbar{display:none}
+.rfo-rueda-t{position:absolute;left:0;right:0;bottom:0;font-size:23px;line-height:1.15;color:#fff;transform-origin:left bottom;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;will-change:transform,opacity,filter;text-shadow:0 1px 8px rgba(0,0,0,.55)}
 `;
 
 export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil, onGrupo, onPonerNota, esAdmin }) {
@@ -53,6 +54,12 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
   const r1 = c.notas.length === 1 ? repetirDe(c.notas[0].repetir) : null;
   const estado = c.usuario_id === yo.id ? (c.moderacion && c.moderacion !== "ok" ? "En revisión: el filtro de fotos la ha parado y la mira un administrador" : c.aprobada === false ? "Esperando a que un administrador del grupo la apruebe" : c.archivada ? "Archivada: solo la ves tú" : null) : (c.aprobada === false ? "Por aprobar: decide un administrador del grupo" : null);
   const fotos = c.fotos || [];
+  // (4.76.0) plato combinado: la portada y luego la foto de cada comida (la misma foto puede salir más de una vez)
+  const partes = partesDe(c), vista = fotosVista(c), pista = useRef(null);
+  const enVista = vista[Math.min(foto, vista.length - 1)] || vista[0];
+  const notaBola = partes && enVista && enVista.parte ? ((c.partes_media || {})[enVista.parte.id] ?? null) : c.nota_media;
+  const fotosVisor = vista.map(v => v.foto).filter(Boolean);
+  const irSitio = (e) => { e.stopPropagation(); const l = enlaceMapa(c.sitio); if (l) window.open(l, "_blank", "noopener"); };
   return <article style={{ borderRadius: 18, overflow: "hidden", background: "var(--card)", border: "1px solid " + (esTop(c.nota_media) ? "rgba(250,204,21,.45)" : "var(--border)") }}>
     <style>{CSS_FEED}</style>
     {/* cabecera: la persona, o el grupo con «subido por @x» */}
@@ -66,27 +73,31 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
           <span role="button" onClick={() => onPerfil(c.usuario_id)} style={{ cursor: "pointer", minWidth: 0, display: "flex" }}><Nombre u={u} tam={14} /></span>
           <span style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u && u.usuario ? "@" + u.usuario + " · " : ""}{fechaCorta(c.fecha)}</span>
         </>}
+        {/* (4.76.0) Él: «las ubicaciones… debajo del nombre de usuario… y que se pueda pinchar». Abre el mapa. */}
+        {c.sitio && <span role={enlaceMapa(c.sitio) ? "link" : undefined} onClick={enlaceMapa(c.sitio) ? irSitio : undefined}
+          style={{ fontSize: 12, fontWeight: 700, color: "var(--text-2)", display: "flex", alignItems: "center", gap: 3, minWidth: 0, marginTop: 1, cursor: enlaceMapa(c.sitio) ? "pointer" : undefined }}>
+          <Ic n="pin" tam={12} color={ROJO} /><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.sitio.nombre}{c.sitio.ciudad ? " · " + c.sitio.ciudad : ""}</span></span>}
       </div>
       <span style={{ fontSize: 11.5, fontWeight: 800, color: "var(--text-2)", display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 9px", borderRadius: 999, border: "1px solid var(--border)" }}><Ic n={c.tipo} tam={13} />{tipoDe(c.tipo).corto || tipoDe(c.tipo).nombre}</span>
     </div>
     {estado && <div style={{ fontSize: 12.5, fontWeight: 700, color: "#FBBF24", padding: "0 12px 8px", display: "flex", gap: 6, alignItems: "center" }}><Ic n={c.archivada ? "candado" : "reloj"} tam={14} />{estado}</div>}
     {/* las fotos: se pasan de lado; un toque = verla sola; doble toque = me gusta */}
     <div style={{ position: "relative" }}>
-      <div className="rfo-carrusel" onScroll={e => setFoto(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
-        {fotos.map((f, k) => <div key={f.id} onClick={() => tocarFoto(k)} style={{ flex: "0 0 100%", scrollSnapAlign: "center", cursor: "pointer" }}>
-          <Foto foto={f} style={{ width: "100%", aspectRatio: "4 / 5", maxHeight: "70vh" }} alt={c.plato} /></div>)}
+      <div ref={pista} className="rfo-carrusel" onScroll={e => setFoto(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
+        {vista.map((v, k) => v.foto && <div key={k + ":" + v.foto.id} onClick={() => tocarFoto(k)} style={{ flex: "0 0 100%", scrollSnapAlign: "center", scrollSnapStop: partes ? "always" : undefined, cursor: "pointer" }}>
+          <Foto foto={v.foto} style={{ width: "100%", aspectRatio: "4 / 5", maxHeight: "70vh" }} alt={v.parte ? v.parte.titulo : c.plato} /></div>)}
       </div>
       {corazon > 0 && <span key={corazon} style={{ position: "absolute", left: "50%", top: "45%", margin: "-50px 0 0 -50px", pointerEvents: "none", animation: "rfo-corazon .9s ease-out forwards", filter: "drop-shadow(0 4px 16px rgba(0,0,0,.45))" }}>
         <svg width="100" height="100" viewBox="0 0 24 24"><path fill="#fff" d="M12 20s-7-4.4-9.3-8.6C1 8 3 4.5 6.6 4.5c2.1 0 3.5 1.2 4.4 2.6 1-1.4 2.4-2.6 4.4-2.6C19 4.5 21 8 19.3 11.4 17 15.6 12 20 12 20z" /></svg></span>}
       <button type="button" onClick={() => setHoja(true)} aria-label="Ver la nota" style={{ position: "absolute", top: 12, right: 12, padding: 0, background: "none", border: "none", borderRadius: "50%" }}>
-        <BolaNota nota={c.nota_media} tam={62} oculta={c.a_ciegas} /></button>
-      {fotos.length > 1 && <span style={{ position: "absolute", top: 14, left: 12, fontSize: 11.5, fontWeight: 800, background: "rgba(0,0,0,.6)", color: "#fff", padding: "3px 8px", borderRadius: 8, pointerEvents: "none" }}>{foto + 1}/{fotos.length}</span>}
-      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "40px 14px 12px", background: "linear-gradient(transparent, rgba(0,0,0,.82))", color: "#fff", pointerEvents: "none" }}>
+        <BolaNota nota={notaBola} tam={62} oculta={c.a_ciegas} /></button>
+      {vista.length > 1 && <span style={{ position: "absolute", top: 14, left: 12, fontSize: 11.5, fontWeight: 800, background: "rgba(0,0,0,.6)", color: "#fff", padding: "3px 8px", borderRadius: 8, pointerEvents: "none" }}>{foto + 1}/{vista.length}</span>}
+      {partes ? <CapaCombinado c={c} partes={partes} pista={pista} us={us} onPerfil={onPerfil} foto={foto} />
+      : <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "40px 14px 12px", background: "linear-gradient(transparent, rgba(0,0,0,.82))", color: "#fff", pointerEvents: "none" }}>
         <div style={{ fontSize: 19, fontWeight: 900, lineHeight: 1.2, textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>{c.plato}</div>
-        {c.sitio && <div style={{ fontSize: 13, opacity: .9, display: "flex", alignItems: "center", gap: 5, marginTop: 3 }}><Ic n="pin" tam={13} />{c.sitio.nombre}{c.sitio.ciudad ? " · " + c.sitio.ciudad : ""}</div>}
         <HechoPorLinea c={c} us={us} onPerfil={onPerfil} />
         {fotos.length > 1 && <div style={{ display: "flex", justifyContent: "center", gap: 5, marginTop: 8 }}>{fotos.map((f, k) => <span key={f.id} style={{ width: 6, height: 6, borderRadius: "50%", background: k === foto ? "#fff" : "rgba(255,255,255,.4)" }} />)}</div>}
-      </div>
+      </div>}
     </div>
     {/* acciones: me gusta, comentarios y las notas de cada uno */}
     <div style={{ display: "flex", alignItems: "center", gap: 4, padding: "6px 6px 0" }}>
@@ -113,9 +124,73 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
         : !coms && <button type="button" onClick={() => setComs(true)} style={{ fontSize: 13, color: "var(--text-3)", padding: "2px 0", textAlign: "left" }}>{c.comentarios ? (c.comentarios === 1 ? "Ver el comentario" : "Ver los " + c.comentarios + " comentarios") : "Añade un comentario…"}</button>}
       {coms && <ComentariosEnLinea c={c} yo={yo} onPerfil={onPerfil} esAdmin={esAdmin} onCerrar={() => setComs(false)} />}
     </div>
-    {visor != null && <Visor fotos={fotos} inicio={visor} titulo={c.plato} onCerrar={() => setVisor(null)} />}
+    {visor != null && <Visor fotos={fotosVisor} inicio={visor} titulo={c.plato} onCerrar={() => setVisor(null)} />}
     {hoja && <HojaNota c={c} us={us} yo={yo} onCerrar={() => setHoja(false)} onAbrir={() => { setHoja(false); onAbrir(); }} onPonerNota={onPonerNota ? () => { setHoja(false); onPonerNota(c); } : null} />}
   </article>;
+}
+
+/** (4.76.0) PLATO COMBINADO en la tarjeta. Él eligió «la B, la de la rueda, pero con notas»:
+ *  - En la portada: el título (p. ej. «Buffet libre») y, pegada debajo, la lista de las comidas con su nota: solo las 3
+ *    mejores y, si hay más, la 4.ª difuminada (nombre y nota). La portada lleva la media de todo en la bola.
+ *  - Al deslizar, los títulos giran como la rueda de la hora del iPhone: el actual en blanco y negrita; el anterior
+ *    arriba y el siguiente debajo, pequeños y difuminados. La bola lleva la nota de esa comida.
+ *  Se mueve leyendo el desplazamiento del carrusel (sin repintar React en cada fotograma). */
+const lim = (x, a, b) => Math.max(a, Math.min(b, x));
+function CapaCombinado({ c, partes, pista, us, onPerfil, foto }) {
+  const rueda = useRef(null), portada = useRef(null);
+  const medias = c.partes_media || {};
+  // el top de la portada: por nota (las que aún no tienen nota, al final, en su orden)
+  const top = partes.map((p, i) => ({ ...p, i, n: c.a_ciegas ? null : (medias[p.id] ?? null) }))
+    .sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.i - b.i);
+  const titulos = [c.plato, ...partes.map(p => p.titulo)];
+  useLayoutEffect(() => {
+    // cada título encoge la letra lo justo para caber entero (de 23 px a 14 px como mucho)
+    const el = rueda.current; if (!el) return;
+    for (const t of el.children) { t.style.fontSize = "23px"; t.style.fontWeight = 800;
+      if (t.scrollWidth > t.clientWidth + 1) t.style.fontSize = Math.max(14, Math.floor(23 * t.clientWidth / t.scrollWidth)) + "px"; }
+    mover();
+  }, [c.id, titulos.join("|")]);
+  const mover = () => {
+    const ps = pista.current, el = rueda.current; if (!ps || !el) return;
+    const p = ps.scrollLeft / Math.max(1, ps.clientWidth);
+    const verRueda = lim(p * 1.6, 0, 1);
+    [...el.children].forEach((t, i) => {
+      const d = i - p, a = Math.abs(d);
+      const y = d * 30, rot = -d * 32, s = 1 - 0.22 * Math.min(a, 1.4), b = a * 1.8, w = 800 - 380 * lim(a, 0, 1), col = Math.round(255 - 75 * lim(a, 0, 1));
+      const o = lim(1 - a * 0.5, 0, 1) * (a > 2 ? 0 : 1) * verRueda;
+      t.style.transform = "translateY(" + y + "px) scale(" + s + ") perspective(300px) rotateX(" + rot + "deg)";
+      t.style.opacity = o; t.style.filter = b > 0.05 ? "blur(" + b.toFixed(2) + "px)" : "none";
+      t.style.fontWeight = Math.round(w); t.style.color = "rgb(" + col + "," + col + "," + Math.min(255, col + 4) + ")";
+    });
+    const po = portada.current;
+    if (po) { const q = lim(p * 1.8, 0, 1); po.style.opacity = 1 - q; po.style.transform = "translateY(" + (q * 18) + "px)"; po.style.visibility = q >= 1 ? "hidden" : "visible"; }
+  };
+  useEffect(() => {
+    const ps = pista.current; if (!ps) return;
+    let pend = 0; const f = () => { cancelAnimationFrame(pend); pend = requestAnimationFrame(mover); };
+    ps.addEventListener("scroll", f, { passive: true }); window.addEventListener("resize", f);
+    return () => { ps.removeEventListener("scroll", f); window.removeEventListener("resize", f); cancelAnimationFrame(pend); };
+  }, [c.id]);
+  const fila = (p, borrosa) => <div key={p.id} style={{ display: "flex", alignItems: "baseline", gap: 10, fontSize: 14.5, fontWeight: 700, color: "#E4E4E7", filter: borrosa ? "blur(2.2px)" : "none", opacity: borrosa ? .6 : 1 }}>
+    <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.titulo}</span>
+    <b style={{ fontSize: 15.5, fontWeight: 900, color: p.n == null ? "#A1A1AA" : colorNota(p.n), fontVariantNumeric: "tabular-nums", flex: "none" }}>{c.a_ciegas ? "?" : fmtNota(p.n)}</b></div>;
+  const n = partes.length + 1;
+  return <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "58%", background: "linear-gradient(to top, rgba(0,0,0,.88), rgba(0,0,0,.5) 55%, transparent)", color: "#fff", pointerEvents: "none" }}>
+    {/* la portada: el título pegado a su lista */}
+    <div ref={portada} style={{ position: "absolute", left: 14, right: 14, bottom: 24, display: "flex", flexDirection: "column", gap: 5, willChange: "transform, opacity" }}>
+      <div style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.15, marginBottom: 3, textShadow: "0 1px 8px rgba(0,0,0,.55)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.plato}</div>
+      {top.slice(0, 3).map(p => fila(p, false))}
+      {top.length > 3 && fila(top[3], true)}
+      <HechoPorLinea c={c} us={us} onPerfil={onPerfil} />
+    </div>
+    {/* la rueda de títulos */}
+    <div ref={rueda} style={{ position: "absolute", left: 16, right: 16, bottom: 52, height: 30 }}>
+      {titulos.map((t, i) => <div key={i} className="rfo-rueda-t" style={{ opacity: 0 }}>{t}</div>)}
+    </div>
+    <div style={{ position: "absolute", bottom: 9, left: 0, right: 0, display: "flex", justifyContent: "center", gap: 5 }}>
+      {Array.from({ length: n }, (_, k) => <span key={k} style={{ width: k === foto ? 16 : 6, height: 6, borderRadius: 3, background: k === foto ? "#fff" : "rgba(255,255,255,.4)", transition: "all .2s" }} />)}
+    </div>
+  </div>;
 }
 
 /** «Hecho por @x» encima de la foto (solo si la persona ya aceptó). */
@@ -141,26 +216,34 @@ export function Visor({ fotos, inicio = 0, titulo, onCerrar }) {
     <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0," + Math.max(0.1, 0.35 - dy / 900) + ")" }} />
     <div ref={ref} className="rfo-carrusel" onScroll={e => setK(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
       style={{ position: "absolute", inset: 0, transform: "translateY(" + dy + "px) scale(" + (1 - dy / 1600) + ")", transition: dy ? "none" : "transform .2s" }}>
-      {fotos.map(x => <div key={x.id} onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }} style={{ flex: "0 0 100%", height: "100%", scrollSnapAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", padding: "env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)", boxSizing: "border-box" }}>
+      {fotos.map((x, i) => <div key={i + ":" + x.id} onClick={(e) => { if (e.target === e.currentTarget) onCerrar(); }} style={{ flex: "0 0 100%", height: "100%", scrollSnapAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", padding: "env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)", boxSizing: "border-box" }}>
         <img src={x.vista || urlFoto(x.id)} alt={titulo || ""} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", boxShadow: "0 10px 50px rgba(0,0,0,.6)" }} /></div>)}
     </div>
     {/* (4.74.0) Él: «para salirte es poco intuitivo… debería haber arriba a la izquierda una X para salir de la imagen». */}
     <button type="button" onClick={onCerrar} onTouchStart={e => e.stopPropagation()} aria-label="Cerrar" style={{ position: "absolute", zIndex: 2, top: "calc(10px + env(safe-area-inset-top,0px))", left: "calc(12px + env(safe-area-inset-left,0px))", width: 46, height: 46, borderRadius: "50%", background: "rgba(24,24,27,.78)", border: "1px solid rgba(255,255,255,.28)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)", boxShadow: "0 4px 16px rgba(0,0,0,.45)" }}><Ic n="x" tam={24} grueso={2.6} /></button>
     {fotos.length > 1 && <span style={{ position: "absolute", zIndex: 2, top: "calc(20px + env(safe-area-inset-top,0px))", right: "calc(14px + env(safe-area-inset-right,0px))", padding: "5px 11px", borderRadius: 999, background: "rgba(24,24,27,.78)", color: "#fff", fontSize: 13, fontWeight: 800, fontVariantNumeric: "tabular-nums", pointerEvents: "none" }}>{k + 1} / {fotos.length}</span>}
     {fotos.length > 1 && <div style={{ position: "absolute", bottom: "calc(20px + env(safe-area-inset-bottom,0px))", left: 0, right: 0, display: "flex", justifyContent: "center", gap: 6, pointerEvents: "none" }}>
-      {fotos.map((x, i) => <span key={x.id} style={{ width: 7, height: 7, borderRadius: "50%", background: i === k ? "#fff" : "rgba(255,255,255,.4)" }} />)}</div>}
+      {fotos.map((x, i) => <span key={i} style={{ width: 7, height: 7, borderRadius: "50%", background: i === k ? "#fff" : "rgba(255,255,255,.4)" }} />)}</div>}
   </div>;
 }
 
 /** Al tocar la bola de la nota: mi nota con su desglose y mi comentario, y la de los demás (si no es a ciegas). */
 export function HojaNota({ c, us, yo, onCerrar, onAbrir, onPonerNota }) {
-  const mia = c.mia;
+  const mia = c.mia, partes = partesDe(c);
   return <Ventana titulo={c.plato} onCerrar={onCerrar} ancho={460} pie={<><Boton onClick={onAbrir} style={{ flex: 1 }}>Ver la ficha</Boton>
     {c.me_toca && onPonerNota && <Boton tipo={mia ? "normal" : "rojo"} icono="lapiz" onClick={onPonerNota} style={{ flex: 1 }}>{mia ? "Cambiar mi nota" : "Poner mi nota"}</Boton>}</>}>
     <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
       <BolaNota nota={c.nota_media} tam={70} oculta={c.a_ciegas} sombra={false} />
-      <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.45 }}>{c.a_ciegas ? "Nota a ciegas: pon la tuya para ver la de los demás." : c.notas.length > 1 ? "Media de " + c.notas.length + " notas" : c.notas.length ? "Una nota" : "Aún sin nota"}</div>
+      <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.45 }}>{c.a_ciegas ? "Nota a ciegas: pon la tuya para ver la de los demás." : partes ? <><b style={{ color: "var(--text)" }}>Media de las {partes.length} comidas</b><br />{c.notas.length > 1 ? c.notas.length + " notas" : c.notas.length ? "Una nota" : "Aún sin nota"}</> : c.notas.length > 1 ? "Media de " + c.notas.length + " notas" : c.notas.length ? "Una nota" : "Aún sin nota"}</div>
     </div>
+    {/* (4.76.0) plato combinado: cada comida con su media y la nota de cada uno, en el orden en que la pusieron */}
+    {partes ? <>
+      {!c.a_ciegas && <DesgloseCombinado c={c} us={us} yoId={yo.id} />}
+      {mia && (mia.comentario || repetirDe(mia.repetir)) && <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 14, background: "rgba(255,77,61,.07)", border: "1px solid rgba(255,77,61,.35)" }}>
+        <Avatar u={yo} tam={30} /><span style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.45 }}>{mia.comentario ? "«" + mia.comentario + "»" : "Tu nota"}</span>
+        {repetirDe(mia.repetir) && <span style={{ fontSize: 11, fontWeight: 900, padding: "3px 7px", borderRadius: 7, border: "1.5px solid " + repetirDe(mia.repetir).color, color: repetirDe(mia.repetir).color, textTransform: "uppercase", flex: "none" }}>{repetirDe(mia.repetir).nombre}</span>}</div>}
+      {!mia && (c.me_toca ? <div style={{ fontSize: 13.5, color: "var(--text-2)" }}>Aún no le has puesto nota.</div> : <div style={{ fontSize: 13, color: "var(--text-3)" }}>Esta la puntúa {c.grupo_id ? "su grupo" : "quien la subió"}.</div>)}
+    </> : <>
     {mia ? <div style={{ padding: 12, borderRadius: 14, background: "rgba(255,77,61,.07)", border: "1px solid rgba(255,77,61,.35)", display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar u={yo} tam={34} /><b style={{ flex: 1 }}>Tu nota</b>
         {repetirDe(mia.repetir) && <span style={{ fontSize: 11, fontWeight: 900, padding: "3px 7px", borderRadius: 7, border: "1.5px solid " + repetirDe(mia.repetir).color, color: repetirDe(mia.repetir).color, textTransform: "uppercase" }}>{repetirDe(mia.repetir).nombre}</span>}
@@ -171,6 +254,7 @@ export function HojaNota({ c, us, yo, onCerrar, onAbrir, onPonerNota }) {
     {!c.a_ciegas && c.notas.filter(n => n.usuario_id !== yo.id).map(n => <div key={n.usuario_id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)" }}>
       <Avatar u={us[n.usuario_id]} tam={30} /><span style={{ flex: 1, minWidth: 0 }}><Nombre u={us[n.usuario_id]} tam={13.5} /></span>
       <b style={{ fontSize: 20, fontWeight: 900, color: colorNota(n.nota), fontVariantNumeric: "tabular-nums" }}>{fmtNota(n.nota)}</b></div>)}
+    </>}
   </Ventana>;
 }
 export function Desglose({ n, tipo }) {

@@ -8,9 +8,9 @@
  *  - (9-12) A los comentarios se les da me gusta y se responden (un nivel, la respuesta cuelga del comentario). */
 import React from "react";
 import { api, borrarFotos, enlaceMapa } from "./api";
-import { colorNota, criteriosDe, desacuerdo, fmtNota, repetirDe, tipoDe } from "./criterios";
+import { colorNota, criteriosDe, desacuerdo, fmtNota, fotosVista, partesDe, repetirDe, tipoDe } from "./criterios";
 import { Avatar, Nombre, Verificado } from "./avatar";
-import { Boton, Chip, Entrada, Foto, Ic, NotaGrande, ROJO, Ventana, euros, fechaCorta } from "./ui";
+import { BolaNota, Boton, Chip, Entrada, Foto, Ic, NotaGrande, ROJO, Ventana, euros, fechaCorta } from "./ui";
 import { PonerNota } from "./subir";
 import { Denunciar } from "./reportes";
 const { useState, useEffect, useRef } = React;
@@ -103,10 +103,16 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
     {!c ? (!error && <div style={{ color: "var(--text-3)", padding: 20, textAlign: "center" }}>Cargando…</div>) : <>
       <div style={{ position: "relative", margin: "0 -16px" }}>
         <div onScroll={e => setFoto(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} style={{ display: "flex", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
-          {(c.fotos || []).map(f => <Foto key={f.id} foto={f} style={{ flex: "0 0 100%", width: "100%", aspectRatio: "4 / 5", maxHeight: "62vh", scrollSnapAlign: "center" }} />)}
+          {fotosVista(c).map((v, i) => <div key={i + ":" + (v.foto && v.foto.id)} style={{ position: "relative", flex: "0 0 100%", scrollSnapAlign: "center" }}>
+            <Foto foto={v.foto} style={{ width: "100%", aspectRatio: "4 / 5", maxHeight: "62vh" }} />
+            {/* (4.76.0) en un combinado, cada foto lleva el nombre de su comida y su media */}
+            {v.parte && <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "34px 14px 26px", background: "linear-gradient(transparent, rgba(0,0,0,.8))", color: "#fff", display: "flex", alignItems: "flex-end", gap: 10 }}>
+              <b style={{ flex: 1, minWidth: 0, fontSize: 18, lineHeight: 1.2, textShadow: "0 1px 6px rgba(0,0,0,.5)" }}>{v.parte.titulo}</b>
+              {!c.a_ciegas && <BolaNota nota={(c.partes_media || {})[v.parte.id] ?? null} tam={46} />}</div>}
+          </div>)}
         </div>
-        {(c.fotos || []).length > 1 && <div style={{ position: "absolute", bottom: 10, left: 0, right: 0, display: "flex", justifyContent: "center", gap: 5 }}>
-          {c.fotos.map((f, i) => <span key={f.id} style={{ width: 7, height: 7, borderRadius: "50%", background: i === foto ? "#fff" : "rgba(255,255,255,.45)" }} />)}</div>}
+        {fotosVista(c).length > 1 && <div style={{ position: "absolute", bottom: 10, left: 0, right: 0, display: "flex", justifyContent: "center", gap: 5 }}>
+          {fotosVista(c).map((v, i) => <span key={i} style={{ width: 7, height: 7, borderRadius: "50%", background: i === foto ? "#fff" : "rgba(255,255,255,.45)" }} />)}</div>}
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         <Chip on icono={c.tipo}>{tipoDe(c.tipo).largo}</Chip>
@@ -129,10 +135,11 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
             <Boton tipo="rojo" onClick={() => setNotaAbierta(true)}>Poner mi nota</Boton>
           </div>
         : <>
-          <NotaGrande nota={c.nota_media} sub={c.notas.length > 1 ? "Media de " + c.notas.length + " notas" : c.notas.length ? "Una nota" : "Aún sin nota"} />
+          <NotaGrande nota={c.nota_media} sub={partesDe(c) ? "Media de las " + partesDe(c).length + " comidas" + (c.notas.length ? " · " + (c.notas.length === 1 ? "1 nota" : c.notas.length + " notas") : "") : c.notas.length > 1 ? "Media de " + c.notas.length + " notas" : c.notas.length ? "Una nota" : "Aún sin nota"} />
           {desacuerdo(c.notas) && <div style={{ textAlign: "center", fontWeight: 800, color: "#FBBF24", fontSize: 14 }}>¡No estáis de acuerdo!</div>}
+          {partesDe(c) && <DesgloseCombinado c={c} us={us} yoId={yo.id} onPerfil={onPerfil} />}
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {c.notas.map(n => <NotaDe key={n.usuario_id} n={n} u={us[n.usuario_id]} tipo={c.tipo} yoId={yo.id} onPerfil={onPerfil} />)}
+            {c.notas.map(n => <NotaDe key={n.usuario_id} n={n} u={us[n.usuario_id]} tipo={c.tipo} yoId={yo.id} onPerfil={onPerfil} combinado={partesDe(c)} />)}
             {c.puntuadores.filter(p => !c.han_puntuado.includes(p)).map(p => <div key={p} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px", borderRadius: 12, border: "1px dashed var(--border)", color: "var(--text-3)", fontSize: 13.5 }}>
               <Avatar u={us[p]} tam={30} /><Nombre u={us[p]} tam={13.5} /><span style={{ marginLeft: "auto" }}>Falta su nota</span></div>)}
           </div>
@@ -192,21 +199,67 @@ export function Comentario({ m, u, peque, puedeBorrar, onLike, onResponder, onBo
   </div>;
 }
 
-function NotaDe({ n, u, tipo, yoId, onPerfil }) {
+function NotaDe({ n, u, tipo, yoId, onPerfil, combinado }) {
   const r = repetirDe(n.repetir);
   return <div style={{ padding: 12, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 10 }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <Avatar u={u} tam={36} onClick={() => onPerfil && u && onPerfil(u.id)} />
-      <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}><Nombre u={u} tam={14} />{n.usuario_id === yoId && <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>Tu nota</span>}</div>
+      <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}><Nombre u={u} tam={14} />
+        {(n.usuario_id === yoId || combinado) && <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{n.usuario_id === yoId ? "Tu nota" : "Su nota"}{combinado ? " · media de " + Object.keys(n.partes || {}).length + " de " + combinado.length + " comidas" : ""}</span>}</div>
       {r && <span style={{ fontSize: 11.5, fontWeight: 900, padding: "4px 8px", borderRadius: 8, border: "1.5px solid " + r.color, color: r.color, transform: "rotate(-4deg)", textTransform: "uppercase", whiteSpace: "nowrap" }}>{r.nombre}</span>}
       <b style={{ fontSize: 26, fontWeight: 900, color: colorNota(n.nota), fontVariantNumeric: "tabular-nums" }}>{fmtNota(n.nota)}</b>
     </div>
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, auto) minmax(0, 1fr) auto", alignItems: "center", gap: "6px 10px" }}>
-      {criteriosDe(tipo).map(k => { const v = n.criterios && n.criterios[k.id]; return <React.Fragment key={k.id}>
-        <span style={{ fontSize: 12.5, color: "var(--text-2)", whiteSpace: "nowrap" }}>{k.nombre}</span>
-        <span style={{ height: 7, borderRadius: 4, background: "rgba(255,255,255,.08)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: (v == null ? 0 : v * 10) + "%", background: colorNota(v), borderRadius: 4 }} /></span>
-        <b style={{ fontSize: 12.5, color: colorNota(v), fontVariantNumeric: "tabular-nums", textAlign: "right" }}>{fmtNota(v)}</b></React.Fragment>; })}
-    </div>
+    {!combinado && <Barras criterios={n.criterios} tipo={tipo} />}
     {n.comentario && <div style={{ fontSize: 13.5, color: "var(--text-2)", fontStyle: "italic", lineHeight: 1.45 }}>«{n.comentario}»</div>}
+  </div>;
+}
+
+/** Las barras de cada criterio (sabor, textura…) de una nota. */
+export function Barras({ criterios, tipo }) {
+  return <div style={{ display: "grid", gridTemplateColumns: "minmax(0, auto) minmax(0, 1fr) auto", alignItems: "center", gap: "6px 10px" }}>
+    {criteriosDe(tipo).map(k => { const v = criterios && criterios[k.id]; return <React.Fragment key={k.id}>
+      <span style={{ fontSize: 12.5, color: "var(--text-2)", whiteSpace: "nowrap" }}>{k.nombre}</span>
+      <span style={{ height: 7, borderRadius: 4, background: "rgba(255,255,255,.08)", overflow: "hidden" }}><span style={{ display: "block", height: "100%", width: (v == null ? 0 : v * 10) + "%", background: colorNota(v), borderRadius: 4 }} /></span>
+      <b style={{ fontSize: 12.5, color: colorNota(v), fontVariantNumeric: "tabular-nums", textAlign: "right" }}>{fmtNota(v)}</b></React.Fragment>; })}
+  </div>;
+}
+
+/** (4.76.0) El desglose de un PLATO COMBINADO. Él: «todos los platos con cada nota en cada plato y dividido… cada comida
+ *  bien diseccionada… bocadillo de salmón y la nota mía; si hay otra de Claudia, en el orden en que se haya puesto la
+ *  nota… al lado del título de la comida, la media de ese plato del grupo… visualmente atractivo y bien organizado».
+ *  Cada comida en su tarjeta (foto, nombre, media) y debajo la nota de cada uno, en el orden en que la pusieron (el
+ *  servidor las manda así). Tocando una nota se ven sus barras, si las hay (la mía siempre; en la ficha, todas). */
+export function DesgloseCombinado({ c, us, yoId, onPerfil }) {
+  const partes = partesDe(c), medias = c.partes_media || {};
+  const [abierta, setAbierta] = useState(null);
+  if (!partes) return null;
+  const fs = c.fotos || [];
+  const criteriosDe_ = (n, pid) => { const cr = n.criterios || (n.usuario_id === yoId && c.mia ? c.mia.criterios : null); return cr && cr.partes ? cr.partes[pid] : null; };
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    {partes.map((p, i) => {
+      const m = medias[p.id] ?? null, quien = c.notas.filter(n => n.partes && n.partes[p.id] != null);
+      return <div key={p.id} style={{ borderRadius: 16, overflow: "hidden", background: "var(--card)", border: "1px solid " + (m != null && m >= 9 ? "rgba(250,204,21,.45)" : "var(--border)") }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "10px 12px" }}>
+          <Foto foto={fs.find(f => f.id === p.foto) || fs[0]} peque style={{ width: 48, height: 48, borderRadius: 11, flex: "none" }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 10.5, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: .5 }}>Comida {i + 1}</div>
+            <b style={{ fontSize: 15, lineHeight: 1.25, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere" }}>{p.titulo}</b>
+            <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{quien.length > 1 ? "Media de " + quien.length + " notas" : quien.length ? "Una nota" : "Aún sin nota"}</span>
+          </div>
+          <BolaNota nota={m} tam={46} sombra={false} />
+        </div>
+        {quien.length > 0 && <div style={{ display: "flex", flexDirection: "column", borderTop: "1px solid var(--border)" }}>
+          {quien.map(n => { const v = n.partes[p.id], cr = criteriosDe_(n, p.id), k = p.id + ":" + n.usuario_id, ab = abierta === k, yo = n.usuario_id === yoId;
+            return <div key={n.usuario_id} style={{ background: yo ? "rgba(255,77,61,.06)" : "transparent" }}>
+              <button type="button" onClick={() => cr && setAbierta(ab ? null : k)} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "7px 12px", minHeight: 44, color: "var(--text)", textAlign: "left", cursor: cr ? "pointer" : "default" }}>
+                <Avatar u={us[n.usuario_id]} tam={26} onClick={onPerfil && us[n.usuario_id] ? (e) => { e && e.stopPropagation && e.stopPropagation(); onPerfil(n.usuario_id); } : undefined} />
+                <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}><Nombre u={us[n.usuario_id]} tam={13.5} />{yo && <span style={{ fontSize: 11, fontWeight: 800, color: ROJO, flex: "none" }}>Tú</span>}</span>
+                {cr && <Ic n={ab ? "arriba" : "abajo"} tam={15} color="var(--text-3)" />}
+                <b style={{ fontSize: 18, fontWeight: 900, color: colorNota(v), fontVariantNumeric: "tabular-nums", minWidth: 34, textAlign: "right" }}>{fmtNota(v)}</b>
+              </button>
+              {ab && cr && <div style={{ padding: "2px 12px 12px 48px" }}><Barras criterios={cr} tipo={c.tipo} /></div>}
+            </div>; })}
+        </div>}
+      </div>; })}
   </div>;
 }
