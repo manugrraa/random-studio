@@ -140,6 +140,9 @@ export function instalar() {
           for (const k of ["fecha_subida", "enlace", "notas"]) if (k in b) v[k] = b[k] || null;
           v.actualizado = ahora; return fin({ video: v }); }
         case "video_borrar": d.videos = d.videos.filter(x => x.id !== b.id); return fin();
+        case "plan_quitar": { const ids = new Set(b.ids || []), borrados = [], sinDia = [];
+          d.videos = d.videos.filter(v => { if (!ids.has(v.id)) return true; if (v.fase === "idea") { borrados.push(v.id); return false; } v.fecha_subida = null; sinDia.push(v.id); return true; });
+          return fin({ borrados: borrados.length, sin_dia: sinDia.length, quitados: borrados, sin_dia_ids: sinDia }); }
         case "plan_rellenar": { const objetivo = b.negocio ? negocios().filter(n => n.id === b.negocio) : negocios(); const h = nF(hoyF()), nuevos = [], sin = [];
           for (let n = h; n < h + (b.semanas || 2) * 7; n++) { const fecha = new Date(n * 86400000).toISOString().slice(0, 10), dia = new Date(n * 86400000).getUTCDay();
             for (const neg of objetivo) { if (!(neg.dias_subida || []).includes(dia) || d.videos.some(v => v.negocio === neg.id && v.fecha_subida === fecha)) continue;
