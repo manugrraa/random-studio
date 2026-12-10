@@ -55,7 +55,10 @@ function frase(a, us, comidas, grupos) {
     case "grupo_seguir_pide": return <>{quien} quiere seguir {g}. <span style={{ color: ROJO, fontWeight: 700 }}>Acéptalo o recházalo en «Por responder».</span></>;
     case "grupo_seguir_ok": return <>{quien} te ha aceptado: ya ves lo que se sube a {g}.</>;
     case "admin_grupo": return <>{quien} te ha hecho administrador de {g}.</>;
-    case "moderacion": return <>El filtro de fotos ha parado «{plato}» de {quien}. <span style={{ color: ROJO, fontWeight: 700 }}>Revísala en Admin.</span></>;
+    case "moderacion": return <>La foto de «{plato}» de {quien} está en revisión. <span style={{ color: ROJO, fontWeight: 700 }}>Revísala en Admin.</span></>;
+    case "apelacion": return <>{quien} ha apelado «{plato}»: dice que cumple las normas. <span style={{ color: ROJO, fontWeight: 700 }}>Revísala en Admin.</span></>;
+    case "moderacion_parada": return <>«{plato}» no cumple las normas de la comunidad: la hemos archivado y solo la ves tú. Si es un error, apela.</>;
+    case "moderacion_ok": return <>Hemos revisado «{plato}»: cumple las normas y ya está a la vista.</>;
     case "denuncia": return <>{quien} ha denunciado «{plato}». <span style={{ color: ROJO, fontWeight: 700 }}>Míralo en Admin › Reportes.</span></>;
     case "denuncia_perfil": return <>{quien} ha denunciado un perfil. <span style={{ color: ROJO, fontWeight: 700 }}>Míralo en Admin › Reportes.</span></>;
     case "moderacion_borrada": return <>Hemos quitado «{plato}»: no cumple las normas de la comunidad.</>;
@@ -85,9 +88,12 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
   const etiqueta = (cid, si) => hacer(cid, () => api("hecho_por_responder", { id: cid, si }));
   const seguidor = (id, si) => hacer("s" + id, () => api("seguir_responder", { id, si }));
   const aprobar = (cid, si) => hacer("a" + cid, () => api("grupo_aprobar", { id: cid, si }));
+  // (Food 0.20.0) Apelar desde el propio aviso de «no cumple las normas» (comida o idea)
+  const [apeladas, setApeladas] = useState({});
+  const apelar = (a) => hacer("ap" + a.id, async () => { await api("apelar", { id: a.comida_id || a.idea_id, idea: !a.comida_id }); setApeladas(x => ({ ...x, [a.comida_id || a.idea_id]: true })); });
   const seguidorGrupo = (x, si) => hacer("g" + x.grupo_id + x.usuario_id, () => api("grupo_seguidor_responder", { id: x.grupo_id, usuario_id: x.usuario_id, si }));
   const ir = (a) => {
-    if ((a.tipo === "moderacion" || a.tipo === "denuncia" || a.tipo === "denuncia_perfil") && onAdmin) return onAdmin();
+    if ((a.tipo === "moderacion" || a.tipo === "apelacion" || a.tipo === "denuncia" || a.tipo === "denuncia_perfil") && onAdmin) return onAdmin();
     if (["seguidor", "deja_seguir", "solicitud_seguir", "seguir_aceptado"].includes(a.tipo) && a.de_id) return onPerfil(a.de_id);
     if (a.comida_id && d.comidas[a.comida_id]) return onComida(a.comida_id);
     if (a.grupo_id && ["unido", "aceptado", "solicitud", "invitacion", "grupo_seguir_pide", "grupo_seguir_ok"].includes(a.tipo)) return onGrupo(a.grupo_id);
@@ -149,13 +155,17 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
         {!d.avisos.length ? <Vacio icono="campana" texto="Aún no tienes avisos. Aquí saldrá cuando alguien de tus grupos suba algo, te toque poner nota, te inviten a un grupo o te comenten." />
           : porDias(d.avisos).map(([dia, lista]) => <div key={dia} style={{ display: "flex", flexDirection: "column" }}>
             <b style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".04em", padding: "4px 4px 2px" }}>{dia}</b>
-            {lista.map(a => { const c = a.comida_id && d.comidas[a.comida_id];
+            {lista.map(a => { const c = (a.comida_id && d.comidas[a.comida_id]) || (a.idea_id && (d.ideas_info || {})[a.idea_id]);
+              const mod = a.tipo === "moderacion_parada" && c ? (apeladas[a.comida_id || a.idea_id] ? "apelada" : c.moderacion) : null;
               const espera = (a.solicitud_id && d.solicitudes.some(s => s.id === a.solicitud_id)) || (a.tipo === "hecho_por" && c && c.etiqueta_pendiente);
               return <div key={a.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 4px", borderBottom: "1px solid var(--border)", background: a.leido ? "transparent" : "rgba(255,77,61,.06)" }}>
-                <Avatar u={us[a.de_id]} tam={36} onClick={() => a.de_id && onPerfil(a.de_id)} />
+                {a.de_id ? <Avatar u={us[a.de_id]} tam={36} onClick={() => onPerfil(a.de_id)} />
+                  : <span style={{ width: 36, height: 36, flex: "none", borderRadius: "50%", background: "rgba(255,77,61,.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="escudo" tam={18} color={ROJO} /></span>}
                 <div onClick={() => ir(a)} style={{ flex: 1, minWidth: 0, cursor: "pointer", display: "flex", flexDirection: "column", gap: 4 }}>
                   <span style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--text-2)", overflowWrap: "anywhere" }}>{frase(a, us, d.comidas, gi)} <span style={{ color: "var(--text-3)", fontSize: 12 }}>· {hace(a.creado)}</span></span>
                   {espera && <button type="button" onClick={e => { e.stopPropagation(); setPest("responder"); }} style={{ alignSelf: "flex-start", fontSize: 12.5, fontWeight: 800, color: ROJO, padding: "2px 0" }}>Responder en «Por responder»</button>}
+                  {mod === "parada" && <span onClick={e => e.stopPropagation()} style={{ alignSelf: "flex-start" }}><Boton peque tipo="rojo" disabled={ocupado === "ap" + a.id} onClick={() => apelar(a)}>{ocupado === "ap" + a.id ? "Enviando…" : "Apelar"}</Boton></span>}
+                  {mod === "apelada" && <span style={{ fontSize: 12.5, fontWeight: 700, color: "#FBBF24" }}>Apelación enviada: la revisa un administrador</span>}
                 </div>
                 {c && c.foto && <Foto foto={c.foto} peque style={{ width: 44, height: 44, borderRadius: 8, flex: "none" }} />}
               </div>; })}
@@ -163,6 +173,32 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
       </div>}
   </Ventana>;
 }
+
+/** (Food 0.20.0) Lo que el filtro de fotos ha parado, visto por quien lo subió: qué pasa y el botón Apelar.
+ *  Él: «se archiva automáticamente y te da la opción de apelar… y nos llega a los administradores». */
+export function CajaModeracion({ x, idea, onCambio }) {
+  const [estado, setEstado] = useState(x.moderacion || "ok"), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  useEffect(() => { setEstado(x.moderacion || "ok"); }, [x.moderacion]);
+  if (estado === "ok") return null;
+  const apelar = async () => {
+    setOcupado(true); setError("");
+    try { const r = await api("apelar", { id: x.id, idea: !!idea }); setEstado(r.moderacion || "apelada"); onCambio && onCambio(); } catch (e) { setError(e.message || String(e)); }
+    setOcupado(false);
+  };
+  const que = idea ? "esta idea" : "esta publicación";
+  const t = estado === "parada" ? ["No cumple las normas de la comunidad", "El filtro automático de fotos cree que " + que + " no cumple las normas, así que la hemos archivado: solo la ves tú. Si se ha equivocado, apela y la revisará un administrador."]
+    : estado === "apelada" ? ["Apelación enviada", "Un administrador la está revisando. Si cumple las normas, se publicará y te avisaremos."]
+    : ["En revisión", "Un administrador la está revisando. Mientras, solo la ves tú."];
+  const rojo = estado === "parada";
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 12, background: rojo ? "rgba(248,113,113,.08)" : "rgba(251,191,36,.08)", border: "1px solid " + (rojo ? "rgba(248,113,113,.35)" : "rgba(251,191,36,.35)") }}>
+    <b style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: rojo ? "#F87171" : "#FBBF24" }}><Ic n={rojo ? "escudo" : "reloj"} tam={16} />{t[0]}</b>
+    <span style={{ fontSize: 13, lineHeight: 1.5, color: "var(--text-2)" }}>{t[1]}</span>
+    {rojo && <Boton peque tipo="rojo" disabled={ocupado} onClick={apelar} style={{ alignSelf: "flex-start" }}>{ocupado ? "Enviando…" : "Apelar"}</Boton>}
+    {error && <span style={{ fontSize: 12.5, color: "#F87171" }}>{error}</span>}
+  </div>;
+}
+/** El nombre corto de cada estado del filtro (etiquetas de las fotos). */
+export const nombreModeracion = (m) => m === "parada" ? "No cumple las normas" : m === "apelada" ? "Apelada" : "En revisión";
 
 /** Lo que espera respuesta (el mismo cálculo para el número de la campana). */
 export function porResponderDe(d, yoId, grupos) {

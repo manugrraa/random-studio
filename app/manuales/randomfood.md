@@ -533,3 +533,20 @@ Ojo: `wrangler.toml` ya lleva el enlace a R2 (`FOOD_FOTOS`), así que cualquier 
   - **Servicio de subirles la carta** (se contrata desde la app y nos llega un mensaje a nosotros). Nos mandan por correo su carta o la web de su carta y las imágenes; nosotros la adaptamos y subimos todos los platos. Precio por tamaño de carta: **1-30 platos, 30 €; 31-50, 40 €; 51-70, 50 €; 71 o más, 60 €**.
 - ~~(10-12) Plato combinado~~: hecho en la 4.76.0 (ver arriba).
 - (10-12) **Tercera pestaña de Inicio: «Restaurantes»** (él, 10-12: «por ubicación… los restaurantes más cercanos… pero no ahora»). Con la ubicación del móvil, los sitios con publicaciones más cerca de ti. Más adelante.
+
+## 0.20.0 (Studio 4.92.0, 10-12) — Archivar y apelar lo que para el filtro de fotos
+
+Él: «la foto se sube y, si no cumple las normas de la comunidad, se archiva automáticamente y te da la opción de apelar…
+al apelar nos llega un mensaje a los administradores… no te tiene que dar error al subir nada». Pasó con un rollito de
+rabo de toro (el filtro lo vio como algo sexual) y con «no se ha podido verificar la imagen» al apuntar una idea.
+
+- **Nunca hay error por el filtro.** `revisarFotos` devuelve `moderacion`:
+  - `parada`: el filtro la marca. Solo la ve quien la subió (como archivada) y le llega el aviso `moderacion_parada` con botón **Apelar**. Los admins NO se enteran todavía.
+  - `revisar`: el filtro no pudo mirarla (error, tarda, no la encuentra) o tiene 3 denuncias. Va directa a los admins (aviso `moderacion`), sin molestar a quien la subió.
+  - `apelada`: quien la subió ha pulsado Apelar (acción `apelar {id, idea}`). Aviso `apelacion` a los admins.
+- **Ideas:** `food_ideas` tiene ahora `moderacion` y `moderacion_motivo` (migración `food_moderacion_apelar`). Antes, si no pasaba, `idea_guardar` daba 422 y no se guardaba. Las paradas o en revisión de otro no salen en «Ideas».
+- **Avisos:** `food_avisos.idea_id` (nuevo) para los avisos de ideas. `avisos` devuelve `ideas_info` y `moderacion` de mis comidas, para pintar Apelar o «Apelación enviada» en el propio aviso. Los avisos sin persona (`de_id` nulo) llevan el escudo en vez de una cara.
+- **Admin › Fotos** (`admin_revision`): solo `revisar` y `apelada`, comidas e ideas juntas («Idea ·», «Apelada ·»). `admin_revisar {id, si, idea}`: publicar → `ok` y, si estaba apelada, aviso `moderacion_ok` a quien la subió; borrar → como antes (se borra y aviso `moderacion_borrada`).
+- **App:** `CajaModeracion` (avisos.jsx) en la ficha de la comida y de la idea (solo quien la subió): «No cumple las normas de la comunidad» + Apelar / «Apelación enviada» / «En revisión». Etiquetas con `nombreModeracion` en el perfil, las ideas y el chip de la ficha. Al subir ya no sale el `alert` del filtro: se abre la ficha, que lo explica.
+- **Pruebas:** en la de pruebas, «prueba filtro» en el nombre = parada; «prueba error» = revisar. Prueba WebKit `Herramientas/playwright/pruebas/apelar.mjs` (idea y comida paradas → apelar desde la ficha y desde el aviso → Admin ve las 2 → publicar → aviso de vuelta): todo bien.
+
