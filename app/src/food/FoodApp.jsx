@@ -105,7 +105,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
     try {
       const [r, ri] = await Promise.all([api("comidas", { tirada: tirada.current.t, arriba: tirada.current.antes }), api("ideas").catch(() => null)]);
       if (r.para_ti) ultimoPara.current = r.para_ti;
-      setDatos(prev => { const d = { comidas: r.comidas, para_ti: r.para_ti || null, sigo: r.sigo || [], sigo_grupos: r.sigo_grupos || [], seguidores_grupos: r.seguidores_grupos || {}, grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [], solicitudes: r.solicitudes || [], sin_leer: r.sin_leer || 0, etiquetas_pendientes: r.etiquetas_pendientes || 0,
+      setDatos(prev => { const d = { comidas: r.comidas, para_ti: r.para_ti || null, sigo: r.sigo || [], pedidos: r.pedidos || [], sigo_grupos: r.sigo_grupos || [], seguidores_grupos: r.seguidores_grupos || {}, grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [], solicitudes: r.solicitudes || [], sin_leer: r.sin_leer || 0, etiquetas_pendientes: r.etiquetas_pendientes || 0,
         seguir_pendientes: r.seguir_pendientes || 0, por_aprobar: r.por_aprobar || 0, grupos_info: r.grupos_info || {}, privado: !!r.privado }; cacheGuardar(d); return d; });
       setError("");
     }
@@ -233,7 +233,7 @@ const porSubida = (a, b) => (a.creado || a.fecha) < (b.creado || b.fecha) ? 1 : 
 function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmin, pestana, setPestana }) {
   // (Food 0.18.0) a quién acabo de seguir desde una tarjeta (para que todas sus tarjetas cambien a la vez sin recargar)
   const [seguidos, setSeguidos] = useState({});
-  const sigoA = (uid) => seguidos[uid] || ((datos.sigo || []).includes(uid) ? "si" : "no");
+  const sigoA = (uid) => seguidos[uid] || ((datos.sigo || []).includes(uid) ? "si" : (datos.pedidos || []).includes(uid) ? "pendiente" : "no");
   const lista = useMemo(() => datos.comidas.filter(publicadaC), [datos.comidas]);
   const paraTi = useMemo(() => {
     const pos = Object.fromEntries((datos.para_ti || []).map((id, i) => [id, i]));

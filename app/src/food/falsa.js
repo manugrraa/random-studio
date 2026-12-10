@@ -312,7 +312,7 @@ function resolver(db, yo, accion, b) {
       return { comidas: v, para_ti, grupos: gs, usuarios: usuarios([...v.flatMap(c => [c.usuario_id, ...c.puntuadores, c.hecho_por_id]), ...gs.flatMap(g => g.miembros), yo, ...ss.flatMap(s => [s.usuario_id, s.de_id]), ...Object.values(gi).flatMap(g => g.miembros)]),
         solicitudes: ss, sin_leer: db.avisos.filter(a => a.usuario_id === yo && !a.leido).length, etiquetas_pendientes: db.comidas.filter(c => c.hecho_por_id === yo && !c.hecho_por_ok && c.usuario_id !== yo).length,
         seguir_pendientes: db.seguidores.filter(x => x.seguido_id === yo && !x.aceptado).length + db.gseg.filter(x => x.aceptado === false && misGrupos().some(g => g.id === x.grupo_id && puede(g, "aceptar"))).length, por_aprobar: v.filter(c => c.aprobada === false && c.usuario_id !== yo).length,
-        sigo: db.seguidores.filter(x => x.seguidor_id === yo && x.aceptado).map(x => x.seguido_id), sigo_grupos: db.gseg.filter(x => x.usuario_id === yo && x.aceptado !== false).map(x => x.grupo_id),
+        sigo: db.seguidores.filter(x => x.seguidor_id === yo && x.aceptado).map(x => x.seguido_id), pedidos: db.seguidores.filter(x => x.seguidor_id === yo && !x.aceptado).map(x => x.seguido_id), sigo_grupos: db.gseg.filter(x => x.usuario_id === yo && x.aceptado !== false).map(x => x.grupo_id),
         seguidores_grupos: Object.fromEntries(misGrupos().map(g => [g.id, nSeg(g.id)])), grupos_info: gi, privado: !!u.privado };
     }
     case "comida": { const c = db.comidas.find(x => x.id === b.id); if (!c || !puedeVer(c)) err("No existe o no la puedes ver");
@@ -326,7 +326,7 @@ function resolver(db, yo, accion, b) {
       const combinado = Array.isArray(b.partes) && b.partes.length > 0;
       const partes = combinado ? b.partes.slice(0, 12).filter(p => p && p.id && String(p.titulo || "").trim()).map(p => ({ id: p.id, titulo: String(p.titulo).trim().slice(0, 80), foto: b.fotos.some(f => f.id === p.foto) ? p.foto : b.fotos[0].id })) : null;
       if (combinado && partes.length < 2) err("Un plato combinado lleva al menos 2 comidas, cada una con su nombre");
-      const h = b.hecho_por && b.tipo === "casa" ? b.hecho_por : null, vieja = (b.id && db.comidas.find(x => x.id === b.id)) || {}, antes = vieja.hecho_por_id;
+      const h = b.hecho_por && (b.tipo === "casa" || b.tipo === "super") ? b.hecho_por : null, vieja = (b.id && db.comidas.find(x => x.id === b.id)) || {}, antes = vieja.hecho_por_id;
       const hpId = h && h.id ? h.id : null;
       const hechoPor = b.hecho_por === undefined ? {} : { hecho_por_id: hpId, hecho_por_nombre: h && !h.id ? h.nombre : null, hecho_por_ok: !!hpId && (hpId === yo || (hpId === antes && !!vieja.hecho_por_ok)) };
       const ajena = !!(b.id && esAdminApp && vieja.usuario_id && vieja.usuario_id !== yo);   // (4.79.0) modo admin: la de otro

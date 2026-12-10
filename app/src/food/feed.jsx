@@ -38,13 +38,13 @@ const CSS_FEED = `
 /** (Food 0.18.0) Él: «a la gente que no sigas y te salgan en para ti, al lado del nombre tiene que salir seguir… que tú
  *  le das a seguir y automáticamente lo sigas». Con una cuenta privada queda «Pedido» hasta que acepte. */
 function SeguirRapido({ uid, estado, onSeguido }) {
-  const [ocupado, setOcupado] = React.useState(false), [antes] = React.useState(estado);
-  if (antes === "si") return null;   // ya lo seguía al cargar: no sale nada
-  const seguir = async (e) => { e.stopPropagation(); if (estado !== "no" || ocupado) return; setOcupado(true);
+  // (Food 0.18.1) Él: «si ya lo sigues… que salga ya siguiendo, pero que el siguiendo no sea un botón, que sea ya escrito…
+  // si lo quieres dejar de seguir, te tendrás que meter en su perfil». Solo «Seguir» es botón.
+  const [ocupado, setOcupado] = React.useState(false);
+  if (estado !== "no") return <span style={{ flex: "none", padding: "0 2px", fontSize: 13, fontWeight: 700, color: "var(--text-3)" }}>{estado === "pendiente" ? "Pedido" : "Siguiendo"}</span>;
+  const seguir = async (e) => { e.stopPropagation(); if (ocupado) return; setOcupado(true);
     try { const r = await api("seguir", { id: uid, si: true }); onSeguido && onSeguido(uid, r.estado || "si"); } catch (x) { window.alert(x.message); } setOcupado(false); };
-  const hecho = estado !== "no";
-  return <button type="button" onClick={seguir} disabled={ocupado} style={{ flex: "none", padding: "2px 2px 2px 6px", fontSize: 13, fontWeight: 800, color: hecho ? "var(--text-3)" : ROJO, cursor: hecho ? "default" : "pointer", opacity: ocupado ? .5 : 1 }}>
-    {estado === "si" ? "Siguiendo" : estado === "pendiente" ? "Pedido" : "Seguir"}</button>;
+  return <button type="button" onClick={seguir} disabled={ocupado} style={{ flex: "none", padding: "2px", fontSize: 13, fontWeight: 800, color: ROJO, cursor: "pointer", opacity: ocupado ? .5 : 1 }}>Seguir</button>;
 }
 
 export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil, onGrupo, onPonerNota, esAdmin, sigoA, onSeguido }) {

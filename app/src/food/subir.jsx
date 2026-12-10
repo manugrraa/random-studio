@@ -371,7 +371,7 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
       const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas: [...new Set([...etiquetas, ...hashtagsDe(texto)])].slice(0, MAX_ETIQUETAS), texto, grupo_id: grupoFinal, sin_comentarios: sinComentarios, fotos: listas,
         partes: ps || [],
         puntuan: grupoFinal && puntuan !== "grupo" ? puntuan : null, puntuan_ids: grupoFinal && puntuan === "elegidos" ? puntuanIds : null,
-        hecho_por: tipo === "casa" && hechoPor ? hechoPor : null,
+        hecho_por: (tipo === "casa" || tipo === "super") && hechoPor ? hechoPor : null,
         mi_nota: conNota ? (ps ? { partes: crFinal, repetir } : { criterios: cr, repetir }) : undefined, idea_id: !editar && idea ? idea.id : undefined });
       if (r.quitadas && r.quitadas.length) borrarFotos(r.quitadas);
       try { if (grupoFinal) localStorage.setItem("rfo_grupo", grupoFinal); } catch (e) {}
@@ -412,7 +412,8 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
     <input ref={input} type="file" accept="image/*" multiple style={{ display: "none" }} onChange={e => elegir(e.target.files)} />
     <Seg opciones={TIPOS.map(t => ({ id: t.id, nombre: t.corto || t.nombre, icono: t.id }))} valor={tipo} onCambio={(t) => { if ((t === "super") !== (tipo === "super")) setSitio(null); setTipo(t); }} />
     <Campo etiqueta={combinado ? "Nombre del plato (sale en la portada)" : "¿Qué es?"}><Entrada value={plato} maxLength={80} placeholder={combinado ? "Plato combinado, Buffet libre, Menú del día…" : "Hamburguesa doble con cheddar"} onChange={e => setPlato(e.target.value)} /></Campo>
-    {tipo === "casa" && <Campo etiqueta="¿Quién lo ha hecho? (opcional)"><QuienLoHizo valor={hechoPor} onCambio={setHechoPor} yo={yo} usuarios={usuarios}
+    {/* (Food 0.18.1) también en el súper (algo comprado allí pero hecho por alguien concreto) */}
+    {(tipo === "casa" || tipo === "super") && <Campo etiqueta="¿Quién lo ha hecho? (opcional)"><QuienLoHizo valor={hechoPor} onCambio={setHechoPor} yo={yo} usuarios={usuarios}
       miembros={(grupos.find(g => g.id === grupo) || { miembros: [] }).miembros} /></Campo>}
     <Campo etiqueta={tipo === "casa" ? "¿Dónde? (opcional)" : tipo === "super" ? "¿En qué súper la compraste? (opcional)" : "Sitio (opcional)"}><BuscarSitio valor={sitio} onCambio={setSitio} tipo={tipo} /></Campo>
     <div style={{ display: "grid", gridTemplateColumns: tipo === "casa" ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(0,1fr)", gap: 10 }}>
