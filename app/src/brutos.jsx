@@ -3,6 +3,7 @@ import { PanelTarea, SelectorModelo, useTarea, boton } from "./clon";
 import { AccionesDeVista } from "./base";
 import { driveConectado, driveConectar, driveCorreo, driveToken } from "./datos";
 import { PERFILES, perfilActual } from "./perfiles";
+import { esNegocioMdm, marcarMdm, videosMdm } from "./mdm/studio_puente";
 import { tipoPerfil } from "./perfil_estado";
 import { aplicarCambio, conDriveCompleto, driveBrutos, driveCarpetas, driveCrearCarpeta, driveNombre, drivePapelera, juntar, nubeGuardar, nubeLeer, resumenBorrado } from "./brutos_drive";
 import { salidaGuardar, salidaLeer, subirNuevos } from "./salida_drive";
@@ -212,6 +213,7 @@ export function BrutosView({ toast }) {
   // 29-11 (ReachIt): en un NEGOCIO el estado vive en la nube (igual en el portátil, el ordenador y el móvil) y los brutos
   // pueden salir de su carpeta de Drive; en el PC se sigue escribiendo estado.json, que es lo que lee el clon al montar
   const negocio = tipoPerfil() === "negocio";
+  const mdm = negocio && esNegocioMdm(perfilActual());   // (MDM Studio 0.5) negocio de MDM: sus carpetas son vídeos del plan
   const estRef = useRef(est); estRef.current = est;
   const leerEstado = async () => {
     const local = enPC ? await window.studioFS.brutosEstado() : null;
@@ -367,6 +369,17 @@ export function BrutosView({ toast }) {
     setSubiendo(null);
   };
 
+  // (MDM Studio 0.5) una carpeta montada (aquí o por la cola de otro equipo) que aún no avisó a MDM Studio: su vídeo pasa a
+  // «Montado». Se intenta una vez por sesión y carpeta; si MDM no encuentra su vídeo, no se insiste.
+  const avisadasMdm = useRef(new Set());
+  useEffect(() => {
+    if (!mdm) return;
+    for (const c of est.carpetas || []) {
+      if (c.estado !== "montado" || !c.resultado || c.mdm_fase || avisadasMdm.current.has(c.id)) continue;
+      avisadasMdm.current.add(c.id);
+      marcarMdm(perfilActual(), c, "montado").then(vm => { if (vm) cambiar({ tipo: "carpeta", carpeta: { id: c.id, mdm_video: vm.id, mdm_fase: vm.fase } }).catch(() => {}); });
+    }
+  }, [mdm, est]);
   const [tarea, lanzar, cerrarTarea] = useTarea(async (ev) => {
     if (ev.tarea !== "brutosmontar") return;
     const r = await leerEstado();
@@ -742,7 +755,7 @@ export function BrutosView({ toast }) {
                     </span>); })}
                   {c.clips.length > 8 && <span style={{ fontSize: 11, color: "var(--text-3)", alignSelf: "center" }}>+{c.clips.length - 8}</span>}
                 </div>}
-                {abiertaEsta && <DetalleCarpeta c={c} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
+                {abiertaEsta && <DetalleCarpeta c={c} mdm={mdm} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}
               </div>);
@@ -771,7 +784,7 @@ export function BrutosView({ toast }) {
 }
 
 // (30-11) «preparando» le llega por props: en la 4.19.0 se usaba sin pasarlo y al abrir una carpeta la app se quedaba en negro
-function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, traerProyecto, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
+function DetalleCarpeta({ c, mdm, porRel, montarEnEditor, bajarClips, traerProyecto, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
   const [nota, setNota] = useState(c.nota || "");
   const [tit, setTit] = useState({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" });
   const [nomC, setNomC] = useState(c.nombre || "");   // (30-11) antes se guardaba en la nube con cada letra
@@ -802,6 +815,15 @@ function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, traerProyecto, 
     if (!confirm("¿Visto bueno a «" + c.nombre + "»?\n\nSe borran de este PC sus " + enPc.bajados + " clips bajados de Drive (" + enPc.mb + " MB). En Drive siguen. Si luego quieres retocarlo, «Editar en el RandomEditor» los vuelve a bajar.")) return;
     const x = await window.studioFS.colaVistoBueno(perfilActual(), c.nombre, c.clips);
     toast("Borrados del PC " + x.n + " clips (" + x.mb + " MB). En Drive siguen."); mirarPc();
+    if (mdm) revisadoMdm(true);
+  };
+  // (MDM Studio 0.5) qué vídeo del plan de MDM Studio es esta carpeta; con el visto bueno (o el botón) pasa a «Revisado»
+  const [vidsMdm, setVidsMdm] = useState(null);
+  useEffect(() => { if (mdm) videosMdm(perfilActual()).then(setVidsMdm).catch(e => setVidsMdm({ error: e.message })); }, [mdm, c.id]);
+  const revisadoMdm = async (callado) => {
+    const vm = await marcarMdm(perfilActual(), c, "revisado");
+    if (vm) { ponerCar({ mdm_video: vm.id, mdm_fase: vm.fase }); if (!callado || vm.fase === "revisado") toast("MDM Studio: vídeo en «Revisado»"); }
+    else if (!callado) toast("MDM Studio no encuentra su vídeo: elígelo en «Vídeo de MDM Studio»");
   };
   return (
     <div style={{ borderTop: "1px solid var(--border)", padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -823,6 +845,14 @@ function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, traerProyecto, 
       <label style={{ fontSize: 12, color: "var(--text-2)", display: "flex", flexDirection: "column", gap: 4 }}>Qué quieres en este vídeo (opcional)
         <textarea value={nota} rows={3} onChange={e => setNota(e.target.value)} onBlur={() => nota !== (c.nota || "") && ponerCar({ nota })}
           placeholder="Ej.: presentar el Arteon R-Line; que salga «Único propietario»; tono de humor; acabar con «pasaros por aquí»…" style={{ ...campo, resize: "vertical", fontFamily: "inherit" }} /></label>
+      {mdm && <label style={{ fontSize: 12, color: "var(--text-2)", display: "flex", flexDirection: "column", gap: 4 }}>Vídeo de MDM Studio
+        {vidsMdm && vidsMdm.error ? <span style={{ color: "var(--red)" }}>{vidsMdm.error}</span> :
+          <select value={c.mdm_video || ""} onChange={e => ponerCar({ mdm_video: e.target.value || null, mdm_fase: null })} disabled={!vidsMdm} style={campo}>
+            <option value="">{vidsMdm ? "El de su mismo título (o ninguno)" : "Cargando…"}</option>
+            {c.mdm_video && vidsMdm && !vidsMdm.some(v => v.id === c.mdm_video) && <option value={c.mdm_video}>(ya revisado o subido)</option>}
+            {(Array.isArray(vidsMdm) ? vidsMdm : []).map(v => <option key={v.id} value={v.id}>{v.titulo}{v.fecha_subida ? " · sale el " + v.fecha_subida.slice(8, 10) + "/" + v.fecha_subida.slice(5, 7) : ""} · {v.fase}</option>)}
+          </select>}
+        <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>Al montarse pasa solo a «Montado»; con el visto bueno, a «Revisado».{c.mdm_fase ? " Ahora: " + c.mdm_fase + "." : ""}</span></label>}
       {/* 1/11, él: "los títulos también quiero poder elegirlos yo" */}
       <label style={{ fontSize: 12, color: "var(--text-2)", display: "flex", flexDirection: "column", gap: 4 }}>Título del vídeo (nombre del archivo)
         <input value={tit.titulo} onChange={e => setTit({ ...tit, titulo: e.target.value })} onBlur={() => tit.titulo !== (c.titulo || "") && ponerCar({ titulo: tit.titulo })}
@@ -852,6 +882,7 @@ function DetalleCarpeta({ c, porRel, montarEnEditor, bajarClips, traerProyecto, 
         {montarEnEditor && <button onClick={() => montarEnEditor(c)} disabled={!c.clips.length || preparando === c.id} style={{ ...boton(false), opacity: !c.clips.length ? .5 : 1 }}
           title="Sin IA: sus clips, en este orden, en un proyecto del RandomEditor para montarlo tú (si ya lo empezaste, se abre el tuyo)">
           {c.editor ? "Abrir en el RandomEditor" : "Montar en el RandomEditor"}</button>}
+        {mdm && r && c.mdm_fase !== "revisado" && <button onClick={() => revisadoMdm(false)} style={boton(false)} title="Pasa su vídeo de MDM Studio a «Revisado» (sin borrar nada de este PC)">Revisado en MDM</button>}
         <button onClick={quitar} style={boton(false, true)}>Quitar carpeta</button>
       </div>
       {c.estado === "error" && c.error && <div style={{ fontSize: 12, color: "var(--red)", lineHeight: 1.5 }}>✗ {c.error}</div>}

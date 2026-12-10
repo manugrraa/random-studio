@@ -8,6 +8,20 @@ const base = () => ({
     { id: "udani", usuario: "dani", nombre: "Dani", rol: "miembro", estado: "activo", color: "#60A5FA", email: null, creado: "2026-12-10T10:00:00Z", ultimo: null },
   ],
   claves: { udani: { clave: "prueba", fallos: 0, bloqueado_hasta: null, cambiado: "2026-12-10T10:00:00Z", debil: true } },
+  prospectos: [
+    { id: "p1", nombre: "Trasierra Motor", tipo: "compraventa", lat: 37.7745, lon: -3.7932, direccion: "Ctra. de Madrid 40", ciudad: "Jaén", telefono: "953000000", web: "", osm: null, fuente: "manual", estado: "reunion", lleva: "udani", proximo_paso: "Enseñarle vídeos de Carental", proximo_fecha: "2026-12-09", contacto: "Paco", notas: "", nicho: "compraventa", negocio_id: null, historial: [{ fecha: "2026-12-08T10:00:00Z", quien: "udani", a: "contactado" }, { fecha: "2026-12-09T10:00:00Z", quien: "udani", de: "contactado", a: "reunion", nota: "Quiere verlo con su socio" }], creado: "2026-12-08T10:00:00Z", creado_por: "udani", actualizado: "2026-12-09T10:00:00Z" },
+    { id: "p2", nombre: "Talleres Hermanos López", tipo: "taller", lat: 37.7861, lon: -3.7769, direccion: "", ciudad: "Jaén", telefono: "", web: "", osm: null, fuente: "manual", estado: "esperando", lleva: "dueno", proximo_paso: "Volver a llamar", proximo_fecha: "2026-12-12", contacto: "", notas: "", nicho: null, negocio_id: null, historial: [], creado: "2026-12-09T10:00:00Z", creado_por: "dueno", actualizado: "2026-12-09T12:00:00Z" },
+  ],
+  ideas: [
+    ...["Audi Q3", "Mercedes A180", "Motor Renault", "Discos oxidados", "Coches a la carta", "GTI", "Black Friday", "300€ al mes"].map((t, i) => ({ id: "icar" + i, nicho: "compraventa", titulo: t, gancho: null, guion: null, formato: null, a_camara: false, referencia: null, etiquetas: [], origen: "carental", estado: "aprobada", notas: null, creada_por: "dueno", creado: "2026-11-2" + i + "T12:00:00Z" })),
+    { id: "inueva1", nicho: "compraventa", titulo: "Coche de 3.000 € vs de 30.000 €", gancho: "¿Cuál te llevarías?", guion: "Dos coches juntos, se enseña cada detalle y al final el precio.", formato: "Comparativa", a_camara: true, referencia: null, etiquetas: ["precio"], origen: "manual", estado: "aprobada", notas: null, creada_por: "dueno", creado: "2026-12-05T12:00:00Z" },
+    { id: "inueva2", nicho: "compraventa", titulo: "Lo que nadie mira al comprar un coche usado", gancho: null, guion: null, formato: "Lista o top", a_camara: true, referencia: null, etiquetas: [], origen: "manual", estado: "aprobada", notas: null, creada_por: "udani", creado: "2026-12-06T12:00:00Z" },
+    { id: "iprop1", nicho: "compraventa", titulo: "Adivina el kilometraje", gancho: "Si aciertas, te invitamos a un café", guion: null, formato: "Tendencia o audio viral", a_camara: true, referencia: null, etiquetas: [], origen: "claude", estado: "propuesta", notas: null, creada_por: null, creado: "2026-12-07T07:00:00Z" },
+    { id: "ipiz1", nicho: "restauracion", titulo: "La pizza más cargada del menú", gancho: null, guion: null, formato: null, a_camara: false, referencia: null, etiquetas: [], origen: "manual", estado: "aprobada", notas: null, creada_por: "dueno", creado: "2026-12-07T12:00:00Z" },
+  ],
+  videos: ["2026-11-21", "2026-11-22", "2026-11-23", "2026-11-25", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"].map((f, i) => ({ id: "vcar" + i, negocio: "reachit-carental", idea: "icar" + i,
+    titulo: ["Audi Q3", "Mercedes A180", "Motor Renault", "Discos oxidados", "Coches a la carta", "GTI", "Black Friday", "300€ al mes"][i], fase: "subido", fecha_subida: f, enlace: null, carpeta: null, notas: null,
+    historial: [{ fecha: f + "T12:00:00Z", quien: "dueno", a: "subido" }], creado: f + "T12:00:00Z", creado_por: "dueno" })),
   nichos: [{ id: "compraventa", nombre: "Compraventa de coches", orden: 0 }, { id: "restauracion", nombre: "Restauración", orden: 1 }],
   negocios: [
     { id: "reachit-carental", nombre: "Carental", orden: 0, nicho: "compraventa", contacto: "Antonio", telefono: "600000000", direccion: "Av. de Andalucía 12", ciudad: "Jaén", color: "#22C55E", dias_subida: [1, 3, 5, 6, 0], notas: "", ven: ["udani"] },
@@ -20,8 +34,25 @@ const espera = (ms = 250) => new Promise(r => setTimeout(r, ms));
 const fallo = (txt, codigo = 400) => Object.assign(new Error(txt), { codigo });
 const pub = (u) => ({ id: u.id, usuario: u.usuario, nombre: u.nombre, rol: u.rol, color: u.color || null, estado: u.estado });
 
+const hoyF = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const nF = (f) => { const [y, m, d] = String(f).split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000); };
+function candidatasF(neg, fecha, ideas, videos) {   // la misma regla que el servidor (api/mdm.js › candidatas)
+  const propias = videos.filter(v => v.negocio === neg.id && v.idea), ajenas = videos.filter(v => v.negocio !== neg.id && v.idea && v.fecha_subida), sal = new Set(neg.saltadas || []);
+  return ideas.filter(i => i.estado === "aprobada" && (!neg.nicho || !i.nicho || i.nicho === neg.nicho)).map(i => {
+    const usos = propias.filter(v => v.idea === i.id).length + (sal.has(i.id) ? 1 : 0); let dist = Infinity;
+    if (fecha) for (const v of ajenas) if (v.idea === i.id) dist = Math.min(dist, Math.abs(nF(v.fecha_subida) - nF(fecha)));
+    return { idea: i, usos, dist }; }).filter(c => c.dist >= 3).sort((a, b) => a.usos - b.usos || (a.dist >= 30 ? 0 : 1) - (b.dist >= 30 ? 0 : 1) || (a.dist >= 30 ? 0 : b.dist - a.dist) || String(a.idea.creado).localeCompare(String(b.idea.creado)));
+}
+
+const _audios = {};   // (0.7) los audios de mentira, solo en memoria
 export function instalar() {
   window.__mdmApiFalsa = {
+    subirAudio: async (id, blob, seg) => { await espera(1500); _audios[id] = URL.createObjectURL(blob); const d = leer(); const r = (d.reportes || []).find(x => x.id === id);
+      if (!r) throw fallo("Ese reporte no existe", 404);
+      Object.assign(r, { audio: "x", audio_tipo: blob.type, audio_seg: Math.round(seg || 0), estado: "listo", transcripcion: "(Servidor de mentira) Aquí saldría lo que dijiste, palabra por palabra, transcrito con Whisper.",
+        resumen: seg > 40 ? "- Punto importante 1 del audio.\n- Punto importante 2.\nTareas: lo que quede por hacer." : null, actualizado: new Date().toISOString() });
+      guardar(d); return r; },
+    urlAudio: async (id) => { await espera(); if (!_audios[id]) throw fallo("Ese audio ya no está (en el servidor de mentira se pierde al recargar)", 404); return _audios[id]; },
     cuenta: () => localStorage.getItem(K_YO) ? { access_token: "falsa" } : null,
     salir: () => localStorage.removeItem(K_YO),
     entrarGoogle: async () => { await espera(); localStorage.setItem(K_YO, "dueno"); return { access_token: "falsa" }; },
@@ -73,6 +104,85 @@ export function instalar() {
         case "usuario_desbloquear": { soloAdmin(); if (d.claves[b.id]) { d.claves[b.id].fallos = 0; d.claves[b.id].bloqueado_hasta = null; } return fin(); }
         case "usuario_cerrar_sesiones": soloAdmin(); return fin();
         case "usuario_borrar": { soloAdmin(); if (b.id === "dueno" || b.id === yo.id) throw fallo("Ese usuario no se puede borrar"); d.usuarios = d.usuarios.filter(x => x.id !== b.id); delete d.claves[b.id]; d.negocios.forEach(n => { n.ven = n.ven.filter(v => v !== b.id); }); return fin(); }
+        case "prospectos": return { success: true, prospectos: d.prospectos || [] };
+        case "prospecto_guardar": { d.prospectos = d.prospectos || []; const ahora = new Date().toISOString();
+          if (!b.id && b.osm) { const ya = d.prospectos.find(x => x.osm === b.osm); if (ya) return { success: true, prospecto: ya, ya: true, prospectos: d.prospectos }; }
+          let x = b.id && d.prospectos.find(y => y.id === b.id);
+          if (!x) { x = { id: "p" + Math.random().toString(36).slice(2, 9), historial: [{ fecha: ahora, quien: yo.id, a: b.estado || "sin_contactar", nota: b.nota_cambio || null }], creado: ahora, creado_por: yo.id, fuente: b.osm ? "osm" : "manual", osm: b.osm || null, estado: "sin_contactar" }; d.prospectos.unshift(x); }
+          else if (b.estado && b.estado !== x.estado) x.historial.push({ fecha: ahora, quien: yo.id, de: x.estado, a: b.estado, nota: b.nota_cambio || null });
+          else if (b.nota_cambio) x.historial.push({ fecha: ahora, quien: yo.id, nota: b.nota_cambio });
+          for (const k of ["nombre", "tipo", "lat", "lon", "direccion", "ciudad", "telefono", "web", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
+          x.actualizado = ahora; return fin({ prospecto: x, prospectos: d.prospectos }); }
+        case "prospecto_borrar": d.prospectos = (d.prospectos || []).filter(x => x.id !== b.id); return fin({ prospectos: d.prospectos });
+        case "prospecto_cliente": { soloAdmin(); const x = d.prospectos.find(y => y.id === b.id); const id = "reachit-" + x.nombre.toLowerCase().replace(/[^a-z0-9]+/g, "");
+          d.negocios.push({ id, nombre: x.nombre, orden: d.negocios.length, nicho: b.nicho || null, contacto: x.contacto || "", telefono: x.telefono || "", direccion: x.direccion || "", ciudad: x.ciudad || "", color: null, dias_subida: b.dias_subida || [], notas: x.notas || "", ven: [] });
+          x.estado = "cerrado"; x.negocio_id = id; return fin({ id, negocios: negocios(), prospectos: d.prospectos }); }
+        case "contenido": { d.ideas = d.ideas || []; d.videos = d.videos || []; const ns = new Set(negocios().map(n => n.nicho)), ids = new Set(negocios().map(n => n.id));
+          return { success: true, ideas: admin ? d.ideas : d.ideas.filter(i => !i.nicho || ns.has(i.nicho)), videos: d.videos.filter(v => ids.has(v.negocio)), hoy: hoyF() }; }
+        case "idea_guardar": { const ahora = new Date().toISOString(); let i = b.id && d.ideas.find(x => x.id === b.id);
+          if (!i) { if (String(b.titulo || "").trim().length < 2) throw fallo("Ponle un título a la idea"); i = { id: "i" + Math.random().toString(36).slice(2, 9), origen: "manual", creada_por: yo.id, creado: ahora, estado: "aprobada", etiquetas: [] }; d.ideas.push(i); }
+          for (const k of ["nicho", "titulo", "gancho", "guion", "formato", "a_camara", "referencia", "etiquetas", "notas", "estado"]) if (k in b) i[k] = b[k] === "" ? null : b[k];
+          i.actualizado = ahora; return fin({ idea: i }); }
+        case "idea_borrar": if (d.videos.some(v => v.idea === b.id)) throw fallo("Ya se ha usado en algún vídeo: archívala en vez de borrarla", 409); d.ideas = d.ideas.filter(x => x.id !== b.id); return fin();
+        case "idea_saltar": { const n = d.negocios.find(x => x.id === b.negocio); n.saltadas = [...new Set([...(n.saltadas || []), b.idea])]; return fin({ negocios: negocios() }); }
+        case "siguiente_idea": { const n = d.negocios.find(x => x.id === b.negocio); return { success: true, candidatas: candidatasF(n, b.fecha, d.ideas, d.videos.filter(v => v.id !== b.excepto)).slice(0, 8).map(c => ({ idea: c.idea.id, usos: c.usos, dist: isFinite(c.dist) ? c.dist : null })) }; }
+        case "video_guardar": { const ahora = new Date().toISOString(); let v = b.id && d.videos.find(x => x.id === b.id);
+          const negId = v ? v.negocio : b.negocio; if (!negocios().some(n => n.id === negId)) throw fallo("No tienes acceso a ese negocio", 403);
+          const idea = "idea" in b ? b.idea : v && v.idea, fecha = "fecha_subida" in b ? b.fecha_subida : v && v.fecha_subida;
+          if (idea && fecha) { const cerca = d.videos.find(x => x.idea === idea && x.negocio !== negId && x.fecha_subida && Math.abs(nF(x.fecha_subida) - nF(fecha)) < 3);
+            if (cerca) throw fallo("Esa idea sale en otro negocio el " + cerca.fecha_subida.split("-").reverse().join("/") + ": tiene que haber 3 días como mínimo", 409); }
+          if (b.fase === "revisado" && !admin && (!v || v.fase !== "revisado")) throw fallo("«Revisado» lo marca Manu", 403);
+          if (!v) { v = { id: "v" + Math.random().toString(36).slice(2, 9), negocio: negId, fase: "idea", historial: [{ fecha: ahora, quien: yo.id, a: "idea" }], creado: ahora, creado_por: yo.id }; d.videos.push(v); }
+          if (b.fase && b.fase !== v.fase) { v.historial.push({ fecha: ahora, quien: yo.id, de: v.fase, a: b.fase }); v.fase = b.fase; }
+          if ("idea" in b) { v.idea = b.idea || null; const i = d.ideas.find(x => x.id === b.idea); if (i && !b.titulo) v.titulo = i.titulo; }
+          if (b.titulo) v.titulo = b.titulo;
+          for (const k of ["fecha_subida", "enlace", "notas"]) if (k in b) v[k] = b[k] || null;
+          v.actualizado = ahora; return fin({ video: v }); }
+        case "video_borrar": d.videos = d.videos.filter(x => x.id !== b.id); return fin();
+        case "plan_rellenar": { const objetivo = b.negocio ? negocios().filter(n => n.id === b.negocio) : negocios(); const h = nF(hoyF()), nuevos = [], sin = [];
+          for (let n = h; n < h + (b.semanas || 2) * 7; n++) { const fecha = new Date(n * 86400000).toISOString().slice(0, 10), dia = new Date(n * 86400000).getUTCDay();
+            for (const neg of objetivo) { if (!(neg.dias_subida || []).includes(dia) || d.videos.some(v => v.negocio === neg.id && v.fecha_subida === fecha)) continue;
+              const c = candidatasF(d.negocios.find(x => x.id === neg.id), fecha, d.ideas, d.videos)[0]; if (!c) { sin.push({ negocio: neg.id, fecha }); continue; }
+              const v = { id: "v" + Math.random().toString(36).slice(2, 9), negocio: neg.id, idea: c.idea.id, titulo: c.idea.titulo, fase: "idea", fecha_subida: fecha, historial: [{ fecha: new Date().toISOString(), quien: yo.id, a: "idea", nota: "plan automático" }] };
+              d.videos.push(v); nuevos.push(v); } }
+          const ids = new Set(negocios().map(n => n.id)); return fin({ creados: nuevos.length, sin_idea: sin, videos: d.videos.filter(v => ids.has(v.negocio)) }); }
+        case "reportes": { const ids = new Set(negocios().map(n => n.id)); return { success: true, reportes: [...(d.reportes || [])].filter(r => admin || r.autor === yo.id || ids.has(r.negocio)).sort((a, b) => b.creado.localeCompare(a.creado)) }; }
+        case "reporte_guardar": { d.reportes = d.reportes || []; const ahora = new Date().toISOString(); let r = b.id && d.reportes.find(x => x.id === b.id);
+          if (b.negocio && !negocios().some(n => n.id === b.negocio)) throw fallo("No tienes acceso a ese negocio", 403);
+          if (!r) { if (!String(b.texto || "").trim() && !b.con_audio) throw fallo("Escribe algo o graba un audio"); r = { id: "r" + Math.random().toString(36).slice(2, 10), autor: yo.id, creado: ahora, estado: "listo" }; d.reportes.push(r); }
+          for (const k of ["negocio", "titulo", "texto"]) if (k in b) r[k] = b[k] || null;
+          if ("texto" in b && String(b.texto || "").split(/\s+/).length > 90) r.resumen = "- (Servidor de mentira) Resumen del reporte escrito.";
+          r.actualizado = ahora; return fin({ reporte: r }); }
+        case "reporte_borrar": d.reportes = (d.reportes || []).filter(x => x.id !== b.id); return fin();
+        case "tareas": { const ids = new Set(negocios().map(n => n.id)); return { success: true, tareas: (d.tareas || []).filter(t => admin || t.creado_por === yo.id || ((!t.para.length || t.para.includes(yo.id)) && (!t.negocio || ids.has(t.negocio)))) }; }
+        case "tarea_guardar": { d.tareas = d.tareas || []; const ahora = new Date().toISOString(); let t = b.id && d.tareas.find(x => x.id === b.id);
+          if (!t) { if (String(b.titulo || "").trim().length < 2) throw fallo("Escribe la tarea"); t = { id: "k" + Math.random().toString(36).slice(2, 10), creado: ahora, creado_por: yo.id, para: [], hecha: false }; d.tareas.push(t); }
+          for (const k of ["titulo", "notas", "para", "negocio", "fecha"]) if (k in b) t[k] = b[k] || (k === "para" ? [] : null);
+          if ("hecha" in b) { t.hecha = !!b.hecha; t.hecha_por = t.hecha ? yo.id : null; t.hecha_en = t.hecha ? ahora : null; }
+          t.actualizado = ahora; return fin({ tarea: t }); }
+        case "tarea_borrar": d.tareas = (d.tareas || []).filter(x => x.id !== b.id); return fin();
+        case "tandas": return { success: true, tandas: [...(d.tandas || [])].reverse().slice(0, 8) };
+        case "tanda_pedir": { if (yo.rol !== "admin") throw fallo("Esto solo lo puede hacer un administrador", 403); d.tandas = d.tandas || [];
+          if (d.tandas.some(t => t.estado === "pendiente" || t.estado === "trabajando")) throw fallo("Ya hay una tanda esperando a un PC con Claude", 409);
+          const t = { id: "t" + Date.now(), estado: "pendiente", origen: "manual", n: 10, ideas: 0, creado: new Date().toISOString(), actualizado: new Date().toISOString() }; d.tandas.push(t);
+          // (solo en el servidor de mentira) a los 4 s «un PC» la entrega con 3 ideas
+          setTimeout(() => { try { const d2 = JSON.parse(localStorage.getItem(K) || "{}"); const t2 = (d2.tandas || []).find(x => x.id === t.id); if (!t2) return;
+            const ahora = new Date().toISOString(); t2.estado = "hecha"; t2.ideas = 3; t2.equipo_nombre = "Portátil"; t2.actualizado = ahora;
+            for (const [n, ti] of [["compraventa", "El coche que nadie quería y se vendió en un día"], ["compraventa", "3 trucos para saber si un coche tiene los kilómetros bajados"], ["pizzeria", "La pizza más rara que nos han pedido"]])
+              d2.ideas.push({ id: "i" + Math.random().toString(36).slice(2, 10), nicho: n, titulo: ti, gancho: "Esto no te lo cuenta nadie", guion: "Se graba en el local.", formato: "a cámara", a_camara: true, etiquetas: [], origen: "claude", estado: "propuesta", creada_por: "claude", creado: ahora, actualizado: ahora });
+            localStorage.setItem(K, JSON.stringify(d2)); } catch (e) {} }, 4000);
+          return fin({ tanda: t }); }
+        case "grabaciones": { d.grabaciones = d.grabaciones || []; const ids = new Set(negocios().map(n => n.id)); return { success: true, grabaciones: d.grabaciones.filter(g => ids.has(g.negocio)).sort((a, b) => a.inicio.localeCompare(b.inicio)) }; }
+        case "grabacion_guardar": { d.grabaciones = d.grabaciones || []; const ahora = new Date().toISOString(); let g = b.id && d.grabaciones.find(x => x.id === b.id);
+          const negId = b.negocio || (g && g.negocio); if (!negocios().some(n => n.id === negId)) throw fallo("No tienes acceso a ese negocio", 403);
+          if (!g) { if (!b.inicio) throw fallo("Pon el día y la hora"); g = { id: "g" + Math.random().toString(36).slice(2, 9), creado: ahora, creado_por: yo.id, quien: [yo.id], estado: "por_concretar", videos: [], material: [] }; d.grabaciones.push(g); }
+          for (const k of ["negocio", "inicio", "fin", "quien", "lugar", "estado", "videos", "material", "notas"]) if (k in b) g[k] = b[k] === "" ? null : b[k];
+          g.actualizado = ahora; let videos;
+          if (Array.isArray(b.grabados) && b.grabados.length) { for (const v of d.videos) if (b.grabados.includes(v.id) && ["idea", "guion"].includes(v.fase)) { v.historial.push({ fecha: ahora, quien: yo.id, de: v.fase, a: "grabado" }); v.fase = "grabado"; }
+            const ids = new Set(negocios().map(n => n.id)); videos = d.videos.filter(v => ids.has(v.negocio)); }
+          return fin({ grabacion: g, ...(videos ? { videos } : {}) }); }
+        case "grabacion_borrar": d.grabaciones = (d.grabaciones || []).filter(x => x.id !== b.id); return fin();
+        case "ics_enlace": return { success: true, clave: "falsa" + Math.random().toString(36).slice(2).padEnd(30, "0") };
         default: throw fallo("Acción no válida");
       }
     },

@@ -69,3 +69,22 @@ export async function api(accion, datos = {}) {
 /** Lo último que se cargó, para abrir al momento sin esperar a la red. */
 export const cacheLeer = () => leer("rmdm_cache");
 export const cacheGuardar = (d) => escribir("rmdm_cache", d);
+
+/** (0.7) El audio de un reporte: se sube tal cual (sin JSON) y el servidor lo transcribe. Devuelve el reporte ya transcrito. */
+export async function subirAudio(id, blob, seg) {
+  if (falsa()) return falsa().subirAudio(id, blob, seg);
+  const tk = await token();
+  const r = await fetch(YT_BACKEND + "/api/mdm/audio?id=" + encodeURIComponent(id) + "&seg=" + Math.round(seg || 0), { method: "POST",
+    headers: { "Content-Type": (blob.type || "audio/webm").split(";")[0], ...(tk ? { Authorization: "Bearer " + tk } : {}) }, body: blob, signal: AbortSignal.timeout(180000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return j.reporte;
+}
+/** (0.7) Para escucharlo: el audio como enlace local (el servidor pide la sesión, que un <audio> no sabe mandar). */
+export async function urlAudio(id) {
+  if (falsa()) return falsa().urlAudio(id);
+  const tk = await token();
+  const r = await fetch(YT_BACKEND + "/api/mdm/audio?id=" + encodeURIComponent(id), { headers: tk ? { Authorization: "Bearer " + tk } : {}, signal: AbortSignal.timeout(60000) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || ("Error " + r.status)); }
+  return URL.createObjectURL(await r.blob());
+}
