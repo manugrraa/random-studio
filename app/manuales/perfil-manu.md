@@ -6,12 +6,18 @@ por puntos y por categoría… por aplicación, por apartado, por negocio… cua
 qué barbaridad de cosas he hecho».
 
 ## Acceso
-- La tarjeta «Manu · Personal · solo tú» sale en la pantalla de perfiles **solo en equipos dueño/admin** (`esAdminDisp`
-  en `perfiles.jsx`) y nunca en la vista de empresa ni en cash.html o fit.html.
+- **(4.100.0, 11-12) Es un permiso por equipo**, como los perfiles: fila `perfiles` id `manu`, tipo `personal`, nombre
+  «Manu · personal» (el `perfiles_tipo_check` admite `personal`). En Administración › Equipos sale su botón en cada
+  equipo; **solo el portátil (dueño) lo da o lo quita** (`api/dispositivos.js › permiso`). El portátil lo tiene siempre.
+  La app lo quita de `PERFILES` (`ponerPerfiles`) y solo lo usa para `manuPermitido()`: la tarjeta sale donde está dado
+  (el móvil incluido), nunca en la vista de empresa ni en cash.html o fit.html. En el simulador: `?diseno=1&perfiles=1`
+  (con permiso) y `&sinmanu=1` (sin él).
 - Para entrar se usa la sesión de Google del primer perfil suyo (`onManu(primera.id)` → `entrarEnPerfil`) y después el
   **PIN** del perfil (la misma caja que RandomCash, `src/cash/cripto.js`). Face ID va en el hueco `rm_faceid`, aparte del
   de Cash. Se bloquea a los 10 min sin tocar o a los 3 min en segundo plano.
-- El servidor (`api/datos.js`) solo deja leer y escribir `MAIN-manu`, `MAIN-manubuzon` y `MAIN-manufoto` a equipos admin.
+- El servidor (`api/datos.js › tieneManu`) deja leer y escribir `MAIN-manu`, `MAIN-manubuzon` y `MAIN-manufoto` (y leer
+  el calendario de todo, `?manu=1`) solo al dueño y a los equipos con ese permiso. Los PCs admin sin él solo pueden LEER
+  (la cabecera con la clave pública, todo cifrado) y llenar el buzón, para que `agenda.py` siga llegando.
 
 ## Datos (todo en `rivals_data`)
 | Código | Qué guarda |
@@ -67,3 +73,4 @@ equipo, se sube al servidor (`/api/acceso` acción `foto` → columna `perfiles.
 
 ## Historial
 - 4.90.0 (10-12-2026): nace el perfil Manu, la agenda con su historia y la foto predeterminada por perfil.
+- 4.100.0 (11-12-2026): el perfil Manu pasa a ser un permiso por equipo («Manu · personal»), para abrirlo en el móvil.

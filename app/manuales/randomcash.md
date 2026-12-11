@@ -46,6 +46,13 @@ Sobre todo en el **móvil** (iPhone), y dentro del Studio para no tener más app
   (`RandomStudio.exe --app=…`; un lanzador se cierra al momento y nunca puede agrupar la ventana) y solo borra `.ico` viejos
   si esta versión tiene todos los suyos. **Regla para logos nuevos:** cualquier `build/<app>.ico` nuevo entra solo (comodín),
   y la ventana de cada app usa el mismo identificador que su acceso: no inventar identificadores nuevos.
+  **4.100.0 (11-12, él: «pásale todos [los .exe] al ordenador… el Random Studio ha desaparecido»).** Los lanzadores de
+  `<RandomStudio>\Apps` salen de `electron/lanzadores.cjs`, que usan el instalador (`tools/instalar.mjs`, al compilar) y
+  el propio Studio al arrancar (`iconosAlDia` → `hacerLanzadores`, con `csc.exe` de .NET y sin parar la app). Así CADA
+  equipo (también el Ordenador) se hace los suyos: se rehace uno si falta o si cambió la huella de su `.ico`
+  (`Apps\lanzadores.json`; `PLANTILLA` en el código fuerza rehacerlos todos). Ahora hay también **RandomStudio.exe**, y
+  `crearAccesosApps` crea una vez por equipo los accesos de escritorio e Inicio de RandomStudio y RandomEditor
+  (`datosApp`/`argsApp` en `main.cjs`; el del Studio va sin `--app=` y con `com.rderandom.studio.ventana`).
 - **Entradas (antes de la 4.31.0):** PC → «RandomCash» en la barra lateral del Studio (solo equipos admin) abre su ventana (`cash-abrir`,
   `#cash?perfil=…` con la sesión de Google de la ventana principal). Móvil → `cash.html` (misma build, con su nombre,
   `cash.webmanifest` e iconos `cash-180/192/512.png`); «Añadir a pantalla de inicio» deja su icono verde. Google siempre
