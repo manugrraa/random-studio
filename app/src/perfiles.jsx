@@ -39,7 +39,14 @@ async function cargarLocales() {
     await new Promise(ok => setTimeout(ok, 400));
   }
 }
-function ponerPerfiles(lista) {
+/* (11-12, él: «el personal ponlo para que también le pueda dar acceso») el perfil Manu es un permiso más de cada equipo
+ * (perfiles.id "manu", tipo "personal", Administración › Equipos › «Manu · personal»; solo lo da el portátil). No es una
+ * cuenta: no entra en PERFILES; solo dice si en este equipo sale su tarjeta. */
+let _manu = false;
+export const manuPermitido = () => _manu;
+function ponerPerfiles(lista0) {
+  _manu = (lista0 || []).some(p => p.tipo === "personal" && p.permiso === "aprobado");
+  const lista = (lista0 || []).filter(p => p.tipo !== "personal");
   fijarTiposPerfil(lista);
   // 29-11: la cuenta de Claude de cada perfil, al proceso principal (la usa al lanzar Claude y el clon)
   try { if (window.studioFS && window.studioFS.claudePorPerfil) window.studioFS.claudePorPerfil(Object.fromEntries(lista.filter(p => p.ia).map(p => [p.id, p.ia]))); } catch (e) {}
@@ -50,7 +57,7 @@ function ponerPerfiles(lista) {
   const conPermiso = cuentas.some(p => p.activo);
   PERFILES.splice(0, PERFILES.length, ...cuentas, ...(conPermiso ? LOCALES.map(p => ({ ...p, local: true, lema: "Perfil local · este equipo",
     avatar: inicial(p.nombre), activo: true })) : []));
-  guardar(K_CUENTAS, JSON.stringify(lista));
+  guardar(K_CUENTAS, JSON.stringify(lista0 || []));   // (con el permiso personal: sin conexión también sale su tarjeta)
 }
 
 const K_PERFIL = "rs_perfil", K_SIEMPRE = "rs_perfil_siempre", K_CUENTAS = "rs_perfil_cuentas";
@@ -509,8 +516,8 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
   // a ser la de serie del perfil en TODOS sus equipos (la del perfil Manu va con su agenda: MAIN-manufoto)
   const esAdminDisp = !!(disp && disp.estado === "aprobado" && (disp.rol === "dueno" || disp.rol === "admin"));
   const fotoDeSerie = async (id, foto) => {
-    if (!esAdminDisp) return;
     if (id === "manu") { try { await guardarFotoManu(foto); } catch (e) {} return; }
+    if (!esAdminDisp) return;
     const p = lista.find(x => x.id === id);
     if (!p || p.local) return;
     try {
@@ -538,7 +545,7 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
   const empresaVista = empresaAbierta && lista.find(p => p.id === empresaAbierta);
   const vistos = empresaVista ? lista.filter(p => p.padre === empresaVista.id) : lista.filter(p => p.tipo !== "negocio");
   const primera = lista.find(p => p.activo);
-  const conManu = !empresaVista && esAdminDisp && onManu && primera;
+  const conManu = !empresaVista && manuPermitido() && onManu && primera;
   const items = [...vistos.map(p => ({ id: p.id, p })), ...(conManu ? [{ id: "manu" }] : [])];
   const ordenados = arr.orden ? arr.orden.map(id => items.find(x => x.id === id)).filter(Boolean) : empresaVista ? items : conOrdenLocal(items);
   const puedeOrdenar = esAdminDisp && items.length > 1 && !rechazado;

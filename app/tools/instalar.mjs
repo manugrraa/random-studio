@@ -9,6 +9,8 @@ import path from "path";
 import { execSync, spawnSync } from "child_process";
 import { fileURLToPath } from "url";
 import { createHash } from "crypto";
+import { createRequire } from "module";
+const { hacerLanzadores } = createRequire(import.meta.url)("../electron/lanzadores.cjs");   // (11-12) los .exe de Apps, los mismos que hace el Studio al arrancar
 
 const raiz = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const origen = path.join(raiz, "release", "win-unpacked");
@@ -56,25 +58,8 @@ function icoApp(t) {
   if (!fs.existsSync(dest)) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(dest, orig); }
   return dest;
 }
-function lanzador(t, titulo, ico) {
-  const csc = ["Framework64", "Framework"].map(f => path.join(process.env.WINDIR || "C:\\Windows", "Microsoft.NET", f, "v4.0.30319", "csc.exe")).find(f => fs.existsSync(f));
-  if (!csc) { console.warn("Sin csc.exe: no hago " + titulo + ".exe"); return; }
-  const dir = path.join(CARPETA, "Apps"); fs.mkdirSync(dir, { recursive: true });
-  const cs = path.join(dir, "_" + t + ".cs"), out = path.join(dir, titulo + ".exe");
-  fs.writeFileSync(cs, `using System; using System.Diagnostics; using System.IO; using System.Windows.Forms;
-[assembly: System.Reflection.AssemblyTitle("${titulo}")] [assembly: System.Reflection.AssemblyProduct("${titulo}")] [assembly: System.Reflection.AssemblyVersion("${version}.0")]
-static class P { [STAThread] static void Main() {
-  string aqui = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
-  string exe = Path.Combine(Path.GetDirectoryName(aqui), "App", "RandomStudio.exe");
-  if (!File.Exists(exe)) exe = ${JSON.stringify(exe)};
-  if (!File.Exists(exe)) { MessageBox.Show("No encuentro RandomStudio en " + exe, "${titulo}"); return; }
-  Process.Start(new ProcessStartInfo(exe, "--app=${t}") { WorkingDirectory = Path.GetDirectoryName(exe), UseShellExecute = false });
-} }`);
-  const r = spawnSync(csc, ["/nologo", "/target:winexe", "/win32icon:" + ico, "/out:" + out, "/r:System.Windows.Forms.dll", cs], { encoding: "utf8" });
-  try { fs.unlinkSync(cs); } catch (e) {}
-  if (r.status !== 0) console.warn("No pude hacer " + titulo + ".exe:", (r.stdout || "") + (r.stderr || ""));
-}
-function appsPC() {
+// (11-12) los lanzadores .exe de <RandomStudio>\Apps salen de electron/lanzadores.cjs (también RandomStudio.exe)
+async function appsPC() {
   const inicio = path.join(process.env.APPDATA || "", "Microsoft", "Windows", "Start Menu", "Programs");
   const barra = path.join(process.env.APPDATA || "", "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar");
   const escritorio = ps("[Environment]::GetFolderPath('Desktop')");
@@ -85,11 +70,14 @@ function appsPC() {
         `$s.WorkingDirectory='${destino}'; $s.IconLocation='${ico},0'; $s.Description='${titulo} · ${desc}'; $s.Save()`); }
       catch (e) { console.warn("Sin acceso directo de " + titulo + ":", e.message); }
     }
-    try { lanzador(t, titulo, ico); } catch (e) { console.warn("Sin " + titulo + ".exe:", e.message); }
   }
   // lo anclado a la barra de tareas que abre una de estas apps: al icono nuevo
   try { ps(`Get-ChildItem '${barra}' -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object { $s=(New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName); ` +
     `if ($s.TargetPath -eq '${exe}' -and $s.Arguments -match '--app=(\\w+)') { $i=Get-ChildItem '${path.join(destino, "versiones", "iconos")}' -Filter ($matches[1]+'-*-r.ico') | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($i) { $s.IconLocation=$i.FullName+',0'; $s.Save() } } }`); } catch (e) {}
+  try {
+    const rehechos = await hacerLanzadores({ carpeta: CARPETA, exe, version, ico: (t) => icoApp(t), sync: true, aviso: (m) => console.warn(m) });
+    if (rehechos.length) console.log("Lanzadores .exe rehechos: " + rehechos.join(", "));
+  } catch (e) { console.warn("Sin lanzadores .exe:", e.message); }
   try { execSync("ie4uinit.exe -show"); } catch (e) {}
   console.log("Apps del PC: " + Object.values(APPS).map(a => a[0]).join(", ") + " (accesos directos con el logo nuevo y su .exe en " + path.join(CARPETA, "Apps") + ")");
 }
@@ -111,7 +99,7 @@ if (Number(abiertas) > 0) {
     fs.writeFileSync(path.join(dirV, archivo), datos);
     const sha256 = (await import("crypto")).createHash("sha256").update(datos).digest("hex");
     fs.writeFileSync(path.join(dirV, "pendiente.json"), JSON.stringify({ version, archivo, sha256 }));
-    ponerIco(); atajos(); appsPC();
+    ponerIco(); atajos(); await appsPC();
     console.log(`OK: RandomStudio ${version} preparada; la app avisará para actualizar (sin cerrarla ahora).`);
     process.exit(0);
   }
@@ -126,7 +114,7 @@ fs.writeFileSync(path.join(destino, "electron-version.txt"), electronVersion);
 for (const f of ["app.asar.nueva", "app.asar.nueva.json"]) { try { fs.unlinkSync(path.join(destino, "resources", f)); } catch (e) {} }   // restos del sistema antiguo
 try { fs.unlinkSync(path.join(destino, "versiones", "pendiente.json")); } catch (e) {}
 
-ponerIco(); atajos(); appsPC();
+ponerIco(); atajos(); await appsPC();
 
 // los ejecutables portables de antes (una sola versión)
 for (const f of fs.readdirSync(CARPETA)) {
