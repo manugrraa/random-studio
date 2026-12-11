@@ -954,12 +954,16 @@ function iconoApp(t) {
  *     se cambia por el acceso de verdad (RandomStudio.exe --app=…), con el mismo icono y el mismo nombre. */
 const ID_STUDIO = "com.rderandom.studio.ventana";
 const idDeApp = (t) => t === "icon" ? ID_STUDIO : t === "editor" ? EDITOR_PC.id : APPS_PC[t].id;
+// (11-12) RandomStudio también como «app» del PC: su acceso en el escritorio y su .exe en Apps
+const STUDIO_PC = { titulo: "RandomStudio", id: ID_STUDIO, desc: "Gestor de contenido" };
+const datosApp = (t) => t === "icon" ? STUDIO_PC : t === "editor" ? { ...EDITOR_PC, desc: "Editor de vídeo" } : APPS_PC[t];
+const argsApp = (t) => t === "icon" ? "" : "--app=" + t;
 function iconosAlDia() {
   if (process.platform !== "win32" || !app.isPackaged || process.env.STUDIO_CAPTURA) return;
   const exe = process.execPath.toLowerCase(), carpeta = path.dirname(path.dirname(process.execPath));
   // los lanzadores de RandomStudio\Apps (RandomCash.exe…) → su app
   const lanzadores = {};
-  for (const [t, c] of [...Object.entries(APPS_PC), ["editor", EDITOR_PC]]) lanzadores[path.join(carpeta, "Apps", c.titulo + ".exe").toLowerCase()] = t;
+  for (const t of ["icon", "editor", ...Object.keys(APPS_PC)]) lanzadores[path.join(carpeta, "Apps", datosApp(t).titulo + ".exe").toLowerCase()] = t;
   const dirs = [app.getPath("desktop"), path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs"),
     path.join(app.getPath("appData"), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"), carpeta];
   let cambio = false;
@@ -975,8 +979,8 @@ function iconosAlDia() {
         const t = deLanzador || (m && (APPS_PC[m[1]] || m[1] === "editor") ? m[1] : "icon");
         const ico = iconoApp(t), id = idDeApp(t);
         if (deLanzador) {
-          const c = t === "editor" ? EDITOR_PC : APPS_PC[t];
-          shell.writeShortcutLink(lnk, "replace", { target: process.execPath, args: "--app=" + t, cwd: path.dirname(process.execPath),
+          const c = datosApp(t);
+          shell.writeShortcutLink(lnk, "replace", { target: process.execPath, args: argsApp(t), cwd: path.dirname(process.execPath),
             icon: ico, iconIndex: 0, appUserModelId: id, description: c.titulo });
           cambio = true; continue;
         }
@@ -997,6 +1001,12 @@ function iconosAlDia() {
   } catch (e) {}
   if (cambio) { try { require("child_process").spawn("ie4uinit.exe", ["-show"], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch (e) {}
     try { require("./registro.cjs").anotar("apps", "iconos e identificadores de los accesos directos al día"); } catch (x) {} }
+  // (11-12) los .exe de <RandomStudio>\Apps, en cada equipo: se rehacen si faltan o si cambió su logo (electron/lanzadores.cjs)
+  try {
+    require("./lanzadores.cjs").hacerLanzadores({ carpeta, exe: process.execPath, version: app.getVersion(), ico: (t) => iconoApp(t) })
+      .then((r) => { if (r.length) { try { require("child_process").spawn("ie4uinit.exe", ["-show"], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch (e) {}
+        try { require("./registro.cjs").anotar("apps", "lanzadores .exe rehechos: " + r.join(", ")); } catch (x) {} } }).catch(() => {});
+  } catch (e) {}
 }
 function abrirAppPC(t) {
   const w0 = appWins[t];
@@ -1020,22 +1030,23 @@ ipcMain.handle("cash-abrir", async () => { abrirAppPC("cash"); return true; });
 ipcMain.handle("fit-abrir", async () => { abrirAppPC("fit"); return true; });
 ipcMain.handle("mdm-abrir", async () => { abrirAppPC("mdm"); return true; });   // (10-12) MDM Studio en su ventana
 ipcMain.handle("food-abrir", async () => { abrirAppPC("food"); return true; });
-/** Los accesos directos de RandomCash y RandomFit (escritorio y menú Inicio), una sola vez por equipo: si él los borra o
- *  los mueve, no se vuelven a crear solos. */
+/** Los accesos directos de cada app (escritorio y menú Inicio), una sola vez por equipo: si él los borra o los mueve, no se
+ *  vuelven a crear solos. (11-12) También RandomStudio y RandomEditor (él: «el Random Studio ha desaparecido»). */
 function crearAccesosApps() {
   if (process.platform !== "win32" || !app.isPackaged || process.env.STUDIO_CAPTURA) return;
   const marca = path.join(app.getPath("userData"), "accesos_apps.json");
   let hechos = {}; try { hechos = JSON.parse(fs.readFileSync(marca, "utf8")); } catch (e) {}
   const inicio = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs");
   let cambio = false;
-  for (const [t, c] of Object.entries(APPS_PC)) {
+  for (const t of ["icon", "editor", ...Object.keys(APPS_PC)]) {
+    const c = datosApp(t);
     if (c.sinAcceso) continue;
     for (const [donde, dir] of [["escritorio", app.getPath("desktop")], ["inicio", inicio]]) {
       const k = t + ":" + donde, lnk = path.join(dir, c.titulo + ".lnk");
       if (hechos[k] === process.execPath && fs.existsSync(lnk)) continue;
       if (hechos[k] && hechos[k] === process.execPath) continue;   // (lo borró él: se respeta)
       try {
-        shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? "replace" : "create", { target: process.execPath, args: "--app=" + t, cwd: path.dirname(process.execPath),
+        shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? "replace" : "create", { target: process.execPath, args: argsApp(t), cwd: path.dirname(process.execPath),
           icon: iconoApp(t), iconIndex: 0, appUserModelId: c.id, description: c.titulo + " · " + c.desc });
         hechos[k] = process.execPath; cambio = true;
         try { require("./registro.cjs").anotar("apps", "acceso directo de " + c.titulo + " en " + donde); } catch (x) {}

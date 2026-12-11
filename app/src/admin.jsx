@@ -149,7 +149,7 @@ export function AdminView({ toast }) {
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         <Tile n={sols.length} txt="Solicitudes esperando" color="var(--gold)" onClick={() => ir("sol")} />
         <Tile n={d.dispositivos.filter(x => x.estado === "aprobado").length} txt="Equipos con acceso" color="var(--green)" onClick={() => ir("eq")} />
-        <Tile n={d.perfiles.filter(p => p.estado === "aprobado").length} txt="Cuentas activas" color="var(--text)" onClick={() => ir("eq")} />
+        <Tile n={d.perfiles.filter(p => p.estado === "aprobado" && p.tipo !== "personal").length} txt="Cuentas activas" color="var(--text)" onClick={() => ir("eq")} />
         <Tile n={ipsActivas.length} txt={sinRevisar ? `IPs bloqueadas (${sinRevisar} por revisar)` : "IPs bloqueadas"} color="var(--red)" onClick={() => ir("ip")} />
         <Tile n={rech24} txt="Intentos rechazados (24 h)" color="#F59E0B" onClick={() => { setFiltro("rechazos"); ir("reg"); }} />
       </div>

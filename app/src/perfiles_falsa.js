@@ -7,6 +7,7 @@ const perfiles = [
   { id: "reachit-carental", nombre: "Carental", tipo: "negocio", padre: "reachit", orden: 0, permiso: "aprobado" },
   { id: "reachit-telepizzajaen", nombre: "Telepizza Jaén", tipo: "negocio", padre: "reachit", orden: 1, permiso: "aprobado" },
   { id: "reachit-gimnasio", nombre: "Gimnasio", tipo: "negocio", padre: "reachit", orden: 2, permiso: "aprobado" },
+  { id: "manu", nombre: "Manu · personal", tipo: "personal", orden: 0, permiso: "aprobado" },
 ];
 window.__ordenes = [];
 const ordenados = () => {
@@ -19,7 +20,9 @@ window.fetch = async (url, op) => {
   if (!String(url).includes("/api/acceso")) return fetch0(url, op);
   const b = JSON.parse((op && op.body) || "{}");
   let j = { success: true };
-  if (b.accion === "estado") j = { success: true, dispositivo: { id: "d1", nombre: "PC", estado: "aprobado", rol: "dueno" }, perfiles: ordenados() };
+  // ?sinmanu=1: un equipo sin el permiso del perfil personal (no sale su tarjeta)
+  if (b.accion === "estado") j = { success: true, dispositivo: { id: "d1", nombre: "PC", estado: "aprobado", rol: "dueno" },
+    perfiles: ordenados().filter(p => !(p.tipo === "personal" && new URLSearchParams(location.search).get("sinmanu"))) };
   else if (b.accion === "orden") { b.ids.forEach((id, i) => { const p = perfiles.find(x => x.id === id); if (p) p.orden = i; }); window.__ordenes.push(b.ids); }
   return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
 };
