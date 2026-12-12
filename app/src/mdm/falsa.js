@@ -115,7 +115,7 @@ export function instalar() {
           if (!x) { x = { id: "p" + Math.random().toString(36).slice(2, 9), historial: [{ fecha: ahora, quien: yo.id, a: b.estado || "sin_contactar", nota: b.nota_cambio || null }], creado: ahora, creado_por: yo.id, fuente: b.osm ? "osm" : "manual", osm: b.osm || null, estado: "sin_contactar" }; d.prospectos.unshift(x); }
           else if (b.estado && b.estado !== x.estado) x.historial.push({ fecha: ahora, quien: yo.id, de: x.estado, a: b.estado, nota: b.nota_cambio || null });
           else if (b.nota_cambio) x.historial.push({ fecha: ahora, quien: yo.id, nota: b.nota_cambio });
-          for (const k of ["nombre", "tipo", "lat", "lon", "ubic", "zona", "direccion", "ciudad", "telefono", "web", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
+          for (const k of ["nombre", "tipo", "lat", "lon", "ubic", "zona", "direccion", "ciudad", "telefono", "web", "instagram", "tiktok", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
           if ("lat" in b && !b.ubic) x.ubic = b.osm ? "osm" : "mapa";
           if (x.lat == null && x.direccion) { x.lat = 37.78 + Math.random() * 0.01; x.lon = -3.79 + Math.random() * 0.01; x.ubic = "direccion"; }   // como si la encontrase
           if (x.lat != null && !x.zona) x.zona = "Polígono de prueba";
