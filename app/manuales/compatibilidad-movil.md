@@ -87,3 +87,10 @@ Para ver qué ha fallado en un móvil concreto, abre la consola y mira `localSto
 - Directos, clips, ranking, convertidor y RandomChat.
 - Elegir un fotograma como portada.
 - Programar en redes un vídeo que está en el disco del PC.
+
+## Pantallas a pantalla completa: nada fijo encima del contenido (4.109.0, 12-12)
+La pantalla de perfiles tenía el logo y el pie con `position: fixed` y el bloque centrado con `justify-content: center`.
+En el iPhone, donde no cabe, el título quedaba bajo la hora, el logo tapaba el subtítulo y el pie tapaba «Añadir cuenta».
+Regla: en una pantalla que puede no caber, cabecera y pie van EN EL FLUJO y el bloque se centra con `margin: auto 0`
+(si no cabe, se hace scroll y nada se pisa). Y los efectos `:hover` que mueven cosas, solo dentro de
+`@media (hover: hover)`: en el móvil el último toque deja el hover puesto y la tarjeta se queda levantada.
