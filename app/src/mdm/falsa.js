@@ -27,8 +27,8 @@ const base = () => ({
     { id: "ipiz1", nicho: "restauracion", titulo: "La pizza más cargada del menú", gancho: null, guion: null, formato: null, a_camara: false, referencia: null, etiquetas: [], origen: "manual", estado: "aprobada", notas: null, creada_por: "dueno", creado: "2026-12-07T12:00:00Z" },
   ],
   videos: ["2026-11-21", "2026-11-22", "2026-11-23", "2026-11-25", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"].map((f, i) => ({ id: "vcar" + i, negocio: "reachit-carental", idea: "icar" + i,
-    titulo: ["Audi Q3", "Mercedes A180", "Motor Renault", "Discos oxidados", "Coches a la carta", "GTI", "Black Friday", "300€ al mes"][i], fase: "subido", fecha_subida: f, enlace: null, carpeta: null, notas: null,
-    historial: [{ fecha: f + "T12:00:00Z", quien: "dueno", a: "subido" }], creado: f + "T12:00:00Z", creado_por: "dueno" })),
+    titulo: ["Audi Q3", "Mercedes A180", "Motor Renault", "Discos oxidados", "Coches a la carta", "GTI", "Black Friday", "300€ al mes"][i], fase: "publicado", fecha_subida: f, enlace: null, carpeta: null, notas: null,
+    historial: [{ fecha: f + "T12:00:00Z", quien: "dueno", a: "publicado" }], creado: f + "T12:00:00Z", creado_por: "dueno" })),
   nichos: [{ id: "compraventa", nombre: "Compraventa de coches", orden: 0 }, { id: "restauracion", nombre: "Restauración", orden: 1 }],
   negocios: [
     { id: "reachit-carental", nombre: "Carental", orden: 0, nicho: "compraventa", contacto: "Antonio", telefono: "600000000", direccion: "Av. de Andalucía 12", ciudad: "Jaén", color: "#22C55E", dias_subida: [1, 3, 5, 6, 0], notas: "", ven: ["udani"] },
@@ -91,7 +91,7 @@ export function instalar() {
         case "mi_clave": if (d.claves[yo.id] && yo.id !== "dueno" && b.actual !== d.claves[yo.id].clave) throw fallo("La contraseña actual no es esa");
           if (String(b.nueva || "").length < 4) throw fallo("La contraseña tiene que tener al menos 4 caracteres"); d.claves[yo.id] = { clave: b.nueva, fallos: 0, cambiado: new Date().toISOString(), debil: b.nueva.length < 8 }; return fin();
         case "negocio_guardar": { soloAdmin(); const n = d.negocios.find(x => x.id === b.id); if (!n) throw fallo("Ese negocio no es de MDM", 404);
-          for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "web", "instagram", "tiktok", "color", "dias_subida", "notas", "ven"]) if (k in b) n[k] = b[k];
+          for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "web", "instagram", "tiktok", "color", "dias_subida", "notas", "ven", "plan_modo", "temas", "hora_publicar"]) if (k in b) n[k] = b[k];
           if (Array.isArray(b.direcciones)) { n.direcciones = b.direcciones.map(x => ({ nombre: x.nombre || "", direccion: x.direccion || "", ciudad: x.ciudad || "" })).filter(x => x.direccion || x.ciudad); n.direccion = n.direcciones[0] ? n.direcciones[0].direccion : ""; n.ciudad = n.direcciones[0] ? n.direcciones[0].ciudad : ""; }
           if (b.nombre && b.nombre.trim().length >= 2) n.nombre = b.nombre.trim(); return fin({ negocios: negocios() }); }
         case "negocios_ordenar": { soloAdmin(); const ids = b.ids || []; d.negocios.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id)); d.negocios.forEach((n, i) => { n.orden = i; }); return fin({ negocios: negocios() }); }
@@ -154,19 +154,34 @@ export function instalar() {
           if (b.fase && b.fase !== v.fase) { v.historial.push({ fecha: ahora, quien: yo.id, de: v.fase, a: b.fase }); v.fase = b.fase; }
           if ("idea" in b) { v.idea = b.idea || null; const i = d.ideas.find(x => x.id === b.idea); if (i && !b.titulo) v.titulo = i.titulo; }
           if (b.titulo) v.titulo = b.titulo;
-          for (const k of ["fecha_subida", "enlace", "notas"]) if (k in b) v[k] = b[k] || null;
+          for (const k of ["fecha_subida", "enlace", "notas", "hora"]) if (k in b) v[k] = b[k] || null;
+          if ("tipo" in b) v.tipo = b.tipo === "foto" ? "foto" : "video";
           v.actualizado = ahora; return fin({ video: v }); }
+        // (0.8.12) la misma cuenta que el servidor (api/mdm.js › posponer)
+        case "publicacion_responder": { const v = d.videos.find(x => x.id === b.id); if (!v) throw fallo("Esa publicación ya no existe", 404);
+          const neg = d.negocios.find(n => n.id === v.negocio), ahora = new Date().toISOString();
+          if (b.si) { v.historial.push({ fecha: ahora, quien: yo.id, de: v.fase, a: "publicado" }); v.fase = "publicado"; return fin({ videos: [v] }); }
+          const dS = (f) => new Date(nF(f) * 86400000).getUTCDay(), deNf = (n) => new Date(n * 86400000).toISOString().slice(0, 10);
+          const tema = (f) => ((neg.temas || {})[dS(f)] || "").trim(), t = tema(v.fecha_subida);
+          const dias = Object.keys(neg.temas || {}).length ? (neg.dias_subida || []).filter(x => ((neg.temas || {})[x] || "").trim() === t) : (neg.dias_subida || []);
+          const sig = (f) => { for (let n = nF(f) + 1; dias.length && n <= nF(f) + 14; n++) if (dias.includes(dS(deNf(n)))) return deNf(n); return deNf(nF(f) + 1); };
+          const detras = d.videos.filter(x => x.negocio === v.negocio && x.id !== v.id && x.fase !== "publicado" && x.fecha_subida && x.fecha_subida >= v.fecha_subida && tema(x.fecha_subida) === t).sort((a, c) => a.fecha_subida.localeCompare(c.fecha_subida));
+          let nueva = sig(v.fecha_subida); while (nueva < hoyF()) nueva = sig(nueva);
+          const cambios = [[v, nueva]]; let u = nueva; for (const x of detras) { if (x.fecha_subida > u) break; u = sig(u); cambios.push([x, u]); }
+          for (const [x, a] of cambios) { x.historial.push({ fecha: ahora, quien: yo.id, nota: (x === v ? "no se publicó: " : "corrido por otro: ") + x.fecha_subida.slice(8) + "/" + x.fecha_subida.slice(5, 7) + " → " + a.slice(8) + "/" + a.slice(5, 7) }); x.fecha_subida = a; }
+          v.pospuesto = (v.pospuesto || 0) + 1; return fin({ videos: cambios.map(c => c[0]) }); }
+        case "push_clave": return { success: true, clave: null };
         case "video_borrar": d.videos = d.videos.filter(x => x.id !== b.id); return fin();
         case "plan_quitar": { const ids = new Set(b.ids || []), borrados = [], sinDia = [];
           d.videos = d.videos.filter(v => { if (!ids.has(v.id)) return true; if (v.fase === "idea") { borrados.push(v.id); return false; } v.fecha_subida = null; sinDia.push(v.id); return true; });
           return fin({ borrados: borrados.length, sin_dia: sinDia.length, quitados: borrados, sin_dia_ids: sinDia }); }
-        case "plan_rellenar": { const objetivo = b.negocio ? negocios().filter(n => n.id === b.negocio) : negocios(); const h = nF(hoyF()), nuevos = [], sin = [];
+        case "plan_rellenar": { const objetivo = b.negocio ? negocios().filter(n => n.id === b.negocio) : negocios().filter(n => n.plan_modo !== "manual"); const h = nF(hoyF()), nuevos = [], sin = [];
           for (let n = h; n < h + (b.semanas || 2) * 7; n++) { const fecha = new Date(n * 86400000).toISOString().slice(0, 10), dia = new Date(n * 86400000).getUTCDay();
             for (const neg of objetivo) { if (!(neg.dias_subida || []).includes(dia) || d.videos.some(v => v.negocio === neg.id && v.fecha_subida === fecha)) continue;
               const c = candidatasF(d.negocios.find(x => x.id === neg.id), fecha, d.ideas, d.videos)[0]; if (!c) { sin.push({ negocio: neg.id, fecha }); continue; }
               const v = { id: "v" + Math.random().toString(36).slice(2, 9), negocio: neg.id, idea: c.idea.id, titulo: c.idea.titulo, fase: "idea", fecha_subida: fecha, historial: [{ fecha: new Date().toISOString(), quien: yo.id, a: "idea", nota: "plan automático" }] };
               d.videos.push(v); nuevos.push(v); } }
-          const ids = new Set(negocios().map(n => n.id)); return fin({ creados: nuevos.length, sin_idea: sin, videos: d.videos.filter(v => ids.has(v.negocio)) }); }
+          const ids = new Set(negocios().map(n => n.id)); return fin({ creados: nuevos.length, sin_idea: sin, a_mano: b.negocio ? [] : negocios().filter(n => n.plan_modo === "manual").map(n => n.nombre), videos: d.videos.filter(v => ids.has(v.negocio)) }); }
         case "reportes": { const ids = new Set(negocios().map(n => n.id)); return { success: true, reportes: [...(d.reportes || [])].filter(r => admin || r.autor === yo.id || ids.has(r.negocio)).sort((a, b) => b.creado.localeCompare(a.creado)) }; }
         case "reporte_guardar": { d.reportes = d.reportes || []; const ahora = new Date().toISOString(); let r = b.id && d.reportes.find(x => x.id === b.id);
           if (b.negocio && !negocios().some(n => n.id === b.negocio)) throw fallo("No tienes acceso a ese negocio", 403);

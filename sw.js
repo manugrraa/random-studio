@@ -7,15 +7,19 @@ self.addEventListener("push", (e) => {
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { titulo: "RandomStudio", cuerpo: e.data ? e.data.text() : "" }; }
   e.waitUntil(self.registration.showNotification(d.titulo || "RandomStudio", {
     body: d.cuerpo || "", icon: d.icono || "icono-192.png", badge: d.icono || "icono-192.png", tag: d.etiqueta || undefined, data: { url: d.url || "./" },
+    // (MDM Studio 0.8.12) «¿Has publicado?» con «Sí, publicado» y «No: pasarlo» (en iPhone no salen: se toca y se pregunta en la app)
+    actions: Array.isArray(d.acciones) ? d.acciones.slice(0, 2) : undefined, requireInteraction: Array.isArray(d.acciones) || undefined,
   }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope).href;
+  const u = new URL((e.notification.data && e.notification.data.url) || "./", self.registration.scope);
+  if (e.action) u.searchParams.set("r", e.action);   // (MDM 0.8.12) el botón tocado del aviso
+  const url = u.href;
   const ruta = new URL(url).pathname;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
     // (9-12) RandomFood/Fit/Cash: a SU ventana, y que abra lo del aviso (?abrir=…); si no hay ninguna abierta, se abre
-    if (/(food|fit|cash)\.html$/.test(ruta)) {
+    if (/(food|fit|cash|mdm)\.html$/.test(ruta)) {
       const suya = cs.find((c) => new URL(c.url).pathname === ruta);
       if (suya) { suya.postMessage({ aviso: url }); return suya.focus(); }
       return self.clients.openWindow(url);

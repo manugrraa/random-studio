@@ -14,7 +14,12 @@ const { useState, useEffect, useMemo, useCallback } = React;
 
 export const FASES = [
   { id: "idea", n: "Idea", c: "#A1A1AA" }, { id: "guion", n: "Guion listo", c: "#A78BFA" }, { id: "grabado", n: "Grabado", c: "#60A5FA" },
-  { id: "montado", n: "Montado", c: "#FB923C" }, { id: "revisado", n: "Revisado", c: "#FACC15" }, { id: "subido", n: "Subido", c: "#22C55E" }];
+  { id: "montado", n: "Montado", c: "#FB923C" }, { id: "revisado", n: "Revisado", c: "#FACC15" }, { id: "subido", n: "Subido", c: "#2DD4BF" },
+  // (0.8.12) él: «añadir otro apartado en la checklist que sea publicado… el de Ángel lo subimos al Drive, pero nadie lo publicó»
+  { id: "publicado", n: "Publicado", c: "#22C55E" }];
+export const FINAL = "publicado";
+/** (0.8.12) Fotos y vídeos por igual: lo que cambia es la palabra. */
+export const queEs = (v) => v && v.tipo === "foto" ? "foto" : "vídeo";
 export const faseDe = (id) => FASES.find(f => f.id === id) || FASES[0];
 const ordenFase = (id) => FASES.findIndex(f => f.id === id);
 export const FORMATOS = ["Walkaround", "Antes y después", "POV", "Precio sorpresa", "Cliente real", "Preguntas y respuestas", "Tendencia o audio viral",
@@ -29,9 +34,36 @@ export const fechaLarga = (f) => { const s = deIso(f).toLocaleDateString("es-ES"
 export const fechaCorta = (f) => deIso(f).toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" });
 /** Un vídeo va tarde si su día ya pasó sin subirse, o si es para hoy o mañana y aún no está montado. */
 export function tarde(v, hoy) {
-  if (!v.fecha_subida || v.fase === "subido") return false;
+  if (!v.fecha_subida || v.fase === FINAL) return false;
   if (v.fecha_subida < hoy) return true;
   return v.fecha_subida <= sumar(hoy, 1) && ordenFase(v.fase) < ordenFase("montado");
+}
+
+/** (0.8.12) Ya pasó su hora de publicar y nadie ha dicho si se publicó: toca preguntar «¿Se ha publicado?». */
+export function porConfirmar(v, hoy, neg) {
+  if (!v.fecha_subida || v.fase === FINAL || v.fecha_subida > hoy) return false;
+  if (v.fecha_subida < hoy) return true;
+  const ahora = new Date(), hm = String(ahora.getHours()).padStart(2, "0") + ":" + String(ahora.getMinutes()).padStart(2, "0");
+  return hm >= (v.hora || (neg && neg.hora_publicar) || "13:00");
+}
+/** (0.8.12) «¿Has publicado?»: sí = Publicado; no = pasa al siguiente día de subida y lo que va detrás se corre. */
+export function PreguntaPublicar({ v, cont, aviso, onHecho, grande }) {
+  const [ocupado, setOcupado] = useState(false);
+  const responder = async (si) => {
+    setOcupado(true);
+    try {
+      const r = await api("publicacion_responder", { id: v.id, si });
+      r.videos.forEach(x => cont.ponVideo(x));
+      const yo = r.videos.find(x => x.id === v.id) || v;
+      aviso(si ? "«" + v.titulo + "»: publicado" : "Pasa al " + fechaCorta(yo.fecha_subida) + (r.videos.length > 1 ? "; " + (r.videos.length - 1) + (r.videos.length === 2 ? " más se corre" : " más se corren") + " un día" : ""));
+      if (onHecho) onHecho(si);
+    } catch (e) { aviso(e.message); }
+    setOcupado(false);
+  };
+  return <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+    <Boton peque={!grande} tipo="amarillo" icono="check" disabled={ocupado} onClick={() => responder(true)} style={grande ? { flex: 1 } : undefined}>Sí, publicado</Boton>
+    <Boton peque={!grande} disabled={ocupado} onClick={() => responder(false)} title="Pasa al siguiente día de subida y lo programado detrás se corre un día" style={grande ? { flex: 1 } : undefined}>No: pasarlo al siguiente</Boton>
+  </div>;
 }
 
 /** Ideas y vídeos de todo MDM Studio (lo comparten Inicio, Ideas y Vídeos). */
@@ -101,7 +133,8 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
       const r = await api("plan_rellenar", { negocio: negocios.length === 1 ? negocios[0].id : undefined, semanas: 2 });
       cont.ponVideos(r.videos.concat(cont.videos.filter(v => !r.videos.some(x => x.id === v.id) && !ids.has(v.negocio))));
       aviso(r.creados ? (r.creados === 1 ? "1 día rellenado" : r.creados + " días rellenados") + " con ideas del carrete" + (r.sin_idea.length ? "; en " + r.sin_idea.length + " no quedaba ninguna idea válida" : "")
-        : r.sin_idea.length ? "No quedan ideas válidas para " + r.sin_idea.length + " días: apunta ideas nuevas en el carrete" : "Las 2 próximas semanas ya están llenas");
+        : r.sin_idea.length ? "No quedan ideas válidas para " + r.sin_idea.length + " días: apunta ideas nuevas en el carrete" : "Las 2 próximas semanas ya están llenas"
+        + ((r.a_mano || []).length ? " (" + r.a_mano.join(", ") + " se rellena" + (r.a_mano.length > 1 ? "n" : "") + " a mano)" : ""));
     } catch (e) { aviso(e.message); }
     setRellenando(false);
   };
@@ -118,7 +151,8 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
     {confirmarRelleno && <Ventana titulo="Rellenar huecos" onCerrar={() => setConfirmarRelleno(false)} ancho={440}
       pie={<><Boton onClick={() => setConfirmarRelleno(false)} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="amarillo" icono="rayo" onClick={rellenar} style={{ flex: 1 }}>Rellenar</Boton></>}>
       <div style={{ fontSize: 14.5, color: "var(--text-2)", lineHeight: 1.5 }}>Pone una idea del carrete en cada día de subida que esté libre en las 2 próximas semanas{negocios.length === 1 ? " de " + negocios[0].nombre : ""}. Los días que ya tienen vídeo no se tocan.
-        Si luego sobran, se quitan con «Quitar».</div></Ventana>}
+        Si luego sobran, se quitan con «Quitar».
+        {negocios.length > 1 && negocios.some(n => n.plan_modo === "manual") && <> Los que se llenan a mano ({negocios.filter(n => n.plan_modo === "manual").map(n => n.nombre).join(", ")}) no se tocan; si quieres rellenar uno de ellos con ideas, elígelo arriba y dale aquí.</>}</div></Ventana>}
     {quitando && <QuitarDelPlan videos={videos} negocios={negocios} cont={cont} aviso={aviso} multi={negocios.length > 1} onCerrar={() => setQuitando(false)} />}
     {hueco && <NuevoVideo base={hueco} datos={datos} setDatos={setDatos} aviso={aviso} cont={cont} onCerrar={() => setHueco(null)} onCreado={(id) => { setHueco(null); setAbierto(id); }} />}
   </div>;
@@ -129,7 +163,7 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
  * desmarcan los que se quedan. Las «Idea» se borran (su idea vuelve al carrete); lo grabado o montado no se pierde: pasa a
  * «Sin día de subida». */
 function QuitarDelPlan({ videos, negocios, cont, aviso, multi, onCerrar }) {
-  const lista = videos.filter(v => v.fecha_subida && v.fecha_subida >= cont.hoy && v.fase !== "subido")
+  const lista = videos.filter(v => v.fecha_subida && v.fecha_subida >= cont.hoy && v.fase !== FINAL)
     .sort((a, b) => a.fecha_subida.localeCompare(b.fecha_subida) || String(a.negocio).localeCompare(String(b.negocio)));
   const [marcados, setMarcados] = useState(() => new Set(lista.filter(v => v.fase === "idea").map(v => v.id)));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
@@ -181,18 +215,18 @@ function semanasDe(negocios, videos, desde, n) {
     for (const neg of negocios) {
       const vs = videos.filter(v => v.negocio === neg.id && v.fecha_subida === fecha);
       if (vs.length) vs.forEach(v => items.push({ neg, v }));
-      else if ((neg.dias_subida || []).includes(dia)) items.push({ neg, v: null });
+      else if ((neg.dias_subida || []).includes(dia)) items.push({ neg, v: null, tema: (neg.temas || {})[dia] || "" });
     }
     return { fecha, items };
   }));
 }
 function PorDias({ negocios, videos, cont, desde, setDesde, pc, onAbrir, onHueco, multi }) {
   const semanas = semanasDe(negocios, videos, desde, pc ? 3 : 2);
-  const sinDia = videos.filter(v => !v.fecha_subida && v.fase !== "subido");
+  const sinDia = videos.filter(v => !v.fecha_subida && v.fase !== FINAL);
   const hasta = sumar(desde, (pc ? 3 : 2) * 7 - 1);
   const rango = deIso(desde).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) + " – " + deIso(hasta).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
-  const pendientes = videos.filter(v => v.fecha_subida && v.fecha_subida >= cont.hoy && v.fase !== "subido");
-  const porFase = FASES.filter(f => f.id !== "subido").map(f => [f, pendientes.filter(v => v.fase === f.id).length]).filter(x => x[1]);
+  const pendientes = videos.filter(v => v.fecha_subida && v.fecha_subida >= cont.hoy && v.fase !== FINAL);
+  const porFase = FASES.filter(f => f.id !== FINAL).map(f => [f, pendientes.filter(v => v.fase === f.id).length]).filter(x => x[1]);
   const nav = <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
     <Boton peque tipo="normal" icono="izq" onClick={() => setDesde(sumar(desde, -7))} style={{ padding: "7px 10px" }} />
     <div style={{ flex: 1, textAlign: "center", fontWeight: 700, fontSize: 14 }}>{rango}</div>
@@ -202,16 +236,16 @@ function PorDias({ negocios, videos, cont, desde, setDesde, pc, onAbrir, onHueco
   const resumen = porFase.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 12.5, color: "var(--text-3)" }}>
     <span>Por subir:</span>{porFase.map(([f, n]) => <span key={f.id} style={{ color: f.c, fontWeight: 700 }}>{n} {f.n.toLowerCase()}</span>)}</div>;
   const ficha = (it, i, compacto) => {
-    if (!it.v) return <button key={"h" + it.neg.id + i} type="button" onClick={() => onHueco({ negocio: it.neg.id, fecha: it.fecha })} style={{ display: "flex", alignItems: "center", gap: 7, width: "100%", textAlign: "left",
+    if (!it.v) return <button key={"h" + it.neg.id + i} type="button" onClick={() => onHueco({ negocio: it.neg.id, fecha: it.fecha, tema: it.tema })} style={{ display: "flex", alignItems: "center", gap: 7, width: "100%", textAlign: "left",
       padding: compacto ? "6px 7px" : "9px 11px", borderRadius: 10, border: "1px dashed rgba(255,255,255,.18)", background: "transparent", color: "var(--text-3)", fontSize: compacto ? 11.5 : 13, cursor: "pointer", fontFamily: "inherit" }}>
-      {multi && <span style={{ width: 8, height: 8, borderRadius: "50%", background: it.neg.color || "#A1A1AA", flex: "none" }} />}<Ic n="mas" tam={13} />{compacto ? "Sin vídeo" : (multi ? it.neg.nombre + ": sin vídeo" : "Sin vídeo")}</button>;
+      {multi && <span style={{ width: 8, height: 8, borderRadius: "50%", background: it.neg.color || "#A1A1AA", flex: "none" }} />}<Ic n="mas" tam={13} />{compacto ? (it.tema || "Libre") : (multi ? it.neg.nombre + ": " : "") + (it.tema ? it.tema + " (sin publicación)" : "sin publicación")}</button>;
     const f = faseDe(it.v.fase), late = tarde(it.v, cont.hoy);
     return <button key={it.v.id} type="button" onClick={() => onAbrir(it.v.id)} style={{ display: "flex", flexDirection: compacto ? "column" : "row", alignItems: compacto ? "stretch" : "center", gap: compacto ? 4 : 9, width: "100%", textAlign: "left",
       padding: compacto ? "6px 7px" : "9px 11px", borderRadius: 10, border: "1px solid " + (late ? "rgba(248,113,113,.55)" : f.c + "44"), borderLeft: "3px solid " + f.c, background: late ? "rgba(248,113,113,.08)" : f.c + "10",
       color: "var(--text)", cursor: "pointer", fontFamily: "inherit", minWidth: 0 }}>
       <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}>
         {multi && <span style={{ width: 8, height: 8, borderRadius: "50%", background: it.neg.color || "#A1A1AA", flex: "none" }} />}
-        <span style={{ fontWeight: 700, fontSize: compacto ? 12 : 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: compacto ? "normal" : "nowrap", display: "-webkit-box", WebkitLineClamp: compacto ? 2 : 1, WebkitBoxOrient: "vertical" }}>{it.v.titulo}</span></div>
+        <span style={{ fontWeight: 700, fontSize: compacto ? 12 : 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: compacto ? "normal" : "nowrap", display: "-webkit-box", WebkitLineClamp: compacto ? 2 : 1, WebkitBoxOrient: "vertical" }}>{it.v.tipo === "foto" ? "Foto · " : ""}{it.v.titulo}</span></div>
       <span style={{ fontSize: compacto ? 10.5 : 12, fontWeight: 800, color: late ? ROJO : f.c, whiteSpace: "nowrap" }}>{late && !compacto ? "Va tarde · " : ""}{f.n}</span>
     </button>;
   };
@@ -260,24 +294,24 @@ function PorFases({ negocios, videos, cont, pc, onAbrir, multi }) {
         {v.fecha_subida ? fechaCorta(v.fecha_subida) : "Sin día"}{late ? " · va tarde" : ""}{!pc && <span style={{ marginLeft: "auto" }}><FaseChip id={v.fase} peque /></span>}</div>
     </Tarjeta>; };
   if (pc) {
-    const cols = FASES.filter(f => verSubidos || f.id !== "subido");
+    const cols = FASES.filter(f => verSubidos || f.id !== FINAL);
     return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-2)", alignSelf: "flex-end" }}>Ver los subidos <Interruptor si={verSubidos} onCambio={setVerSubidos} /></label>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-2)", alignSelf: "flex-end" }}>Ver los publicados <Interruptor si={verSubidos} onCambio={setVerSubidos} /></label>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(" + cols.length + ", minmax(0,1fr))", gap: 8, alignItems: "start" }}>
         {cols.map(f => { const xs = videos.filter(v => v.fase === f.id).sort(orden);
           return <div key={f.id} style={{ display: "flex", flexDirection: "column", gap: 7, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 800, fontSize: 13, padding: "2px 2px" }}><span style={{ width: 9, height: 9, borderRadius: "50%", background: f.c }} />{f.n}<span style={{ color: "var(--text-3)", fontWeight: 600 }}>{xs.length}</span></div>
-            {(f.id === "subido" ? xs.slice(-30).reverse() : xs).map(tarjeta)}</div>; })}
+            {(f.id === FINAL ? xs.slice(-30).reverse() : xs).map(tarjeta)}</div>; })}
       </div></div>;
   }
-  const xs = videos.filter(v => fase === "pendientes" ? v.fase !== "subido" : v.fase === fase).sort(orden);
+  const xs = videos.filter(v => fase === "pendientes" ? v.fase !== FINAL : v.fase === fase).sort(orden);
   return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
     <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
       <Chip on={fase === "pendientes"} onClick={() => { setFase("pendientes"); guardaLS("rmdm_videos_fase", "pendientes"); }}>Por subir</Chip>
       {FASES.map(f => { const n = videos.filter(v => v.fase === f.id).length; return <Chip key={f.id} c={f.c} on={fase === f.id} onClick={() => { setFase(f.id); guardaLS("rmdm_videos_fase", f.id); }}>{f.n} · {n}</Chip>; })}
     </div>
     {!xs.length && <div style={{ color: "var(--text-3)", fontSize: 13.5 }}>Nada aquí.</div>}
-    {(fase === "subido" ? xs.reverse() : xs).map(tarjeta)}
+    {(fase === FINAL ? xs.reverse() : xs).map(tarjeta)}
   </div>;
 }
 
@@ -285,12 +319,13 @@ function PorFases({ negocios, videos, cont, pc, onAbrir, multi }) {
 function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) {
   const [negocio, setNegocio] = useState(base.negocio || (datos.negocios[0] || {}).id);
   const [fecha, setFecha] = useState(base.fecha || "");
-  const [cands, setCands] = useState(null), [titulo, setTitulo] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [saltada, setSaltada] = useState(null);
+  const [tipo, setTipo] = useState("video");   // (0.8.12) fotos y vídeos por igual
+  const [cands, setCands] = useState(null), [titulo, setTitulo] = useState(base.tema ? base.tema + ": " : ""), [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [saltada, setSaltada] = useState(null);
   useEffect(() => { if (!negocio) return; setCands(null);
     api("siguiente_idea", { negocio, fecha }).then(r => setCands(r.candidatas || [])).catch(e => { setError(e.message); setCands([]); }); }, [negocio, fecha]);
   const crear = async (idea) => {
     setOcupado(true); setError("");
-    try { const r = await api("video_guardar", { negocio, fecha_subida: fecha || null, ...(idea ? { idea } : { titulo }) }); cont.ponVideo(r.video); aviso("Vídeo apuntado"); onCreado(r.video.id); }
+    try { const r = await api("video_guardar", { negocio, fecha_subida: fecha || null, tipo, ...(idea ? { idea } : { titulo }) }); cont.ponVideo(r.video); aviso(tipo === "foto" ? "Foto apuntada" : "Vídeo apuntado"); onCreado(r.video.id); }
     catch (e) { setError(e.message); }
     setOcupado(false);
   };
@@ -306,8 +341,10 @@ function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) 
     catch (e) { aviso(e.message); }
   };
   const neg = datos.negocios.find(n => n.id === negocio);
-  return <Ventana titulo="Vídeo para subir" onCerrar={onCerrar} ancho={540}>
+  return <Ventana titulo="Nueva publicación" onCerrar={onCerrar} ancho={540}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Pestanas valor={tipo} onCambio={setTipo} ops={[["video", "Vídeo"], ["foto", "Foto"]]} />
+      {base.tema && <div style={{ fontSize: 13.5, color: "var(--text-2)" }}>Tema de ese día: <b style={{ color: AMARILLO }}>{base.tema}</b></div>}
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.3fr) minmax(0,1fr)", gap: 10 }}>
         <Campo etiqueta="Negocio"><Selector value={negocio || ""} onChange={e => setNegocio(e.target.value)}>{datos.negocios.map(n => <option key={n.id} value={n.id}>{n.nombre}</option>)}</Selector></Campo>
         <Campo etiqueta="Día de subida"><Entrada type="date" value={fecha} onChange={e => setFecha(e.target.value)} /></Campo>
@@ -343,7 +380,7 @@ function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) 
 function ListaFases({ actual, admin, ocupado, onFase }) {
   const ia = ordenFase(actual);
   return <div style={{ display: "flex", flexDirection: "column", borderRadius: 12, border: "1px solid var(--border)", overflow: "hidden" }}>
-    {FASES.map((x, i) => { const hecho = i < ia || (actual === "subido" && i === ia), ahora = i === ia && actual !== "subido", bloqueado = x.id === "revisado" && !admin && i !== ia;
+    {FASES.map((x, i) => { const hecho = i < ia || (actual === FINAL && i === ia), ahora = i === ia && actual !== FINAL, bloqueado = x.id === "revisado" && !admin && i !== ia;
       return <button key={x.id} type="button" disabled={ocupado || bloqueado || i === ia} onClick={() => onFase(x.id)}
         title={bloqueado ? "«Revisado» lo marca Manu desde el RandomEditor" : i === ia ? "" : hecho ? "Volver a «" + x.n + "»" : "Marcar «" + x.n + "»"}
         style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 46, padding: "8px 12px", textAlign: "left", fontFamily: "inherit", fontSize: 14.5,
@@ -361,7 +398,7 @@ function ListaFases({ actual, admin, ocupado, onFase }) {
 }
 
 export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
-  const [f, setF] = useState(() => ({ titulo: v.titulo, fecha_subida: v.fecha_subida || "", enlace: v.enlace || "", notas: v.notas || "" }));
+  const [f, setF] = useState(() => ({ titulo: v.titulo, tipo: v.tipo === "foto" ? "foto" : "video", fecha_subida: v.fecha_subida || "", hora: v.hora || "", enlace: v.enlace || "", notas: v.notas || "" }));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [cambiarIdea, setCambiarIdea] = useState(null);
   const borr = useBorradorDe("rmdm_borrador_video_" + v.id, f, setF);   // (0.8.10)
   const neg = datos.negocios.find(n => n.id === v.negocio), idea = v.idea && (cont.ideas || []).find(i => i.id === v.idea);
@@ -379,12 +416,16 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
   const abrirCambio = () => { setCambiarIdea([]); setBuscandoIdea(true);
     api("siguiente_idea", { negocio: v.negocio, fecha: f.fecha_subida || null, excepto: v.id }).then(r => setCambiarIdea(r.candidatas || [])).catch(e => { setError(e.message); setCambiarIdea(null); }).finally(() => setBuscandoIdea(false)); };
   return <Ventana titulo={v.titulo} onCerrar={onCerrar} ancho={560}
-    pie={<Boton tipo="amarillo" disabled={ocupado} onClick={() => guardar({ titulo: f.titulo, fecha_subida: f.fecha_subida || null, enlace: f.enlace, notas: f.notas })} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
+    pie={<Boton tipo="amarillo" disabled={ocupado} onClick={() => guardar({ titulo: f.titulo, tipo: f.tipo, fecha_subida: f.fecha_subida || null, hora: f.hora || null, enlace: f.enlace, notas: f.notas })} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Recuperado borr={borr} />
       <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-2)" }}>
         <span style={{ width: 9, height: 9, borderRadius: "50%", background: (neg && neg.color) || "#A1A1AA" }} />{neg ? neg.nombre : "Negocio"}
         {v.fecha_subida && <span>· {fechaLarga(v.fecha_subida)}</span>}{tarde(v, cont.hoy) && <span style={{ color: ROJO, fontWeight: 700 }}>· va tarde</span>}</div>
+      {porConfirmar(v, cont.hoy, neg) && <div style={{ padding: 12, borderRadius: 12, border: "1px solid rgba(250,204,21,.45)", background: AMARILLO_SUAVE, display: "flex", flexDirection: "column", gap: 10 }}>
+        <div style={{ fontWeight: 800, fontSize: 14.5 }}>¿Se ha publicado {v.tipo === "foto" ? "la foto" : "el vídeo"}?</div>
+        <PreguntaPublicar v={v} cont={cont} aviso={aviso} onHecho={onCerrar} /></div>}
+      <Pestanas valor={f.tipo} onCambio={t => setF({ ...f, tipo: t })} ops={[["video", "Vídeo"], ["foto", "Foto"]]} />
       <Grupo etiqueta="Fases">
         <ListaFases actual={v.fase} admin={admin} ocupado={ocupado} onFase={fase} />
       </Grupo>
@@ -405,13 +446,14 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
       <Campo etiqueta="Título"><Entrada value={f.titulo} onChange={e => setF({ ...f, titulo: e.target.value })} /></Campo>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
         <Campo etiqueta="Día de subida"><Entrada type="date" value={f.fecha_subida} onChange={e => setF({ ...f, fecha_subida: e.target.value })} /></Campo>
+        <Campo etiqueta="Hora de publicar" ayuda={"Si la dejas vacía, la del negocio (" + ((neg && neg.hora_publicar) || "13:00") + ")."}><Entrada type="time" value={f.hora} onChange={e => setF({ ...f, hora: e.target.value })} /></Campo>
         <Campo etiqueta="Enlace de la publicación"><Entrada value={f.enlace} onChange={e => setF({ ...f, enlace: e.target.value })} placeholder="TikTok, Instagram…" autoCapitalize="none" /></Campo>
       </div>
       <Campo etiqueta="Notas"><textarea rows={3} value={f.notas} onChange={e => setF({ ...f, notas: e.target.value })} style={tarea} /></Campo>
       <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
         <div style={{ fontWeight: 800, fontSize: 14 }}>Historial</div>
         {[...(v.historial || [])].reverse().map((h, i) => <div key={i} style={{ fontSize: 13, color: "var(--text-2)" }}>
-          <span style={{ color: "var(--text-3)" }}>{hace(h.fecha)} · {quien(h.quien)}: </span>{h.de ? faseDe(h.de).n + " → " + faseDe(h.a).n : "apuntado como " + faseDe(h.a).n.toLowerCase()}{h.nota ? " (" + h.nota + ")" : ""}</div>)}
+          <span style={{ color: "var(--text-3)" }}>{hace(h.fecha)} · {quien(h.quien)}: </span>{!h.a ? h.nota : <>{h.de ? faseDe(h.de).n + " → " + faseDe(h.a).n : "apuntado como " + faseDe(h.a).n.toLowerCase()}{h.nota ? " (" + h.nota + ")" : ""}</>}</div>)}
       </div>
       <div><Boton peque tipo="peligro" icono="basura" onClick={borrar}>Quitar del plan</Boton></div>
       {error && <Aviso tipo="error">{error}</Aviso>}
