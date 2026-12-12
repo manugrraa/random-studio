@@ -203,8 +203,8 @@ function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
   const [detalles, setDetalles] = React.useState({});
   const guardar = async (x0, estado) => {
     // (0.7.4) si ya se sabe su teléfono o su web por lo público, se guardan con él
-    const d = detalles[x0.osm], red = d && d.redes && (d.redes.instagram || d.redes.facebook || d.redes.tiktok);
-    const x = d ? { ...x0, telefono: x0.telefono || (d.telefonos || [])[0] || "", web: x0.web || d.web || red || "" } : x0;
+    const d = detalles[x0.osm], rd = (d && d.redes) || {};
+    const x = d ? { ...x0, telefono: x0.telefono || (d.telefonos || [])[0] || "", web: x0.web || d.web || "", instagram: rd.instagram || "", tiktok: rd.tiktok || "" } : x0;
     try { const r = await api("prospecto_guardar", { ...x, estado, lleva: yo.id }); setLista(r.prospectos); aviso(r.ya ? "Ya estaba en captación" : x.nombre + ": " + estadoDe(estado).n.toLowerCase()); setElegido({ guardado: r.prospecto.id }); }
     catch (e) { aviso(e.message); }
   };
@@ -293,7 +293,8 @@ export function InfoPublica({ lugar, compacto, onDetalle, onUsar, ficha }) {
   const det = d || {}, redes = REDES_VER.filter(([k]) => det.redes && det.redes[k]);
   const tels = det.telefonos || [], correos = det.correos || [];
   const hay = d && (det.web || redes.length || tels.length || correos.length || det.horario || det.descripcion || det.whatsapp);
-  const faltan = onUsar && d && ((!lugar.telefono && tels[0]) || (!lugar.web && (det.web || redes.length)));
+  const rd = det.redes || {};
+  const faltan = onUsar && d && ((!lugar.telefono && tels[0]) || (!lugar.web && det.web) || (!lugar.instagram && rd.instagram) || (!lugar.tiktok && rd.tiktok));
   return <div style={{ display: "flex", flexDirection: "column", gap: 10, ...(ficha ? { padding: 12, borderRadius: 12, border: "1px solid var(--border)", background: "rgba(255,255,255,.02)" } : {}) }}>
     {ficha && <div style={{ fontWeight: 800, fontSize: 14 }}>Lo que tiene en público</div>}
     {cargando && <div style={{ fontSize: 13, color: "var(--text-3)" }}>Buscando su web, sus redes y sus teléfonos…</div>}
@@ -312,7 +313,7 @@ export function InfoPublica({ lugar, compacto, onDetalle, onUsar, ficha }) {
       </div>}
       {det.horario && <div style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, color: "var(--text-2)", lineHeight: 1.45 }}><span style={{ color: "var(--text-3)", marginTop: 1 }}><Ic n="reloj" tam={15} /></span>{horarioBonito(det.horario)}</div>}
       {det.descripcion && <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.45, ...(compacto ? { display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" } : {}) }}>{det.descripcion}</div>}
-      {faltan && <div><Boton peque icono="check" onClick={() => onUsar({ telefono: lugar.telefono || tels[0] || "", web: lugar.web || det.web || (redes[0] && det.redes[redes[0][0]]) || "" })}>Pasar teléfono y web a la ficha</Boton></div>}
+      {faltan && <div><Boton peque icono="check" onClick={() => onUsar({ telefono: lugar.telefono || tels[0] || "", web: lugar.web || det.web || "", instagram: lugar.instagram || rd.instagram || "", tiktok: lugar.tiktok || rd.tiktok || "" })}>Pasar teléfono, web y redes a la ficha</Boton></div>}
       {!compacto && det.fuentes && det.fuentes.length > 0 && <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Sacado de {det.fuentes.join(" y ")}.</div>}
     </>}
     {buscar}
@@ -400,6 +401,14 @@ function Tablero({ lista, datos, onAbrir, pc, cuenta }) {
 }
 
 /* ---------------- Ficha y alta */
+/** (0.8.6) «@usuario», «usuario» o el enlace → el enlace del perfil, para abrirlo. */
+export function urlRed(red, v) {
+  const t = String(v || "").trim(); if (!t) return null;
+  if (/^https?:\/\//i.test(t)) return t;
+  if (/(instagram|tiktok)\.com\//i.test(t)) return "https://" + t.replace(/^\/+/, "");
+  const u = t.replace(/^@/, "");
+  return red === "instagram" ? "https://www.instagram.com/" + u + "/" : "https://www.tiktok.com/@" + u;
+}
 /** (0.8.5) Dónde está: por su dirección (sale sola al guardar), por su enlace de Google Maps, o tocando el mapa. */
 const UBIC = { direccion: "En el mapa, por su dirección.", enlace: "En el mapa, por su enlace de Google Maps.", mapa: "En el mapa, donde se tocó.", osm: "En el mapa (salió al buscar)." };
 function Ubicacion({ f, setF, aviso, nuevo }) {
@@ -436,7 +445,12 @@ function CamposProspecto({ f, pon, datos, zonas = [] }) {
       <Campo etiqueta="Zona (polígono, barrio…)"><Entrada value={f.zona || ""} onChange={e => pon("zona", e.target.value)} list="mdm-zonas" placeholder="Sale sola con la ubicación" />
         <datalist id="mdm-zonas">{zonas.map(z => <option key={z} value={z} />)}</datalist></Campo>
     </div>
-    <Campo etiqueta="Web o redes"><Entrada value={f.web || ""} onChange={e => pon("web", e.target.value)} autoCapitalize="none" /></Campo>
+    {/* (0.8.6) cada cosa en su hueco */}
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
+      <Campo etiqueta="Página web"><Entrada value={f.web || ""} onChange={e => pon("web", e.target.value)} autoCapitalize="none" autoCorrect="off" inputMode="url" placeholder="ejemplo.com" /></Campo>
+      <Campo etiqueta="Instagram"><Entrada value={f.instagram || ""} onChange={e => pon("instagram", e.target.value)} autoCapitalize="none" autoCorrect="off" placeholder="@usuario o su enlace" /></Campo>
+      <Campo etiqueta="TikTok"><Entrada value={f.tiktok || ""} onChange={e => pon("tiktok", e.target.value)} autoCapitalize="none" autoCorrect="off" placeholder="@usuario o su enlace" /></Campo>
+    </div>
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.4fr)", gap: 12 }}>
       <Campo etiqueta="Próximo paso, día"><Entrada type="date" value={f.proximo_fecha || ""} onChange={e => pon("proximo_fecha", e.target.value)} /></Campo>
       <Campo etiqueta="Qué hay que hacer"><Entrada value={f.proximo_paso || ""} onChange={e => pon("proximo_paso", e.target.value)} placeholder="Llamar, pasar por allí…" /></Campo>
@@ -481,7 +495,7 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
   const web = f.web ? (/^https?:\/\//.test(f.web) ? f.web : "https://" + f.web) : null;
   const guardar = async () => {
     setOcupado(true); setError("");
-    const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "zona", "web", "proximo_fecha", "proximo_paso", "notas"];
+    const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "zona", "web", "instagram", "tiktok", "proximo_fecha", "proximo_paso", "notas"];
     const d = { id: p.id, nota_cambio: nota }; for (const k of campos) d[k] = f[k] == null ? "" : f[k];
     if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic });   // (0.8.5) solo si se ha cambiado
     try { const r = await api("prospecto_guardar", d); setLista(r.prospectos); aviso("Guardado"); onCerrar(); }
@@ -498,13 +512,15 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Grupo etiqueta="Estado de la negociación"><EstadoSelector valor={f.estado} onCambio={v => pon("estado", v)} /></Grupo>
       {f.estado !== p.estado && <Campo etiqueta="¿Qué ha pasado? (opcional, queda en el historial)"><Entrada value={nota} onChange={e => setNota(e.target.value)} placeholder="Le ha gustado, quiere verlo con su socio…" /></Campo>}
-      {(tel || maps || web) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      {(tel || maps || web || f.instagram || f.tiktok) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {tel && <a href={"tel:" + tel} style={{ textDecoration: "none" }}><Boton peque icono="telefono">Llamar</Boton></a>}
         {wa && <a href={"https://wa.me/" + wa} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="whatsapp">WhatsApp</Boton></a>}
         {maps && <a href={maps} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="pin">Cómo llegar</Boton></a>}
-        {web && <a href={web} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="mapa">Web</Boton></a>}
+        {web && <a href={web} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="globo">Web</Boton></a>}
+        {f.instagram && <a href={urlRed("instagram", f.instagram)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="instagram">Instagram</Boton></a>}
+        {f.tiktok && <a href={urlRed("tiktok", f.tiktok)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="tiktok">TikTok</Boton></a>}
       </div>}
-      <InfoPublica lugar={{ ...p, telefono: f.telefono, web: p.web }} ficha onUsar={(c) => { setF(x => ({ ...x, telefono: x.telefono || c.telefono, web: x.web || c.web })); aviso("Pasado a la ficha: falta darle a Guardar"); }} />
+      <InfoPublica lugar={{ ...p, telefono: f.telefono, web: p.web, instagram: f.instagram, tiktok: f.tiktok }} ficha onUsar={(c) => { setF(x => ({ ...x, telefono: x.telefono || c.telefono, web: x.web || c.web, instagram: x.instagram || c.instagram, tiktok: x.tiktok || c.tiktok })); aviso("Pasado a la ficha: falta darle a Guardar"); }} />
       {negocio ? <Aviso tipo="ok">Ya es cliente: {negocio.nombre} (en Negocios).</Aviso>
         : admin && ["reunion", "propuesta", "cerrado"].includes(f.estado) && <div><Boton peque icono="check" onClick={() => setCliente({ nicho: datos.nichos[0] ? datos.nichos[0].id : "", dias: [] })}>Pasar a cliente</Boton></div>}
       {cliente && <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 12, borderRadius: 12, border: "1px solid rgba(34,197,94,.35)", background: "rgba(34,197,94,.06)" }}>
@@ -516,7 +532,7 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
           <Boton peque tipo="amarillo" disabled={ocupado} onClick={async () => { setOcupado(true); setError("");
             try {
               // (0.8.3) primero se guarda lo escrito en la ficha (teléfono, contacto…): el cliente se crea con ello
-              const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "zona", "web", "proximo_fecha", "proximo_paso", "notas"];
+              const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "zona", "web", "instagram", "tiktok", "proximo_fecha", "proximo_paso", "notas"];
               const d = { id: p.id, nota_cambio: nota }; for (const k of campos) d[k] = f[k] == null ? "" : f[k];
               if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic });
               await api("prospecto_guardar", d);
