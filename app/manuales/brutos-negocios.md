@@ -159,6 +159,20 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
      - Si lo es y la empresa tiene credenciales, esa sesión nueva sustituye a la guardada y vuelve a valer para todos los equipos.
   - La sesión se guarda en la empresa y en el negocio.
 - En la web, la vuelta de Google la termina `terminarReconexionEmpresa()` al cargar `Principal`.
+
+**4.111.0 (12-12): «Nube sin conectar» en Telepizza Jaén y Carental, otra vez.** Él: «no hay cuenta de Google de MDM… me conecto con [su cuenta] y no vale para absolutamente nada».
+- Causas:
+  - La recuperación automática solo saltaba con «caduc».
+  - Si el negocio NO tenía sesión, o la que tenía era de OTRA cuenta (el servidor responde 403 «Esta cuenta de Google no tiene un perfil aprobado»), el aviso se quedaba para siempre.
+  - `entrarEnPerfil` solo copiaba la sesión de la empresa si el negocio no tenía ninguna.
+  - `guardarSesionEmpresa` solo la guardaba en el perfil abierto y en la empresa.
+- Ahora:
+  - `datos.jsx` `cloudToken`: en una empresa o un negocio (`tipoPerfil`), si no hay sesión o no se puede renovar, llama al recuperador (`fijarRecuperadorEmpresa`, que pone `brutos_drive.js` con `reconectarEmpresa({soloGuardada:true})`) y lo vuelve a intentar. Como mucho una vez por minuto.
+  - `cloudLoad` / `cloudFecha` / `cloudSave` (`conEmpresa`): si el servidor responde 403 de cuenta ajena, recuperan la sesión y repiten la petición.
+  - `guardarSesionEmpresa` la guarda en la empresa y en TODOS sus negocios (`perfil_estado.js` `negociosDe`).
+  - `entrarEnPerfil` copia la de la empresa también si es más nueva (`expires_at`) que la del negocio.
+  - El aviso, en una empresa, ya no pide «la cuenta de Google del canal». Explica que se usa la sesión de la empresa y el botón es «Reconectar la empresa». La recuperación automática salta también con «perfil aprobado».
+- Si vuelve a caducar cada semana, es la app de Google Cloud en modo «Testing» (permisos de 7 días). Se arregla pasándola a «In production»; eso lo hace él.
 - **(4.47.5) El paquete lleva también todos los scripts sueltos de la raíz del clon** (`42_renderizar_sin_capcut.py`, `recortar.py`… unos 880 KB) y `glosario.txt`. El clon los carga con `rutas.modulo` / `rutas.script`. Sin ellos, «Coches a la carta BMW GT» falló en el Ordenador al preparar el vídeo («No such file … 42_renderizar_sin_capcut.py»).
   - Comprobado en el portátil con una copia que solo tenía lo del paquete: cargan concesionario, random_editor, montaje, subtitulos, agente, brutos, cara y los scripts 42, recortar, 39 y 41.
 - **(4.47.6) La cola se refresca sola.** Él: «¿y por qué no sale en el portátil? En el móvil sale bien».
