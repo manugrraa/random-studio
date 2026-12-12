@@ -48,7 +48,7 @@ export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso }) {
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
     <Titulo accion={<Boton peque tipo="amarillo" icono="mas" disabled={!datos.negocios.length} onClick={() => setNueva({ fecha: (modo === "mes" && diaSel) || hoy })}>Grabación</Boton>}>Calendario</Titulo>
     <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 11, padding: 3 }}>
-      {[["agenda", "Agenda"], ["mes", "Mes"]].map(([id, n]) => <button key={id} onClick={() => ponModo(id)} style={{ flex: 1, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
+      {[["agenda", "Agenda"], ["mes", "Mes"]].map(([id, n]) => <button key={id} onClick={() => ponModo(id)} style={{ flex: 1, minHeight: 38, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
         background: modo === id ? AMARILLO_SUAVE : "transparent", color: modo === id ? AMARILLO : "var(--text-2)" }}>{n}</button>)}
     </div>
     {vista === "mio" && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Solo las grabaciones en las que vas tú.</div>}
