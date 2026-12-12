@@ -76,7 +76,10 @@ export function Boton({ children, onClick, tipo = "normal", disabled, style, tit
  *    DEBAJO de la barra de abajo, con la caja de escribir tapada.
  *  - Con el teclado abierto se coloca encima de él (visualViewport): iPhone, Android y tablets.
  *  - Nunca más alta que lo que se ve; el contenido se desplaza dentro y el pie (la caja de escribir) siempre a la vista. */
-export function Ventana({ titulo, onCerrar, children, ancho = 480, pie, arrastrable }) {
+export function Ventana({ titulo, onCerrar, children, ancho = 480, pie, arrastrable, cierraFuera = true }) {
+  // (MDM 0.8.9) clicar fuera solo cierra si el clic EMPEZÓ fuera: al seleccionar texto y soltar fuera no se pierde nada.
+  // Con cierraFuera={false} (MDM) solo se cierra con la X.
+  const pulsoFuera = useRef(false);
   useEffect(() => { const h = (e) => { if (e.key === "Escape") onCerrar(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onCerrar]);
   const [vista, setVista] = useState(() => ({ teclado: 0, alto: typeof window !== "undefined" ? window.innerHeight : 800 }));
   useEffect(() => {
@@ -111,7 +114,7 @@ export function Ventana({ titulo, onCerrar, children, ancho = 480, pie, arrastra
   const tam = tiro ? (tiro.dy < 0 ? { height: Math.min(altoLleno, tiro.h - tiro.dy) + "px", maxHeight: altoLleno + "px" } : { height: tiro.h + "px", transform: "translateY(" + tiro.dy + "px)" })
     : lleno ? { height: altoLleno + "px", maxHeight: altoLleno + "px", borderRadius: 0, paddingTop: "env(safe-area-inset-top, 0px)" } : null;
   const cuerpo = (
-    <div onClick={onCerrar} className="rf-fondo-ventana" style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: vista.teclado, boxSizing: "border-box", fontFamily: "Inter, system-ui, sans-serif", color: "var(--text)" }}>
+    <div onPointerDown={e => { pulsoFuera.current = e.target === e.currentTarget; }} onClick={e => { if (cierraFuera && pulsoFuera.current && e.target === e.currentTarget) onCerrar(); pulsoFuera.current = false; }} className="rf-fondo-ventana" style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: vista.teclado, boxSizing: "border-box", fontFamily: "Inter, system-ui, sans-serif", color: "var(--text)" }}>
       <div ref={caja} onClick={e => e.stopPropagation()} className="rf-ventana" role="dialog" aria-label={typeof titulo === "string" ? titulo : undefined}
         style={{ width: "min(" + ancho + "px, 100%)", maxHeight: Math.round((conTeclado ? vista.alto - 12 : vista.alto * 0.92)) + "px", display: "flex", flexDirection: "column", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: conTeclado ? "18px 18px 0 0" : "18px 18px 0 0", boxSizing: "border-box", minHeight: 0,
           transition: tiro ? "none" : "height .22s ease, max-height .22s ease, transform .22s ease, border-radius .22s ease", ...(tam || {}) }}>

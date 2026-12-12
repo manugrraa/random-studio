@@ -2,7 +2,26 @@
  * color de la marca MDM). Sin emojis (DISEÑO.md): iconos en SVG. Ventana, Campo, Entrada y Selector se toman de RandomFit. */
 import React from "react";
 import { logoSvg } from "../marca_apps";
-export { Ventana, Campo, Entrada, estiloInput, Selector } from "../fit/ui";
+import { Ventana as VentanaFit } from "../fit/ui";
+export { Campo, Entrada, estiloInput, Selector } from "../fit/ui";
+/** (0.8.9) Él: «si clico fuera sin querer, que no se pierda». En MDM las ventanas solo se cierran con la X (o Escape). */
+export function Ventana(props) { return <VentanaFit cierraFuera={false} {...props} />; }
+/** (0.8.9) Borrador en este dispositivo: lo que se escribe se guarda al momento y, si la ventana se cierra sin guardar,
+ *  al volver a abrirla se recupera. `vacio(estado)` dice si no hay nada que guardar. limpiar() al guardar de verdad. */
+export function useBorrador(clave, estado, setEstado, vacio) {
+  const [recuperado, setRecuperado] = React.useState(false), listo = React.useRef(false);
+  React.useEffect(() => {
+    try { const b = JSON.parse(localStorage.getItem(clave) || "null"); if (b && b.datos && !vacio(b.datos)) { setEstado(x => ({ ...x, ...b.datos })); setRecuperado(true); } } catch (e) {}
+    listo.current = true;
+  }, [clave]);
+  const txt = JSON.stringify(estado);
+  React.useEffect(() => {
+    if (!listo.current) return;
+    try { if (vacio(estado)) localStorage.removeItem(clave); else localStorage.setItem(clave, JSON.stringify({ fecha: Date.now(), datos: estado })); } catch (e) {}
+  }, [clave, txt]);
+  const limpiar = React.useCallback(() => { try { localStorage.removeItem(clave); } catch (e) {} setRecuperado(false); }, [clave]);
+  return { recuperado, limpiar, ocultar: () => setRecuperado(false) };
+}
 
 /** (0.8.3) Enlace de texto («Ver todo», «Apuntar una»…): se ve igual, pero se toca en 36 px de alto. */
 export const ENLACE_TXT = { background: "none", border: "none", color: "#FACC15", fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", padding: "10px 6px", margin: "-10px -6px", minHeight: 36 };
