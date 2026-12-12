@@ -430,6 +430,45 @@ function Tablero({ lista, datos, onAbrir, pc, cuenta, setLista, aviso }) {
 }
 
 /* ---------------- Ficha y alta */
+/** (0.8.8) «Ciudad o pueblo» como en RandomFood: escribes y eliges de la lista («La Carlota, Córdoba», «Córdoba (capital)»).
+ *  OpenStreetMap (Nominatim), solo ciudades y pueblos de España; espera a que dejes de escribir (1 consulta por segundo como mucho). */
+const sinTildes = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+async function buscarPueblos(texto) {
+  const p = new URLSearchParams({ format: "jsonv2", q: texto, countrycodes: "es", featureType: "settlement", addressdetails: "1", limit: "8", "accept-language": "es" });
+  const r = await fetch("https://nominatim.openstreetmap.org/search?" + p, { signal: AbortSignal.timeout(10000) });
+  if (!r.ok) throw new Error("El buscador de ciudades no responde");
+  const vistos = new Set();
+  return ((await r.json()) || []).map(x => { const a = x.address || {};
+    const nombre = a.city || a.town || a.village || a.hamlet || a.municipality || x.name || "";
+    const provincia = String(a.province || a.state_district || a.county || "").replace(/^Provincia de /i, "");
+    return { nombre, provincia, capital: !!provincia && sinTildes(nombre) === sinTildes(provincia), cp: /^\d{5}$/.test(a.postcode || "") ? a.postcode : "" };
+  }).filter(x => x.nombre && !vistos.has(x.nombre + "|" + x.provincia) && vistos.add(x.nombre + "|" + x.provincia));
+}
+function CiudadBuscador({ f, pon }) {
+  const [texto, setTexto] = useState(f.ciudad || ""), [res, setRes] = useState(null), [buscando, setBuscando] = useState(false), [abierto, setAbierto] = useState(false);
+  useEffect(() => { if (!abierto) setTexto(f.ciudad || ""); }, [f.ciudad]);
+  useEffect(() => {
+    if (!abierto || texto.trim().length < 3) { setRes(null); return; }
+    let vale = true; setBuscando(true);
+    const t = setTimeout(async () => { try { const r = await buscarPueblos(texto.trim()); if (vale) setRes(r); } catch (e) { if (vale) setRes([]); } if (vale) setBuscando(false); }, 700);
+    return () => { vale = false; clearTimeout(t); };
+  }, [texto, abierto]);
+  const elegir = (x) => { pon("ciudad", x.nombre); pon("_provincia", x.provincia); if (!x.capital && x.cp && !f.cp) pon("cp", x.cp); setTexto(x.nombre); setAbierto(false); setRes(null); };
+  const prov = f._provincia || f.provincia, ayuda = f.ciudad && prov ? (sinTildes(f.ciudad) === sinTildes(prov) ? f.ciudad + " (capital)" : f.ciudad + ", " + prov) : "";
+  return <Grupo etiqueta="Ciudad o pueblo">
+    <Entrada value={texto} onChange={e => { setTexto(e.target.value); setAbierto(true); pon("ciudad", e.target.value); pon("_provincia", ""); }} onFocus={() => setAbierto(true)} onBlur={() => setTimeout(() => setAbierto(false), 250)}
+      placeholder="Escribe y elige: Córdoba, La Carlota…" autoComplete="off" />
+    {abierto && texto.trim().length >= 3 && <div style={{ display: "flex", flexDirection: "column", borderRadius: 12, border: "1px solid var(--border)", background: "rgba(255,255,255,.03)", overflow: "hidden" }}>
+      {buscando && !res && <div style={{ padding: "11px 12px", fontSize: 13, fontWeight: 400, color: "var(--text-3)" }}>Buscando…</div>}
+      {res && !res.length && <div style={{ padding: "11px 12px", fontSize: 13, fontWeight: 400, color: "var(--text-3)" }}>No sale ninguna: se queda como lo has escrito.</div>}
+      {(res || []).map((x, i) => <button key={x.nombre + x.provincia} type="button" onClick={() => elegir(x)} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 46, padding: "8px 12px", border: "none", borderTop: i ? "1px solid var(--border)" : "none",
+        background: "transparent", color: "var(--text)", cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+        <Ic n="pin" tam={15} /><span style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 14.5 }}>{x.nombre}</b>
+          <span style={{ display: "block", fontSize: 12, fontWeight: 400, color: "var(--text-3)" }}>{x.capital ? "Capital de provincia" : x.provincia ? "Provincia de " + x.provincia : "España"}</span></span></button>)}
+    </div>}
+    {!abierto && ayuda && <span style={{ fontWeight: 400, fontSize: 12.5, color: "var(--text-3)" }}>{ayuda}</span>}
+  </Grupo>;
+}
 /** (0.8.6) «@usuario», «usuario» o el enlace → el enlace del perfil, para abrirlo. */
 export function urlRed(red, v) {
   const t = String(v || "").trim(); if (!t) return null;
@@ -470,8 +509,8 @@ function CamposProspecto({ f, pon, datos, zonas = [] }) {
       <Campo etiqueta="Persona de contacto"><Entrada value={f.contacto || ""} onChange={e => pon("contacto", e.target.value)} /></Campo>
       <Campo etiqueta="Teléfono"><Entrada value={f.telefono || ""} onChange={e => pon("telefono", e.target.value)} inputMode="tel" /></Campo>
       <Campo etiqueta="Dirección"><Entrada value={f.direccion || ""} onChange={e => pon("direccion", e.target.value)} /></Campo>
-      <Campo etiqueta="Ciudad o pueblo"><Entrada value={f.ciudad || ""} onChange={e => pon("ciudad", e.target.value)} /></Campo>
     </div>
+    <CiudadBuscador f={f} pon={pon} />
     {/* (0.8.7) la zona va por el código postal: sale sola y su nombre vale para todos los de ese código */}
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0,110px) minmax(0,1fr)", gap: 12 }}>
       <Campo etiqueta="Código postal"><Entrada value={f.cp || ""} onChange={e => pon("cp", e.target.value.replace(/\D/g, "").slice(0, 5))} inputMode="numeric" placeholder="Sale solo" /></Campo>
@@ -498,7 +537,7 @@ function NuevoProspecto({ base, datos, yo, aviso, setLista, onCerrar, onCreado, 
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
   const crear = async () => {
     setOcupado(true); setError("");
-    try { const { _zonaTocada, _ubicNueva, ...d } = f; if (_zonaTocada) d.zona_nombre = f.zona;
+    try { const { _zonaTocada, _ubicNueva, _provincia, ...d } = f; if (_zonaTocada) d.zona_nombre = f.zona;
       const r = await api("prospecto_guardar", d); setLista(r.prospectos); aviso("Añadido a captación"); onCreado(r.prospecto.id); }
     catch (e) { setError(e.message); }
     setOcupado(false);
