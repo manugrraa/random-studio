@@ -123,6 +123,7 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
   const [abierto, setAbierto] = useState(null), [hueco, setHueco] = useState(null), [rellenando, setRellenando] = useState(false);
   const [confirmarRelleno, setConfirmarRelleno] = useState(false), [quitando, setQuitando] = useState(false);
   const negocios = negociosDeVista(datos, vista);
+  const conConv = negocios.some(n => CONVERTIDORES.has(n.id));
   const ponModo = (m) => { setModo(m); guardaLS("rmdm_videos_modo", m); };
   if (!cont.videos) return <ErrorCarga error={cont.error} onReintentar={cont.cargar} />;
   const ids = new Set(negocios.map(n => n.id));
@@ -143,8 +144,9 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
     <Titulo accion={<div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
       <Boton peque icono="basura" disabled={!negocios.length} onClick={() => setQuitando(true)}>Quitar</Boton>
       <Boton peque tipo="amarillo" icono="rayo" disabled={rellenando || !negocios.length} onClick={() => setConfirmarRelleno(true)}>{rellenando ? "Rellenando…" : "Rellenar huecos"}</Boton></div>}>Vídeos</Titulo>
-    <Pestanas valor={modo} onCambio={ponModo} ops={[["dias", "Por días"], ["fases", "Por fases"]]} />
-    {!negocios.length ? <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>{admin ? "Aún no hay negocios." : "Manu todavía no te ha abierto ningún negocio."}</div></Tarjeta>
+    <Pestanas valor={conConv && modo === "candidatos" ? modo : modo === "candidatos" ? "dias" : modo} onCambio={ponModo} ops={[["dias", "Por días"], ["fases", "Por fases"], ...(conConv ? [["candidatos", "Candidatos"]] : [])]} />
+    {conConv && modo === "candidatos" ? <Candidatos negocios={negocios.filter(n => CONVERTIDORES.has(n.id))} cont={cont} admin={admin} aviso={aviso} onAbrir={setAbierto} /> :
+     !negocios.length ? <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>{admin ? "Aún no hay negocios." : "Manu todavía no te ha abierto ningún negocio."}</div></Tarjeta>
       : modo === "dias" ? <PorDias negocios={negocios} videos={videos} cont={cont} desde={desde} setDesde={setDesde} pc={pc} onAbrir={setAbierto} onHueco={setHueco} multi={negocios.length > 1} />
       : <PorFases negocios={negocios} videos={videos} cont={cont} pc={pc} onAbrir={setAbierto} multi={negocios.length > 1} />}
     {v && <FichaVideo v={v} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setAbierto(null)} />}
@@ -205,6 +207,92 @@ function QuitarDelPlan({ videos, negocios, cont, aviso, multi, onCerrar }) {
         {error && <Aviso tipo="error">{error}</Aviso>}
       </div>}
   </Ventana>;
+}
+
+/* ---------------------------------------------------------------- (0.8.13) CANDIDATOS
+ * Él: «analizar los vídeos que yo me descargo de Telepizza y que en MDM Studio… salgan esos vídeos con… la descripción…
+ * yo no subo nada sin que no le dé el visto bueno a la jefa… si no se va a subir lo quitaré… y automáticamente se tiene
+ * que borrar tanto del convertidor como de mi ordenador… sin posibilidad de recuperarlo». Lo bajado con el Convertidor de
+ * redes de ese negocio sale aquí; «Programar» lo pone en el plan (como Montado: lo siguiente es el visto bueno = Revisado). */
+export const CONVERTIDORES = new Set(["reachit-telepizzajaen"]);
+const RED_N = { instagram: "Instagram", tiktok: "TikTok", youtube: "YouTube" };
+function Candidatos({ negocios, cont, admin, aviso, onAbrir }) {
+  const [lista, setLista] = useState(null), [error, setError] = useState(""), [programar, setProgramar] = useState(null), [borrar, setBorrar] = useState(null);
+  const cargar = useCallback(() => Promise.all(negocios.map(n => api("candidatos", { negocio: n.id }).then(r => r.candidatos.map(c => ({ ...c, negocio: n })))))
+    .then(xs => { setLista(xs.flat()); setError(""); }).catch(e => setError(e.message)), [negocios.map(n => n.id).join()]);   // eslint-disable-line
+  useEffect(() => { cargar(); }, [cargar]);
+  useAlVolver(cargar);
+  if (!lista) return error ? <ErrorCarga error={error} onReintentar={cargar} /> : <div style={{ color: "var(--text-3)", fontSize: 13.5 }}>Cargando lo bajado con el convertidor…</div>;
+  // (lo programado y luego quitado del plan vuelve a salir como libre; la ficha manda sobre lo que dijo el servidor)
+  const vDe = (c) => (cont.videos || []).find(v => v.convertido === c.id) || null;
+  const libres = lista.filter(c => !vDe(c)), puestos = lista.filter(c => vDe(c));
+  const tarjeta = (c) => { const v = vDe(c);
+    return <Tarjeta key={c.id} pad={12}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5, color: "var(--text-3)" }}>
+          <b style={{ color: "var(--text-2)" }}>{c.tipo === "foto" ? (c.fotos > 1 ? c.fotos + " fotos" : "Foto") : "Vídeo"}</b>
+          <span>{[RED_N[c.red] || c.red, c.cuenta && "@" + String(c.cuenta).replace(/^@/, ""), c.publicado && "publicado el " + c.publicado].filter(Boolean).join(" · ")}</span></div>
+        <Descripcion texto={c.texto} aviso={aviso} />
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {v ? <Boton peque tipo="amarillo" onClick={() => onAbrir(v.id)}>{v.fecha_subida ? "Programado: " + fechaCorta(v.fecha_subida) : "En el plan, sin día"}</Boton>
+            : <Boton peque tipo="amarillo" icono="calendario" onClick={() => setProgramar(c)}>Programar</Boton>}
+          {c.enlace && <a href={c.enlace} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque tipo="nada" icono="enlace">Ver el original</Boton></a>}
+          <div style={{ flex: 1 }} />
+          {admin && <Boton peque tipo="peligro" icono="basura" onClick={() => setBorrar(c)}>Quitar</Boton>}
+        </div>
+      </div></Tarjeta>; };
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.45 }}>Lo que bajas con el Convertidor de redes{negocios.length === 1 ? " de " + negocios[0].nombre : ""}. «Programar» lo pone en el plan para un día (como «Montado»: lo siguiente es el visto bueno, «Revisado»). La descripción se cambia en su ficha.</div>
+    {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>Todavía no hay nada bajado. Baja vídeos o publicaciones con el Convertidor de redes (desde el móvil o el PC) y saldrán aquí.</div></Tarjeta>}
+    {libres.length > 0 && <div style={{ fontWeight: 800, fontSize: 14.5 }}>Por programar ({libres.length})</div>}
+    {libres.map(tarjeta)}
+    {puestos.length > 0 && <div style={{ fontWeight: 800, fontSize: 14.5, marginTop: 6 }}>Ya en el plan ({puestos.length})</div>}
+    {puestos.map(tarjeta)}
+    {programar && <ProgramarCandidato c={programar} cont={cont} aviso={aviso} onCerrar={() => setProgramar(null)} onHecho={(id) => { setProgramar(null); onAbrir(id); }} />}
+    {borrar && <Ventana titulo="Borrar para siempre" onCerrar={() => setBorrar(null)} ancho={440}
+      pie={<><Boton onClick={() => setBorrar(null)} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="peligro" icono="basura" style={{ flex: 1 }} onClick={async () => {
+        const c = borrar; setBorrar(null);
+        try { const r = await api("candidato_borrar", { negocio: c.negocio.id, id: c.id }); (r.quitados || []).forEach(id => cont.quitaVideo(id)); setLista(l => l.filter(x => x.id !== c.id));
+          aviso("Borrado: el PC que lo bajó lo quitará de su disco y de Drive"); } catch (e) { aviso(e.message); } }}>Borrar para siempre</Boton></>}>
+      <div style={{ fontSize: 14.5, color: "var(--text-2)", lineHeight: 1.5 }}>
+        Se borra <b style={{ color: "var(--text)" }}>del todo</b>: de MDM Studio{vDe(borrar) ? " (también del plan)" : ""}, de la lista del convertidor, del disco del ordenador que lo bajó{borrar.por ? " (" + borrar.por + ")" : ""} y de su copia en Drive.
+        <div style={{ marginTop: 8, color: ROJO, fontWeight: 700 }}>No se puede recuperar. Si luego lo quieres, tendrás que bajarlo otra vez.</div></div></Ventana>}
+  </div>;
+}
+/** La descripción tal cual (saltos de línea, emojis y hashtags), recortada si es larga, con «Copiar». */
+export function Descripcion({ texto, aviso }) {
+  const [entera, setEntera] = useState(false);
+  const t = String(texto || ""), larga = t.length > 220 || t.split("\n").length > 4;
+  if (!t.trim()) return <div style={{ fontSize: 13, color: "var(--text-3)" }}>Sin descripción.</div>;
+  return <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+    <div style={{ fontSize: 13.5, lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere", ...(larga && !entera ? { display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" } : {}) }}>{t}</div>
+    <div style={{ display: "flex", gap: 8 }}>
+      {larga && <Boton peque tipo="nada" onClick={() => setEntera(!entera)}>{entera ? "Ver menos" : "Ver entera"}</Boton>}
+      <Boton peque tipo="nada" onClick={() => navigator.clipboard.writeText(t).then(() => aviso("Descripción copiada"), () => aviso("No se pudo copiar"))}>Copiar descripción</Boton></div>
+  </div>;
+}
+function ProgramarCandidato({ c, cont, aviso, onCerrar, onHecho }) {
+  const neg = c.negocio, dias = neg.dias_subida || [];
+  // el primer día de subida libre desde hoy (si no hay días fijos, hoy)
+  const libre = useMemo(() => { for (let k = 0; k < 60; k++) { const f = sumar(cont.hoy, k);
+    if ((!dias.length || dias.includes(deIso(f).getDay())) && !(cont.videos || []).some(v => v.negocio === neg.id && v.fecha_subida === f)) return f; } return cont.hoy; }, []);   // eslint-disable-line
+  const [fecha, setFecha] = useState(libre), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const tema = fecha && (neg.temas || {})[deIso(fecha).getDay()];
+  const primera = String(c.texto || "").split("\n").map(x => x.trim()).find(Boolean) || "Publicación bajada";
+  const crear = async () => {
+    setOcupado(true); setError("");
+    try { const r = await api("video_guardar", { negocio: neg.id, convertido: c.id, titulo: (tema ? tema + ": " : "") + primera.slice(0, 100), descripcion: c.texto || "", tipo: c.tipo, fase: "montado", fecha_subida: fecha || null });
+      cont.ponVideo(r.video); aviso("Programado para el " + (fecha ? fechaCorta(fecha) : "plan")); onHecho(r.video.id); }
+    catch (e) { setError(e.message); }
+    setOcupado(false);
+  };
+  return <Ventana titulo="Programar" onCerrar={onCerrar} ancho={440}
+    pie={<Boton tipo="amarillo" disabled={ocupado} onClick={crear} style={{ width: "100%" }}>{ocupado ? "Programando…" : "Programar"}</Boton>}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.4 }}>{primera}</div>
+      <Campo etiqueta="Día de subida" ayuda={tema ? "Ese día toca «" + tema + "»." : dias.length ? "Sale el primer día de subida libre." : ""}><Entrada type="date" value={fecha} onChange={e => setFecha(e.target.value)} /></Campo>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+    </div></Ventana>;
 }
 
 /** Las semanas desde `desde`: cada día con sus huecos (negocio que sube ese día) y los vídeos que tiene. */
@@ -398,7 +486,7 @@ function ListaFases({ actual, admin, ocupado, onFase }) {
 }
 
 export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
-  const [f, setF] = useState(() => ({ titulo: v.titulo, tipo: v.tipo === "foto" ? "foto" : "video", fecha_subida: v.fecha_subida || "", hora: v.hora || "", enlace: v.enlace || "", notas: v.notas || "" }));
+  const [f, setF] = useState(() => ({ titulo: v.titulo, descripcion: v.descripcion || "", tipo: v.tipo === "foto" ? "foto" : "video", fecha_subida: v.fecha_subida || "", hora: v.hora || "", enlace: v.enlace || "", notas: v.notas || "" }));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [cambiarIdea, setCambiarIdea] = useState(null);
   const borr = useBorradorDe("rmdm_borrador_video_" + v.id, f, setF);   // (0.8.10)
   const neg = datos.negocios.find(n => n.id === v.negocio), idea = v.idea && (cont.ideas || []).find(i => i.id === v.idea);
@@ -416,7 +504,7 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
   const abrirCambio = () => { setCambiarIdea([]); setBuscandoIdea(true);
     api("siguiente_idea", { negocio: v.negocio, fecha: f.fecha_subida || null, excepto: v.id }).then(r => setCambiarIdea(r.candidatas || [])).catch(e => { setError(e.message); setCambiarIdea(null); }).finally(() => setBuscandoIdea(false)); };
   return <Ventana titulo={v.titulo} onCerrar={onCerrar} ancho={560}
-    pie={<Boton tipo="amarillo" disabled={ocupado} onClick={() => guardar({ titulo: f.titulo, tipo: f.tipo, fecha_subida: f.fecha_subida || null, hora: f.hora || null, enlace: f.enlace, notas: f.notas })} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
+    pie={<Boton tipo="amarillo" disabled={ocupado} onClick={() => guardar({ titulo: f.titulo, descripcion: f.descripcion, tipo: f.tipo, fecha_subida: f.fecha_subida || null, hora: f.hora || null, enlace: f.enlace, notas: f.notas })} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Recuperado borr={borr} />
       <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-2)" }}>
@@ -444,6 +532,9 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
             <span style={{ flex: 1, fontWeight: 700, fontSize: 13.5 }}>{i.titulo}</span><span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{c.usos ? "hecha " + c.usos : "nueva"}</span></button>; })}
       </div>}
       <Campo etiqueta="Título"><Entrada value={f.titulo} onChange={e => setF({ ...f, titulo: e.target.value })} /></Campo>
+      {/* (0.8.13) la descripción para publicar (la de lo bajado del convertidor, que se puede cambiar) */}
+      <Campo etiqueta={v.convertido ? "Descripción (la original, cámbiala si quieres)" : "Descripción para publicar"}><textarea rows={5} value={f.descripcion} onChange={e => setF({ ...f, descripcion: e.target.value })} style={tarea} /></Campo>
+      {f.descripcion.trim() && <div style={{ marginTop: -6 }}><Boton peque tipo="nada" onClick={() => navigator.clipboard.writeText(f.descripcion).then(() => aviso("Descripción copiada"), () => aviso("No se pudo copiar"))}>Copiar descripción</Boton></div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
         <Campo etiqueta="Día de subida"><Entrada type="date" value={f.fecha_subida} onChange={e => setF({ ...f, fecha_subida: e.target.value })} /></Campo>
         <Campo etiqueta="Hora de publicar" ayuda={"Si la dejas vacía, la del negocio (" + ((neg && neg.hora_publicar) || "13:00") + ")."}><Entrada type="time" value={f.hora} onChange={e => setF({ ...f, hora: e.target.value })} /></Campo>

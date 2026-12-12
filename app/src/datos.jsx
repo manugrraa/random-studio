@@ -2,7 +2,7 @@ import React from "react";
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { createClient } from "@supabase/supabase-js";
 import { asegurarEquipo, cabecerasEquipo, cabecerasUrgentes } from "./seguridad";
-import { perfilEnUso } from "./perfil_estado";
+import { perfilEnUso, tipoPerfil } from "./perfil_estado";
 import { DEFAULT_FORMATS, Icons, STATUSES, clone, getIdBase, setIdBase } from "./base";
 
 export function StatStrip({videos}) {
@@ -1162,10 +1162,31 @@ export function storeSyncCode(code) { try { localStorage.setItem(SYNC_CODE_KEY, 
 // salía en el registro de accesos como «datos: rechazado · cuenta de Google sin perfil aprobado», en tandas)
 export const PERFIL_LOCAL = "Este perfil es solo de este equipo: no se sincroniza con la nube";
 const perfilSinNube = () => /^local-/.test(String(perfilEnUso() || ""));
+/* (12-12, él: «sigue dando problemas de nube sin conectar… no hay cuenta de Google de MDM… arregladlo de una vez por todas»)
+ * En una EMPRESA o un NEGOCIO (MDM, Carental, Telepizza Jaén) la nube no depende de la cuenta de Google de este equipo: si
+ * no hay sesión, si caducó o si la que hay es de OTRA cuenta (p. ej. la personal, que el servidor rechaza con «Esta cuenta
+ * de Google no tiene un perfil aprobado»), se pide sola la sesión que la empresa guardó en el servidor
+ * (/api/acceso «empresa_sesion», brutos_drive.js › reconectarEmpresa) y se reintenta. Antes solo se hacía con «caduc»,
+ * una vez, y una sesión de otra cuenta se quedaba guardada para siempre. */
+const esDeEmpresa = () => ["empresa", "negocio"].includes(tipoPerfil(perfilEnUso()));
+let _recuperador = null, _ultimaRecuperacion = 0;
+export function fijarRecuperadorEmpresa(fn) { _recuperador = fn; }
+async function recuperarEmpresa() {
+  if (!_recuperador || !esDeEmpresa() || Date.now() - _ultimaRecuperacion < 60000) return false;
+  _ultimaRecuperacion = Date.now();
+  try { const r = await _recuperador(); return !!(r && r.ok); } catch (e) { return false; }
+}
+const cuentaAjena = (j, r) => r.status === 403 && /perfil aprobado|no es la de|otra cuenta/i.test(String((j && j.error) || ""));
+async function conEmpresa(pedir) {
+  let { r, j } = await pedir(await cloudToken());
+  if (cuentaAjena(j, r) && await recuperarEmpresa()) ({ r, j } = await pedir(await cloudToken()));
+  return { r, j };
+}
 export async function cloudToken() {
   if(perfilSinNube()) throw new Error(PERFIL_LOCAL);
-  if(!ytIsConnected()) throw new Error("Conecta Google para sincronizar");
-  if(!(await ytEnsureToken())) throw new Error("La sesión de Google caducó");
+  let vale = ytIsConnected() && await ytEnsureToken();
+  if(!vale && await recuperarEmpresa()) vale = ytIsConnected() && await ytEnsureToken();
+  if(!vale) throw new Error(!ytIsConnected() ? "Conecta Google para sincronizar" : "La sesión de Google caducó");
   const t = ytGetTokens();
   const token = t && t.access_token;
   // alta del equipo + «inicio de sesión» en el registro de accesos (una vez por ejecución)
@@ -1176,26 +1197,26 @@ export async function cloudToken() {
 // podía quedarse colgada para siempre y la app se quedaba en «Guardando…»: ahora se corta a los 25 s y se reintenta
 const conTope = (ms) => { try { return { signal: AbortSignal.timeout(ms) }; } catch (e) { return {}; } };
 export async function cloudLoad(code) {
-  const token = await cloudToken();
-  const r = await fetch(YT_BACKEND + "/api/datos?code=" + encodeURIComponent(code), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) }, ...conTope(25000) });
-  const j = await r.json().catch(()=>({}));
+  const { r, j } = await conEmpresa(async (token) => {
+    const r = await fetch(YT_BACKEND + "/api/datos?code=" + encodeURIComponent(code), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) }, ...conTope(25000) });
+    return { r, j: await r.json().catch(()=>({})) }; });
   if(!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j.data ? { data: j.data, updated_at: j.updated_at } : null;
 }
 export async function cloudFecha(code) {
-  const token = await cloudToken();
-  const r = await fetch(YT_BACKEND + "/api/datos?solo=fecha&code=" + encodeURIComponent(code), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) }, ...conTope(20000) });
-  const j = await r.json().catch(()=>({}));
+  const { r, j } = await conEmpresa(async (token) => {
+    const r = await fetch(YT_BACKEND + "/api/datos?solo=fecha&code=" + encodeURIComponent(code), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) }, ...conTope(20000) });
+    return { r, j: await r.json().catch(()=>({})) }; });
   if(!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j.updated_at ? new Date(j.updated_at).getTime() : 0;
 }
 export async function cloudSave(code, payload) {
-  const token = await cloudToken();
-  const r = await fetch(YT_BACKEND + "/api/datos", {
-    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo("POST", "/api/datos")) },
-    body: JSON.stringify({ code, data: payload }), ...conTope(25000)
-  });
-  const j = await r.json().catch(()=>({}));
+  const { r, j } = await conEmpresa(async (token) => {
+    const r = await fetch(YT_BACKEND + "/api/datos", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo("POST", "/api/datos")) },
+      body: JSON.stringify({ code, data: payload }), ...conTope(25000)
+    });
+    return { r, j: await r.json().catch(()=>({})) }; });
   if(!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
 }
 // Guardado urgente al cerrar o pasar a segundo plano (fetch keepalive): usa el

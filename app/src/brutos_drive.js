@@ -5,10 +5,10 @@
  *  - El estado (descartes, carpetas de montaje, nombres y la carpeta de Drive) vive en la nube, igual en todos los equipos.
  *    En el PC además se escribe en estado.json, que es donde el clon apunta el montaje (estado y resultado de cada carpeta).
  *  - Al montar, el PC baja SOLO los clips de esa carpeta a su carpeta de brutos (los que ya estén con el mismo tamaño, no). */
-import { cloudLoad, cloudSave, cloudToken, getSyncCode, EMPRESA_SCOPES, YT_BACKEND, YT_CLIENT_ID, YT_REDIRECT, ytCanjear } from "./datos";
+import { cloudLoad, cloudSave, cloudToken, fijarRecuperadorEmpresa, getSyncCode, EMPRESA_SCOPES, YT_BACKEND, YT_CLIENT_ID, YT_REDIRECT, ytCanjear } from "./datos";
 import { accesoApi } from "./seguridad";
 import { almacenDe } from "./perfiles";
-import { empresaDe, perfilEnUso } from "./perfil_estado";
+import { empresaDe, negociosDe, perfilEnUso } from "./perfil_estado";
 
 const API = "https://www.googleapis.com/drive/v3/files";
 const CAMPOS_VIDEO = "id,name,size,mimeType,thumbnailLink,createdTime,modifiedTime,videoMediaMetadata(durationMillis,width,height)";
@@ -209,9 +209,11 @@ export function juntar(nube, local) {
  *  2) Si caducó (o se pide con Google): Google con Drive (EMPRESA_SCOPES) y el servidor comprueba que es la cuenta de la
  *     empresa («empresa_reconectar»); si lo es, esa sesión nueva sustituye a la guardada y vale para todos los equipos.
  * En la web Google vuelve con ?code=…&state=rs_empresa_rec y lo termina terminarReconexionEmpresa() (Principal.jsx). */
+// (12-12) la sesión de la empresa vale para la empresa y TODOS sus negocios (antes solo para el perfil abierto y la empresa:
+// al cambiar de negocio se quedaba la sesión vieja o la de otra cuenta)
 const guardarSesionEmpresa = (yo, t) => {
   const txt = JSON.stringify(t), emp = empresaDe(yo);
-  for (const id of new Set([yo, emp].filter(Boolean))) almacenDe(id).set("rds_yt_tokens", txt);
+  for (const id of new Set([yo, emp, ...negociosDe(emp)].filter(Boolean))) almacenDe(id).set("rds_yt_tokens", txt);
   _completo = null;
 };
 export const esPerfilDeEmpresa = (id) => !!empresaDe(id || perfilEnUso());
@@ -246,6 +248,8 @@ export async function reconectarEmpresa({ conGoogle = false, soloGuardada = fals
   window.location.href = url;
   return { ok: false, redirigiendo: true };
 }
+// (12-12) la nube de una empresa o un negocio recupera sola la sesión guardada de la empresa (datos.jsx › cloudToken)
+fijarRecuperadorEmpresa(() => reconectarEmpresa({ soloGuardada: true }));
 /** En la web, a la vuelta de Google (?state=rs_empresa_rec). null si la URL no es de esto. */
 export async function terminarReconexionEmpresa() {
   const q = new URLSearchParams(window.location.search);

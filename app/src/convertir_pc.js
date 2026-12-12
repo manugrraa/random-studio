@@ -53,7 +53,10 @@ async function subirCopia(perfil, token, r) {
 /** Los ids de Drive de una entrada (para borrarlos). */
 const idsDrive = (it) => [it.mini, ...((it.archivos && it.archivos.length ? it.archivos : [it.archivo]).map(a => a && a.drive))].filter(Boolean);
 const datosDe = (r) => ({ titulo: r.titulo || null, red: r.red || null, cuenta: r.cuenta || null, texto: r.texto || "", publicado: r.publicado || null,
-  musica: r.musica || null, aviso: r.aviso || null, calidad: r.calidad || null, enPC: base((r.archivos || [])[0]) });
+  musica: r.musica || null, aviso: r.aviso || null, calidad: r.calidad || null, enPC: base((r.archivos || [])[0]),
+  rutas: (r.archivos || []).slice(0, 30) });   // (4.111.0) dónde quedó en ESTE disco, para borrarlo si se quita en MDM Studio
+/** El [id] de la publicación en el nombre de lo bajado («… [DgdHvk1hEKF].mp4»). */
+const marcaDe = (it) => { const m = String((it.archivo && it.archivo.nombre) || it.enPC || "").match(/\[([\w-]{5,40})\](?: \d{2})?\.\w+$/); return m ? m[1] : null; };
 
 const _enMarcha = new Set();
 /** Cómo va (o null: ya acabó). */
@@ -103,12 +106,13 @@ async function atender(perfil, it, eq) {
   } finally { _enMarcha.delete(it.id); progreso(perfil, it.id, null); }
 }
 
-/** Borra de Drive lo caducado (30 días) o quitado desde el móvil, y lo quita de la lista. */
-async function limpiar(perfil, d) {
+/** Borra de Drive lo caducado (30 días) o quitado desde el móvil, y lo quita de la lista. (4.111.0) Lo quitado en MDM Studio
+ * («borrarPC») se borra además del disco: solo lo hace el PC que lo bajó; hasta entonces se queda en la lista (oculto). */
+async function limpiar(perfil, d, eq) {
   const t = Date.now();
   const items = Object.values(d.items || {});
   const viejo = (it) => it.quitar || t > C.caduca(it) || (it.tipo === "cuenta" && t - Date.parse(it.fecha || 0) > 2 * 86400000);
-  let quitar = items.filter(it => viejo(it) && it.estado !== "bajando" && it.estado !== "subiendo");
+  let quitar = items.filter(it => viejo(it) && it.estado !== "bajando" && it.estado !== "subiendo" && !(it.borrarPC && it.por && it.por.id && eq && it.por.id !== eq.id));
   // (la lista, como mucho 60: los más viejos terminados se van antes)
   const resto = items.filter(it => !quitar.includes(it)).sort((a, b) => Date.parse(b.fecha || 0) - Date.parse(a.fecha || 0));
   quitar = quitar.concat(resto.slice(60).filter(it => it.estado === "listo" || it.estado === "error"));
@@ -121,6 +125,11 @@ async function limpiar(perfil, d) {
   const hechos = [];
   for (const it of quitar) {
     let ok = true;
+    if (it.borrarPC) {
+      const r = fs().redesBorrarLocal ? await fs().redesBorrarLocal(perfil, { rutas: it.rutas || [], marca: marcaDe(it) }).catch(e => ({ error: e.message })) : { error: "Este Studio es antiguo: actualízalo" };
+      if (!r || !r.ok) { ok = false; anotar("no se pudo borrar del disco lo quitado en MDM Studio: " + ((r && r.error) || "?")); continue; }
+      anotar("borrado del disco (quitado en MDM Studio): " + (r.borrados || []).join(", "));
+    }
     for (const id of idsDrive(it)) {
       if (usados.has(id)) continue;
       const r = await fs().redesDriveBorrar(token, id).catch(e => ({ error: e.message }));
@@ -172,7 +181,7 @@ async function vuelta(forzar) {
     }
     if (tocaLimpiar || Object.values(d.items).some(it => it.quitar)) {
       _limpio = Date.now();
-      await enColaY(async () => limpiar(perfil, await C.leerConv(perfil)));
+      await enColaY(async () => limpiar(perfil, await C.leerConv(perfil), eq));
     }
   } catch (e) { /* (a la próxima) */ }
   finally { _ocupado = false; }

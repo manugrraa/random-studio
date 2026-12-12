@@ -85,6 +85,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   redesExtra: (archivos) => ipcRenderer.invoke("redes-extra", archivos),
   redesDriveSubir: (token, ruta, nombrePerfil) => ipcRenderer.invoke("redes-drive-subir", token, ruta, nombrePerfil),
   redesDriveBorrar: (token, id) => ipcRenderer.invoke("redes-drive-borrar", token, id),
+  redesBorrarLocal: (perfil, o) => ipcRenderer.invoke("redes-borrar-local", perfil, o),   // (4.111.0) lo quitado en MDM Studio
   onRedesRemotoProgreso: (cb) => {
     const h = (e, d) => cb(d);
     ipcRenderer.on("redes-remoto-progreso", h);

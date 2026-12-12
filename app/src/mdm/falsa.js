@@ -156,6 +156,8 @@ export function instalar() {
           if (b.titulo) v.titulo = b.titulo;
           for (const k of ["fecha_subida", "enlace", "notas", "hora"]) if (k in b) v[k] = b[k] || null;
           if ("tipo" in b) v.tipo = b.tipo === "foto" ? "foto" : "video";
+          if ("descripcion" in b) v.descripcion = b.descripcion || null;
+          if (b.convertido && !v.convertido) v.convertido = b.convertido;
           v.actualizado = ahora; return fin({ video: v }); }
         // (0.8.12) la misma cuenta que el servidor (api/mdm.js › posponer)
         case "publicacion_responder": { const v = d.videos.find(x => x.id === b.id); if (!v) throw fallo("Esa publicación ya no existe", 404);
@@ -171,6 +173,15 @@ export function instalar() {
           for (const [x, a] of cambios) { x.historial.push({ fecha: ahora, quien: yo.id, nota: (x === v ? "no se publicó: " : "corrido por otro: ") + x.fecha_subida.slice(8) + "/" + x.fecha_subida.slice(5, 7) + " → " + a.slice(8) + "/" + a.slice(5, 7) }); x.fecha_subida = a; }
           v.pospuesto = (v.pospuesto || 0) + 1; return fin({ videos: cambios.map(c => c[0]) }); }
         case "push_clave": return { success: true, clave: null };
+        // (0.8.13) lo bajado con el Convertidor (en el servidor de verdad sale de su lista en /api/datos)
+        case "candidatos": { if (b.negocio !== "reachit-telepizzajaen") return { success: true, candidatos: [] };
+          d.candidatos = d.candidatos || [
+            { id: "cand1aaaaaaa", red: "instagram", cuenta: "telepizza_es", enlace: "https://www.instagram.com/reel/DgdHvk1hEKF/", texto: "¿Sabes que ahora puedes ganar premios, descuentazos y hasta pizzas gratis? 🍕\n\nPide en la app y participa.\n#telepizza #premios", publicado: "08/12/2026", bajado: "2026-12-12T10:00:00Z", tipo: "video", fotos: 0, mb: 16, por: "Ordenador (RandomStudio)" },
+            { id: "cand2bbbbbbb", red: "instagram", cuenta: "telepizza.orihuela", enlace: "https://www.instagram.com/p/DLFFinlNe4f/", texto: "🥳 Es Jueves de Family Days 🥳 Un día para gozártelo con tus T", publicado: null, bajado: "2026-12-11T10:00:00Z", tipo: "foto", fotos: 1, mb: 0.3, por: "Portátil" }];
+          guardar(d); return { success: true, candidatos: d.candidatos.map(c => { const v = d.videos.find(x => x.convertido === c.id); return { ...c, video: v ? { id: v.id, fecha_subida: v.fecha_subida, fase: v.fase } : null }; }) }; }
+        case "candidato_borrar": { if (!admin) throw fallo("Esto solo lo puede hacer un administrador", 403);
+          d.candidatos = (d.candidatos || []).filter(c => c.id !== b.id); const q = d.videos.filter(v => v.convertido === b.id && v.fase !== "publicado").map(v => v.id);
+          d.videos = d.videos.filter(v => !q.includes(v.id)); return fin({ quitados: q }); }
         case "video_borrar": d.videos = d.videos.filter(x => x.id !== b.id); return fin();
         case "plan_quitar": { const ids = new Set(b.ids || []), borrados = [], sinDia = [];
           d.videos = d.videos.filter(v => { if (!ids.has(v.id)) return true; if (v.fase === "idea") { borrados.push(v.id); return false; } v.fecha_subida = null; sinDia.push(v.id); return true; });
