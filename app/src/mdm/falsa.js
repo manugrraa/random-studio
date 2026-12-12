@@ -115,7 +115,10 @@ export function instalar() {
           if (!x) { x = { id: "p" + Math.random().toString(36).slice(2, 9), historial: [{ fecha: ahora, quien: yo.id, a: b.estado || "sin_contactar", nota: b.nota_cambio || null }], creado: ahora, creado_por: yo.id, fuente: b.osm ? "osm" : "manual", osm: b.osm || null, estado: "sin_contactar" }; d.prospectos.unshift(x); }
           else if (b.estado && b.estado !== x.estado) x.historial.push({ fecha: ahora, quien: yo.id, de: x.estado, a: b.estado, nota: b.nota_cambio || null });
           else if (b.nota_cambio) x.historial.push({ fecha: ahora, quien: yo.id, nota: b.nota_cambio });
-          for (const k of ["nombre", "tipo", "lat", "lon", "direccion", "ciudad", "telefono", "web", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
+          for (const k of ["nombre", "tipo", "lat", "lon", "ubic", "zona", "direccion", "ciudad", "telefono", "web", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
+          if ("lat" in b && !b.ubic) x.ubic = b.osm ? "osm" : "mapa";
+          if (x.lat == null && x.direccion) { x.lat = 37.78 + Math.random() * 0.01; x.lon = -3.79 + Math.random() * 0.01; x.ubic = "direccion"; }   // como si la encontrase
+          if (x.lat != null && !x.zona) x.zona = "Polígono de prueba";
           x.actualizado = ahora; return fin({ prospecto: x, prospectos: d.prospectos }); }
         case "prospecto_borrar": d.prospectos = (d.prospectos || []).filter(x => x.id !== b.id); return fin({ prospectos: d.prospectos });
         case "prospecto_cliente": { soloAdmin(); const x = d.prospectos.find(y => y.id === b.id); const id = "reachit-" + x.nombre.toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -190,6 +193,12 @@ export function instalar() {
           return fin({ grabacion: g, ...(videos ? { videos } : {}) }); }
         case "grabacion_borrar": d.grabaciones = (d.grabaciones || []).filter(x => x.id !== b.id); return fin();
         case "ics_enlace": return { success: true, clave: "falsa" + Math.random().toString(36).slice(2).padEnd(30, "0") };
+        case "enlace_maps": { const m = String(b.url || "").match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || String(b.url || "").match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+          if (!m) { if (/goo\.gl|google\./.test(String(b.url))) return fin({ lat: 37.7801, lon: -3.7855, nombre: "", zona: "Los Olivares", ciudad: "Jaén", direccion: "Calle de prueba 1" }); throw fallo("Eso no es un enlace de Google Maps"); }
+          const n = String(b.url).match(/\/maps\/place\/([^/@?]+)/); return fin({ lat: +m[1], lon: +m[2], nombre: n ? decodeURIComponent(n[1]).replace(/\+/g, " ") : "", zona: "Los Olivares", ciudad: "Jaén", direccion: "" }); }
+        case "prospectos_situar": { let hechos = 0; for (const x of d.prospectos || []) { if (x.lat == null && x.direccion) { x.lat = 37.78 + Math.random() * 0.01; x.lon = -3.79 + Math.random() * 0.01; x.ubic = "direccion"; hechos++; }
+            if (x.lat != null && !x.zona) { x.zona = x.ciudad === "Jaén" ? "Los Olivares" : "Centro"; hechos++; } }
+          return fin({ hechos, quedan: 0, sin_sitio: 0, prospectos: d.prospectos }); }
         case "osm_detalle": return fin({ detalle: { web: b.web || "https://www.ejemplo-concesionario.es", telefonos: ["+34 953 00 00 00"], correos: ["hola@ejemplo-concesionario.es"], whatsapp: "34600000000",
           horario: "Mo-Fr 09:00-14:00,16:30-20:00; Sa 10:00-13:30; Su off", redes: { instagram: "https://www.instagram.com/ejemplo/", facebook: "https://www.facebook.com/ejemplo", tiktok: "https://www.tiktok.com/@ejemplo" },
           descripcion: "Concesionario de vehículos de ocasión con garantía. Financiación a medida y tasación de tu coche en el momento.", imagen: "", marca: "", fuentes: ["OpenStreetMap", "su web"] } });

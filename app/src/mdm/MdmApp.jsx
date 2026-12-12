@@ -121,7 +121,7 @@ function SelectorVista({ datos, vista, setVista }) {
       background: vista === id ? AMARILLO_SUAVE : "transparent", color: vista === id ? AMARILLO : "var(--text)", fontWeight: vista === id ? 700 : 500 }}>
     {color !== undefined && <span style={{ width: 9, height: 9, borderRadius: "50%", background: color || "#71717A", flex: "none" }} />}{txt}</button>;
   return <div style={{ position: "relative" }}>
-    <button onClick={() => setAbierto(!abierto)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 11px", borderRadius: 999, border: "1px solid var(--border)", background: "rgba(255,255,255,.05)",
+    <button onClick={() => setAbierto(!abierto)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 12px", minHeight: 38, boxSizing: "border-box", borderRadius: 999, border: "1px solid var(--border)", background: "rgba(255,255,255,.05)",
       color: "var(--text)", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", maxWidth: 170 }}>
       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nombre}</span><Ic n="abajo" tam={14} /></button>
     {abierto && <>
