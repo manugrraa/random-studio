@@ -1,3 +1,10 @@
+/** (0.8.7) como el servidor: cada código postal es una zona y los dos primeros números, la ciudad */
+const PROV_FALSA = { "14": ["Córdoba", "Córdoba"], "23": ["Jaén", "Jaén"] };
+function zf(d) {
+  return (d.prospectos || []).map(x => { if (!x.cp) return { ...x, zona_osm: x.zona };
+    const pr = PROV_FALSA[x.cp.slice(0, 2)], pueblo = !!x.ciudad && !!pr && x.ciudad !== pr[1], puesto = (d.zonas || {})[x.cp];
+    return { ...x, zona_osm: x.zona, zona: puesto || (pueblo ? x.ciudad : x.zona) || "Zona " + x.cp, zona_puesta: !!puesto, pueblo, provincia: pr ? pr[0] : "Otras" }; });
+}
 /* MDM Studio: un servidor de MENTIRA para probar la interfaz sin cuenta (solo en `vite` dev, con ?mdmfalsa=1).
  * Imita /api/mdm con los datos en localStorage («rmdm_falsa»). Usuarios de prueba: Manu (Google, admin) y «dani» con
  * la contraseña «prueba» (solo existe aquí, en el navegador de pruebas). */
@@ -108,22 +115,25 @@ export function instalar() {
         case "usuario_desbloquear": { soloAdmin(); if (d.claves[b.id]) { d.claves[b.id].fallos = 0; d.claves[b.id].bloqueado_hasta = null; } return fin(); }
         case "usuario_cerrar_sesiones": soloAdmin(); return fin();
         case "usuario_borrar": { soloAdmin(); if (b.id === "dueno" || b.id === yo.id) throw fallo("Ese usuario no se puede borrar"); d.usuarios = d.usuarios.filter(x => x.id !== b.id); delete d.claves[b.id]; d.negocios.forEach(n => { n.ven = n.ven.filter(v => v !== b.id); }); return fin(); }
-        case "prospectos": return { success: true, prospectos: d.prospectos || [] };
+        case "prospectos": return { success: true, prospectos: zf(d) };
         case "prospecto_guardar": { d.prospectos = d.prospectos || []; const ahora = new Date().toISOString();
-          if (!b.id && b.osm) { const ya = d.prospectos.find(x => x.osm === b.osm); if (ya) return { success: true, prospecto: ya, ya: true, prospectos: d.prospectos }; }
+          if (!b.id && b.osm) { const ya = d.prospectos.find(x => x.osm === b.osm); if (ya) return { success: true, prospecto: ya, ya: true, prospectos: zf(d) }; }
           let x = b.id && d.prospectos.find(y => y.id === b.id);
           if (!x) { x = { id: "p" + Math.random().toString(36).slice(2, 9), historial: [{ fecha: ahora, quien: yo.id, a: b.estado || "sin_contactar", nota: b.nota_cambio || null }], creado: ahora, creado_por: yo.id, fuente: b.osm ? "osm" : "manual", osm: b.osm || null, estado: "sin_contactar" }; d.prospectos.unshift(x); }
           else if (b.estado && b.estado !== x.estado) x.historial.push({ fecha: ahora, quien: yo.id, de: x.estado, a: b.estado, nota: b.nota_cambio || null });
           else if (b.nota_cambio) x.historial.push({ fecha: ahora, quien: yo.id, nota: b.nota_cambio });
-          for (const k of ["nombre", "tipo", "lat", "lon", "ubic", "zona", "direccion", "ciudad", "telefono", "web", "instagram", "tiktok", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
+          for (const k of ["nombre", "tipo", "lat", "lon", "ubic", "zona", "cp", "direccion", "ciudad", "telefono", "web", "instagram", "tiktok", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
           if ("lat" in b && !b.ubic) x.ubic = b.osm ? "osm" : "mapa";
+          if ("direccion" in b && !("cp" in b)) { const c = String(b.direccion || "").match(/\b(\d{5})\b/); if (c) x.cp = c[1]; }
+          if (b.zona_nombre !== undefined && x.cp) { d.zonas = d.zonas || {}; if (String(b.zona_nombre).trim()) d.zonas[x.cp] = String(b.zona_nombre).trim(); else delete d.zonas[x.cp]; }
           if (x.lat == null && x.direccion) { x.lat = 37.78 + Math.random() * 0.01; x.lon = -3.79 + Math.random() * 0.01; x.ubic = "direccion"; }   // como si la encontrase
           if (x.lat != null && !x.zona) x.zona = "Polígono de prueba";
-          x.actualizado = ahora; return fin({ prospecto: x, prospectos: d.prospectos }); }
-        case "prospecto_borrar": d.prospectos = (d.prospectos || []).filter(x => x.id !== b.id); return fin({ prospectos: d.prospectos });
+          if (x.lat != null && !x.cp) x.cp = x.ciudad === "Córdoba" ? "14013" : "23009";
+          x.actualizado = ahora; return fin({ prospecto: x, prospectos: zf(d) }); }
+        case "prospecto_borrar": d.prospectos = (d.prospectos || []).filter(x => x.id !== b.id); return fin({ prospectos: zf(d) });
         case "prospecto_cliente": { soloAdmin(); const x = d.prospectos.find(y => y.id === b.id); const id = "reachit-" + x.nombre.toLowerCase().replace(/[^a-z0-9]+/g, "");
           d.negocios.push({ id, nombre: x.nombre, orden: d.negocios.length, nicho: b.nicho || null, contacto: x.contacto || "", telefono: x.telefono || "", direccion: x.direccion || "", ciudad: x.ciudad || "", color: null, dias_subida: b.dias_subida || [], notas: x.notas || "", ven: [] });
-          x.estado = "cerrado"; x.negocio_id = id; return fin({ id, negocios: negocios(), prospectos: d.prospectos }); }
+          x.estado = "cerrado"; x.negocio_id = id; return fin({ id, negocios: negocios(), prospectos: zf(d) }); }
         case "contenido": { d.ideas = d.ideas || []; d.videos = d.videos || []; const ns = new Set(negocios().map(n => n.nicho)), ids = new Set(negocios().map(n => n.id));
           return { success: true, ideas: admin ? d.ideas : d.ideas.filter(i => !i.nicho || ns.has(i.nicho)), videos: d.videos.filter(v => ids.has(v.negocio)), hoy: hoyF() }; }
         case "idea_guardar": { const ahora = new Date().toISOString(); let i = b.id && d.ideas.find(x => x.id === b.id);
@@ -193,12 +203,14 @@ export function instalar() {
           return fin({ grabacion: g, ...(videos ? { videos } : {}) }); }
         case "grabacion_borrar": d.grabaciones = (d.grabaciones || []).filter(x => x.id !== b.id); return fin();
         case "ics_enlace": return { success: true, clave: "falsa" + Math.random().toString(36).slice(2).padEnd(30, "0") };
+        case "zona_nombre": { d.zonas = d.zonas || {}; if (String(b.nombre || "").trim()) d.zonas[b.cp] = String(b.nombre).trim(); else delete d.zonas[b.cp]; return fin({ prospectos: zf(d) }); }
         case "enlace_maps": { const m = String(b.url || "").match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || String(b.url || "").match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
           if (!m) { if (/goo\.gl|google\./.test(String(b.url))) return fin({ lat: 37.7801, lon: -3.7855, nombre: "", zona: "Los Olivares", ciudad: "Jaén", direccion: "Calle de prueba 1" }); throw fallo("Eso no es un enlace de Google Maps"); }
           const n = String(b.url).match(/\/maps\/place\/([^/@?]+)/); return fin({ lat: +m[1], lon: +m[2], nombre: n ? decodeURIComponent(n[1]).replace(/\+/g, " ") : "", zona: "Los Olivares", ciudad: "Jaén", direccion: "" }); }
         case "prospectos_situar": { let hechos = 0; for (const x of d.prospectos || []) { if (x.lat == null && x.direccion) { x.lat = 37.78 + Math.random() * 0.01; x.lon = -3.79 + Math.random() * 0.01; x.ubic = "direccion"; hechos++; }
-            if (x.lat != null && !x.zona) { x.zona = x.ciudad === "Jaén" ? "Los Olivares" : "Centro"; hechos++; } }
-          return fin({ hechos, quedan: 0, sin_sitio: 0, prospectos: d.prospectos }); }
+            if (x.lat != null && !x.zona) { x.zona = x.ciudad === "Jaén" ? "Los Olivares" : "Centro"; hechos++; }
+            if (x.lat != null && !x.cp) { x.cp = (String(x.direccion || "").match(/\b(\d{5})\b/) || [])[1] || (x.ciudad === "Córdoba" ? "14013" : x.ciudad === "Jaén" ? "23009" : "23740"); if (x.cp === "14013") x.zona = "Polígono Industrial Torrecillas"; hechos++; } }
+          return fin({ hechos, quedan: 0, sin_sitio: 0, prospectos: zf(d) }); }
         case "osm_detalle": return fin({ detalle: { web: b.web || "https://www.ejemplo-concesionario.es", telefonos: ["+34 953 00 00 00"], correos: ["hola@ejemplo-concesionario.es"], whatsapp: "34600000000",
           horario: "Mo-Fr 09:00-14:00,16:30-20:00; Sa 10:00-13:30; Su off", redes: { instagram: "https://www.instagram.com/ejemplo/", facebook: "https://www.facebook.com/ejemplo", tiktok: "https://www.tiktok.com/@ejemplo" },
           descripcion: "Concesionario de vehículos de ocasión con garantía. Financiación a medida y tasación de tu coche en el momento.", imagen: "", marca: "", fuentes: ["OpenStreetMap", "su web"] } });
