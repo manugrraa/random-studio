@@ -8,10 +8,10 @@
  * 0.2-0.7 (10-12): captación con mapa, ideas y vídeos, calendario de grabaciones, unión con RandomStudio, ideas de Claude,
  * reportes y tareas (trabajo.jsx). El plan y lo que falta: manuales/mdmstudio.md. */
 import React from "react";
-import { api } from "./api";
+import { activarPush, api, esIphone, enPantallaInicio, estadoPush, quitarPush } from "./api";
 import { useArrastre, CSS_ARRASTRE } from "../arrastre";
 import { Captacion, CiudadBuscador, EstadoChip, urlRed, useProspectos, vencido } from "./captacion";
-import { FASES, FichaVideo, Ideas, Videos, faseDe, fechaCorta, negociosDeVista, tarde, useContenido, sumar } from "./contenido";
+import { FASES, FichaVideo, Ideas, PreguntaPublicar, Videos, faseDe, fechaCorta, negociosDeVista, porConfirmar, tarde, useContenido, sumar } from "./contenido";
 import { Calendario, EnlaceCalendario, grabacionesDeVista, useGrabaciones, ESTADOS_GRAB } from "./calendario";
 import { HISTORIAL, VERSION_MDM } from "./version";
 import { Reportes, Tareas, TareasInicio, useReportes, useTareas } from "./trabajo";
@@ -53,6 +53,34 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
   const actual = sec === "mas" && !pc ? "mas" : secciones.some(s => s.id === sec) ? sec : "inicio";
   const vistaOk = vista === "general" || vista === "mio" || datos.negocios.some(n => n.id === vista) ? vista : "general";
   const cont = useContenido(), grab = useGrabaciones(), tareas = useTareas(), reportes = useReportes();
+  // (0.8.12) al tocar «¿Has publicado?» en el móvil: mdm.html?publicar=<id>&r=si|no (con «Sí» o «No» se responde solo; si se
+  // toca el aviso en sí, se abre la pregunta)
+  const [preguntar, setPreguntar] = useState(null);
+  useEffect(() => {
+    const leerUrl = async (url) => {
+      const q = new URL(url, location.href).searchParams, id = q.get("publicar"), r = q.get("r");
+      if (!id) return;
+      if (new URL(url, location.href).href === location.href) { const l = new URL(location.href); l.searchParams.delete("publicar"); l.searchParams.delete("r"); history.replaceState(null, "", l.pathname + l.search + l.hash); }
+      if (r === "si" || r === "no") {
+        try { const x = await api("publicacion_responder", { id, si: r === "si" }); x.videos.forEach(v => cont.ponVideo(v));
+          const v = x.videos.find(y => y.id === id) || {};
+          aviso(r === "si" ? "Apuntado como publicado" : "Pasa al " + fechaCorta(v.fecha_subida) + (x.videos.length > 1 ? "; " + (x.videos.length - 1) + " más se corre" + (x.videos.length > 2 ? "n" : "") + " un día" : "")); }
+        catch (e) { aviso(e.message); }
+      } else setPreguntar(id);
+    };
+    leerUrl(location.href);
+    const m = (e) => { if (e.data && e.data.aviso) leerUrl(e.data.aviso); };
+    if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", m);
+    return () => { if (navigator.serviceWorker) navigator.serviceWorker.removeEventListener("message", m); };
+  }, []);   // eslint-disable-line
+  const vPreg = preguntar && (cont.videos || []).find(v => v.id === preguntar);
+  const ventanaPreg = vPreg && <Ventana titulo={"¿Has publicado " + (vPreg.tipo === "foto" ? "la foto" : "el vídeo") + "?"} onCerrar={() => setPreguntar(null)} ancho={440}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ fontSize: 14.5, lineHeight: 1.45 }}><b>{vPreg.titulo}</b><div style={{ color: "var(--text-3)", fontSize: 13, marginTop: 3 }}>
+        {(datos.negocios.find(n => n.id === vPreg.negocio) || {}).nombre} · {vPreg.fecha_subida ? fechaCorta(vPreg.fecha_subida) : "sin día"}{vPreg.fase === "publicado" ? " · ya está publicado" : ""}</div></div>
+      {vPreg.fase !== "publicado" && <PreguntaPublicar v={vPreg} cont={cont} aviso={aviso} grande onHecho={() => setPreguntar(null)} />}
+      <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Si no se publicó, pasa al siguiente día de subida de ese negocio y lo que ya estaba programado detrás se corre un día.</div>
+    </div></Ventana>;
   const p = { datos, setDatos, recargar, yo, admin, aviso, vista: vistaOk, setSec, pc, cont, grab, tareas, reportes };
   const cuerpo = actual === "calendario" ? <Calendario {...p} /> : actual === "tareas" ? <Tareas {...p} /> : actual === "reportes" ? <Reportes {...p} /> : actual === "videos" ? <Videos {...p} /> : actual === "ideas" ? <Ideas {...p} /> : actual === "captacion" ? <Captacion {...p} /> : actual === "negocios" ? <Negocios {...p} />
     : actual === "equipo" ? <Equipo {...p} /> : actual === "ajustes" ? <Ajustes {...p} onSalir={onSalir} /> : actual === "mas" ? <Mas secciones={secciones.filter(s => s.mas)} setSec={setSec} /> : <Inicio {...p} />;
@@ -81,7 +109,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
         {cuerpo}
       </div>
     </main>
-    {pieToast}
+    {ventanaPreg}{pieToast}
   </div>;
 
   return <div style={{ minHeight: "100dvh", background: "var(--bg, #09090B)", color: "var(--text)", fontFamily: "Inter, system-ui, sans-serif" }}>
@@ -91,6 +119,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
       <LogoMarca tam={30} /><Logo tam={16} /><div style={{ flex: 1 }} />{selector}
     </header>
     <main style={{ padding: "14px 14px calc(96px + env(safe-area-inset-bottom, 0px))" }}>{cuerpo}</main>
+    {ventanaPreg}
     <nav style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "rgba(12,12,14,.96)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)",
       borderTop: "1px solid var(--border)", display: "flex", padding: "6px 6px calc(6px + env(safe-area-inset-bottom, 0px))" }}>
       {barra.map(s => { const on = s.id === actual || (s.id === "mas" && enMas);
@@ -142,7 +171,9 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
   const idsNeg = new Set(negocios.map(n => n.id));
   const videos = (cont.videos || []).filter(v => idsNeg.has(v.negocio));
   const hoyI = cont.hoy;
-  const vanTarde = videos.filter(v => tarde(v, hoyI)).sort((a, b) => a.fecha_subida.localeCompare(b.fecha_subida));
+  // (0.8.12) lo que ya tocaba publicar y nadie ha confirmado: se pregunta aquí también (por si el aviso no llegó)
+  const sinConfirmar = videos.filter(v => porConfirmar(v, hoyI, datos.negocios.find(n => n.id === v.negocio))).sort((a, b) => a.fecha_subida.localeCompare(b.fecha_subida));
+  const vanTarde = videos.filter(v => tarde(v, hoyI) && !sinConfirmar.includes(v)).sort((a, b) => a.fecha_subida.localeCompare(b.fecha_subida));
   const huecosLibres = [];
   for (let k = 0; k < 7; k++) { const f = sumar(hoyI, k), dia = new Date(f + "T12:00:00").getDay();
     for (const n of negocios) if ((n.dias_subida || []).includes(dia) && !videos.some(v => v.negocio === n.id && v.fecha_subida === f)) huecosLibres.push({ n, f }); }
@@ -218,6 +249,17 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
         {FASES.map(f => <span key={f.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 7, height: 7, borderRadius: "50%", background: f.c }} />{f.n}</span>)}</div>}
       <div style={{ marginTop: 10 }}><button onClick={() => setSec("videos")} style={ENLACE_TXT}>Ver el plan de vídeos</button></div>
     </Tarjeta>
+    {sinConfirmar.length > 0 && <Tarjeta style={{ borderColor: "rgba(250,204,21,.45)" }}>
+      <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 4 }}>¿Se ha publicado?</div>
+      <div style={{ fontSize: 12.5, color: "var(--text-3)", marginBottom: 10, lineHeight: 1.45 }}>Si no, pasa al siguiente día de subida y lo programado detrás se corre un día.</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {sinConfirmar.slice(0, 6).map(v => { const n = datos.negocios.find(x => x.id === v.negocio);
+          return <div key={v.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: "10px 11px", borderRadius: 11, border: "1px solid var(--border)", background: "rgba(255,255,255,.025)" }}>
+            <button onClick={() => setAbierto(v.id)} style={{ textAlign: "left", background: "none", border: "none", padding: 0, color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{v.tipo === "foto" ? "Foto · " : ""}{v.titulo}</div>
+              <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>{n ? n.nombre + " · " : ""}{v.fecha_subida === hoyI ? "hoy" : fechaCorta(v.fecha_subida)}{v.pospuesto ? " · pospuesto " + (v.pospuesto === 1 ? "1 vez" : v.pospuesto + " veces") : ""} · {faseDe(v.fase).n.toLowerCase()}</div></button>
+            <PreguntaPublicar v={v} cont={cont} aviso={aviso} /></div>; })}
+      </div></Tarjeta>}
     {vanTarde.length > 0 && <Tarjeta style={{ borderColor: "rgba(248,113,113,.4)" }}>
       <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 10, color: ROJO }}>Van tarde</div>
       <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
@@ -294,6 +336,23 @@ function Negocios({ datos, setDatos, admin, aviso, vista }) {
     {nuevo && <NuevoNegocio datos={datos} setDatos={setDatos} aviso={aviso} onCerrar={() => setNuevo(false)} onCreado={(id) => { setNuevo(false); setAbierto(id); }} />}
   </div>;
 }
+/** (0.8.12) Él: «en cada negocio se tiene que poder rellenar individualmente… Telepizza lo voy a rellenar yo… los martes
+ * locos y los jueves familiares». A mano o con las ideas del carrete; un tema opcional por día; la hora de publicar (a esa
+ * hora llega «¿Has publicado?»). */
+function PlanNegocio({ f, pon }) {
+  const dias = DIAS.filter(d => f.dias_subida.includes(d.d));
+  return <>
+    <Grupo etiqueta="Cómo se llena su plan" ayuda={f.plan_modo === "manual" ? "«Rellenar huecos» no lo toca: cada día lo pones tú (o lo rellenas con ideas eligiendo solo este negocio)." : "«Rellenar huecos» pone una idea del carrete en cada día libre."}>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {[["auto", "Con ideas del carrete"], ["manual", "A mano"]].map(([id, n]) => { const on = f.plan_modo === id;
+          return <button key={id} type="button" onClick={() => pon("plan_modo", id)} style={{ minHeight: 38, padding: "7px 14px", borderRadius: 999, fontSize: 13.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+            background: on ? AMARILLO_SUAVE : "transparent", color: on ? AMARILLO : "var(--text-2)", border: "1px solid " + (on ? AMARILLO : "var(--border)") }}>{n}</button>; })}</div></Grupo>
+    {dias.length > 0 && <Grupo etiqueta="Tema de cada día (opcional)" ayuda="Si un día tiene tema y no se publica, pasa al siguiente día con ese mismo tema.">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
+        {dias.map(d => <Campo key={d.d} etiqueta={d.n}><Entrada value={(f.temas || {})[d.d] || ""} onChange={e => pon("temas", { ...(f.temas || {}), [d.d]: e.target.value })} placeholder={d.d === 2 ? "Martes locos" : "Sin tema"} /></Campo>)}</div></Grupo>}
+    <Campo etiqueta="Hora de publicar" ayuda="A esa hora te llega «¿Has publicado?» (si tienes los avisos activados). Cada publicación puede llevar la suya."><Entrada type="time" value={f.hora_publicar} onChange={e => pon("hora_publicar", e.target.value)} style={{ maxWidth: 160 }} /></Campo>
+  </>;
+}
 /** (0.8.11) Él: «permitir añadir varias direcciones: el Telepizza Jaén son 2 telepizzas». La primera es la principal. */
 function Direcciones({ lista, onCambio }) {
   const cambia = (i, k, v) => onCambio(l => l.map((d, j) => j === i ? { ...d, [k]: v } : d));
@@ -333,7 +392,8 @@ function NuevoNegocio({ datos, setDatos, aviso, onCerrar, onCreado }) {
 }
 function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
   const [f, setF] = useState(() => ({ nombre: neg.nombre, nicho: neg.nicho || "", color: neg.color || "", dias_subida: neg.dias_subida || [], contacto: neg.contacto, telefono: neg.telefono,
-    direcciones: (direccionesNeg(neg).length ? direccionesNeg(neg) : [{ nombre: "", direccion: "", ciudad: "" }]).map(d => ({ ...d })), web: neg.web || "", instagram: neg.instagram || "", tiktok: neg.tiktok || "", notas: neg.notas, ven: neg.ven || [] }));
+    direcciones: (direccionesNeg(neg).length ? direccionesNeg(neg) : [{ nombre: "", direccion: "", ciudad: "" }]).map(d => ({ ...d })), web: neg.web || "", instagram: neg.instagram || "", tiktok: neg.tiktok || "", notas: neg.notas, ven: neg.ven || [],
+    plan_modo: neg.plan_modo === "manual" ? "manual" : "auto", temas: { ...(neg.temas || {}) }, hora_publicar: neg.hora_publicar || "13:00" }));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const borr = useBorradorDe("rmdm_borrador_ficha_negocio_" + neg.id, f, setF);   // (0.8.10)
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
@@ -360,6 +420,7 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Fila t="Nicho">{(datos.nichos.find(x => x.id === neg.nicho) || {}).nombre || "Sin nicho"}</Fila>
       <Fila t="Días de subida"><Dias dias={neg.dias_subida} /></Fila>
+      {DIAS.filter(d => (neg.dias_subida || []).includes(d.d) && (neg.temas || {})[d.d]).map(d => <Fila key={d.d} t={d.n}>{neg.temas[d.d]}</Fila>)}
       {neg.contacto && <Fila t="Contacto">{neg.contacto}{neg.telefono ? " · " + neg.telefono : ""}</Fila>}
       {direccionesNeg(neg).map((d, i, ds) => <Fila key={i} t={ds.length > 1 ? (d.nombre || "Local " + (i + 1)) : "Dirección"}>{textoDir(d)}</Fila>)}
       {atajos}
@@ -374,6 +435,7 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
         <option value="">Sin nicho</option>{datos.nichos.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</Selector></Campo>
       <Grupo etiqueta="Días de subida" ayuda={f.dias_subida.length ? f.dias_subida.length + " vídeos a la semana: " + DIAS.filter(x => f.dias_subida.includes(x.d)).map(x => x.n.toLowerCase()).join(", ") : "Toca los días en que se sube un vídeo."}>
         <Dias dias={f.dias_subida} onCambio={v => pon("dias_subida", v)} tam={36} /></Grupo>
+      <PlanNegocio f={f} pon={pon} />
       <Grupo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 36, height: 36, borderRadius: "50%", background: c, cursor: "pointer",
           border: f.color === c ? "3px solid #fff" : "2px solid transparent", boxShadow: f.color === c ? "0 0 0 2px " + c : "none" }} />)}</div></Grupo>
@@ -602,6 +664,23 @@ function Bloque({ t, children }) {
 }
 
 /* ---------------------------------------------------------------- Ajustes */
+/** (0.8.12) Los avisos en el móvil: «¿Has publicado?» a la hora de cada publicación, con «Sí» o «No: pasarlo». */
+function AvisosMovil({ aviso }) {
+  const [est, setEst] = useState(null), [ocupado, setOcupado] = useState(false);
+  const mirar = () => estadoPush().then(setEst).catch(() => setEst({ posible: false }));
+  useEffect(() => { mirar(); }, []);
+  const hacer = async (fn, ok) => { setOcupado(true); try { await fn(); if (ok) aviso(ok); } catch (e) { aviso(e.message); } await mirar(); setOcupado(false); };
+  return <Tarjeta>
+    <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 6 }}>Avisos en el móvil</div>
+    <div style={{ fontSize: 13, color: "var(--text-2)", marginBottom: 10, lineHeight: 1.45 }}>A la hora de cada publicación te pregunta «¿Has publicado?». Con «Sí» queda como publicado; con «No» pasa al siguiente día de subida y lo de detrás se corre un día.</div>
+    {!est ? null : !est.posible ? <div style={{ fontSize: 13, color: "var(--text-3)" }}>{esIphone() && !enPantallaInicio() ? "En iPhone: Compartir › Añadir a pantalla de inicio, y abre MDM Studio desde ahí para activarlos." : "Este navegador no admite avisos. Ábrelo en el móvil, desde la web."}</div>
+      : est.activos ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <span style={{ fontSize: 13.5, color: VERDE, fontWeight: 700 }}>Activados en este móvil</span>
+        <Boton peque disabled={ocupado} onClick={() => hacer(() => api("push_probar"), "Aviso de prueba mandado")}>Probar</Boton>
+        <Boton peque tipo="nada" disabled={ocupado} onClick={() => hacer(quitarPush, "Avisos quitados en este móvil")}>Quitar</Boton></div>
+      : <Boton peque tipo="amarillo" icono="aviso" disabled={ocupado} onClick={() => hacer(activarPush, "Avisos activados")}>{est.permiso === "denied" ? "Permiso denegado: dalo en los ajustes" : "Activar los avisos"}</Boton>}
+  </Tarjeta>;
+}
 function Ajustes({ yo, admin, aviso, recargar, onSalir }) {
   const [cambiar, setCambiar] = useState(false), [actual, setActual] = useState(""), [nueva, setNueva] = useState(""), [otra, setOtra] = useState("");
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [historial, setHistorial] = useState(false);
@@ -636,6 +715,7 @@ function Ajustes({ yo, admin, aviso, recargar, onSalir }) {
             <Boton peque tipo="nada" onClick={() => { setCambiar(false); setError(""); }}>Cancelar</Boton></div>
         </div>}
     </Tarjeta>
+    <AvisosMovil aviso={aviso} />
     <Tarjeta>
       <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 6 }}>Mis grabaciones en el calendario del móvil</div>
       <EnlaceCalendario aviso={aviso} />
