@@ -15,7 +15,7 @@ import { FASES, FichaVideo, Ideas, Videos, faseDe, fechaCorta, negociosDeVista, 
 import { Calendario, EnlaceCalendario, grabacionesDeVista, useGrabaciones, ESTADOS_GRAB } from "./calendario";
 import { HISTORIAL, VERSION_MDM } from "./version";
 import { Reportes, Tareas, TareasInicio, useReportes, useTareas } from "./trabajo";
-import { useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
+import { useBorradorDe, Recuperado, useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
   Selector, Tarjeta, Titulo, VERDE, Ventana, avisoClave, hace, Grupo } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
@@ -295,16 +295,19 @@ function Negocios({ datos, setDatos, admin, aviso, vista }) {
   </div>;
 }
 function NuevoNegocio({ datos, setDatos, aviso, onCerrar, onCreado }) {
-  const [nombre, setNombre] = useState(""), [nicho, setNicho] = useState(datos.nichos[0] ? datos.nichos[0].id : ""), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const [fn, setFn] = useState(() => ({ nombre: "", nicho: datos.nichos[0] ? datos.nichos[0].id : "" })), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const { nombre, nicho } = fn, setNombre = (v) => setFn(x => ({ ...x, nombre: v })), setNicho = (v) => setFn(x => ({ ...x, nicho: v }));
+  const borr = useBorradorDe("rmdm_borrador_negocio_nuevo", fn, setFn);   // (0.8.10)
   const crear = async () => {
     setOcupado(true); setError("");
-    try { const r = await api("negocio_crear", { nombre, nicho }); setDatos({ ...datos, negocios: r.negocios }); aviso("Negocio creado: también sale en Brutos del Studio"); onCreado(r.id); }
+    try { const r = await api("negocio_crear", { nombre, nicho }); borr.limpiar(); setDatos({ ...datos, negocios: r.negocios }); aviso("Negocio creado: también sale en Brutos del Studio"); onCreado(r.id); }
     catch (e) { setError(e.message); }
     setOcupado(false);
   };
   return <Ventana titulo="Negocio nuevo" onCerrar={onCerrar} ancho={440}
     pie={<Boton tipo="amarillo" onClick={crear} disabled={ocupado || nombre.trim().length < 2} style={{ width: "100%" }}>{ocupado ? "Creando…" : "Crear negocio"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Recuperado borr={borr} />
       <Campo etiqueta="Nombre"><Entrada value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Trasierra Motor" autoFocus /></Campo>
       <Campo etiqueta="Nicho"><Selector value={nicho} onChange={e => setNicho(e.target.value)}><option value="">Sin nicho</option>{datos.nichos.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</Selector></Campo>
       <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.5 }}>Se crea como negocio de MDM en RandomStudio (sale en Brutos). Después le pones los días de subida, el contacto y quién lo ve.</div>
@@ -316,13 +319,14 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
   const [f, setF] = useState(() => ({ nombre: neg.nombre, nicho: neg.nicho || "", color: neg.color || "", dias_subida: neg.dias_subida || [], contacto: neg.contacto, telefono: neg.telefono,
     direccion: neg.direccion, ciudad: neg.ciudad, notas: neg.notas, ven: neg.ven || [] }));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const borr = useBorradorDe("rmdm_borrador_ficha_negocio_" + neg.id, f, setF);   // (0.8.10)
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
   const miembros = datos.equipo.filter(u => u.id !== "dueno" && u.rol !== "admin");
   const tel = String(f.telefono || "").replace(/[^\d+]/g, ""), wa = tel ? (tel.startsWith("+") ? tel.slice(1) : tel.length === 9 ? "34" + tel : tel) : "";
   const maps = f.direccion || f.ciudad ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([neg.nombre, f.direccion, f.ciudad].filter(Boolean).join(", ")) : null;
   const guardar = async () => {
     setOcupado(true); setError("");
-    try { const r = await api("negocio_guardar", { id: neg.id, ...f, nicho: f.nicho || null, color: f.color || null }); setDatos({ ...datos, negocios: r.negocios }); aviso("Guardado"); onCerrar(); }
+    try { const r = await api("negocio_guardar", { id: neg.id, ...f, nicho: f.nicho || null, color: f.color || null }); borr.limpiar(); setDatos({ ...datos, negocios: r.negocios }); aviso("Guardado"); onCerrar(); }
     catch (e) { setError(e.message); }
     setOcupado(false);
   };
@@ -342,6 +346,7 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
   return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={520}
     pie={<Boton tipo="amarillo" onClick={guardar} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
+      <Recuperado borr={borr} />
       <Campo etiqueta="Nombre"><Entrada value={f.nombre} onChange={e => pon("nombre", e.target.value)} /></Campo>
       <Campo etiqueta="Nicho" ayuda="Los negocios del mismo nicho comparten el carrete de ideas."><Selector value={f.nicho} onChange={e => pon("nicho", e.target.value)}>
         <option value="">Sin nicho</option>{datos.nichos.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</Selector></Campo>
@@ -458,11 +463,13 @@ const sinAcentos = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "
 function NuevoUsuario({ datos, setDatos, aviso, onCerrar, onCreado }) {
   const [f, setF] = useState({ nombre: "", usuario: "", clave: "", rol: "miembro", color: COLORES[1], email: "", ven: [] });
   const [tocado, setTocado] = useState(false), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const borr = useBorradorDe("rmdm_borrador_usuario_nuevo", f, setF, { excluir: ["clave"], alRecuperar: (d) => { if (d.usuario) setTocado(true); } });   // (0.8.10) la contraseña nunca se guarda
   const pon = (k, v) => setF(x => ({ ...x, [k]: v, ...(k === "nombre" && !tocado ? { usuario: sinAcentos(v.split(" ")[0]) } : {}) }));
   const crear = async () => {
     setOcupado(true); setError("");
     try {
       const r = await api("usuario_crear", { nombre: f.nombre, usuario: f.usuario, clave: f.clave, rol: f.rol, color: f.color, email: f.email });
+      borr.limpiar();
       // (0.8.3) el usuario ya existe: si luego falla darle algún negocio, se avisa pero la ventana se cierra igual
       // (antes se quedaba abierta y al reintentar salía «Ese usuario ya existe»)
       let negocios = datos.negocios, fallo = null;
@@ -476,6 +483,7 @@ function NuevoUsuario({ datos, setDatos, aviso, onCerrar, onCreado }) {
   return <Ventana titulo="Usuario nuevo" onCerrar={onCerrar} ancho={480}
     pie={<Boton tipo="amarillo" onClick={crear} disabled={ocupado || f.nombre.trim().length < 2 || f.usuario.length < 3 || f.clave.length < 4} style={{ width: "100%" }}>{ocupado ? "Creando…" : "Crear usuario"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Recuperado borr={borr} />
       <Campo etiqueta="Nombre"><Entrada value={f.nombre} onChange={e => pon("nombre", e.target.value)} placeholder="Dani" autoFocus /></Campo>
       <Campo etiqueta="Usuario para entrar" ayuda="Sin acentos ni espacios. Al entrar da igual mayúsculas o minúsculas.">
         <Entrada value={f.usuario} onChange={e => { setTocado(true); pon("usuario", sinAcentos(e.target.value)); }} autoCapitalize="none" autoCorrect="off" /></Campo>

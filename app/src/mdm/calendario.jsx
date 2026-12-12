@@ -9,7 +9,7 @@ import React from "react";
 import { api } from "./api";
 import { YT_BACKEND } from "../datos";
 import { FASES, faseDe, fechaCorta, fechaLarga, iso, deIso, sumar, lunes } from "./contenido";
-import { veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { useBorradorDe, Recuperado, veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useCallback } = React;
 
 export const ESTADOS_GRAB = [
@@ -131,6 +131,7 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
     lugar: g.lugar || "", videos: (g.videos || []).filter(id => !cont || !cont.videos || cont.videos.some(v => v.id === id)), material: g.material || [], notas: g.notas || "" }));
   const [otro, setOtro] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const borr = useBorradorDe("rmdm_borrador_grab_" + (nueva ? "nueva" : g.id), f, setF);   // (0.8.10)
   const n = datos.negocios.find(x => x.id === f.negocio);
   // (0.8.3) al cambiar de negocio, la dirección cambia con él si seguía siendo la del anterior (antes se quedaba la del primero)
   const dirDe = (x) => x ? [x.direccion, x.ciudad].filter(Boolean).join(", ") : "";
@@ -154,7 +155,7 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
       if (fin && fin <= inicio) throw new Error("La hora de fin tiene que ser después de la de inicio");
       const r = await api("grabacion_guardar", { ...(nueva ? {} : { id: g.id }), negocio: f.negocio, inicio: inicio.toISOString(), fin: fin ? fin.toISOString() : null,
         quien: f.quien, estado: f.estado, lugar: f.lugar, videos: f.videos, material: f.material, notas: f.notas });
-      grab.pon(r.grabacion); aviso(nueva ? "Grabación apuntada" : "Guardada");
+      borr.limpiar(); grab.pon(r.grabacion); aviso(nueva ? "Grabación apuntada" : "Guardada");
       if (nueva) onCreada(r.grabacion.id); else onCerrar();
     } catch (e) { setError(e.message); }
     setOcupado(false);
@@ -166,6 +167,7 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
       {!nueva && (g.videos || []).length > 0 && <Boton icono="lista" onClick={onHoja}>Hoja de rodaje</Boton>}
       <Boton tipo="amarillo" disabled={ocupado || !f.negocio} onClick={guardar} style={{ flex: 1 }}>{ocupado ? "Guardando…" : nueva ? "Apuntar" : "Guardar"}</Boton></div>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Recuperado borr={borr} />
       <Campo etiqueta="Negocio"><Selector value={f.negocio} onChange={e => { pon("negocio", e.target.value); pon("videos", []); }}>{datos.negocios.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</Selector></Campo>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8 }}>
         <div style={{ gridColumn: "1 / -1" }}><Campo etiqueta="Día"><Entrada type="date" value={f.fecha} onChange={e => pon("fecha", e.target.value)} /></Campo></div>

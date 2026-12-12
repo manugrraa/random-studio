@@ -9,7 +9,7 @@
  *  - «Revisado» lo marca solo Manu (el servidor lo rechaza a los demás). */
 import React from "react";
 import { api } from "./api";
-import { useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { useBorradorDe, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
 export const FASES = [
@@ -363,11 +363,12 @@ function ListaFases({ actual, admin, ocupado, onFase }) {
 export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
   const [f, setF] = useState(() => ({ titulo: v.titulo, fecha_subida: v.fecha_subida || "", enlace: v.enlace || "", notas: v.notas || "" }));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [cambiarIdea, setCambiarIdea] = useState(null);
+  const borr = useBorradorDe("rmdm_borrador_video_" + v.id, f, setF);   // (0.8.10)
   const neg = datos.negocios.find(n => n.id === v.negocio), idea = v.idea && (cont.ideas || []).find(i => i.id === v.idea);
   const quien = (id) => id === "studio" ? "RandomStudio" : (datos.equipo.find(u => u.id === id) || {}).nombre || "Alguien";
   const guardar = async (extra, cerrar = true) => {
     setOcupado(true); setError("");
-    try { const r = await api("video_guardar", { id: v.id, ...extra }); cont.ponVideo(r.video); if (cerrar) { aviso("Guardado"); onCerrar(); } return r.video; }
+    try { const r = await api("video_guardar", { id: v.id, ...extra }); cont.ponVideo(r.video); if (cerrar) { borr.limpiar(); aviso("Guardado"); onCerrar(); } return r.video; }
     catch (e) { setError(e.message); }
     finally { setOcupado(false); }
   };
@@ -380,6 +381,7 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
   return <Ventana titulo={v.titulo} onCerrar={onCerrar} ancho={560}
     pie={<Boton tipo="amarillo" disabled={ocupado} onClick={() => guardar({ titulo: f.titulo, fecha_subida: f.fecha_subida || null, enlace: f.enlace, notas: f.notas })} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Recuperado borr={borr} />
       <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-2)" }}>
         <span style={{ width: 9, height: 9, borderRadius: "50%", background: (neg && neg.color) || "#A1A1AA" }} />{neg ? neg.nombre : "Negocio"}
         {v.fecha_subida && <span>· {fechaLarga(v.fecha_subida)}</span>}{tarde(v, cont.hoy) && <span style={{ color: ROJO, fontWeight: 700 }}>· va tarde</span>}</div>
@@ -513,11 +515,12 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
     a_camara: !!idea.a_camara, referencia: idea.referencia || "", etiquetas: (idea.etiquetas || []).join(", "), notas: idea.notas || "", estado: idea.estado || "aprobada" }));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const borr = useBorradorDe("rmdm_borrador_idea_" + (nueva ? "nueva" : idea.id), f, setF);   // (0.8.10)
   const us = nueva ? [] : (cont.videos || []).filter(v => v.idea === idea.id);
   const guardar = async () => {
     setOcupado(true); setError("");
     try { const r = await api("idea_guardar", { ...(nueva ? {} : { id: idea.id }), ...f, etiquetas: f.etiquetas.split(",").map(x => x.trim()).filter(Boolean) });
-      cont.ponIdea(r.idea); aviso(nueva ? "Idea apuntada" : "Guardada"); onCerrar(); }
+      borr.limpiar(); cont.ponIdea(r.idea); aviso(nueva ? "Idea apuntada" : "Guardada"); onCerrar(); }
     catch (e) { setError(e.message); }
     setOcupado(false);
   };
@@ -526,6 +529,7 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
   return <Ventana titulo={nueva ? "Idea nueva" : idea.titulo} onCerrar={onCerrar} ancho={560}
     pie={<Boton tipo="amarillo" disabled={ocupado || f.titulo.trim().length < 2} onClick={guardar} style={{ width: "100%" }}>{ocupado ? "Guardando…" : nueva ? "Apuntar" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Recuperado borr={borr} />
       <Campo etiqueta="Título"><Entrada value={f.titulo} onChange={e => pon("titulo", e.target.value)} placeholder="Coche de 3.000 € vs de 30.000 €" autoFocus={nueva} /></Campo>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
         <Campo etiqueta="Nicho"><Selector value={f.nicho} onChange={e => pon("nicho", e.target.value)}>{admin && <option value="">Todos los nichos</option>}{nichos.map(n => <option key={n.id} value={n.id}>{n.nombre}</option>)}</Selector></Campo>
