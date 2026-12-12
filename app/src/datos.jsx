@@ -1176,7 +1176,13 @@ async function recuperarEmpresa() {
   _ultimaRecuperacion = Date.now();
   try { const r = await _recuperador(); return !!(r && r.ok); } catch (e) { return false; }
 }
-const cuentaAjena = (j, r) => r.status === 403 && /perfil aprobado|no es la de|otra cuenta/i.test(String((j && j.error) || ""));
+// (12-12) en una empresa, cualquier 401/403 que no sea del EQUIPO (borrado, desconocido, bloqueado) o un 502 «sesión de Google»
+// se trata como sesión mala: p. ej. la sesión de un canal da «no tiene permiso para entrar en RDeRandom», no «perfil aprobado»
+const cuentaAjena = (j, r) => {
+  j = j || {};
+  if (j.baneado || j.seguridad === "olvidado" || j.seguridad === "desconocido") return false;
+  return r.status === 401 || r.status === 403 || (r.status === 502 && /sesi[oó]n de Google/i.test(String(j.error || "")));
+};
 async function conEmpresa(pedir) {
   let { r, j } = await pedir(await cloudToken());
   if (cuentaAjena(j, r) && await recuperarEmpresa()) ({ r, j } = await pedir(await cloudToken()));

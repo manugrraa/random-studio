@@ -233,7 +233,12 @@ export async function reconectarEmpresa({ conGoogle = false, soloGuardada = fals
       const g = j.google || {};
       guardarSesionEmpresa(yo, { access_token: g.access_token, refresh_token: g.refresh_token || null, expires_at: Date.now() + (g.expires_in || 3600) * 1000 });
       return { ok: true };
-    } catch (e) { if (soloGuardada) throw e; /* caducada o sin guardar: con Google */ }
+    } catch (e) {
+      // (12-12) a Google SOLO si el servidor dice que la sesión guardada caducó o no existe. Antes cualquier fallo (un corte
+      // de red, un 403) mandaba a Google, y en el iPhone la vuelta de Google no llega a la app: «me conecto y no vale para nada»
+      const d = e.datos || {};
+      if (soloGuardada || !(d.caducada || d.sinGuardada)) throw e;
+    }
   }
   const params = new URLSearchParams({ client_id: YT_CLIENT_ID, redirect_uri: YT_REDIRECT, response_type: "code", access_type: "offline",
     scope: EMPRESA_SCOPES, include_granted_scopes: "false", prompt: "select_account consent", state: "rs_empresa_rec" });
