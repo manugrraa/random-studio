@@ -10,12 +10,12 @@
 import React from "react";
 import { api } from "./api";
 import { useArrastre, CSS_ARRASTRE } from "../arrastre";
-import { Captacion, EstadoChip, useProspectos, vencido } from "./captacion";
+import { Captacion, CiudadBuscador, EstadoChip, urlRed, useProspectos, vencido } from "./captacion";
 import { FASES, FichaVideo, Ideas, Videos, faseDe, fechaCorta, negociosDeVista, tarde, useContenido, sumar } from "./contenido";
 import { Calendario, EnlaceCalendario, grabacionesDeVista, useGrabaciones, ESTADOS_GRAB } from "./calendario";
 import { HISTORIAL, VERSION_MDM } from "./version";
 import { Reportes, Tareas, TareasInicio, useReportes, useTareas } from "./trabajo";
-import { useBorradorDe, Recuperado, useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
+import { direccionesNeg, textoDir, useBorradorDe, Recuperado, useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
   Selector, Tarjeta, Titulo, VERDE, Ventana, avisoClave, hace, Grupo } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
@@ -294,6 +294,22 @@ function Negocios({ datos, setDatos, admin, aviso, vista }) {
     {nuevo && <NuevoNegocio datos={datos} setDatos={setDatos} aviso={aviso} onCerrar={() => setNuevo(false)} onCreado={(id) => { setNuevo(false); setAbierto(id); }} />}
   </div>;
 }
+/** (0.8.11) Él: «permitir añadir varias direcciones: el Telepizza Jaén son 2 telepizzas». La primera es la principal. */
+function Direcciones({ lista, onCambio }) {
+  const cambia = (i, k, v) => onCambio(l => l.map((d, j) => j === i ? { ...d, [k]: v } : d));
+  const varias = lista.length > 1;
+  return <Grupo etiqueta={varias ? "Direcciones (" + lista.length + " locales)" : "Dirección"}>
+    {lista.map((d, i) => <div key={i} style={{ display: "flex", flexDirection: "column", gap: 10, padding: varias ? 12 : 0, borderRadius: 12, border: varias ? "1px solid var(--border)" : "none", fontWeight: 400 }}>
+      {varias && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <b style={{ flex: 1, fontSize: 13.5, color: "var(--text)" }}>{d.nombre || "Local " + (i + 1)}{i === 0 ? " · principal" : ""}</b>
+        <Boton peque onClick={() => onCambio(l => l.filter((_, j) => j !== i))}>Quitar</Boton></div>}
+      {varias && <Campo etiqueta="Nombre del local (opcional)"><Entrada value={d.nombre || ""} onChange={e => cambia(i, "nombre", e.target.value)} placeholder="Telepizza Bulevar" /></Campo>}
+      <Campo etiqueta={varias ? "Dirección" : "Calle y número"}><Entrada value={d.direccion || ""} onChange={e => cambia(i, "direccion", e.target.value)} /></Campo>
+      <CiudadBuscador f={d} pon={(k, v) => { if (k === "ciudad" || k === "_provincia") cambia(i, k, v); }} etiqueta="Ciudad o pueblo" />
+    </div>)}
+    <div><Boton peque icono="mas" onClick={() => onCambio(l => [...l, { nombre: "", direccion: "", ciudad: "" }])}>Añadir otra dirección</Boton></div>
+  </Grupo>;
+}
 function NuevoNegocio({ datos, setDatos, aviso, onCerrar, onCreado }) {
   const [fn, setFn] = useState(() => ({ nombre: "", nicho: datos.nichos[0] ? datos.nichos[0].id : "" })), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const { nombre, nicho } = fn, setNombre = (v) => setFn(x => ({ ...x, nombre: v })), setNicho = (v) => setFn(x => ({ ...x, nicho: v }));
@@ -317,29 +333,35 @@ function NuevoNegocio({ datos, setDatos, aviso, onCerrar, onCreado }) {
 }
 function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
   const [f, setF] = useState(() => ({ nombre: neg.nombre, nicho: neg.nicho || "", color: neg.color || "", dias_subida: neg.dias_subida || [], contacto: neg.contacto, telefono: neg.telefono,
-    direccion: neg.direccion, ciudad: neg.ciudad, notas: neg.notas, ven: neg.ven || [] }));
+    direcciones: (direccionesNeg(neg).length ? direccionesNeg(neg) : [{ nombre: "", direccion: "", ciudad: "" }]).map(d => ({ ...d })), web: neg.web || "", instagram: neg.instagram || "", tiktok: neg.tiktok || "", notas: neg.notas, ven: neg.ven || [] }));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const borr = useBorradorDe("rmdm_borrador_ficha_negocio_" + neg.id, f, setF);   // (0.8.10)
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
   const miembros = datos.equipo.filter(u => u.id !== "dueno" && u.rol !== "admin");
   const tel = String(f.telefono || "").replace(/[^\d+]/g, ""), wa = tel ? (tel.startsWith("+") ? tel.slice(1) : tel.length === 9 ? "34" + tel : tel) : "";
-  const maps = f.direccion || f.ciudad ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([neg.nombre, f.direccion, f.ciudad].filter(Boolean).join(", ")) : null;
+  // (0.8.11) un «Cómo llegar» por local; y su web y sus redes
+  const dirs = (f.direcciones || []).filter(d => d.direccion || d.ciudad);
+  const maps = dirs.map((d, i) => ({ n: dirs.length > 1 ? (d.nombre || "Local " + (i + 1)) : "Cómo llegar", url: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([neg.nombre, d.direccion, d.ciudad].filter(Boolean).join(", ")) }));
+  const web = f.web ? (/^https?:\/\//.test(f.web) ? f.web : "https://" + f.web) : null;
   const guardar = async () => {
     setOcupado(true); setError("");
     try { const r = await api("negocio_guardar", { id: neg.id, ...f, nicho: f.nicho || null, color: f.color || null }); borr.limpiar(); setDatos({ ...datos, negocios: r.negocios }); aviso("Guardado"); onCerrar(); }
     catch (e) { setError(e.message); }
     setOcupado(false);
   };
-  const atajos = (tel || maps) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+  const atajos = (tel || maps.length || web || f.instagram || f.tiktok) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
     {tel && <a href={"tel:" + tel} style={{ textDecoration: "none" }}><Boton peque icono="telefono">Llamar</Boton></a>}
     {wa && <a href={"https://wa.me/" + wa} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="whatsapp">WhatsApp</Boton></a>}
-    {maps && <a href={maps} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="pin">Cómo llegar</Boton></a>}</div>;
+    {maps.map(m => <a key={m.url} href={m.url} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="pin">{m.n}</Boton></a>)}
+    {web && <a href={web} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="globo">Web</Boton></a>}
+    {f.instagram && <a href={urlRed("instagram", f.instagram)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="instagram">Instagram</Boton></a>}
+    {f.tiktok && <a href={urlRed("tiktok", f.tiktok)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="tiktok">TikTok</Boton></a>}</div>;
   if (!admin) return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={460}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Fila t="Nicho">{(datos.nichos.find(x => x.id === neg.nicho) || {}).nombre || "Sin nicho"}</Fila>
       <Fila t="Días de subida"><Dias dias={neg.dias_subida} /></Fila>
       {neg.contacto && <Fila t="Contacto">{neg.contacto}{neg.telefono ? " · " + neg.telefono : ""}</Fila>}
-      {(neg.direccion || neg.ciudad) && <Fila t="Dirección">{[neg.direccion, neg.ciudad].filter(Boolean).join(", ")}</Fila>}
+      {direccionesNeg(neg).map((d, i, ds) => <Fila key={i} t={ds.length > 1 ? (d.nombre || "Local " + (i + 1)) : "Dirección"}>{textoDir(d)}</Fila>)}
       {atajos}
       {neg.notas && <Fila t="Notas"><div style={{ whiteSpace: "pre-wrap" }}>{neg.notas}</div></Fila>}
     </div></Ventana>;
@@ -353,13 +375,17 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
       <Grupo etiqueta="Días de subida" ayuda={f.dias_subida.length ? f.dias_subida.length + " vídeos a la semana: " + DIAS.filter(x => f.dias_subida.includes(x.d)).map(x => x.n.toLowerCase()).join(", ") : "Toca los días en que se sube un vídeo."}>
         <Dias dias={f.dias_subida} onCambio={v => pon("dias_subida", v)} tam={36} /></Grupo>
       <Grupo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 30, height: 30, borderRadius: "50%", background: c, cursor: "pointer",
+        {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 36, height: 36, borderRadius: "50%", background: c, cursor: "pointer",
           border: f.color === c ? "3px solid #fff" : "2px solid transparent", boxShadow: f.color === c ? "0 0 0 2px " + c : "none" }} />)}</div></Grupo>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
         <Campo etiqueta="Persona de contacto"><Entrada value={f.contacto} onChange={e => pon("contacto", e.target.value)} /></Campo>
         <Campo etiqueta="Teléfono"><Entrada value={f.telefono} onChange={e => pon("telefono", e.target.value)} inputMode="tel" /></Campo>
-        <Campo etiqueta="Dirección"><Entrada value={f.direccion} onChange={e => pon("direccion", e.target.value)} /></Campo>
-        <Campo etiqueta="Ciudad"><Entrada value={f.ciudad} onChange={e => pon("ciudad", e.target.value)} /></Campo>
+      </div>
+      <Direcciones lista={f.direcciones} onCambio={fn => setF(x => ({ ...x, direcciones: fn(x.direcciones || []) }))} />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
+        <Campo etiqueta="Página web"><Entrada value={f.web || ""} onChange={e => pon("web", e.target.value)} autoCapitalize="none" autoCorrect="off" inputMode="url" placeholder="ejemplo.com" /></Campo>
+        <Campo etiqueta="Instagram"><Entrada value={f.instagram || ""} onChange={e => pon("instagram", e.target.value)} autoCapitalize="none" autoCorrect="off" placeholder="@usuario o su enlace" /></Campo>
+        <Campo etiqueta="TikTok"><Entrada value={f.tiktok || ""} onChange={e => pon("tiktok", e.target.value)} autoCapitalize="none" autoCorrect="off" placeholder="@usuario o su enlace" /></Campo>
       </div>
       {atajos}
       <Campo etiqueta="Notas"><textarea value={f.notas} onChange={e => pon("notas", e.target.value)} rows={3} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px",

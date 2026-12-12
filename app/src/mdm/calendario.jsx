@@ -9,7 +9,7 @@ import React from "react";
 import { api } from "./api";
 import { YT_BACKEND } from "../datos";
 import { FASES, faseDe, fechaCorta, fechaLarga, iso, deIso, sumar, lunes } from "./contenido";
-import { useBorradorDe, Recuperado, veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { direccionesNeg, textoDir, useBorradorDe, Recuperado, veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useCallback } = React;
 
 export const ESTADOS_GRAB = [
@@ -134,11 +134,12 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
   const borr = useBorradorDe("rmdm_borrador_grab_" + (nueva ? "nueva" : g.id), f, setF);   // (0.8.10)
   const n = datos.negocios.find(x => x.id === f.negocio);
   // (0.8.3) al cambiar de negocio, la dirección cambia con él si seguía siendo la del anterior (antes se quedaba la del primero)
-  const dirDe = (x) => x ? [x.direccion, x.ciudad].filter(Boolean).join(", ") : "";
+  const dirDe = (x) => x && direccionesNeg(x)[0] ? textoDir(direccionesNeg(x)[0]) : "";
+  const esDe = (x, lugar) => !!x && direccionesNeg(x).some(d => textoDir(d) === lugar);   // (0.8.11) varios locales
   const negAnt = React.useRef(f.negocio);
   useEffect(() => {
     const ant = datos.negocios.find(x => x.id === negAnt.current); negAnt.current = f.negocio;
-    if (n && (!f.lugar || (ant && ant !== n && f.lugar === dirDe(ant)))) pon("lugar", dirDe(n));
+    if (n && (!f.lugar || (ant && ant !== n && esDe(ant, f.lugar)))) pon("lugar", dirDe(n));
     if (n) setF(x => ({ ...x, quien: x.quien.filter(id => { const u = datos.equipo.find(e => e.id === id); return !u || veNegocio(u, n); }) }));
   }, [f.negocio]);
   const vids = (cont.videos || []).filter(v => v.negocio === f.negocio && (f.videos.includes(v.id) || FASES.findIndex(x => x.id === v.fase) < 2))
@@ -179,9 +180,13 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
           return <button key={u.id} type="button" onClick={() => alterna("quien", u.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 11px 6px 6px", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
             background: on ? c + "26" : "transparent", color: on ? c : "var(--text-2)", border: "1px solid " + (on ? c + "66" : "var(--border)") }}><Inicial nombre={u.nombre} color={c} tam={20} />{u.nombre}</button>; })}</div></Grupo>
       <Grupo etiqueta="Estado"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {ESTADOS_GRAB.map(e => { const on = f.estado === e.id; return <button key={e.id} type="button" onClick={() => pon("estado", e.id)} style={{ padding: "7px 11px", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+        {ESTADOS_GRAB.map(e => { const on = f.estado === e.id; return <button key={e.id} type="button" onClick={() => pon("estado", e.id)} style={{ minHeight: 36, boxSizing: "border-box", padding: "7px 12px", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
           background: on ? e.c : e.c + "14", color: on ? "#111" : e.c, border: "1px solid " + e.c + (on ? "" : "55") }}>{e.n}</button>; })}</div></Grupo>
       <Campo etiqueta="Dónde"><Entrada value={f.lugar} onChange={e => pon("lugar", e.target.value)} placeholder="Dirección" /></Campo>
+      {n && direccionesNeg(n).length > 1 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: -6 }}>
+        {direccionesNeg(n).map((d, i) => { const t = textoDir(d), on = f.lugar === t;
+          return <button key={i} type="button" onClick={() => pon("lugar", t)} style={{ minHeight: 36, padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+            background: on ? AMARILLO_SUAVE : "transparent", color: on ? AMARILLO : "var(--text-2)", border: "1px solid " + (on ? AMARILLO : "var(--border)") }}>{d.nombre || "Local " + (i + 1)}</button>; })}</div>}
       {(maps || tel) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {maps && <a href={maps} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="pin">Cómo llegar</Boton></a>}
         {tel && <a href={"tel:" + tel} style={{ textDecoration: "none" }}><Boton peque icono="telefono">Llamar{n && n.contacto ? " a " + n.contacto : ""}</Boton></a>}
@@ -199,7 +204,7 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
       </Grupo>
       <Grupo etiqueta="Material"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {[...new Set([...MATERIAL, ...f.material])].map(m => { const on = f.material.includes(m);
-          return <button key={m} type="button" onClick={() => alterna("material", m)} style={{ padding: "6px 11px", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+          return <button key={m} type="button" onClick={() => alterna("material", m)} style={{ minHeight: 36, boxSizing: "border-box", padding: "6px 12px", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
             background: on ? AMARILLO_SUAVE : "transparent", color: on ? AMARILLO : "var(--text-2)", border: "1px solid " + (on ? "rgba(250,204,21,.5)" : "var(--border)") }}>{m}</button>; })}
         <form onSubmit={e => { e.preventDefault(); if (otro.trim()) { pon("material", [...f.material, otro.trim()]); setOtro(""); } }} style={{ display: "flex" }}>
           <input value={otro} onChange={e => setOtro(e.target.value)} placeholder="Otro…" style={{ width: 96, padding: "6px 11px", borderRadius: 999, fontSize: 16, border: "1px dashed var(--border)", background: "transparent", color: "var(--text)", fontFamily: "inherit" }} /></form>

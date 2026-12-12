@@ -444,7 +444,7 @@ async function buscarPueblos(texto) {
     return { nombre, provincia, capital: !!provincia && sinTildes(nombre) === sinTildes(provincia), cp: /^\d{5}$/.test(a.postcode || "") ? a.postcode : "" };
   }).filter(x => x.nombre && !vistos.has(x.nombre + "|" + x.provincia) && vistos.add(x.nombre + "|" + x.provincia));
 }
-function CiudadBuscador({ f, pon }) {
+export function CiudadBuscador({ f, pon, etiqueta = "Ciudad o pueblo" }) {
   const [texto, setTexto] = useState(f.ciudad || ""), [res, setRes] = useState(null), [buscando, setBuscando] = useState(false), [abierto, setAbierto] = useState(false);
   useEffect(() => { if (!abierto) setTexto(f.ciudad || ""); }, [f.ciudad]);
   useEffect(() => {
@@ -455,7 +455,7 @@ function CiudadBuscador({ f, pon }) {
   }, [texto, abierto]);
   const elegir = (x) => { pon("ciudad", x.nombre); pon("_provincia", x.provincia); if (!x.capital && x.cp && !f.cp) pon("cp", x.cp); setTexto(x.nombre); setAbierto(false); setRes(null); };
   const prov = f._provincia || f.provincia, ayuda = f.ciudad && prov ? (sinTildes(f.ciudad) === sinTildes(prov) ? f.ciudad + " (capital)" : f.ciudad + ", " + prov) : "";
-  return <Grupo etiqueta="Ciudad o pueblo">
+  return <Grupo etiqueta={etiqueta}>
     <Entrada value={texto} onChange={e => { setTexto(e.target.value); setAbierto(true); pon("ciudad", e.target.value); pon("_provincia", ""); }} onFocus={() => setAbierto(true)} onBlur={() => setTimeout(() => setAbierto(false), 250)}
       placeholder="Escribe y elige: Córdoba, La Carlota…" autoComplete="off" />
     {abierto && texto.trim().length >= 3 && <div style={{ display: "flex", flexDirection: "column", borderRadius: 12, border: "1px solid var(--border)", background: "rgba(255,255,255,.03)", overflow: "hidden" }}>
