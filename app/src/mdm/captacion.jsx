@@ -117,7 +117,7 @@ export function Captacion({ datos, setDatos, yo, admin, aviso, pc }) {
   const situando = useRef(false);
   useEffect(() => {
     if (!lista || situando.current) return;
-    if (!lista.some(x => (x.lat == null && x.direccion) || (x.lat != null && !x.zona))) return;
+    if (!lista.some(x => (x.lat == null && x.direccion) || (x.lat != null && (!x.zona_osm || !x.cp)))) return;
     situando.current = true;
     (async () => { for (let i = 0; i < 8; i++) {
       try { const r = await api("prospectos_situar"); if (r.hechos) setLista(r.prospectos); if (!r.hechos || !r.quedan) break; } catch (e) { break; } } })();
@@ -130,7 +130,7 @@ export function Captacion({ datos, setDatos, yo, admin, aviso, pc }) {
     </div>
     {error && !lista && <ErrorCarga error={error} onReintentar={cargar} />}
     {modo === "mapa" ? <Mapa yo={yo} lista={lista || []} onAbrir={setAbierto} onNuevo={setNuevo} pc={pc} aviso={aviso} setLista={setLista} />
-      : <Tablero lista={lista} datos={datos} onAbrir={setAbierto} pc={pc} cuenta={cuenta} />}
+      : <Tablero lista={lista} datos={datos} onAbrir={setAbierto} pc={pc} cuenta={cuenta} setLista={setLista} aviso={aviso} />}
     {p && <FichaProspecto key={p.id} zonas={zonas} p={p} datos={datos} setDatos={setDatos} yo={yo} admin={admin} aviso={aviso} setLista={setLista} onCerrar={() => setAbierto(null)} />}
     {nuevo && <NuevoProspecto zonas={zonas} base={nuevo} datos={datos} yo={yo} aviso={aviso} setLista={setLista} onCerrar={() => setNuevo(null)} onCreado={(id) => { setNuevo(null); setAbierto(id); }} />}
   </div>;
@@ -337,66 +337,95 @@ export function EstadoChip({ id }) { const e = estadoDe(id);
   return <span style={{ fontSize: 12, fontWeight: 800, padding: "3px 9px", borderRadius: 999, background: e.c + "1F", color: e.c, border: "1px solid " + e.c + "55", whiteSpace: "nowrap" }}>{e.n}</span>; }
 
 /* ---------------- Tablero */
-function Tablero({ lista, datos, onAbrir, pc, cuenta }) {
+function Tablero({ lista, datos, onAbrir, pc, cuenta, setLista, aviso }) {
   const [estado, setEstado] = useState("abiertos"), [q, setQ] = useState("");
-  // (0.8.5) zonas: «Córdoba › Polígono Industrial Torrecillas». Se filtra por ciudad o por zona, y en el móvil la lista va agrupada
-  const [zonaSel, setZonaSel] = useState(() => { try { return localStorage.getItem("rmdm_capt_zona") || ""; } catch (e) { return ""; } });
-  const ponZona = (z) => { setZonaSel(z); try { localStorage.setItem("rmdm_capt_zona", z); } catch (e) {} };
+  // (0.8.7) por zonas: cada ciudad es un desplegable con sus zonas y pueblos (una por código postal); en el PC, también por estado
+  const [vista, setVista] = useState(() => { try { return localStorage.getItem("rmdm_capt_vista") || "zonas"; } catch (e) { return "zonas"; } });
+  const ponVista = (v) => { setVista(v); try { localStorage.setItem("rmdm_capt_vista", v); } catch (e) {} };
+  const [abiertas, setAbiertas] = useState(() => { try { return JSON.parse(localStorage.getItem("rmdm_capt_abiertas") || "null"); } catch (e) { return null; } });
+  const [renombrar, setRenombrar] = useState(null), [nombreZ, setNombreZ] = useState(""), [guardandoZ, setGuardandoZ] = useState(false);
   if (!lista) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>Cargando…</div>;
   const quien = (id) => datos.equipo.find(u => u.id === id);
-  const ciu = (x) => x.ciudad || "Sin ciudad", zon = (x) => x.zona || "Sin zona";
-  const arbol = new Map();   // ciudad → Map(zona → n)
-  for (const x of lista) { const c = ciu(x); if (!arbol.has(c)) arbol.set(c, new Map()); const m = arbol.get(c); m.set(zon(x), (m.get(zon(x)) || 0) + 1); }
-  const ciudades = [...arbol.keys()].sort((a, b) => a === "Sin ciudad" ? 1 : b === "Sin ciudad" ? -1 : a.localeCompare(b, "es"));
-  const enZona = (x) => !zonaSel || (zonaSel.startsWith("c:") ? ciu(x) === zonaSel.slice(2) : ciu(x) + "|" + zon(x) === zonaSel.slice(2));
-  const filtra = (x) => enZona(x) && (!q.trim() || (x.nombre + " " + (x.ciudad || "") + " " + (x.zona || "")).toLowerCase().includes(q.trim().toLowerCase()));
-  const selZona = ciudades.length > 1 || [...arbol.values()].some(m => m.size > 1) ? <Selector value={zonaSel} onChange={e => ponZona(e.target.value)} style={{ fontSize: 16 }}>
-    <option value="">Todas las zonas · {lista.length}</option>
-    {ciudades.map(c => { const m = arbol.get(c), tot = [...m.values()].reduce((a, b) => a + b, 0);
-      return <optgroup key={c} label={c}><option value={"c:" + c}>{c}: todo · {tot}</option>
-        {[...m.entries()].sort((a, b) => a[0] === "Sin zona" ? 1 : b[0] === "Sin zona" ? -1 : a[0].localeCompare(b[0], "es")).map(([z, n]) => <option key={z} value={"z:" + c + "|" + z}>{z} · {n}</option>)}</optgroup>; })}
-  </Selector> : null;
+  const filtra = (x) => !q.trim() || (x.nombre + " " + (x.ciudad || "") + " " + (x.zona || "") + " " + (x.cp || "")).toLowerCase().includes(q.trim().toLowerCase());
+  const deEstado = (x) => estado === "abiertos" ? !["cerrado", "rechazado"].includes(x.estado) : estado === "todos" || x.estado === estado;
   const orden = (a, b) => (a.proximo_fecha || "9999") < (b.proximo_fecha || "9999") ? -1 : (a.proximo_fecha || "9999") > (b.proximo_fecha || "9999") ? 1 : (b.actualizado || "").localeCompare(a.actualizado || "");
-  const tarjeta = (x) => <Tarjeta key={x.id} pad={11} onClick={() => onAbrir(x.id)} style={{ borderLeft: "3px solid " + estadoDe(x.estado).c }}>
+  const tarjeta = (x, sinZona) => <Tarjeta key={x.id} pad={11} onClick={() => onAbrir(x.id)} style={{ borderLeft: "3px solid " + estadoDe(x.estado).c }}>
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.nombre}</div>
-        <div style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{[nombreTipo(x.tipo), x.zona, x.ciudad].filter(Boolean).join(" · ") || "—"}</div></div>
+        <div style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{(sinZona ? [nombreTipo(x.tipo), x.direccion] : [nombreTipo(x.tipo), x.zona, x.ciudad]).filter(Boolean).join(" · ") || "—"}</div></div>
       {x.lleva && quien(x.lleva) ? <Inicial nombre={quien(x.lleva).nombre} color={quien(x.lleva).color} tam={24} />
         : <span title="Lo llevan los dos" style={{ display: "inline-flex" }}>{datos.equipo.filter(u => u.estado === "activo").slice(0, 2).map((u, i) =>   // (0.8.4) sin nadie concreto = los dos
           <span key={u.id} style={{ marginLeft: i ? -8 : 0, borderRadius: "50%", boxShadow: "0 0 0 2px var(--card)" }}><Inicial nombre={u.nombre} color={u.color} tam={24} /></span>)}</span>}
     </div>
     {(x.proximo_fecha || x.proximo_paso) && <div style={{ fontSize: 12.5, marginTop: 6, color: vencido(x) ? ROJO : "var(--text-2)", display: "flex", gap: 6, alignItems: "center" }}>
       <Ic n="reloj" tam={13} />{[x.proximo_fecha && fechaBonita(x.proximo_fecha), x.proximo_paso].filter(Boolean).join(": ")}</div>}
-    {!pc && <div style={{ marginTop: 7 }}><EstadoChip id={x.estado} /></div>}
+    {(!pc || vista === "zonas") && <div style={{ marginTop: 7 }}><EstadoChip id={x.estado} /></div>}
   </Tarjeta>;
   if (!lista.length) return <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14, lineHeight: 1.5 }}>Aún no hay negocios en captación. Búscalos en el mapa y guárdalos con su estado, o añádelos a mano.</div></Tarjeta>;
-  const buscador = <div style={{ display: "grid", gridTemplateColumns: pc && selZona ? "minmax(0,1fr) minmax(0,1fr)" : "1fr", gap: 8 }}>
-    <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre, zona o ciudad" style={{ padding: "9px 11px", fontSize: 16 }} />{selZona}</div>;
-  if (pc) return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{buscador}
+  const buscador = <div style={{ display: "flex", gap: 8 }}>
+    <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre, zona, ciudad o código postal" style={{ padding: "9px 11px", fontSize: 16, flex: 1, minWidth: 0 }} />
+    {pc && <div style={{ display: "flex", gap: 4, padding: 3, borderRadius: 10, background: "rgba(255,255,255,.04)", border: "1px solid var(--border)", flex: "none" }}>
+      {[["zonas", "Por zonas"], ["estado", "Por estado"]].map(([id, n]) => <button key={id} onClick={() => ponVista(id)} style={{ minHeight: 36, padding: "6px 12px", borderRadius: 8, border: "none", cursor: "pointer", fontFamily: "inherit", fontWeight: 700, fontSize: 13,
+        background: vista === id ? AMARILLO_SUAVE : "transparent", color: vista === id ? AMARILLO : "var(--text-2)" }}>{n}</button>)}</div>}
+  </div>;
+  const chips = <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
+    <FiltroChip on={estado === "abiertos"} onClick={() => setEstado("abiertos")}>En marcha</FiltroChip>
+    {ESTADOS.map(e => cuenta(e.id) ? <FiltroChip key={e.id} c={e.c} on={estado === e.id} onClick={() => setEstado(e.id)}>{e.n} · {cuenta(e.id)}</FiltroChip> : null)}
+    <FiltroChip on={estado === "todos"} onClick={() => setEstado("todos")}>Todos</FiltroChip>
+  </div>;
+  if (pc && vista === "estado") return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{buscador}
     <div style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 8, alignItems: "flex-start" }}>
       {ESTADOS.map(e => { const xs = lista.filter(x => x.estado === e.id && filtra(x)).sort(orden);
         return <div key={e.id} style={{ flex: "0 0 240px", display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 800, fontSize: 13.5, padding: "2px 4px" }}><span style={{ width: 9, height: 9, borderRadius: "50%", background: e.c }} />{e.n}<span style={{ color: "var(--text-3)", fontWeight: 600 }}>{xs.length}</span></div>
-          {xs.map(tarjeta)}</div>; })}
+          {xs.map(x => tarjeta(x))}</div>; })}
     </div></div>;
-  const xs = lista.filter(x => (estado === "abiertos" ? !["cerrado", "rechazado"].includes(x.estado) : estado === "todos" || x.estado === estado) && filtra(x)).sort(orden);
+  // ciudad (por los dos primeros números del código postal) › zona o pueblo (por el código postal)
+  const xs = lista.filter(x => deEstado(x) && filtra(x)).sort(orden);
+  const ciudades = new Map();
+  for (const x of xs) { const c = x.provincia || (x.cp ? "Otras" : "Sin código postal"), z = x.cp || "-";
+    if (!ciudades.has(c)) ciudades.set(c, new Map()); const m = ciudades.get(c); if (!m.has(z)) m.set(z, []); m.get(z).push(x); }
+  const orCiudades = [...ciudades.keys()].sort((a, b) => a === "Sin código postal" ? 1 : b === "Sin código postal" ? -1 : a.localeCompare(b, "es"));
+  const abierta = (c) => abiertas ? abiertas.includes(c) : orCiudades.length <= 2 || !!q.trim();
+  const alternar = (c) => { const ya = orCiudades.filter(abierta), n = ya.includes(c) ? ya.filter(x => x !== c) : [...ya, c]; setAbiertas(n); try { localStorage.setItem("rmdm_capt_abiertas", JSON.stringify(n)); } catch (e) {} };
+  const guardarNombre = async (cp, nombre) => {
+    setGuardandoZ(true);
+    try { const r = await api("zona_nombre", { cp, nombre }); setLista(r.prospectos); setRenombrar(null); aviso(nombre.trim() ? "Zona renombrada" : "Vuelve a su nombre automático"); }
+    catch (e) { aviso(e.message); }
+    setGuardandoZ(false);
+  };
+  const cabZona = (cp, ys) => { const x = ys[0], sinCp = cp === "-";
+    if (renombrar === cp) return <form onSubmit={e => { e.preventDefault(); guardarNombre(cp, nombreZ); }} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "2px 0" }}>
+      <Entrada autoFocus value={nombreZ} onChange={e => setNombreZ(e.target.value)} placeholder="Nombre de la zona" style={{ flex: "1 1 180px", minWidth: 0, fontSize: 16, padding: "8px 10px" }} />
+      <Boton peque tipo="amarillo" type="submit" disabled={guardandoZ}>{guardandoZ ? "Guardando…" : "Guardar"}</Boton>
+      {x.zona_puesta && <Boton peque disabled={guardandoZ} onClick={() => guardarNombre(cp, "")}>Automático</Boton>}
+      <Boton peque onClick={() => setRenombrar(null)}>Cancelar</Boton></form>;
+    return <div style={{ display: "flex", alignItems: "center", gap: 7, padding: "2px 0" }}>
+      <Ic n="pin" tam={14} />
+      <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: 7, flexWrap: "wrap" }}>
+        <b style={{ fontSize: 14 }}>{sinCp ? "Sin código postal" : x.zona}</b>
+        <span style={{ fontSize: 12, color: "var(--text-3)" }}>{[sinCp ? "ponlo en su ficha o en la dirección" : (x.pueblo ? "pueblo · " : "") + cp, ys.length + (ys.length === 1 ? " negocio" : " negocios")].join(" · ")}</span></div>
+      {!sinCp && <Boton peque icono="lapiz" onClick={() => { setRenombrar(cp); setNombreZ(x.zona || ""); }} style={{ flex: "none" }}>{pc ? "Cambiar nombre" : "Nombre"}</Boton>}
+    </div>; };
   return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-    {buscador}
-    <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
-      <FiltroChip on={estado === "abiertos"} onClick={() => setEstado("abiertos")}>En marcha</FiltroChip>
-      {ESTADOS.map(e => cuenta(e.id) ? <FiltroChip key={e.id} c={e.c} on={estado === e.id} onClick={() => setEstado(e.id)}>{e.n} · {cuenta(e.id)}</FiltroChip> : null)}
-      <FiltroChip on={estado === "todos"} onClick={() => setEstado("todos")}>Todos</FiltroChip>
-    </div>
+    {buscador}{chips}
     {!xs.length && <div style={{ color: "var(--text-3)", fontSize: 13.5 }}>Nada aquí.</div>}
-    {(() => {   // agrupados por zona cuando hay más de una
-      const grupos = new Map(); for (const x of xs) { const k = ciu(x) + "|" + zon(x); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(x); }
-      if (grupos.size < 2) return xs.map(tarjeta);
-      return [...grupos.entries()].sort((a, b) => a[0].localeCompare(b[0], "es")).map(([k, ys]) => { const [c, z] = k.split("|");
-        return <div key={k} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4, padding: "0 2px" }}>
-            <Ic n="pin" tam={13} /><b style={{ fontSize: 13.5 }}>{z}</b><span style={{ fontSize: 12, color: "var(--text-3)" }}>{c} · {ys.length}</span></div>
-          {ys.map(tarjeta)}</div>; });
-    })()}
+    {orCiudades.map(c => { const m = ciudades.get(c), n = [...m.values()].reduce((a, ys) => a + ys.length, 0), ab = abierta(c);
+      const zonasOrd = [...m.entries()].sort((a, b) => (a[1][0].pueblo ? 1 : 0) - (b[1][0].pueblo ? 1 : 0) || String(a[1][0].zona || a[0]).localeCompare(String(b[1][0].zona || b[0]), "es"));
+      return <div key={c} style={{ borderRadius: 14, border: "1px solid var(--border)", background: "rgba(255,255,255,.02)" }}>
+        <button onClick={() => alternar(c)} aria-expanded={ab} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 50, padding: "10px 14px", border: "none", background: "transparent", color: "var(--text)", cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+          <Ic n={ab ? "abajo" : "der"} tam={16} />
+          <span style={{ flex: 1, minWidth: 0 }}><b style={{ fontSize: 15.5 }}>{c}</b>
+            <span style={{ display: "block", fontSize: 12, color: "var(--text-3)", marginTop: 1 }}>{m.size === 1 ? "1 zona" : m.size + " zonas y pueblos"}</span></span>
+          <span style={{ fontSize: 13, fontWeight: 800, padding: "3px 10px", borderRadius: 999, background: AMARILLO_SUAVE, color: AMARILLO }}>{n}</span>
+        </button>
+        {ab && <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "4px 12px 14px" }}>
+          {zonasOrd.map(([cp, ys]) => <div key={cp} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {cabZona(cp, ys)}
+            <div style={pc ? { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: 8 } : { display: "flex", flexDirection: "column", gap: 8 }}>{ys.map(x => tarjeta(x, true))}</div>
+          </div>)}
+        </div>}
+      </div>; })}
   </div>;
 }
 
@@ -416,7 +445,7 @@ function Ubicacion({ f, setF, aviso, nuevo }) {
   const usar = async () => {
     setLeyendo(true); setErr("");
     try { const r = await api("enlace_maps", { url: enlace });
-      setF(x => ({ ...x, lat: r.lat, lon: r.lon, ubic: "enlace", _ubicNueva: true, nombre: x.nombre || r.nombre || "", zona: x.zona || r.zona || "", ciudad: x.ciudad || r.ciudad || "", direccion: x.direccion || r.direccion || "" }));
+      setF(x => ({ ...x, lat: r.lat, lon: r.lon, ubic: "enlace", _ubicNueva: true, nombre: x.nombre || r.nombre || "", zona: x.zona || r.zona || "", cp: x.cp || r.cp || "", ciudad: x.ciudad || r.ciudad || "", direccion: x.direccion || r.direccion || "" }));
       setEnlace(""); aviso(nuevo ? "Ubicación puesta" : "Ubicación puesta: falta darle a Guardar"); }
     catch (e) { setErr(e.message); }
     setLeyendo(false);
@@ -442,9 +471,14 @@ function CamposProspecto({ f, pon, datos, zonas = [] }) {
       <Campo etiqueta="Teléfono"><Entrada value={f.telefono || ""} onChange={e => pon("telefono", e.target.value)} inputMode="tel" /></Campo>
       <Campo etiqueta="Dirección"><Entrada value={f.direccion || ""} onChange={e => pon("direccion", e.target.value)} /></Campo>
       <Campo etiqueta="Ciudad o pueblo"><Entrada value={f.ciudad || ""} onChange={e => pon("ciudad", e.target.value)} /></Campo>
-      <Campo etiqueta="Zona (polígono, barrio…)"><Entrada value={f.zona || ""} onChange={e => pon("zona", e.target.value)} list="mdm-zonas" placeholder="Sale sola con la ubicación" />
+    </div>
+    {/* (0.8.7) la zona va por el código postal: sale sola y su nombre vale para todos los de ese código */}
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0,110px) minmax(0,1fr)", gap: 12 }}>
+      <Campo etiqueta="Código postal"><Entrada value={f.cp || ""} onChange={e => pon("cp", e.target.value.replace(/\D/g, "").slice(0, 5))} inputMode="numeric" placeholder="Sale solo" /></Campo>
+      <Campo etiqueta="Nombre de la zona"><Entrada value={f.zona || ""} onChange={e => { pon("zona", e.target.value); pon("_zonaTocada", true); }} list="mdm-zonas" placeholder="Sale solo" />
         <datalist id="mdm-zonas">{zonas.map(z => <option key={z} value={z} />)}</datalist></Campo>
     </div>
+    {f._zonaTocada && <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: -6 }}>El nombre cambia para todos los negocios {f.cp ? "del " + f.cp : "de su código postal"}. Déjalo vacío para que salga solo.</div>}
     {/* (0.8.6) cada cosa en su hueco */}
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
       <Campo etiqueta="Página web"><Entrada value={f.web || ""} onChange={e => pon("web", e.target.value)} autoCapitalize="none" autoCorrect="off" inputMode="url" placeholder="ejemplo.com" /></Campo>
@@ -464,7 +498,8 @@ function NuevoProspecto({ base, datos, yo, aviso, setLista, onCerrar, onCreado, 
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
   const crear = async () => {
     setOcupado(true); setError("");
-    try { const r = await api("prospecto_guardar", f); setLista(r.prospectos); aviso("Añadido a captación"); onCreado(r.prospecto.id); }
+    try { const { _zonaTocada, _ubicNueva, ...d } = f; if (_zonaTocada) d.zona_nombre = f.zona;
+      const r = await api("prospecto_guardar", d); setLista(r.prospectos); aviso("Añadido a captación"); onCreado(r.prospecto.id); }
     catch (e) { setError(e.message); }
     setOcupado(false);
   };
@@ -486,7 +521,7 @@ function EstadoSelector({ valor, onCambio }) {
 }
 function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerrar, zonas }) {
   const [f, setF] = useState(() => ({ ...p }));
-  useEffect(() => { setF(x => x._ubicNueva ? x : { ...x, lat: p.lat, lon: p.lon, ubic: p.ubic, zona: x.zona || p.zona || "", ciudad: x.ciudad || p.ciudad || "" }); }, [p.lat, p.lon, p.zona]);
+  useEffect(() => { setF(x => x._ubicNueva ? x : { ...x, lat: p.lat, lon: p.lon, ubic: p.ubic, cp: x.cp || p.cp || "", zona: x._zonaTocada ? x.zona : p.zona || "", ciudad: x.ciudad || p.ciudad || "" }); }, [p.lat, p.lon, p.zona, p.cp]);
   const [nota, setNota] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [cliente, setCliente] = useState(null);
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
   const quien = (id) => (datos.equipo.find(u => u.id === id) || {}).nombre || "Alguien";
@@ -495,9 +530,9 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
   const web = f.web ? (/^https?:\/\//.test(f.web) ? f.web : "https://" + f.web) : null;
   const guardar = async () => {
     setOcupado(true); setError("");
-    const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "zona", "web", "instagram", "tiktok", "proximo_fecha", "proximo_paso", "notas"];
+    const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "cp", "web", "instagram", "tiktok", "proximo_fecha", "proximo_paso", "notas"];
     const d = { id: p.id, nota_cambio: nota }; for (const k of campos) d[k] = f[k] == null ? "" : f[k];
-    if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic });   // (0.8.5) solo si se ha cambiado
+    if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic }); if (f._zonaTocada) d.zona_nombre = f.zona;   // (0.8.5) solo si se ha cambiado
     try { const r = await api("prospecto_guardar", d); setLista(r.prospectos); aviso("Guardado"); onCerrar(); }
     catch (e) { setError(e.message); }
     setOcupado(false);
@@ -532,9 +567,9 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
           <Boton peque tipo="amarillo" disabled={ocupado} onClick={async () => { setOcupado(true); setError("");
             try {
               // (0.8.3) primero se guarda lo escrito en la ficha (teléfono, contacto…): el cliente se crea con ello
-              const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "zona", "web", "instagram", "tiktok", "proximo_fecha", "proximo_paso", "notas"];
+              const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "cp", "web", "instagram", "tiktok", "proximo_fecha", "proximo_paso", "notas"];
               const d = { id: p.id, nota_cambio: nota }; for (const k of campos) d[k] = f[k] == null ? "" : f[k];
-              if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic });
+              if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic }); if (f._zonaTocada) d.zona_nombre = f.zona;
               await api("prospecto_guardar", d);
               const r = await api("prospecto_cliente", { id: p.id, nicho: cliente.nicho, dias_subida: cliente.dias }); setLista(r.prospectos); setDatos({ ...datos, negocios: r.negocios }); aviso(p.nombre + " ya es cliente de MDM"); onCerrar(); }
             catch (e) { setError(e.message); } setOcupado(false); }}>Crear cliente</Boton>
