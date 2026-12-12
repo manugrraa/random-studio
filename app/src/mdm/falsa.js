@@ -91,7 +91,8 @@ export function instalar() {
         case "mi_clave": if (d.claves[yo.id] && yo.id !== "dueno" && b.actual !== d.claves[yo.id].clave) throw fallo("La contraseña actual no es esa");
           if (String(b.nueva || "").length < 4) throw fallo("La contraseña tiene que tener al menos 4 caracteres"); d.claves[yo.id] = { clave: b.nueva, fallos: 0, cambiado: new Date().toISOString(), debil: b.nueva.length < 8 }; return fin();
         case "negocio_guardar": { soloAdmin(); const n = d.negocios.find(x => x.id === b.id); if (!n) throw fallo("Ese negocio no es de MDM", 404);
-          for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "color", "dias_subida", "notas", "ven"]) if (k in b) n[k] = b[k];
+          for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "web", "instagram", "tiktok", "color", "dias_subida", "notas", "ven"]) if (k in b) n[k] = b[k];
+          if (Array.isArray(b.direcciones)) { n.direcciones = b.direcciones.map(x => ({ nombre: x.nombre || "", direccion: x.direccion || "", ciudad: x.ciudad || "" })).filter(x => x.direccion || x.ciudad); n.direccion = n.direcciones[0] ? n.direcciones[0].direccion : ""; n.ciudad = n.direcciones[0] ? n.direcciones[0].ciudad : ""; }
           if (b.nombre && b.nombre.trim().length >= 2) n.nombre = b.nombre.trim(); return fin({ negocios: negocios() }); }
         case "negocios_ordenar": { soloAdmin(); const ids = b.ids || []; d.negocios.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id)); d.negocios.forEach((n, i) => { n.orden = i; }); return fin({ negocios: negocios() }); }
         case "negocio_crear": { soloAdmin(); const nombre = String(b.nombre || "").trim(); if (nombre.length < 2) throw fallo("Ponle un nombre al negocio");

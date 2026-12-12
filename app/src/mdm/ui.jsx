@@ -33,6 +33,9 @@ export function useBorradorDe(clave, f, setF, { excluir = [], alRecuperar } = {}
   const b = useBorrador(clave, cambios, (fn) => { congelado.current = true; const d = fn({}); setF(x => ({ ...x, ...d })); if (alRecuperar) alRecuperar(d); }, (x) => !Object.keys(x).length);
   return { ...b, descartar: () => { b.limpiar(); setF(base.current); } };
 }
+/** (0.8.11) Las direcciones de un negocio (varios locales: Telepizza Jaén lleva dos). */
+export const direccionesNeg = (n) => !n ? [] : (n.direcciones && n.direcciones.length ? n.direcciones : (n.direccion || n.ciudad ? [{ nombre: "", direccion: n.direccion || "", ciudad: n.ciudad || "" }] : []));
+export const textoDir = (d) => [d.direccion, d.ciudad].filter(Boolean).join(", ");
 /** Aviso de «recuperado» con «Descartar» (vuelve a como estaba) y «Vale». */
 export function Recuperado({ borr }) {
   if (!borr.recuperado) return null;
