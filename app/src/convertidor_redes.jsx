@@ -47,6 +47,9 @@ export function ConvertidorRedesView({ toast }) {
   const [aDrive, setADrive] = useState(() => ls("rds_redes_drive", "1") === "1");
   const aDriveRef = useRef(aDrive); aDriveRef.current = aDrive;
   const nube = useConvNube(enPC);
+  // (4.113.0) la sesión de Instagram de este PC (él entra en su ventana; el Studio no ve la contraseña)
+  const [ig, setIg] = useState(null);
+  useEffect(() => { if (!enPC || !window.studioFS.igEstado) return; window.studioFS.igEstado().then(setIg).catch(() => {}); return window.studioFS.onIgEstado(setIg); }, []);
   const nubeRef = useRef(nube); nubeRef.current = nube;
 
   useEffect(() => { lsSet("rds_redes_red", red); lsSet("rds_redes_formato", formato); lsSet("rds_redes_altura", String(altura)); lsSet("rds_redes_kbps", String(kbps));
@@ -114,8 +117,15 @@ export function ConvertidorRedesView({ toast }) {
   const verCuenta = async (url) => {
     setCuenta({ cargando: true, url });
     const r = await window.studioFS.redesListar({ url, red: red === "auto" ? redDe(url) : red, max: 30 });
-    if (r.error) { setCuenta({ error: r.error, url }); return; }
+    if (r.error) { setCuenta({ error: r.error, url, instagram: redDe(url) === "instagram" }); return; }
     setCuenta({ ...r, url, elegidos: new Set() });
+  };
+  // (4.113.0) Instagram va de 12 en 12 (y despacio): «Cargar más» pide la siguiente página
+  const masCuenta = async () => {
+    const c = cuenta; if (!c || c.cargandoMas) return;
+    setCuenta({ ...c, cargandoMas: true, errorMas: null });
+    const r = await window.studioFS.redesListar({ url: c.url, red: "instagram", mas: true });
+    setCuenta(x => x && x.url === c.url ? (r.error ? { ...x, cargandoMas: false, errorMas: r.error } : { ...x, cargandoMas: false, entradas: [...x.entradas, ...r.entradas.filter(e => !x.entradas.some(y => y.url === e.url))], hayMas: r.hayMas }) : x);
   };
 
   if (!enPC) return <ConvertidorMovil toast={toast} />;
@@ -140,6 +150,7 @@ export function ConvertidorRedesView({ toast }) {
           Junto a cada vídeo se guarda un .txt con la cuenta, la fecha y el texto de la publicación.
         </p>
       </div>
+      {window.studioFS.igEstado && <SesionInstagram ig={ig} />}
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>De dónde es:</span>
         {grupo(REDES, red, setRed)}
@@ -167,9 +178,9 @@ export function ConvertidorRedesView({ toast }) {
         {casilla(conTexto, setConTexto, "Guardar el texto de la publicación (.txt)", "Cuenta, fecha, enlace, el texto y la música, para volver a publicarlo")}
         {casilla(aDrive, setADrive, "Subir una copia a Drive para el móvil", "Para guardarla o compartirla desde el móvil; la copia de Drive se borra a los 30 días")}
       </div>
-      <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Instagram y TikTok llegan como mucho a 1080p: si eliges 4K, baja la máxima que haya y te lo dice. Instagram no deja ver una cuenta entera: pega el enlace de cada reel.</div>
+      <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Instagram y TikTok llegan como mucho a 1080p: si eliges 4K, baja la máxima que haya y te lo dice. {ig && ig.dentro ? "Pega el enlace de una cuenta de Instagram (instagram.com/usuario) para ver sus publicaciones y elegir cuáles bajar." : "Para ver una cuenta de Instagram entera, entra antes con tu cuenta de Instagram (arriba)."} Lo que bajes con «Subir una copia a Drive» sale en MDM Studio › Telepizza Jaén › Candidatos.</div>
 
-      {cuenta && <ListaCuenta cuenta={cuenta} setCuenta={setCuenta} meter={meter} />}
+      {cuenta && <ListaCuenta cuenta={cuenta} setCuenta={setCuenta} meter={meter} onMas={masCuenta} onEntrar={() => window.studioFS.igEntrar()} />}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {cola.length > 1 && cola.some(x => x.estado !== "bajando" && x.estado !== "espera") &&
@@ -211,10 +222,27 @@ export function ConvertidorRedesView({ toast }) {
   );
 }
 
-function ListaCuenta({ cuenta, setCuenta, meter }) {
+/** (4.113.0) La sesión de Instagram de este PC: entrar (su ventana, él pone la contraseña) o salir. */
+function SesionInstagram({ ig }) {
+  const dentro = !!(ig && ig.dentro);
+  return <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "9px 12px", border: "1px solid var(--border)", borderRadius: 12, background: "var(--bg-2)", maxWidth: 720 }}>
+    <Pastilla red="instagram" />
+    <span style={{ flex: 1, minWidth: 200, fontSize: 12.5, color: dentro ? "var(--text-2)" : "var(--text-3)", lineHeight: 1.4 }}>
+      {dentro ? "Sesión de Instagram abierta en este PC: puedes ver cuentas enteras y bajar con ella (despacio, para que Instagram no limite la cuenta)."
+        : "Sin sesión de Instagram: los reels sueltos bajan, pero las cuentas enteras no se pueden ver. Entra con tu cuenta (la contraseña la pones tú en la ventana de Instagram; el Studio no la ve)."}</span>
+    {dentro ? <button onClick={() => { if (confirm("¿Cerrar la sesión de Instagram en este PC?")) window.studioFS.igSalir(); }} style={{ ...boton(false), padding: "5px 11px", fontSize: 12 }}>Salir de Instagram</button>
+      : <button onClick={() => window.studioFS.igEntrar()} style={{ ...boton(true), padding: "5px 12px", fontSize: 12 }}>Entrar en Instagram</button>}
+  </div>;
+}
+const TIPO_IG = { video: "Vídeo", foto: "Foto", carrusel: "Carrusel" };
+const fechaPub = (f) => { if (!f) return ""; const d = typeof f === "number" ? new Date(f * 1000) : /^\d{8}$/.test(String(f)) ? new Date(String(f).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3")) : new Date(f);
+  return isNaN(d) ? "" : d.toLocaleDateString("es-ES", { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }); };
+
+function ListaCuenta({ cuenta, setCuenta, meter, onMas, onEntrar }) {
   const caja = { padding: "12px 14px", border: "1px solid var(--border)", borderRadius: 12, background: "var(--bg-2)", display: "flex", flexDirection: "column", gap: 10 };
   if (cuenta.cargando) return <div style={caja}><span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Leyendo los vídeos de la cuenta…</span></div>;
-  if (cuenta.error) return <div style={caja}><div style={{ display: "flex", gap: 10 }}><span style={{ flex: 1, fontSize: 12.5, color: "var(--red)" }}>{cuenta.error}</span>
+  if (cuenta.error) return <div style={caja}><div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}><span style={{ flex: 1, fontSize: 12.5, color: "var(--red)" }}>{cuenta.error}</span>
+    {cuenta.instagram && onEntrar && /entra|caduc|sesi/i.test(cuenta.error) && <button onClick={onEntrar} style={{ ...boton(true), padding: "5px 12px", fontSize: 12 }}>Entrar en Instagram</button>}
     <button onClick={() => setCuenta(null)} style={{ fontSize: 12, color: "var(--text-3)" }}>✕</button></div></div>;
   const el = cuenta.elegidos;
   const poner = (s) => setCuenta({ ...cuenta, elegidos: s });
@@ -224,7 +252,7 @@ function ListaCuenta({ cuenta, setCuenta, meter }) {
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <Pastilla red={cuenta.red} />
         <span style={{ fontSize: 13.5, fontWeight: 700 }}>{cuenta.cuenta || "Cuenta"}</span>
-        <span style={{ fontSize: 12, color: "var(--text-3)" }}>{cuenta.entradas.length} vídeos más recientes</span>
+        <span style={{ fontSize: 12, color: "var(--text-3)" }}>{cuenta.entradas.length} {cuenta.red === "instagram" ? "publicaciones" : "vídeos"} más recientes</span>
         <button onClick={() => poner(todos ? new Set() : new Set(cuenta.entradas.map(e => e.url)))} style={{ ...boton(false), padding: "4px 10px", fontSize: 12, marginLeft: "auto" }}>{todos ? "Ninguno" : "Elegir todos"}</button>
         <button disabled={!el.size} onClick={() => { meter(cuenta.entradas.filter(e => el.has(e.url)).map(e => e.url)); setCuenta(null); }}
           style={{ ...boton(true), padding: "5px 12px", fontSize: 12, opacity: el.size ? 1 : .5 }}>Descargar {el.size || ""}</button>
@@ -239,12 +267,17 @@ function ListaCuenta({ cuenta, setCuenta, meter }) {
               <div style={{ position: "relative", width: "100%", aspectRatio: "9 / 16", borderRadius: 8, overflow: "hidden", background: "var(--border)" }}>
                 {e.miniatura && <img src={e.miniatura} referrerPolicy="no-referrer" alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
                 {e.vistas != null && <span style={{ position: "absolute", left: 5, bottom: 5, fontSize: 11, fontWeight: 700, padding: "1px 6px", borderRadius: 6, background: "rgba(0,0,0,.65)", color: "#fff" }}>{miles(e.vistas)}</span>}
+                {e.tipo && <span style={{ position: "absolute", left: 5, top: 5, fontSize: 10.5, fontWeight: 800, padding: "1px 6px", borderRadius: 6, background: "rgba(0,0,0,.65)", color: "#fff" }}>{TIPO_IG[e.tipo] || e.tipo}{e.tipo === "carrusel" && e.n > 1 ? " · " + e.n : ""}</span>}
                 {on && <span style={{ position: "absolute", right: 5, top: 5, width: 20, height: 20, borderRadius: 10, background: "var(--gold)", color: "#000", fontSize: 13, fontWeight: 900, display: "grid", placeItems: "center" }}>✓</span>}
               </div>
-              <span style={{ fontSize: 11.5, color: "var(--text-2)", lineHeight: 1.25, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{e.titulo}</span>
+              {e.fecha && cuenta.red === "instagram" && <span style={{ fontSize: 11, color: "var(--text-3)" }}>{fechaPub(e.fecha)}</span>}
+              <span title={e.titulo} style={{ fontSize: 11.5, color: "var(--text-2)", lineHeight: 1.25, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{e.titulo || (cuenta.red === "instagram" ? "Sin descripción" : "")}</span>
             </button>);
         })}
       </div>
+      {onMas && cuenta.hayMas && <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        <button disabled={cuenta.cargandoMas} onClick={onMas} style={{ ...boton(false), padding: "5px 12px", fontSize: 12 }}>{cuenta.cargandoMas ? "Cargando (despacio, para no forzar la cuenta)…" : "Cargar 12 más"}</button>
+        {cuenta.errorMas && <span style={{ fontSize: 12, color: "var(--red)" }}>{cuenta.errorMas}</span>}</div>}
     </div>);
 }
 
@@ -485,7 +518,7 @@ function ConvertidorMovil({ toast }) {
   return (
     <div className="fade-in" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <h2 className="titulo-vista" style={{ fontSize: 20, fontWeight: 700 }}>Convertidor</h2>
-      <p style={{ fontSize: 12.5, color: "var(--text-2)", margin: 0 }}>Pega el enlace de un vídeo o una publicación de TikTok, Instagram o YouTube (o el de una cuenta de TikTok). Si la publicación es de fotos, baja todas a tamaño completo. Lo baja el Ordenador, lo guarda en su disco y te llega aquí para guardarlo o compartirlo, con el texto de la publicación.</p>
+      <p style={{ fontSize: 12.5, color: "var(--text-2)", margin: 0 }}>Pega el enlace de un vídeo o una publicación de TikTok, Instagram o YouTube (o el de una cuenta de TikTok, o de Instagram si el PC tiene la sesión de Instagram abierta). Si la publicación es de fotos, baja todas a tamaño completo. Lo baja el Ordenador, lo guarda en su disco y te llega aquí para guardarlo o compartirlo, con el texto de la publicación.</p>
       <EstadoPC vivo={nube.vivo} />
       {grupo(REDES, red, setRed)}
       <textarea value={texto} onChange={e => setTexto(e.target.value)} rows={3} placeholder="https://www.tiktok.com/@cuenta/video/…"

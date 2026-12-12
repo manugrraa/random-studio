@@ -76,7 +76,7 @@ async function atender(perfil, it, eq) {
       progreso(perfil, it.id, { frac: 0.3, paso: "Leyendo los vídeos de la cuenta" });
       const r = await fs().redesRemotoListar(perfil, { url: x.url, red, max: 30 });
       if (!r || r.error) throw new Error((r && r.error) || "No se pudo leer la cuenta");
-      const entradas = (r.entradas || []).slice(0, 30).map(e => ({ url: e.url, titulo: String(e.titulo || "").slice(0, 90), duracion: e.duracion || null, vistas: e.vistas == null ? null : e.vistas, miniatura: e.miniatura || null, fecha: e.fecha || null }));
+      const entradas = (r.entradas || []).slice(0, 30).map(e => ({ url: e.url, titulo: String(e.titulo || "").slice(0, 90), duracion: e.duracion || null, vistas: e.vistas == null ? null : e.vistas, miniatura: e.miniatura || null, fecha: e.fecha || null, ...(e.tipo ? { tipo: e.tipo, n: e.n || 1 } : {}) }));
       await poner({ estado: "listo", frac: 1, paso: null, error: null, lista: { cuenta: r.cuenta || null, red: r.red || red, entradas } });
       anotar("cuenta leída para el móvil: " + x.url + " (" + entradas.length + " vídeos)");
       return;

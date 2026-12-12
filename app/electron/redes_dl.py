@@ -26,6 +26,7 @@ import sys
 import time
 
 SIN_VENTANA = 0x08000000
+COOKIES = None   # (4.113.0) --cookies ARCHIVO: la sesión de Instagram del Studio (main.cjs › instagram_sesion.cjs), solo para Instagram
 RED_DE = [("youtube", re.compile(r"^https?://([a-z0-9-]+\.)?(youtube\.com|youtu\.be)/", re.I)),
           ("instagram", re.compile(r"^https?://([a-z0-9-]+\.)?(instagram\.com|instagr\.am)/", re.I)),
           ("tiktok", re.compile(r"^https?://([a-z0-9-]+\.)?tiktok\.com/", re.I))]
@@ -186,6 +187,8 @@ def bajar_ytdlp(url, red, formato, altura, kbps, destino):
     o = {"outtmpl": plantilla, "progress_hooks": [hook], "noplaylist": True, "quiet": True, "no_warnings": True, "noprogress": True,
          "windowsfilenames": True, "restrictfilenames": False, "concurrent_fragment_downloads": 8, "retries": 15,
          "fragment_retries": 15, "socket_timeout": 30, "continuedl": True, "overwrites": True}
+    if COOKIES and red == "instagram":
+        o["cookiefile"] = COOKIES
     if formato == "mp4":
         o["format"] = "bv*+ba/b"
         o["format_sort"] = ([f"res:{altura}"] if altura else ["res"]) + ["vcodec:h264", "acodec:aac"]
@@ -251,7 +254,8 @@ def leer_publicacion(url, red):
         quitar.append(_escuchar(TikTokBaseIE, "_parse_aweme_video_app", caja))
         url = re.sub(r"/photo/", "/video/", url)          # (yt-dlp no conoce los enlaces /photo/)
     try:
-        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True}) as y:
+        with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "noplaylist": True, "skip_download": True,
+                               **({"cookiefile": COOKIES} if COOKIES and red == "instagram" else {})}) as y:
             try:
                 y.extract_info(url, download=False)
             except Exception:
@@ -357,6 +361,8 @@ def bajar_youtube_rapido(motor, url, formato, altura, kbps, destino):
 def mensaje_error(e, red):
     t = str(e)
     if re.search(r"login|log in|private|cookies|not available|rate-limit|429", t, re.I):
+        if red == "instagram" and COOKIES:
+            return "Instagram no lo deja bajar ni con la sesión del Studio (la sesión caducó, o la cuenta está limitada por demasiadas descargas). Vuelve a entrar en Instagram en el convertidor o espera un rato."
         if red == "instagram":
             return "Instagram no deja bajarlo sin iniciar sesión (cuenta privada o demasiadas descargas seguidas). Espera unos minutos y vuelve a probar."
         if red == "tiktok":
@@ -509,6 +515,9 @@ def listar(args):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    _ck = op(sys.argv, "--cookies")
+    if _ck and os.path.exists(_ck):
+        COOKIES = _ck
     if len(sys.argv) < 3 or sys.argv[1] not in ("bajar", "listar"):
         print(__doc__)
         sys.exit(2)
