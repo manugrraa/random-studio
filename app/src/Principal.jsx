@@ -948,7 +948,7 @@ export function App() {
   // (4.47.4) en una empresa o un negocio, si la sesión de Google caducó se recupera SOLA la que guardó la empresa (una vez)
   const _autoEmpresa = React.useRef(false);
   useEffect(()=>{
-    if(_autoEmpresa.current || !/caduc|Conecta Google/i.test(syncErr || "") || !esPerfilDeEmpresa()) return;
+    if(_autoEmpresa.current || !/caduc|Conecta Google|perfil aprobado/i.test(syncErr || "") || !esPerfilDeEmpresa()) return;
     _autoEmpresa.current = true;
     reconectarEmpresa({ soloGuardada: true }).then(r=>{ if(r && r.ok){ toast("✅ Sesión de Google de la empresa recuperada"); setTimeout(()=>window.location.reload(), 600); } }).catch(()=>{});
   },[syncErr]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -1269,13 +1269,18 @@ export function App() {
         <div className="fade-in" style={{background:"rgba(248,113,113,0.08)",borderBottom:"1px solid rgba(248,113,113,0.25)",padding:"9px 16px",display:"flex",alignItems:"center",justifyContent:"center",gap:9,flexWrap:"wrap"}}>
           {/* v3: la nube exige la sesión de Google del canal */}
           <span style={{fontSize:12.5,color:"var(--red)",fontWeight:600}}>{ytIsConnected() ? "Sin conexión" : "Nube sin conectar"}</span>
-          <span style={{fontSize:12,color:"var(--text-2)"}}>{!ytIsConnected()
+          <span style={{fontSize:12,color:"var(--text-2)"}}>{esPerfilDeEmpresa() && (!ytIsConnected() || /caduc|Conecta Google|perfil aprobado/i.test(syncErr))
+            /* (12-12) en MDM y sus negocios no hay «cuenta del canal»: se usa la sesión que guardó la empresa (se recupera sola) */
+            ? "Se usa la sesión de Google de la empresa y se recupera sola. Si sigue así, toca «Reconectar la empresa» y, si Google lo pide, elige la cuenta con la que se creó la empresa. Mientras, todo se guarda en este dispositivo."
+            : !ytIsConnected()
             ? "Para sincronizar, conecta tu cuenta de Google del canal. Mientras, todo se guarda en este dispositivo."
             : /caduc|Conecta Google/i.test(syncErr) ? "La sesión de Google ha caducado: vuelve a entrar con Google. Mientras, todo se guarda en este dispositivo."
             : /no est[aá] disponible|no responde|saturad|50\d|52\d|fetch|abort|timeout|tiempo|network/i.test(syncErr) || !syncErr
               ? "El servidor no responde ahora mismo. Tus cambios están guardados aquí y se suben solos en cuanto vuelva (se reintenta cada pocos minutos" + (syncFalloA ? "; último intento " + new Date(syncFalloA).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"}) : "") + ")."
               : "No se pudo sincronizar: " + syncErr + ". Tus cambios están guardados aquí."}</span>
-          {ytIsConnected() && /caduc|Conecta Google/i.test(syncErr)
+          {esPerfilDeEmpresa() && (!ytIsConnected() || /caduc|Conecta Google|perfil aprobado/i.test(syncErr))
+            ? <button onClick={()=>connectGoogle()} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Reconectar la empresa</button>
+            : ytIsConnected() && /caduc|Conecta Google/i.test(syncErr)
             ? <button onClick={()=>connectGoogle()} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Volver a entrar con Google</button>
             : ytIsConnected()
             ? <button onClick={syncNow} style={{fontSize:12,fontWeight:700,color:"var(--red)",border:"1px solid rgba(248,113,113,0.4)",borderRadius:8,padding:"4px 11px"}}>Reintentar ahora</button>

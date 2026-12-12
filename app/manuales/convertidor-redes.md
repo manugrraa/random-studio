@@ -67,6 +67,15 @@ con descripción incluida».
   Componente `Descripcion` en `convertidor_redes.jsx`; sustituye al «Copiar texto» de la 4.60.0.
 - Probado a 393×852 en el modo diseño: copia, «Copiada» y despliegue.
 
+## Candidatos en MDM Studio (12-12, 4.111.0)
+- Todo lo que baja el convertidor de Telepizza Jaén (listo) sale en MDM Studio › Vídeos › «Candidatos» con su texto.
+  El servidor de MDM lee esta misma lista (`rivals_data`, la del documento «…-editor-convertidor»).
+- «Quitar» en MDM marca el item `quitar: true, borrarPC: true`. Lo oculta en el móvil y en MDM; el PC que lo bajó
+  (`it.por.id`) borra del disco el vídeo/fotos, el .txt y la miniatura (IPC `redes-borrar-local`, solo nombres
+  «… [id].ext» dentro de las carpetas del convertidor), después la copia de Drive, y lo quita de la lista. Si ese PC
+  está apagado, se queda oculto hasta que se encienda. Sin papelera.
+- Cada item guarda ya `rutas` (dónde quedó en ese disco); lo de antes se busca por su [id] en las Descargas del perfil.
+
 ## Límites conocidos
 - **Instagram no deja listar una cuenta entera** sin sesión (yt-dlp tiene ese extractor marcado como roto): se pega el
   enlace de cada reel. Los reels sueltos de cuentas públicas sí bajan sin sesión. Si Instagram corta por muchas

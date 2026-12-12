@@ -707,6 +707,25 @@ ipcMain.handle("redes-drive-subir", async (e, token, ruta, nombrePerfil) => {
     return { ok: true, id: r.id, tam: r.tam };
   } catch (x) { return { error: x.message || String(x) }; }
 });
+// (4.111.0, MDM Studio 0.8.13) él: «lo quitaré de MDM Studio y automáticamente se tiene que borrar tanto del convertidor como de
+// mi ordenador… sin posibilidad de recuperarlo». Borra (sin papelera) lo que bajó el convertidor: solo archivos con su forma de
+// nombre («… [id].mp4», «… [id] 01.jpg», «… [id].txt») dentro de las carpetas del convertidor, y su miniatura.
+const REDES_NOMBRE = /\[[\w-]{5,40}\](?: \d{2})?\.(mp4|mp3|m4a|webm|jpe?g|png|webp|txt)$/i;
+ipcMain.handle("redes-borrar-local", async (e, perfil, o) => {
+  if (!PERFILES_REDES.has(perfil)) return { error: "El convertidor es solo del perfil Telepizza Jaén" };
+  const rutas = new Set((o && Array.isArray(o.rutas) ? o.rutas : []).slice(0, 40).map(String));
+  const marca = String((o && o.marca) || "").replace(/[^\w-]/g, "");
+  if (marca.length >= 5) {   // (lo bajado antes de 4.111.0 no guardaba sus rutas: se busca por su [id] en las Descargas del perfil)
+    try { const d = perfilC().carpetasDe(perfil).descargas; for (const n of fs.readdirSync(d)) if (n.includes("[" + marca + "]")) rutas.add(path.join(d, n)); } catch (x) {}
+  }
+  const minis = path.join(dataDir(), "redes", "minis"), borrados = [], fallos = [];
+  for (const r of rutas) {
+    if (!REDES_NOMBRE.test(path.basename(r)) || !redesDestinoValido(r)) { fallos.push(path.basename(r) + ": fuera del convertidor"); continue; }
+    try { if (fs.existsSync(r)) { fs.unlinkSync(r); borrados.push(path.basename(r)); } } catch (x) { fallos.push(path.basename(r) + ": " + x.message); continue; }
+    try { const m = path.join(minis, path.basename(r).replace(/\.[^.]+$/, "") + ".jpg"); if (fs.existsSync(m)) fs.unlinkSync(m); } catch (x) {}
+  }
+  return fallos.length ? { error: "No se pudo borrar: " + fallos.join("; "), borrados } : { ok: true, borrados };
+});
 ipcMain.handle("redes-drive-borrar", async (e, token, id) => {
   try { await require("./drive.cjs").borrar(token, String(id)); return { ok: true }; }
   catch (x) { return /404/.test(x.message || "") ? { ok: true } : { error: x.message || String(x) }; }

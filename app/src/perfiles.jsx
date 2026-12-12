@@ -138,9 +138,12 @@ export const olvidarPerfilSegunda = () => { try { localStorage.removeItem(K_SEGU
 export async function entrarEnPerfil(id) {
   // 29-11 (ReachIt): un negocio usa la sesión de Google de su empresa (es la misma cuenta)
   const pp = PERFILES.find(x => x.id === id);
+  // (12-12) y si la de la empresa es más nueva, también: antes solo si el negocio no tenía ninguna, y una sesión vieja o de
+  // otra cuenta se quedaba en el negocio para siempre («Nube sin conectar»)
   if (pp && pp.tipo === "negocio" && pp.padre) {
-    const t = leer(clavePerfil(pp.padre, "rds_yt_tokens"));
-    if (t && !leer(clavePerfil(id, "rds_yt_tokens"))) guardar(clavePerfil(id, "rds_yt_tokens"), t);
+    const t = leer(clavePerfil(pp.padre, "rds_yt_tokens")), mia = leer(clavePerfil(id, "rds_yt_tokens"));
+    const caduca = (x) => { try { return (JSON.parse(x) || {}).expires_at || 0; } catch (e) { return 0; } };
+    if (t && (!mia || caduca(t) > caduca(mia))) guardar(clavePerfil(id, "rds_yt_tokens"), t);
   }
   _sesion = id;
   fijarPerfilEnUso(id);

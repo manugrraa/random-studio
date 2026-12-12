@@ -9,6 +9,7 @@ export const fijarPerfilEnUso = (id) => { actual = id || "rderandom"; };
 let tipos = {};
 export const fijarTiposPerfil = (lista) => { tipos = {}; for (const p of lista || []) tipos[p.id] = { tipo: p.tipo || "canal", padre: p.padre || null }; };
 export const tipoPerfil = (id) => (tipos[id || actual] || {}).tipo || "canal";
+export const negociosDe = (emp) => emp ? Object.keys(tipos).filter(id => tipos[id].padre === emp) : [];
 export const empresaDe = (id) => { const t = tipos[id || actual]; return t ? (t.tipo === "empresa" ? (id || actual) : t.padre) : null; };
 export const cabeceraPerfil = () => ["empresa", "negocio"].includes(tipoPerfil(actual)) ? { "X-Perfil": actual } : {};
 /* (30-11) Antes había «comoPerfil(id, fn)», que cambiaba la cabecera de TODA la app mientras duraba la petición: la cola de
