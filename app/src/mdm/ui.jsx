@@ -22,6 +22,24 @@ export function useBorrador(clave, estado, setEstado, vacio) {
   const limpiar = React.useCallback(() => { try { localStorage.removeItem(clave); } catch (e) {} setRecuperado(false); }, [clave]);
   return { recuperado, limpiar, ocultar: () => setRecuperado(false) };
 }
+/** (0.8.10) Borrador de una ventana con su estado `f`: guarda solo lo que cambia respecto a como se abrió (lo que la
+ *  propia ventana ajusta sola al abrirse, en el primer medio segundo, cuenta como «como se abrió»). `excluir`: lo que
+ *  nunca se guarda (contraseñas). Al recuperar llama a alRecuperar(cambios) si se pasa (p. ej. para abrir el modo editar). */
+export function useBorradorDe(clave, f, setF, { excluir = [], alRecuperar } = {}) {
+  const base = React.useRef(f), t0 = React.useRef(Date.now()), congelado = React.useRef(false);
+  if (!congelado.current && Date.now() - t0.current < 500) base.current = f;
+  const cambios = {};
+  for (const k of Object.keys(f)) if (!excluir.includes(k) && JSON.stringify(f[k] == null ? "" : f[k]) !== JSON.stringify(base.current[k] == null ? "" : base.current[k])) cambios[k] = f[k];
+  const b = useBorrador(clave, cambios, (fn) => { congelado.current = true; const d = fn({}); setF(x => ({ ...x, ...d })); if (alRecuperar) alRecuperar(d); }, (x) => !Object.keys(x).length);
+  return { ...b, descartar: () => { b.limpiar(); setF(base.current); } };
+}
+/** Aviso de «recuperado» con «Descartar» (vuelve a como estaba) y «Vale». */
+export function Recuperado({ borr }) {
+  if (!borr.recuperado) return null;
+  return <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "10px 12px", borderRadius: 12, border: "1px solid rgba(250,204,21,.35)", background: "rgba(250,204,21,.07)" }}>
+    <span style={{ flex: "1 1 200px", fontSize: 13, lineHeight: 1.4 }}>Recuperado lo que habías escrito y no se llegó a guardar.</span>
+    <Boton peque onClick={borr.descartar || borr.limpiar}>Descartar</Boton><Boton peque onClick={borr.ocultar}>Vale</Boton></div>;
+}
 
 /** (0.8.3) Enlace de texto («Ver todo», «Apuntar una»…): se ve igual, pero se toca en 36 px de alto. */
 export const ENLACE_TXT = { background: "none", border: "none", color: "#FACC15", fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", padding: "10px 6px", margin: "-10px -6px", minHeight: 36 };

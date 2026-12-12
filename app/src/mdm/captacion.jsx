@@ -11,7 +11,7 @@ import React from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { api } from "./api";
-import { useBorrador, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, Dias, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, Ventana, hace } from "./ui";
+import { useBorrador, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, Dias, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, Ventana, hace } from "./ui";
 const { useEffect, useMemo, useRef, useState, useCallback } = React;
 
 export const ESTADOS = [
@@ -430,11 +430,6 @@ function Tablero({ lista, datos, onAbrir, pc, cuenta, setLista, aviso }) {
 }
 
 /* ---------------- Ficha y alta */
-function Recuperado({ onDescartar, onVale }) {
-  return <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "10px 12px", borderRadius: 12, border: "1px solid rgba(250,204,21,.35)", background: "rgba(250,204,21,.07)" }}>
-    <span style={{ flex: "1 1 200px", fontSize: 13, lineHeight: 1.4 }}>Recuperado lo que habías escrito y no se llegó a guardar.</span>
-    <Boton peque onClick={onDescartar}>Descartar</Boton><Boton peque onClick={onVale}>Vale</Boton></div>;
-}
 /** (0.8.8) «Ciudad o pueblo» como en RandomFood: escribes y eliges de la lista («La Carlota, Córdoba», «Córdoba (capital)»).
  *  OpenStreetMap (Nominatim), solo ciudades y pueblos de España; espera a que dejes de escribir (1 consulta por segundo como mucho). */
 const sinTildes = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -555,7 +550,7 @@ function NuevoProspecto({ base, datos, yo, aviso, setLista, onCerrar, onCreado, 
   return <Ventana titulo="Negocio por captar" onCerrar={onCerrar} ancho={520}
     pie={<Boton tipo="amarillo" onClick={crear} disabled={ocupado || String(f.nombre || "").trim().length < 2} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Añadir"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {borr.recuperado && <Recuperado onDescartar={() => { borr.limpiar(); setF(inicial()); }} onVale={borr.ocultar} />}
+      <Recuperado borr={{ ...borr, descartar: () => { borr.limpiar(); setF(inicial()); } }} />
       <Ubicacion f={f} setF={setF} aviso={aviso} nuevo />
       <Grupo etiqueta="Estado"><EstadoSelector valor={f.estado} onCambio={v => pon("estado", v)} /></Grupo>
       <CamposProspecto f={f} pon={pon} datos={datos} zonas={zonas} />
@@ -603,7 +598,7 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
   return <Ventana titulo={p.nombre} onCerrar={onCerrar} ancho={560}
     pie={<Boton tipo="amarillo" onClick={guardar} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      {borr.recuperado && <Recuperado onDescartar={() => { borr.limpiar(); setF({ ...p }); setNota(""); }} onVale={borr.ocultar} />}
+      <Recuperado borr={{ ...borr, descartar: () => { borr.limpiar(); setF({ ...p }); setNota(""); } }} />
       <Grupo etiqueta="Estado de la negociación"><EstadoSelector valor={f.estado} onCambio={v => pon("estado", v)} /></Grupo>
       {f.estado !== p.estado && <Campo etiqueta="¿Qué ha pasado? (opcional, queda en el historial)"><Entrada value={nota} onChange={e => setNota(e.target.value)} placeholder="Le ha gustado, quiere verlo con su socio…" /></Campo>}
       {(tel || maps || web || f.instagram || f.tiktok) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

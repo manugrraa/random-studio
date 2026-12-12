@@ -6,7 +6,7 @@
  *    las tuyas pendientes. */
 import React from "react";
 import { api, retranscribir, subirAudio, urlAudio } from "./api";
-import { veNegocio, useAlVolver, ErrorCarga, ENLACE_TXT, AMARILLO, Aviso, Boton, Campo, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { useBorradorDe, Recuperado, veNegocio, useAlVolver, ErrorCarga, ENLACE_TXT, AMARILLO, Aviso, Boton, Campo, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 import { Chip, Pestanas, fechaCorta, iso } from "./contenido";
 
 const { useState, useEffect, useCallback, useRef } = React;
@@ -91,9 +91,10 @@ export function Tareas({ datos, yo, admin, aviso, vista, tareas }) {
 function FichaTarea({ t, datos, yo, admin, aviso, tareas, onCerrar }) {
   const [f, setF] = useState({ titulo: t.titulo, notas: t.notas || "", para: t.para || [], negocio: t.negocio || "", fecha: t.fecha || "" });
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const borr = useBorradorDe("rmdm_borrador_tarea_" + t.id, f, setF);   // (0.8.10)
   const guardar = async () => {
     setOcupado(true); setError("");
-    try { const r = await api("tarea_guardar", { id: t.id, ...f, negocio: f.negocio || null, fecha: f.fecha || null }); tareas.pon(r.tarea); onCerrar(); }
+    try { const r = await api("tarea_guardar", { id: t.id, ...f, negocio: f.negocio || null, fecha: f.fecha || null }); borr.limpiar(); tareas.pon(r.tarea); onCerrar(); }
     catch (e) { setError(e.message); } finally { setOcupado(false); }
   };
   const borrar = async () => {
@@ -103,6 +104,7 @@ function FichaTarea({ t, datos, yo, admin, aviso, tareas, onCerrar }) {
   return <Ventana titulo="Tarea" onCerrar={onCerrar} ancho={520}
     pie={<Boton tipo="amarillo" disabled={ocupado || f.titulo.trim().length < 2} onClick={guardar} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Recuperado borr={borr} />
       <Campo etiqueta="Qué hay que hacer"><Entrada value={f.titulo} onChange={e => setF({ ...f, titulo: e.target.value })} /></Campo>
       <Grupo etiqueta="Para">
         <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
@@ -228,6 +230,7 @@ export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes }) {
 function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
   const [f, setF] = useState({ negocio: datos.negocios.some(n => n.id === vista) ? vista : "", titulo: "", texto: "" });
   const [paso, setPaso] = useState(""), [error, setError] = useState(""), [hecho, setHecho] = useState(null);   // hecho: el reporte ya guardado, falta su audio
+  const borr = useBorradorDe("rmdm_borrador_reporte_nuevo", f, setF);   // (0.8.10) el texto; la grabación de audio no se puede guardar así
   const dic = useDictado((t) => setF(x => ({ ...x, texto: (x.texto ? x.texto.replace(/\s+$/, "") + " " : "") + t })));
   const gra = useGrabadora();
   const guardar = async () => {
@@ -235,6 +238,7 @@ function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
     setError(""); setPaso("Guardando…");
     try {
       let r = hecho || (await api("reporte_guardar", { negocio: f.negocio || null, titulo: f.titulo, texto: f.texto, con_audio: !!gra.blob })).reporte;
+      borr.limpiar();
       reportes.pon(r);
       if (gra.blob) {
         setHecho(r);
@@ -258,6 +262,7 @@ function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
   return <Ventana titulo="Reporte nuevo" onCerrar={cerrar} ancho={580}
     pie={<Boton tipo="amarillo" disabled={ocupado || gra.estado === "grabando" || (!f.texto.trim() && !gra.blob)} onClick={guardar} style={{ width: "100%" }}>{paso || (hecho ? "Reintentar subir el audio" : "Guardar reporte")}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Recuperado borr={borr} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
         <Campo etiqueta="Negocio"><Selector value={f.negocio} onChange={e => setF({ ...f, negocio: e.target.value })}><option value="">General</option>{datos.negocios.map(n => <option key={n.id} value={n.id}>{n.nombre}</option>)}</Selector></Campo>
         <Campo etiqueta="Título (opcional)"><Entrada value={f.titulo} onChange={e => setF({ ...f, titulo: e.target.value })} placeholder="Ej.: Grabación en Carental" /></Campo>
@@ -289,6 +294,7 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
   const n = r.negocio && datos.negocios.find(x => x.id === r.negocio), u = datos.equipo.find(x => x.id === r.autor) || {};
   const mio = r.autor === yo.id;
   const [editar, setEditar] = useState(false), [f, setF] = useState({ titulo: r.titulo || "", texto: r.texto || "" });
+  const borr = useBorradorDe("rmdm_borrador_reporte_" + r.id, f, setF, { alRecuperar: () => setEditar(true) });   // (0.8.10)
   const [url, setUrl] = useState(null), [cargando, setCargando] = useState(false), [verTrans, setVerTrans] = useState(!r.resumen), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   useEffect(() => { if (r.estado !== "procesando") return; const t = setInterval(reportes.cargar, 8000); return () => clearInterval(t); }, [r.estado]);
@@ -296,7 +302,7 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
   const otraVez = async () => { setOcupado(true); setError(""); try { reportes.pon(await retranscribir(r.id)); } catch (e) { setError(e.message); } finally { setOcupado(false); } };
   const guardar = async () => {
     setOcupado(true); setError("");
-    try { const x = await api("reporte_guardar", { id: r.id, titulo: f.titulo, texto: f.texto }); reportes.pon(x.reporte); setEditar(false); }
+    try { const x = await api("reporte_guardar", { id: r.id, titulo: f.titulo, texto: f.texto }); borr.limpiar(); reportes.pon(x.reporte); setEditar(false); }
     catch (e) { setError(e.message); } finally { setOcupado(false); }
   };
   const borrar = async () => {
@@ -306,8 +312,9 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
   const caja = { background: "rgba(255,255,255,.03)", border: "1px solid var(--border)", borderRadius: 11, padding: "10px 12px", fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-line" };
   return <Ventana titulo={r.titulo || (n ? n.nombre : "Reporte")} onCerrar={onCerrar} ancho={620}
     pie={editar ? <div style={{ display: "flex", gap: 8 }}><Boton tipo="amarillo" disabled={ocupado} onClick={guardar} style={{ flex: 1 }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>
-      <Boton tipo="nada" onClick={() => setEditar(false)}>Cancelar</Boton></div> : null}>
+      <Boton tipo="nada" onClick={() => { borr.descartar(); setEditar(false); }}>Cancelar</Boton></div> : null}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <Recuperado borr={borr} />
       <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
         <Inicial nombre={u.nombre || "?"} color={u.color} tam={30} />
         <div style={{ fontSize: 13, color: "var(--text-2)" }}>{mio ? "Tú" : u.nombre || "Alguien"}{n ? " · " + n.nombre : ""} · {hace(r.creado)}</div></div>
