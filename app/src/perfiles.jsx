@@ -243,18 +243,24 @@ const CSS = `
 @keyframes rsp-abre { 0% { transform: scale(1) rotate(0) } 40% { transform: scale(1.25) rotate(-12deg) } 100% { transform: scale(0) rotate(20deg); opacity: 0 } }
 @keyframes rsp-gira { to { transform: rotate(360deg) } }
 .rsp-carta { transition: transform .22s cubic-bezier(.2,.8,.2,1), filter .22s; }
-.rsp-carta:hover .rsp-avatar, .rsp-carta:focus-visible .rsp-avatar { transform: translateY(-8px) scale(1.04);
-  box-shadow: 0 0 0 3px #D4AF37, 0 18px 60px -10px rgba(212,175,55,.55); }
-.rsp-carta:hover .rsp-nombre, .rsp-carta:focus-visible .rsp-nombre { color: #FFD700; }
 .rsp-avatar { transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s; }
-.rsp-carta.bloq:hover .rsp-avatar { transform: none; box-shadow: 0 0 0 1px #2a2a2a; }
-.rsp-carta.bloq:hover .rsp-nombre { color: #8a8a8a; }
 .rsp-lapiz { opacity: 0; transition: opacity .18s, transform .18s; }
-.rsp-carta:hover .rsp-lapiz, .rsp-lapiz:focus-visible { opacity: 1; }
-.rsp-lapiz:hover { transform: scale(1.1); }
+.rsp-carta:focus-visible .rsp-avatar { transform: translateY(-8px) scale(1.04); box-shadow: 0 0 0 3px #D4AF37, 0 18px 60px -10px rgba(212,175,55,.55); }
+.rsp-carta:focus-visible .rsp-nombre { color: #FFD700; }
+.rsp-lapiz:focus-visible { opacity: 1; }
 .rsp-op { text-align: left; font-size: 13px; font-weight: 600; color: #F5F5F5; padding: 9px 12px; border-radius: 8px; background: none; border: none; cursor: pointer; }
-.rsp-op:hover:not(:disabled) { background: rgba(212,175,55,.12); color: #FFD700; }
-.rsp-nueva:hover .rsp-avatar { border-color: #D4AF37 !important; color: #FFD700 !important; transform: translateY(-8px); }
+/* (12-12) el «levantar» de las tarjetas, solo con ratón: en el móvil el último toque las dejaba levantadas y descolocadas */
+@media (hover: hover) {
+  .rsp-carta:hover .rsp-avatar { transform: translateY(-8px) scale(1.04); box-shadow: 0 0 0 3px #D4AF37, 0 18px 60px -10px rgba(212,175,55,.55); }
+  .rsp-carta:hover .rsp-nombre { color: #FFD700; }
+  .rsp-carta.bloq:hover .rsp-avatar { transform: none; box-shadow: 0 0 0 1px #2a2a2a; }
+  .rsp-carta.bloq:hover .rsp-nombre { color: #8a8a8a; }
+  .rsp-carta:hover .rsp-lapiz { opacity: 1; }
+  .rsp-lapiz:hover { transform: scale(1.1); }
+  .rsp-op:hover:not(:disabled) { background: rgba(212,175,55,.12); color: #FFD700; }
+  .rsp-nueva:hover .rsp-avatar { border-color: #D4AF37 !important; color: #FFD700 !important; transform: translateY(-8px); }
+}
+@media (hover: none) { .rsp-lapiz { opacity: 1; } }
 `;
 
 const Candado = ({ s = 12 }) => (
@@ -269,23 +275,27 @@ function Particulas({ color = "#D4AF37" }) {
       background: color, boxShadow: "0 0 8px " + color, animation: `rsp-flota ${p.dur}s linear ${p.delay}s infinite`, opacity: 0 }} />));
 }
 
-function Fondo({ children, saliendo, rojo }) {
+/* (12-12, él: «en móvil hay un poco de colapso… con la usabilidad»): el logo y el pie iban FIJOS y el bloque centrado con
+ * justify-content: cuando no cabía (móvil), el título se iba debajo de la hora, el logo tapaba el subtítulo y el pie tapaba
+ * «Añadir cuenta». Ahora logo y pie van en el flujo y el bloque se centra con margin auto (si no cabe, se hace scroll). */
+function Fondo({ children, saliendo, rojo, pie }) {
   const c = rojo ? "220,38,38" : "212,175,55";
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 9999, background: "#000", color: "#F5F5F5", overflow: "auto",
-      display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+      display: "flex", flexDirection: "column", alignItems: "center",
       // iPhone: la isla de la cámara y la barra de abajo (viewport-fit=cover) no tapan nada
-      padding: "calc(env(safe-area-inset-top, 0px) + 92px) 16px calc(env(safe-area-inset-bottom, 0px) + 64px)",
+      padding: "calc(env(safe-area-inset-top, 0px) + 20px) 16px calc(env(safe-area-inset-bottom, 0px) + 14px)",
       animation: saliendo ? "rsp-sale .42s ease forwards" : "none" }}>
       <style>{CSS + CSS_ARRASTRE}</style>
       <div style={{ position: "fixed", left: "50%", top: "38%", width: "90vmax", height: "90vmax", borderRadius: "50%",
         background: `radial-gradient(circle, rgba(${c},.20) 0%, rgba(${c},.06) 35%, transparent 65%)`, animation: "rsp-brillo 7s ease-in-out infinite", pointerEvents: "none" }} />
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none" }}><Particulas color={rojo ? "#DC2626" : "#D4AF37"} /></div>
-      <div style={{ position: "fixed", top: "calc(env(safe-area-inset-top, 0px) + 24px)", left: 0, right: 0, display: "flex", justifyContent: "center", alignItems: "center", gap: 10 }}>
+      <div style={{ position: "relative", flex: "none", display: "flex", justifyContent: "center", alignItems: "center", gap: 10, marginBottom: 28 }}>
         <div className="gold-glow" style={{ width: 34, height: 34, borderRadius: 8, flex: "none" }} dangerouslySetInnerHTML={{ __html: logoSvg("studio", 34) }} />
         <div style={{ fontFamily: "'Sora'", fontWeight: 700, fontSize: 17, letterSpacing: "-.01em" }}>Random<span className="gold-text">Studio</span></div>
       </div>
-      {children}
+      <div style={{ position: "relative", margin: "auto 0", width: "100%", display: "flex", flexDirection: "column", alignItems: "center", flex: "none" }}>{children}</div>
+      {pie && <div style={{ position: "relative", flex: "none", marginTop: 28, textAlign: "center", fontSize: 11.5, color: "#555", padding: "0 8px", lineHeight: 1.5 }}>{pie}</div>}
     </div>);
 }
 
@@ -327,6 +337,7 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini, onManu }) {
   const arr = useArrastre((ids) => guardarOrden(ids));
   useEffect(() => { arr.terminar(); }, [empresaAbierta]);   // al entrar o salir de una empresa se deja de ordenar
   const size = Math.min(160, Math.max(108, Math.round(window.innerWidth / 7.5)));
+  const conTeclado = !(window.matchMedia && window.matchMedia("(hover: none)").matches);   // en el móvil no hay «Intro»
 
   const actualizar = async () => {
     try {
@@ -580,7 +591,9 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
           </div>  );
 
   return (
-    <Fondo saliendo={saliendo}>
+    <Fondo saliendo={saliendo} pie={<>
+        {disp ? <>Este equipo: <b style={{ color: "#8a8a8a" }}>{disp.nombre}</b>{disp.rol === "dueno" ? " · manda en todo" : disp.rol === "admin" ? " · administrador" : ""}</> : "Equipo sin registrar"}
+        {primera && conTeclado ? " · Pulsa Intro para entrar con " + primera.nombre : ""}</>}>
       <div style={{ position: "relative", textAlign: "center", animation: "rsp-entra .6s ease both" }}>
         <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: "clamp(26px,4vw,40px)", letterSpacing: "-.03em" }}>
           {empresaVista ? empresaVista.nombre : lista.length ? "¿Con qué cuenta entras?" : "Bienvenido a RandomStudio"}</div>
@@ -754,9 +767,5 @@ No se borra nada: sus vídeos, sus brutos y sus carpetas se quedan donde están.
           </span>
           <span onClick={() => setSiempre(s => !s)}>Entrar siempre con este perfil</span>
         </label>)}
-      <div style={{ position: "fixed", bottom: "calc(env(safe-area-inset-bottom, 0px) + 14px)", left: 0, right: 0, textAlign: "center", fontSize: 11.5, color: "#555", padding: "0 16px" }}>
-        {disp ? <>Este equipo: <b style={{ color: "#8a8a8a" }}>{disp.nombre}</b>{disp.rol === "dueno" ? " · manda en todo" : disp.rol === "admin" ? " · administrador" : ""}</> : "Equipo sin registrar"}
-        {primera ? " · Pulsa Intro para entrar con " + primera.nombre : ""}
-      </div>
     </Fondo>);
 }
