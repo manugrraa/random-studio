@@ -86,6 +86,11 @@ contextBridge.exposeInMainWorld("studioFS", {
   redesDriveSubir: (token, ruta, nombrePerfil) => ipcRenderer.invoke("redes-drive-subir", token, ruta, nombrePerfil),
   redesDriveBorrar: (token, id) => ipcRenderer.invoke("redes-drive-borrar", token, id),
   redesBorrarLocal: (perfil, o) => ipcRenderer.invoke("redes-borrar-local", perfil, o),   // (4.111.0) lo quitado en MDM Studio
+  // (4.113.0) la sesión de Instagram del convertidor: él entra en su ventana; leer cuentas y bajar con ella
+  igEstado: () => ipcRenderer.invoke("ig-estado"),
+  igEntrar: () => ipcRenderer.invoke("ig-entrar"),
+  igSalir: () => ipcRenderer.invoke("ig-salir"),
+  onIgEstado: (cb) => { const h = (_e, d) => cb(d); ipcRenderer.on("ig-estado", h); return () => ipcRenderer.removeListener("ig-estado", h); },
   onRedesRemotoProgreso: (cb) => {
     const h = (e, d) => cb(d);
     ipcRenderer.on("redes-remoto-progreso", h);

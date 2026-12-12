@@ -4,7 +4,8 @@
 const { app, BrowserWindow, ipcMain, shell, dialog, nativeTheme, Menu } = require("electron");
 require("./vigia.cjs");
 require("./perfil_ventana.cjs");   // (4-12, 4.44.0) el perfil de cada ventana (doble ventana): antes de registrar peticiones
-require("./drive_ver.cjs");   // (30-11, 4.18.0) ver vídeos de Drive en streaming sin descargarlos (rsdrive://v/<id>)   // (29/11) vigía de tirones: mide qué peticiones bloquean el proceso principal (vigia_tirones.json)
+require("./drive_ver.cjs");
+const IG = require("./instagram_sesion.cjs");   // (12-12, 4.113.0) la sesión de Instagram del convertidor de redes (él entra; nunca la contraseña)   // (30-11, 4.18.0) ver vídeos de Drive en streaming sin descargarlos (rsdrive://v/<id>)   // (29/11) vigía de tirones: mide qué peticiones bloquean el proceso principal (vigia_tirones.json)
 const fs = require("fs");
 const path = require("path");
 // el icono de las ventanas (y de la barra de tareas); va dentro del paquete (build.files)
@@ -560,13 +561,25 @@ ipcMain.handle("redes-descargar", async (e, o) => {
     "--kbps", String(parseInt(o.kbps) || 192), "--destino", destino, "--h264", o.h264 === false ? "0" : "1", "--texto", o.texto === false ? "0" : "1"];
   const motor = path.join(CONVERTIDOR_DIR, "convertidor.py");
   if (fs.existsSync(motor)) args.push("--yt-motor", motor);
+  // (4.113.0) Instagram con la sesión del Studio si la hay (y su pausa entre descargas)
+  let ck = null;
+  if (red === "instagram" || (red === "auto" && /instagram\.com|instagr\.am/i.test(url))) {
+    try { e.sender.send("redes-progreso", { evento: "estado", texto: "Con tu sesión de Instagram (unos segundos entre descarga y descarga)…" }); } catch (x) {}
+    ck = await IG.cookiesParaBajar().catch(() => null);
+    if (ck) args.push("--cookies", ck);
+    if (redesProc) { IG.soltarCookies(ck); return { error: "Ya hay una descarga en marcha" }; }
+  }
   redesProc = redesLanzar(e, args, "redes-progreso");
+  redesProc.on("close", () => IG.soltarCookies(ck));
   return { ok: true };
 });
 ipcMain.handle("redes-listar", async (e, o) => {
   if (!redesPermitido()) return { error: "Este convertidor es solo del perfil Telepizza Jaén" };
   const url = String((o && o.url) || "").trim();
   if (!/^https?:\/\//i.test(url)) return { error: "Eso no es un enlace" };
+  if (IG.esCuentaInstagram(url) && /instagram\.com|instagr\.am/i.test(url)) {   // (4.113.0) con la sesión del Studio
+    try { return { ok: true, ...(await IG.listarInstagram(url, { mas: !!o.mas })) }; } catch (x) { return { error: x.message, instagramSesion: true }; }
+  }
   { const as = await redesAsegurar(); if (as.error) return as; }
   return await new Promise(res => {
     const p = spawn("python", [redesScript(), "listar", url, "--red", o.red || "auto", "--max", String(Math.min(60, parseInt(o.max) || 30))],
@@ -665,6 +678,8 @@ ipcMain.handle("redes-remoto", async (e, perfil, o) => {
   const motor = path.join(CONVERTIDOR_DIR, "convertidor.py");
   if (fs.existsSync(motor)) args.push("--yt-motor", motor);
   const wc = e.sender, evs = [];
+  let ck = null;   // (4.113.0) Instagram con la sesión del Studio si la hay
+  if (red === "instagram" || (red === "auto" && /instagram\.com|instagr\.am/i.test(url))) { ck = await IG.cookiesParaBajar().catch(() => null); if (ck) args.push("--cookies", ck); }
   const r = await new Promise(res => {
     const p = spawn("python", [redesScript(), ...args], { cwd: path.dirname(redesScript()), env: envPerfil(), windowsHide: true });
     redesRemotoProc = p;
@@ -672,8 +687,8 @@ ipcMain.handle("redes-remoto", async (e, perfil, o) => {
     const leer = (txt) => leerEventos(txt).forEach(ev => { evs.push(ev); if (ev.evento === "progreso" || ev.evento === "estado") { try { wc.send("redes-remoto-progreso", ev); } catch (x) {} } });
     p.stdout.on("data", d => { resto += d; const ls = resto.split("\n"); resto = ls.pop(); leer(ls.join("\n")); });
     p.stderr.on("data", d => { err += d; if (err.length > 8000) err = err.slice(-4000); });
-    p.on("error", x => { redesRemotoProc = null; res({ codigo: -1, err: x.message }); });
-    p.on("close", code => { leer(resto); redesRemotoProc = null; res({ codigo: code, err }); });
+    p.on("error", x => { redesRemotoProc = null; IG.soltarCookies(ck); res({ codigo: -1, err: x.message }); });
+    p.on("close", code => { leer(resto); redesRemotoProc = null; IG.soltarCookies(ck); res({ codigo: code, err }); });
   });
   const fin = evs.find(x => x.evento === "fin"), fe = evs.find(x => x.evento === "error");
   if (!fin || !(fin.archivos || []).length) return { error: (fe && fe.mensaje) || (r.err ? String(r.err).trim().split("\n").pop().slice(0, 200) : "No se pudo bajar") };
@@ -685,6 +700,14 @@ ipcMain.handle("redes-remoto-listar", async (e, perfil, o) => {
   if (!PERFILES_REDES.has(perfil)) return { error: "El convertidor es solo del perfil Telepizza Jaén" };
   const url = String((o && o.url) || "").trim();
   if (!/^https?:\/\//i.test(url)) return { error: "Eso no es un enlace" };
+  if (IG.esCuentaInstagram(url) && /instagram\.com|instagr\.am/i.test(url)) {   // (4.113.0) desde el móvil: 2 páginas (24), con la sesión de este PC
+    try {
+      if (!(await IG.estadoInstagram()).dentro) return { error: "Este PC no tiene la sesión de Instagram: entra en Instagram en el convertidor del PC (Telepizza Jaén › Convertidor de redes › «Entrar en Instagram»)." };
+      const a = await IG.listarInstagram(url, { movil: true });
+      const b = a.hayMas ? await IG.listarInstagram(url, { mas: true, movil: true }).catch(() => null) : null;
+      return { ok: true, ...a, entradas: [...a.entradas, ...((b && b.entradas) || [])] };
+    } catch (x) { return { error: x.message }; }
+  }
   const as = await redesAsegurar(); if (as.error) return as;
   return await new Promise(res => {
     const p = spawn("python", [redesScript(), "listar", url, "--red", o.red || "auto", "--max", String(Math.min(60, parseInt(o.max) || 30))], { env: envPerfil(), windowsHide: true });

@@ -76,9 +76,28 @@ con descripción incluida».
   está apagado, se queda oculto hasta que se encienda. Sin papelera.
 - Cada item guarda ya `rutas` (dónde quedó en ese disco); lo de antes se busca por su [id] en las Descargas del perfil.
 
+## Instagram con sesión (12-12, 4.113.0)
+Él (por la sesión RandomStudio): «ver y bajar desde el perfil de Instagram de Telepizza España… con una sesión… acepta el
+riesgo; entrará con su cuenta personal y le da igual que se la limiten».
+- `electron/instagram_sesion.cjs`. «Entrar en Instagram», arriba en el convertidor del PC, abre una ventana con la partición
+  `persist:instagram`. Él pone ahí su usuario y su contraseña: el Studio nunca los ve ni los guarda. La ventana se cierra sola
+  cuando aparece la cookie `sessionid`. «Salir de Instagram» borra esa partición. El user-agent va sin «Electron/…».
+- Leer una cuenta (`instagram.com/usuario`) usa una ventana oculta en instagram.com (`/robots.txt`) y desde ella hace las
+  mismas peticiones que la web: `/api/v1/users/web_profile_info/` (para el id) y `/api/v1/feed/user/<id>/?count=12&max_id=`.
+  Van de una en una, con 4-7 s entre petición y petición, 12 por página y 5 páginas como mucho por perfil («Cargar 12 más»).
+  Las miniaturas las baja el PC y las pasa a JPEG data: de 240 px (120 px las del móvil), porque el CDN de Instagram no
+  deja enlazarlas. Cada una lleva su tipo (Vídeo, Foto o Carrusel · N), su fecha y su descripción.
+- Para bajar se usa el camino de siempre (`redes-descargar` / `redes-remoto` → `redes_dl.py`). Si el enlace es de
+  Instagram y hay sesión, las cookies van en un archivo temporal (`userData\redes\tmp\ig_*.txt`, se borra al acabar y
+  al arrancar) como `--cookies`. Entre una descarga de Instagram y la siguiente pasan 8-15 s.
+- Desde el móvil, una cuenta de Instagram la lee el PC con su sesión: 2 páginas (24). Si ese PC no tiene sesión, el
+  pedido falla y dice dónde entrar.
+- Si Instagram responde 429: parar 10-15 min. Si responde 401/403 o pide iniciar sesión: la sesión caducó y hay que volver
+  a entrar.
+
 ## Límites conocidos
-- **Instagram no deja listar una cuenta entera** sin sesión (yt-dlp tiene ese extractor marcado como roto): se pega el
-  enlace de cada reel. Los reels sueltos de cuentas públicas sí bajan sin sesión. Si Instagram corta por muchas
+- **Instagram no deja listar una cuenta entera** sin sesión (yt-dlp tiene ese extractor marcado como roto). Desde la 4.113.0 se
+  puede con la sesión de Instagram del Studio (arriba). Sin sesión, se pega el enlace de cada reel. Los reels sueltos de cuentas públicas sí bajan sin sesión. Si Instagram corta por muchas
   descargas seguidas, el error lo dice: esperar unos minutos.
 - TikTok necesita `curl_cffi` para hacerse pasar por un navegador (instalado el 8-12 en el portátil con
   `python -m pip install -U "yt-dlp[default,curl-cffi]"`). En otro equipo, si TikTok falla, eso es lo primero.
