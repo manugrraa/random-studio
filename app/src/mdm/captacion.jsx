@@ -329,7 +329,9 @@ function Tablero({ lista, datos, onAbrir, pc, cuenta }) {
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.nombre}</div>
         <div style={{ fontSize: 12, color: "var(--text-3)" }}>{[nombreTipo(x.tipo), x.ciudad].filter(Boolean).join(" · ") || "—"}</div></div>
-      {x.lleva && quien(x.lleva) && <Inicial nombre={quien(x.lleva).nombre} color={quien(x.lleva).color} tam={24} />}
+      {x.lleva && quien(x.lleva) ? <Inicial nombre={quien(x.lleva).nombre} color={quien(x.lleva).color} tam={24} />
+        : <span title="Lo llevan los dos" style={{ display: "inline-flex" }}>{datos.equipo.filter(u => u.estado === "activo").slice(0, 2).map((u, i) =>   // (0.8.4) sin nadie concreto = los dos
+          <span key={u.id} style={{ marginLeft: i ? -8 : 0, borderRadius: "50%", boxShadow: "0 0 0 2px var(--card)" }}><Inicial nombre={u.nombre} color={u.color} tam={24} /></span>)}</span>}
     </div>
     {(x.proximo_fecha || x.proximo_paso) && <div style={{ fontSize: 12.5, marginTop: 6, color: vencido(x) ? ROJO : "var(--text-2)", display: "flex", gap: 6, alignItems: "center" }}>
       <Ic n="reloj" tam={13} />{[x.proximo_fecha && fechaBonita(x.proximo_fecha), x.proximo_paso].filter(Boolean).join(": ")}</div>}
@@ -364,7 +366,7 @@ function CamposProspecto({ f, pon, datos }) {
     <Campo etiqueta="Nombre"><Entrada value={f.nombre || ""} onChange={e => pon("nombre", e.target.value)} /></Campo>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
       <Campo etiqueta="Tipo"><Selector value={f.tipo || ""} onChange={e => pon("tipo", e.target.value)}><option value="">Otro</option>{TIPOS.map(t => <option key={t.id} value={t.id}>{t.n}</option>)}</Selector></Campo>
-      <Campo etiqueta="Quién lo lleva"><Selector value={f.lleva || ""} onChange={e => pon("lleva", e.target.value)}><option value="">Nadie</option>{datos.equipo.filter(u => u.estado === "activo").map(u => <option key={u.id} value={u.id}>{u.nombre}</option>)}</Selector></Campo>
+      <Campo etiqueta="Quién lo lleva"><Selector value={f.lleva || ""} onChange={e => pon("lleva", e.target.value)}><option value="">Los dos</option>{datos.equipo.filter(u => u.estado === "activo").map(u => <option key={u.id} value={u.id}>{u.nombre}</option>)}</Selector></Campo>
       <Campo etiqueta="Persona de contacto"><Entrada value={f.contacto || ""} onChange={e => pon("contacto", e.target.value)} /></Campo>
       <Campo etiqueta="Teléfono"><Entrada value={f.telefono || ""} onChange={e => pon("telefono", e.target.value)} inputMode="tel" /></Campo>
       <Campo etiqueta="Dirección"><Entrada value={f.direccion || ""} onChange={e => pon("direccion", e.target.value)} /></Campo>
