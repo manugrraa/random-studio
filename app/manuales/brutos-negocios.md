@@ -173,6 +173,12 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
   - `entrarEnPerfil` copia la de la empresa también si es más nueva (`expires_at`) que la del negocio.
   - El aviso, en una empresa, ya no pide «la cuenta de Google del canal». Explica que se usa la sesión de la empresa y el botón es «Reconectar la empresa». La recuperación automática salta también con «perfil aprobado».
 - Si vuelve a caducar cada semana, es la app de Google Cloud en modo «Testing» (permisos de 7 días). Se arregla pasándola a «In production»; eso lo hace él.
+
+**4.112.0 (12-12): el botón del aviso no funcionaba en el iPhone; Configuración › Cuenta › Reconectar, sí.** Él: «que ponga eso en el mensaje, que me ha costado la vida adivinarlo».
+- En el registro, a las 19:00 del Móvil (web) solo aparece una «sesión de la empresa» correcta, seguida de una recarga. El intento anterior con el botón del aviso no llegó al servidor: fue a Google, y en el iPhone la vuelta de Google no llega a la app.
+- `reconectarEmpresa` ya solo manda a Google si el servidor responde `caducada` o `sinGuardada`. Cualquier otro fallo se muestra con un mensaje y se puede reintentar.
+- El aviso (`avisoEmpresa` en Principal.jsx) sale con todo fallo que no sea de red (`ERROR_DE_RED`). Dice: «Toca "Reconectar la empresa" (es lo mismo que Configuración › Cuenta › Reconectar)…».
+- `datos.jsx` `cuentaAjena`: en una empresa, cualquier 401/403 que no sea del equipo (baneado, olvidado, desconocido), o un 502 «sesión de Google», recupera la sesión y repite la petición.
 - **(4.47.5) El paquete lleva también todos los scripts sueltos de la raíz del clon** (`42_renderizar_sin_capcut.py`, `recortar.py`… unos 880 KB) y `glosario.txt`. El clon los carga con `rutas.modulo` / `rutas.script`. Sin ellos, «Coches a la carta BMW GT» falló en el Ordenador al preparar el vídeo («No such file … 42_renderizar_sin_capcut.py»).
   - Comprobado en el portátil con una copia que solo tenía lo del paquete: cargan concesionario, random_editor, montaje, subtitulos, agente, brutos, cara y los scripts 42, recortar, 39 y 41.
 - **(4.47.6) La cola se refresca sola.** Él: «¿y por qué no sale en el portátil? En el móvil sale bien».
