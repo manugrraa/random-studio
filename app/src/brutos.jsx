@@ -11,6 +11,7 @@ import { cloudToken } from "./datos";
 import VideoDrive from "./ver_drive";
 import { mirarColaYa, miEquipoId } from "./cola_reachit";
 import { ColaMontaje } from "./cola_montaje";
+import { PASOS, pasoDe, mp4sDe } from "./montajes_drive";
 const { useState, useEffect, useMemo, useRef } = React;
 
 /* ============================ BRUTOS (v3.40, Carental) ============================
@@ -26,12 +27,13 @@ const { useState, useEffect, useMemo, useRef } = React;
 const fileUrl = p => p ? "file:///" + p.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/").replace(/^([A-Za-z])%3A/, "$1:") : null;
 const mmss = s => { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const uidC = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const ORDEN_PASO = ["revisar", "error", "sin", "cola", "subiendo", "subido", "publicado"];
 const ESTADOS = { "en cola": ["En cola ⏳", "#60a5fa"], nuevo: ["Sin montar", "var(--text-3)"], montando: ["Montando…", "var(--gold)"], montado: ["Montado", "#4ade80"], error: ["Con error", "var(--red)"] };
 const ls = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
 
 /* (5/11) TERMINADOS: los vídeos ya exportados del perfil (su carpeta de salida), para subirlos a Drive de un clic a
    RandomStudio/<perfil> - .Terminados/<nombre del vídeo>/ (el vídeo y su miniatura). */
-function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegirSalida, onQuitarSalida }) {
+function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegirSalida, onQuitarSalida, excluir }) {
   const [d, setD] = useState(null);
   const [abierto, setAbierto] = useState(() => ls("rds_terminados_abierto", "1") === "1");
   const [subiendo, setSubiendo] = useState({});      // id -> fracción
@@ -67,7 +69,8 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
   };
   useEffect(() => { if (aDestino && window.studioFS && window.studioFS.terminadosDetectar) detectar(false); }, [aDestino && salida.id]);
   if (!window.studioFS || !window.studioFS.terminadosLista) return null;
-  const lista = (d && d.lista) || [], sin = lista.filter(t => !t.drive);
+  // (4.114.0) en un negocio, los vídeos de las carpetas de montaje van en «Montajes» con su estado: aquí solo los sueltos
+  const lista = ((d && d.lista) || []).filter(t => !excluir || !excluir.has(t.nombre)), sin = lista.filter(t => !t.drive);
   const subir = async (t, aviso = true) => {
     if (!aDestino && !drive) { toast("Conecta Drive primero"); return false; }
     setSubiendo(s => ({ ...s, [t.id]: 0 }));
@@ -88,7 +91,7 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
       const r0 = await detectar(false);
       // (30-11) sin permiso de Drive (o sin conexión) se para aquí: antes salía una ventana de permiso por cada vídeo
       if (!r0) { setLote(null); toast("☁️ No se puede escribir en Drive ahora (falta el permiso o no hay conexión)"); return; }
-      const r = await window.studioFS.terminadosLista(); cola = ((r && r.lista) || []).filter(t => !t.drive); if (!cola.length) { setLote(null); return; } }
+      const r = await window.studioFS.terminadosLista(); cola = ((r && r.lista) || []).filter(t => !t.drive && !(excluir && excluir.has(t.nombre))); if (!cola.length) { setLote(null); return; } }
     for (let i = 0; i < cola.length; i++) { setLote({ total: cola.length, hechos: i, nombre: cola[i].nombre }); if (await subir(cola[i], false)) n++; }
     setLote(null);
     toast("☁️ " + n + " vídeo" + (n === 1 ? "" : "s") + " subido" + (n === 1 ? "" : "s") + " a Drive"); };
@@ -104,7 +107,7 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
     <div style={{ border: "1px solid var(--border)", borderRadius: 14, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <button onClick={() => setAbierto(a => !a)} style={{ ...boton(false), padding: "4px 9px" }}>{abierto ? "▾" : "▸"}</button>
-        <b style={{ fontFamily: "'Sora'", fontSize: 15 }}>📤 Terminados</b>
+        <b style={{ fontFamily: "'Sora'", fontSize: 15 }}>{negocio ? "Otros vídeos exportados" : "📤 Terminados"}</b>
         <span style={{ fontSize: 12, color: "var(--text-3)" }}>{d ? lista.length + " exportados · " + (sin.length ? sin.length + " sin subir" : "todos en Drive") : "…"}</span>
         <span style={{ flex: 1 }} />
         <button onClick={leer} style={boton(false)}>Actualizar</button>
@@ -150,7 +153,7 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
       </div>
       {abierto && (
         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 360, overflow: "auto" }}>
-          {d && !lista.length && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>No hay vídeos exportados en {d.base}. Los que exportes del RandomEditor (o los montajes de los brutos) salen aquí.</div>}
+          {d && !lista.length && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{negocio ? "Nada suelto: los vídeos de las carpetas de montaje están en «Montajes», con su estado." : <>No hay vídeos exportados en {d.base}. Los que exportes del RandomEditor (o los montajes de los brutos) salen aquí.</>}</div>}
           {lista.map(t => {
             const fr = subiendo[t.id];
             return (
@@ -395,6 +398,23 @@ export function BrutosView({ toast }) {
   const ocupado = !!(tarea && !tarea.cerrada);
 
   const desc = useMemo(() => new Set(est.descartados), [est]);
+  const excluir = useMemo(() => negocio ? mp4sDe(est) : null, [est, negocio]);
+  /* (13-12, 4.114.0, él: «no sé qué vídeos están hechos y cuáles faltan… qué está subido y qué falta por subir») cada carpeta
+   * de montaje es un vídeo con su paso: Sin montar → En cola → Por revisar → Revisado (subiendo) → Subido (→ Publicado en
+   * MDM Studio). El vídeo montado va a Drive solo (montajes_drive.js), así que se ve y se revisa también desde el móvil. */
+  const marcarRevisado = async (c, si = true) => {
+    await cambiar({ tipo: "carpeta", carpeta: { id: c.id, revisado: si ? new Date().toISOString() : null } });
+    if (si && mdm) marcarMdm(perfilActual(), c, "revisado").then(vm => { if (vm) cambiar({ tipo: "carpeta", carpeta: { id: c.id, mdm_video: vm.id, mdm_fase: vm.fase } }).catch(() => {}); });
+    if (!si) { toast("«" + c.nombre + "» vuelve a «Por revisar»"); return; }
+    toast(salida && salida.id ? "«" + c.nombre + "» revisado: en un minuto pasa a Drive › " + salida.nombre : "Revisado. Elige en «Otros vídeos exportados» la carpeta de Drive de los terminados para que se suba");
+    mirarColaYa();
+  };
+  const verMontaje = (c) => {
+    const r = c.resultado || {};
+    if (c.video && c.video.id) setViendo({ driveId: c.video.id, nombre: c.nombre, dur: r.dur });
+    else if (window.studioFS && r.mp4) setViendo({ ruta: r.mp4, nombre: c.nombre, dur: r.dur });
+    else toast("Aún no está en Drive: el PC que lo montó lo sube en cuanto esté encendido");
+  };
   // (16/11) el nombre que le ha puesto él (o el del archivo sin «IMG_»)
   const nom = b => ((est.nombres || {})[b.rel]) || b.nombre.replace(/^IMG_/, "");
   const [renombrando, setRenombrando] = useState(null);   // { rel, nombre } del bruto que se está renombrando
@@ -611,7 +631,7 @@ export function BrutosView({ toast }) {
 
       {tarea && tarea.args[0] === "brutosmontar" && <PanelTarea tarea={tarea} onCerrar={cerrarTarea} />}
 
-      {enPC && <Terminados toast={toast} drive={drive} perfil={perfil} onConectar={conectarDrive} negocio={negocio} salida={salida}
+      {enPC && <Terminados toast={toast} drive={drive} perfil={perfil} onConectar={conectarDrive} negocio={negocio} salida={salida} excluir={excluir}
         onElegirSalida={() => abrirCarpetaDrive(est.drive && est.drive.id ? [est.drive] : [], "salida")} onQuitarSalida={() => ponerSalida(null)} />}
 
       {dias && !dias.length && !cargando && (
@@ -621,7 +641,7 @@ export function BrutosView({ toast }) {
           {enPC && <div style={{ marginTop: 10 }}><button onClick={elegirRaiz} style={boton(true)}>Elegir carpeta de brutos</button></div>}</div>)}
 
       {estrecho && <div style={{ display: "flex", gap: 6 }}>
-        {[["videos", "Vídeos"], ["carpetas", "Carpetas " + est.carpetas.length], ["cola", "Cola " + est.carpetas.filter(c => c.estado === "en cola" || c.estado === "montando").length]].map(([k, t]) =>
+        {[["videos", "Brutos"], ["carpetas", "Montajes " + est.carpetas.length], ["cola", "Cola " + est.carpetas.filter(c => c.estado === "en cola" || c.estado === "montando").length]].map(([k, t]) =>
           <button key={k} onClick={() => { setPestana(k); if (k === "cola") setFiltroCarpetas("cola"); else if (k === "carpetas") setFiltroCarpetas("todas"); }}
             style={{ flex: 1, padding: "10px 6px", borderRadius: 10, fontSize: 13, fontWeight: 800, border: pestana === k ? "none" : "1px solid var(--border)",
               background: pestana === k ? "var(--text)" : "var(--card-2)", color: pestana === k ? "var(--bg)" : "var(--text)" }}>{t}</button>)}
@@ -717,36 +737,60 @@ export function BrutosView({ toast }) {
         {/* ---- las carpetas (cada una, un vídeo) ---- */}
         <div style={{ flex: estrecho ? "1 1 100%" : "0 1 380px", minWidth: estrecho ? 0 : 300, display: estrecho && pestana === "videos" ? "none" : "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <b style={{ fontFamily: "'Sora'", fontSize: 15 }}>Carpetas de montaje</b>
-            <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>cada una, un vídeo</span>
+            <b style={{ fontFamily: "'Sora'", fontSize: 15 }}>{negocio ? "Montajes" : "Carpetas de montaje"}</b>
+            <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>cada carpeta, un vídeo</span>
           </div>
-          {est.carpetas.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {[["todas", "Todas", est.carpetas.length], ["cola", "En cola", est.carpetas.filter(c => c.estado === "en cola" || c.estado === "montando").length],
-              ["revisar", "Montadas", est.carpetas.filter(c => c.estado === "montado").length], ["sin", "Sin montar", est.carpetas.filter(c => !c.estado || c.estado === "nuevo" || c.estado === "error").length]]
-              .map(([k, t, n]) => <button key={k} onClick={() => setFiltroCarpetas(k)} style={{ fontSize: 11.5, fontWeight: 800, borderRadius: 99, padding: "5px 10px",
-                border: filtroCarpetas === k ? "1px solid var(--gold)" : "1px solid var(--border)", background: filtroCarpetas === k ? "var(--gold)" : "transparent", color: filtroCarpetas === k ? "#000" : "var(--text-2)" }}>{t} {n}</button>)}
-          </div>}
+          {/* (4.114.0) por pasos: qué falta y qué está hecho. El número de cada uno es lo que hay en ese paso. */}
+          {est.carpetas.length > 0 && (() => {
+            const cuenta = (ps) => est.carpetas.filter(c => ps.includes(pasoDe(c))).length;
+            const fil = negocio
+              ? [["todas", "Todas", est.carpetas.length, null], ["sin", "Sin montar", cuenta(["sin", "error"]), PASOS.sin.c], ["cola", "En cola", cuenta(["cola"]), PASOS.cola.c],
+                 ["revisar", "Por revisar", cuenta(["revisar"]), PASOS.revisar.c], ["subir", "Por subir", cuenta(["subiendo"]), PASOS.subiendo.c], ["subido", "Subidos", cuenta(["subido", "publicado"]), PASOS.subido.c]]
+              : [["todas", "Todas", est.carpetas.length, null], ["cola", "En cola", cuenta(["cola"]), null], ["revisar", "Montadas", est.carpetas.filter(c => c.estado === "montado").length, null], ["sin", "Sin montar", cuenta(["sin", "error"]), null]];
+            return <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {fil.map(([k, t, n, col]) => <button key={k} onClick={() => setFiltroCarpetas(k)} style={{ fontSize: 11.5, fontWeight: 800, borderRadius: 99, padding: "5px 10px", display: "inline-flex", alignItems: "center", gap: 5,
+                border: filtroCarpetas === k ? "1px solid var(--gold)" : "1px solid var(--border)", background: filtroCarpetas === k ? "var(--gold)" : "transparent", color: filtroCarpetas === k ? "#000" : "var(--text-2)", opacity: n || k === "todas" ? 1 : .55 }}>
+                {col && <span style={{ width: 7, height: 7, borderRadius: 99, background: col }} />}{t} {n}</button>)}
+            </div>;
+          })()}
           {!est.carpetas.length && <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.6, border: "1px dashed var(--border)", borderRadius: 12, padding: 12 }}>
             Elige los brutos de un mismo vídeo (clic en cada uno) y pulsa <b>Nueva carpeta con ellos</b>. Después, <b>Montar con IA</b>.</div>}
-          {est.carpetas.filter(c => filtroCarpetas === "todas" ? true : filtroCarpetas === "cola" ? (c.estado === "en cola" || c.estado === "montando")
-            : filtroCarpetas === "revisar" ? c.estado === "montado" : (!c.estado || c.estado === "nuevo" || c.estado === "error")).map(c => {
+          {est.carpetas.filter(c => { const p = pasoDe(c); return filtroCarpetas === "todas" ? true : filtroCarpetas === "cola" ? p === "cola"
+            : filtroCarpetas === "revisar" ? (negocio ? p === "revisar" : c.estado === "montado") : filtroCarpetas === "subir" ? p === "subiendo"
+            : filtroCarpetas === "subido" ? (p === "subido" || p === "publicado") : (p === "sin" || p === "error"); })
+            // (4.114.0) primero lo que te toca: por revisar, con error, sin montar; luego en marcha; lo subido, al final
+            .sort((a, b) => !negocio ? 0 : ORDEN_PASO.indexOf(pasoDe(a)) - ORDEN_PASO.indexOf(pasoDe(b)) || (Date.parse(b.subido || (b.cola && b.cola.terminado) || b.creada || 0) - Date.parse(a.subido || (a.cola && a.cola.terminado) || a.creada || 0)))
+            .map(c => {
             const [txt, col] = ESTADOS[montando === c.id ? "montando" : (c.estado === "montando" && !montando && !(negocio && c.cola) ? "error" : c.estado)] || ESTADOS.nuevo;
             const abiertaEsta = abierta === c.id;
             return (
               <div key={c.id} style={{ border: "1px solid " + (abiertaEsta ? "rgba(212,175,55,0.6)" : "var(--border)"), borderRadius: 12, background: "var(--card-2)" }}>
-                <div onClick={() => setAbierta(a => a === c.id ? null : c.id)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", cursor: "pointer" }}>
+                <div onClick={() => setAbierta(a => a === c.id ? null : c.id)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", cursor: "pointer", flexWrap: "wrap" }}>
                   {c.resultado && c.resultado.miniatura && window.studioFS   /* (4.49.0) la miniatura está en el disco del PC: en el móvil, el recuadro */
                     ? <img src={fileUrl(c.resultado.miniatura)} alt="" style={{ width: 34, height: 60, objectFit: "cover", borderRadius: 6 }} />
                     : <div style={{ width: 34, height: 60, borderRadius: 6, background: "var(--bg-2)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)" }}>▤</div>}
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ flex: "1 1 150px", minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.nombre}</div>
-                    <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{c.clips.length} clip(s) · <span style={{ color: col, fontWeight: 700 }}>{txt}</span>{c.drive ? " · ☁ Drive" : ""}</div>
+                    {negocio ? (() => { const p = montando === c.id ? "cola" : pasoDe(c), P = PASOS[p];
+                      return <div style={{ fontSize: 11.5, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <span style={{ color: P.c, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 7, height: 7, borderRadius: 99, background: P.c }} />{p === "cola" ? txt : P.n}</span>
+                        <span>· {c.clips.length} clip{c.clips.length === 1 ? "" : "s"}</span>
+                        {(p === "subido" || p === "publicado") && c.subido && <span>· {new Date(c.subido).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</span>}
+                        {p === "subiendo" && <span>· {salida && salida.id ? "pasa a Drive en un minuto" : "falta elegir la carpeta de Drive de los terminados"}</span>}
+                        {p === "revisar" && !(c.video && c.video.id) && <span>· subiéndose a Drive para verlo</span>}
+                      </div>; })()
+                      : <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{c.clips.length} clip(s) · <span style={{ color: col, fontWeight: 700 }}>{txt}</span>{c.drive ? " · ☁ Drive" : ""}</div>}
                   </div>
+                  {negocio && !abiertaEsta && c.estado === "montado" && <div style={{ display: "flex", gap: 6, flex: "none" }} onClick={e => e.stopPropagation()}>
+                    <button onClick={() => verMontaje(c)} aria-label={"Ver «" + c.nombre + "»"} title="Ver el vídeo" style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>▶ Ver</button>
+                    {pasoDe(c) === "revisar" && <button onClick={() => marcarRevisado(c)} title="Lo has visto y está bien: pasa a la carpeta de Drive de los terminados" style={{ ...boton(true), fontSize: 11.5, padding: "6px 9px" }}>Revisado</button>}
+                    {c.video && c.video.en === "terminados" && c.video.carpeta && <button onClick={() => window.open("https://drive.google.com/drive/folders/" + c.video.carpeta, "_blank")} title={"Abrir su carpeta en Drive › " + ((salida && salida.nombre) || "terminados")} style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>Drive</button>}
+                  </div>}
                   {negocio && (!c.estado || c.estado === "nuevo" || c.estado === "error") && c.clips.length > 0 && !abiertaEsta &&
                     <button onClick={(e) => { e.stopPropagation(); mandarACola(c); }} style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>Mandar a montar</button>}
                 </div>
                 {/* (29-11) sus clips en pequeño: se quita uno con su «×» sin abrir la carpeta */}
-                {!abiertaEsta && c.clips.length > 0 && c.estado !== "montando" && <div style={{ display: "flex", gap: 6, padding: "0 12px 10px", flexWrap: "wrap" }}>
+                {!abiertaEsta && c.clips.length > 0 && c.estado !== "montando" && (!negocio || ["sin", "error"].includes(pasoDe(c))) && <div style={{ display: "flex", gap: 6, padding: "0 12px 10px", flexWrap: "wrap" }}>
                   {c.clips.slice(0, 8).map(r => { const b = porRel[r]; return (
                     <span key={r} title={b ? nom(b) : r} style={{ position: "relative", width: 30, height: 48, borderRadius: 5, background: "#1a1a1a", overflow: "visible", flex: "none" }}>
                       {b && b.mini && <img src={/^https?:/.test(b.mini) ? b.mini : fileUrl(b.mini)} referrerPolicy="no-referrer" alt="" style={{ width: 30, height: 48, objectFit: "cover", borderRadius: 5, display: "block" }} />}
@@ -755,7 +799,7 @@ export function BrutosView({ toast }) {
                     </span>); })}
                   {c.clips.length > 8 && <span style={{ fontSize: 11, color: "var(--text-3)", alignSelf: "center" }}>+{c.clips.length - 8}</span>}
                 </div>}
-                {abiertaEsta && <DetalleCarpeta c={c} mdm={mdm} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
+                {abiertaEsta && <DetalleCarpeta c={c} mdm={mdm} negocio={negocio} salida={salida} marcarRevisado={marcarRevisado} verMontaje={verMontaje} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}
               </div>);
@@ -784,7 +828,7 @@ export function BrutosView({ toast }) {
 }
 
 // (30-11) «preparando» le llega por props: en la 4.19.0 se usaba sin pasarlo y al abrir una carpeta la app se quedaba en negro
-function DetalleCarpeta({ c, mdm, porRel, montarEnEditor, bajarClips, traerProyecto, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
+function DetalleCarpeta({ c, mdm, negocio, salida, marcarRevisado, verMontaje, porRel, montarEnEditor, bajarClips, traerProyecto, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
   const [nota, setNota] = useState(c.nota || "");
   const [tit, setTit] = useState({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" });
   const [nomC, setNomC] = useState(c.nombre || "");   // (30-11) antes se guardaba en la nube con cada letra
@@ -889,7 +933,10 @@ function DetalleCarpeta({ c, mdm, porRel, montarEnEditor, bajarClips, traerProye
         {montarEnEditor && <button onClick={() => montarEnEditor(c)} disabled={!c.clips.length || preparando === c.id} style={{ ...boton(false), opacity: !c.clips.length ? .5 : 1 }}
           title="Sin IA: sus clips, en este orden, en un proyecto del RandomEditor para montarlo tú (si ya lo empezaste, se abre el tuyo)">
           {c.editor ? "Abrir en el RandomEditor" : "Montar en el RandomEditor"}</button>}
-        {mdm && r && c.mdm_fase !== "revisado" && <button onClick={() => revisadoMdm(false)} style={boton(false)} title="Pasa su vídeo de MDM Studio a «Revisado» (sin borrar nada de este PC)">Revisado en MDM</button>}
+        {/* (4.114.0) «Revisado» = lo has visto y está bien: pasa a la carpeta de Drive de los terminados (Subido) y, en MDM, a «Revisado» */}
+        {negocio && r && c.estado === "montado" && !c.revisado && <button onClick={() => marcarRevisado(c)} style={boton(true)} title="Lo has visto y está bien: pasa a la carpeta de Drive de los terminados">Revisado</button>}
+        {negocio && r && c.revisado && !(c.video && c.video.en === "terminados") && <button onClick={() => marcarRevisado(c, false)} style={boton(false)} title="Aún no se ha movido a los terminados: vuelve a «Por revisar»">Deshacer revisado</button>}
+        {!negocio && mdm && r && c.mdm_fase !== "revisado" && <button onClick={() => revisadoMdm(false)} style={boton(false)} title="Pasa su vídeo de MDM Studio a «Revisado» (sin borrar nada de este PC)">Revisado en MDM</button>}
         <button onClick={quitar} style={boton(false, true)}>Quitar carpeta</button>
       </div>
       {c.estado === "error" && c.error && <div style={{ fontSize: 12, color: "var(--red)", lineHeight: 1.5 }}>✗ {c.error}</div>}
@@ -905,13 +952,16 @@ function DetalleCarpeta({ c, mdm, porRel, montarEnEditor, bajarClips, traerProye
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {window.studioFS && <button onClick={() => window.studioFS.clonAbrir(r.mp4)} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Ver vídeo</button>}
+            {negocio ? <button onClick={() => verMontaje(c)} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>▶ Ver vídeo</button>
+              : window.studioFS && <button onClick={() => window.studioFS.clonAbrir(r.mp4)} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Ver vídeo</button>}
             <button onClick={editar} disabled={bajando} style={{ ...boton(true), padding: "6px 10px", fontSize: 12, opacity: bajando ? .6 : 1 }}
               title="Todo suelto en su línea de tiempo: cortes, planos, fichas, subtítulos, música y SFX. «Exportar vídeo» rehace este mismo archivo. Si faltan sus clips en este PC, los baja antes de Drive">
               {bajando ? (enPc && enPc.faltan > 0 ? "Bajando los clips…" : "Preparando el proyecto…") : enPc && enPc.faltan > 0 ? "Bajar los clips y editar" : "Editar en el RandomEditor"}</button>
             {window.studioFS && <button onClick={() => window.studioFS.clonAbrir(r.mp4.replace(/[\\/][^\\/]+$/, ""))} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>Abrir carpeta</button>}
-            {drive && window.studioFS && <button onClick={() => subirDrive(c.id)} disabled={!!subiendo} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>
+            {!negocio && drive && window.studioFS && <button onClick={() => subirDrive(c.id)} disabled={!!subiendo} style={{ ...boton(false), padding: "6px 10px", fontSize: 12 }}>
               {subiendo ? `Subiendo ${Math.round((subiendo.fraccion || 0) * 100)} %` : c.drive ? "Volver a subir a Drive" : "Subir a Drive"}</button>}
+            {negocio && c.video && c.video.carpeta && <a href={"https://drive.google.com/drive/folders/" + c.video.carpeta} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)", alignSelf: "center" }}>
+              {c.video.en === "terminados" ? "En Drive › " + ((salida && salida.nombre) || "terminados") : "En Drive › Por revisar"}</a>}
             {c.drive && c.drive.carpeta && <a href={c.drive.carpeta} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 700, color: "var(--gold)", alignSelf: "center" }}>Ver en Drive</a>}
           </div>
           {enPc && enPc.bajados > 0 && <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12, color: "var(--text-2)" }}>

@@ -1,0 +1,133 @@
+/* (13-12, 4.114.0) LOS VÍDEOS MONTADOS DE UN NEGOCIO, EN DRIVE, con su estado a la vista en todos los equipos y el móvil.
+ * Él: «no sé qué vídeos están hechos y cuáles faltan por hacer… hay vídeos que ya están subidos, revisados, simplemente
+ * montados y sin montar… para que yo me entere qué falta por hacer, qué está hecho, qué está subido y qué falta por subir».
+ *
+ * El camino de cada carpeta de montaje (cada una, un vídeo):  Sin montar → En cola → Montado (por revisar) → Revisado → Subido
+ *  - Montado: el equipo que TIENE el vídeo lo sube a «RandomStudio/<negocio> - .Por revisar/<carpeta>/». Así se ve y se
+ *    revisa desde el móvil o desde otro PC (antes solo existía en el disco del que montó).
+ *  - «Revisado» (desde cualquier sitio, también el móvil): un PC lo MUEVE en Drive a la carpeta de los terminados que se
+ *    eligió (est.salida, «AA Terminados»), en «<salida>/<carpeta>/». Eso es «Subido». No se vuelve a subir nada.
+ *  - Si se retoca en el RandomEditor y se vuelve a exportar (mismo archivo, otro tamaño), se sube otra vez y sustituye a la
+ *    copia de Drive (Drive guarda la anterior en su historial de versiones).
+ *  - Lo que ya estaba en los terminados antes de la 4.114.0 (mismo archivo y mismo tamaño) se da por subido sin tocarlo.
+ * En la nube, en cada carpeta: video { id, mini, carpeta, tam, mtime, archivo, en: "revisar"|"terminados", fecha, equipo },
+ * revisado (fecha), subido (fecha). Lo hace la vuelta de la cola de cada PC (cola_reachit.js), cada minuto. */
+
+/** El estado de una carpeta para enseñarlo: sin · error · cola · revisar · subiendo · subido · publicado. */
+export function pasoDe(c) {
+  if (!c) return "sin";
+  if (c.estado === "en cola" || c.estado === "montando") return "cola";
+  if (c.estado === "error") return "error";
+  if (c.estado !== "montado") return "sin";
+  if (c.mdm_fase === "publicado") return "publicado";
+  if (c.video && c.video.en === "terminados") return "subido";
+  if (c.revisado) return "subiendo";
+  return "revisar";
+}
+export const PASOS = {
+  sin: { n: "Sin montar", c: "var(--text-3)" },
+  error: { n: "Con error", c: "var(--red)" },
+  cola: { n: "En cola", c: "#60a5fa" },
+  revisar: { n: "Por revisar", c: "#FB923C" },
+  subiendo: { n: "Revisado · subiendo", c: "#FACC15" },
+  subido: { n: "Subido a Drive", c: "#2DD4BF" },
+  publicado: { n: "Publicado", c: "#22C55E" },
+};
+
+const nombreDe = (p) => String(p || "").split(/[\\/]/).pop();
+const sinExt = (s) => String(s || "").replace(/\.(mp4|mov)$/i, "");
+const limpio = (s) => String(s || "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").replace(/\s+/g, " ").trim().replace(/[. ]+$/, "").slice(0, 100) || "Vídeo";
+/** Los nombres (sin extensión) de los vídeos de las carpetas de montaje: la subida suelta de terminados no los toca. */
+export const mp4sDe = (est) => new Set((est && est.carpetas || []).filter(c => c.resultado && c.resultado.mp4).map(c => sinExt(nombreDe(c.resultado.mp4))));
+
+const _fases = {};          // negocio → { cuando, fases }
+async function fasesMdm(n) {
+  const x = _fases[n.id];
+  if (x && Date.now() - x.cuando < 300000) return x.fases;
+  let fases = null;
+  try { fases = await (await import("./mdm/studio_puente")).fasesMdm(n.id); } catch (e) {}
+  _fases[n.id] = { cuando: Date.now(), fases };
+  return fases;
+}
+
+/**
+ * Una vuelta para un negocio. ayudas: { yo, cambiarCarpeta(id, patch) → est, anotar(t), tokenFresco() }.
+ * Devuelve el estado (puede haber cambiado).
+ */
+export async function sincronizarMontajes(n, token, est, ayudas) {
+  const fs = window.studioFS;
+  if (!fs || !fs.enPerfil || !est) return est;
+  const { yo, cambiarCarpeta, anotar } = ayudas;
+  const salida = est.salida && est.salida.tipo === "drive" && est.salida.id ? est.salida : null;
+  const montadas = (est.carpetas || []).filter(c => c.estado === "montado" && c.resultado && c.resultado.mp4);
+  if (!montadas.length) return est;
+
+  // 1) lo que dice MDM Studio: revisado / subido / publicado allí cuenta aquí
+  const fases = await fasesMdm(n);
+  if (fases) for (const c of montadas) {
+    const f = fases[c.id] && fases[c.id].fase;
+    if (!f || f === c.mdm_fase) continue;
+    const patch = { mdm_fase: f, mdm_video: fases[c.id].id || c.mdm_video || null };
+    if (["revisado", "subido", "publicado"].includes(f) && !c.revisado) patch.revisado = new Date().toISOString();
+    try { est = await cambiarCarpeta(c.id, patch); } catch (e) {}
+  }
+
+  let lista = null;
+  try { const r = await fs.enPerfil(n.id, "terminados-lista"); lista = (r && r.lista) || []; } catch (e) { lista = []; }
+  let subidas = 0;
+  for (const c0 of montadas) {
+    const c = (est.carpetas || []).find(x => x.id === c0.id) || c0;
+    const archivo = nombreDe(c.resultado.mp4), base = sinExt(archivo), carpetaNombre = limpio(c.nombre || base);
+    // el suyo: el mismo archivo que dejó el montaje o, en otro equipo, uno que se llama igual y se exportó DESPUÉS del
+    // montaje (retocado aquí). Uno viejo con el mismo nombre es OTRO vídeo («Black Friday» del 29-11 ≠ «Coches Black Friday»)
+    const montadoEn = Date.parse((c.cola && c.cola.terminado) || 0) || 0;
+    const candidatos = lista.filter(t => t.nombre === base && (t.video === c.resultado.mp4 || (montadoEn && t.fecha > montadoEn)));
+    const local = candidatos.find(t => t.video === c.resultado.mp4) || candidatos.sort((a, b) => b.fecha - a.fecha)[0] || null;
+    const v = c.video || null;
+    const final = salida ? [{ id: salida.id }, carpetaNombre] : null;
+    try {
+      // a) antes de la 4.114.0: ¿ya estaba en los terminados (mismo archivo, mismo tamaño)? → subido, sin tocar nada
+      if (!v && local && salida) {
+        const b = await fs.enPerfil(n.id, "montajes-drive", "buscar", (await ayudas.tokenFresco()) || token, { destino: salida.id, nombres: [c.nombre, base, c.titulo].filter(Boolean), archivo, tam: local.tam });
+        if (b && b.video) {
+          const ahora = new Date().toISOString();
+          est = await cambiarCarpeta(c.id, { video: { ...b.video, tam: local.tam, mtime: local.fecha, archivo, en: "terminados", fecha: ahora, equipo: yo }, revisado: c.revisado || ahora, subido: c.subido || ahora });
+          anotar("montajes: «" + c.nombre + "» ya estaba en Drive › " + salida.nombre);
+          continue;
+        }
+      }
+      // b) hay que subir: no estaba, o este equipo tiene una versión más nueva (retocada en el RandomEditor)
+      const nuevo = local && (!v || (Number(v.tam) !== Number(local.tam) && local.fecha > (Number(v.mtime) || 0)));
+      if (nuevo) {
+        if (subidas >= 2) continue;                    // (como mucho 2 por vuelta: la cola no se queda esperando)
+        const aFinal = !!(c.revisado && final);
+        const partes = aFinal ? final : ["RandomStudio", n.nombre + " - .Por revisar", carpetaNombre];
+        const tk = (await ayudas.tokenFresco()) || token;
+        const x = await fs.enPerfil(n.id, "montajes-drive", "subir", tk, { video: local.id, partes, anterior: v });
+        if (!x || x.error) { anotar("montajes: no se pudo subir «" + c.nombre + "» a Drive: " + ((x && x.error) || "error")); continue; }
+        subidas++;
+        const ahora = new Date().toISOString();
+        est = await cambiarCarpeta(c.id, { video: { id: x.id, mini: x.mini, carpeta: x.carpeta, tam: x.tam, mtime: x.mtime, archivo: x.archivo, en: aFinal ? "terminados" : "revisar", fecha: ahora, equipo: yo },
+          ...(aFinal ? { subido: ahora } : {}) });
+        anotar("montajes: «" + c.nombre + "» subido a Drive" + (aFinal ? " › " + salida.nombre : " (por revisar)"));
+        if (aFinal) await alSubir(n, c, salida);
+        continue;
+      }
+      // c) revisado y aún en «Por revisar»: se mueve a los terminados (cualquier equipo; no hace falta tener el vídeo)
+      if (v && v.en === "revisar" && c.revisado && final) {
+        const x = await fs.enPerfil(n.id, "montajes-drive", "mover", (await ayudas.tokenFresco()) || token, { de: v, partes: final });
+        if (!x || x.error) { anotar("montajes: no se pudo pasar «" + c.nombre + "» a los terminados: " + ((x && x.error) || "error")); continue; }
+        const ahora = new Date().toISOString();
+        est = await cambiarCarpeta(c.id, { video: { ...v, carpeta: x.carpeta, en: "terminados", fecha: ahora }, subido: ahora });
+        anotar("montajes: «" + c.nombre + "» revisado → Drive › " + salida.nombre);
+        await alSubir(n, c, salida);
+      }
+    } catch (e) { anotar("montajes: «" + c.nombre + "»: " + (e.message || e)); }
+  }
+  return est;
+}
+
+async function alSubir(n, c, salida) {
+  try { await (await import("./mdm/studio_puente")).marcarMdm(n.id, c, "subido"); } catch (e) {}
+  try { const { avisar } = await import("./avisos"); avisar("Subido a Drive · " + n.nombre, "«" + c.nombre + "» está en «" + salida.nombre + "»", "montaje-subido" + c.id); } catch (e) {}
+}

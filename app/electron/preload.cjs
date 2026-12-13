@@ -270,7 +270,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   brutosDriveCarpeta: (token, perfil) => ipcRenderer.invoke("brutos-drive-carpeta", token, perfil),
   terminadosLista: () => ipcRenderer.invoke("terminados-lista"),
   // (4-12, 4.44.0) lo mismo, con OTRO perfil (la subida de fondo de un negocio aunque la ventana esté en otro perfil)
-  enPerfil: (perfil, canal, ...args) => ["terminados-lista", "terminados-subir", "terminados-detectar"].includes(canal)
+  enPerfil: (perfil, canal, ...args) => ["terminados-lista", "terminados-subir", "terminados-detectar", "montajes-drive"].includes(canal)
     ? ipcRenderer.invoke(canal, ...args, { __perfil: perfil }) : Promise.reject(new Error("no permitido")),
   redesPreparar: (ruta) => ipcRenderer.invoke("redes-preparar", ruta),
   copiaPosible: () => ipcRenderer.invoke("copia-posible"),
