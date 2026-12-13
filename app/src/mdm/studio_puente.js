@@ -31,6 +31,12 @@ export async function videosMdm(negocio) {
   return (await pedir("studio_videos", negocio)).videos || [];
 }
 
+/** (4.114.0) La fase en MDM Studio de cada carpeta de Brutos de ese negocio: { <carpeta>: { id, fase, titulo } } o null. */
+export async function fasesMdm(negocio) {
+  if (!esNegocioMdm(negocio)) return null;
+  try { return (await pedir("studio_fases", negocio)).fases || null; } catch (e) { return null; }
+}
+
 /** Avisa a MDM Studio de que una carpeta se montó o se revisó. Nunca lanza: devuelve el vídeo tocado o null. */
 export async function marcarMdm(negocio, carpeta, fase) {
   if (!esNegocioMdm(negocio) || !carpeta) return null;

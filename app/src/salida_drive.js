@@ -28,12 +28,15 @@ export async function subirNuevos({ todos = false, alSubir } = {}) {
   try {
     if (!(await driveCompleto())) return 0;          // (sin permiso de editar Drive, no se pregunta de fondo: lo pide el botón)
     // (30-11) antes de subir, lo que ya esté en la carpeta se da por subido (y lo suelto se mete en su carpeta)
+    const { mp4sDeNegocio } = await import("./cola_reachit");   // (4.114.0) los de las carpetas de montaje van por montajes_drive.js
+    const ex = mp4sDeNegocio(perfilActual());
+    if (!ex) return 0;
     const antes = await fs.terminadosLista(), desde0 = Date.parse(s.desde || 0) || 0;
-    if (!((antes && antes.lista) || []).some(t => !t.drive && (todos || Date.parse(t.fecha) > desde0))) return 0;   // (nada nuevo: ni se mira Drive)
+    if (!((antes && antes.lista) || []).some(t => !t.drive && !ex.has(t.nombre) && (todos || Date.parse(t.fecha) > desde0))) return 0;   // (nada nuevo: ni se mira Drive)
     if (fs.terminadosDetectar) { try { await fs.terminadosDetectar(await cloudToken(), (PERFILES.find(p => p.id === perfilActual()) || {}).nombre || "Perfil", { id: s.id, nombre: s.nombre }); } catch (e) {} }
     const r = await fs.terminadosLista();
     const desde = Date.parse(s.desde || 0) || 0;
-    const nuevos = ((r && r.lista) || []).filter(t => !t.drive && (todos || Date.parse(t.fecha) > desde));
+    const nuevos = ((r && r.lista) || []).filter(t => !t.drive && !ex.has(t.nombre) && (todos || Date.parse(t.fecha) > desde));
     const perfil = (PERFILES.find(p => p.id === perfilActual()) || {}).nombre || "Perfil";
     for (const t of nuevos) {
       const x = await fs.terminadosSubir(t.id, await cloudToken(), perfil, { id: s.id, nombre: s.nombre });
@@ -67,15 +70,21 @@ async function subirNegocio(n) {
   let s = salidaDeNegocio(n.id);
   if (s === undefined) { try { s = JSON.parse(almacenDe(n.id).get(CLAVE) || "null"); } catch (e) { s = null; } }
   if (!s || s.tipo !== "drive" || !s.id) return 0;
+  // (13-12, 4.114.0) los vídeos de las carpetas de montaje los lleva montajes_drive.js (por revisar → terminados); aquí solo
+  // los sueltos. Sin saber aún cuáles son (la cola no ha dado su primera vuelta), no se sube nada.
+  const { mp4sDeNegocio } = await import("./cola_reachit");
+  const ex = mp4sDeNegocio(n.id);
+  if (!ex) return 0;
+  const suelto = (t) => !ex.has(t.nombre);
   const lista = await fs.enPerfil(n.id, "terminados-lista");
   const desde = Date.parse(s.desde || 0) || 0;
-  if (!((lista && lista.lista) || []).some(t => !t.drive && Date.parse(t.fecha) > desde)) return 0;   // nada nuevo: ni se mira Drive
+  if (!((lista && lista.lista) || []).some(t => !t.drive && suelto(t) && Date.parse(t.fecha) > desde)) return 0;   // nada nuevo: ni se mira Drive
   const token = await tokenDeEmpresa(n.padre).catch(() => null);
   if (!(await tokenCompleto(token))) return 0;
   try { await fs.enPerfil(n.id, "terminados-detectar", token, n.nombre, { id: s.id, nombre: s.nombre }); } catch (e) {}
   const r = await fs.enPerfil(n.id, "terminados-lista");
   let hechos = 0;
-  for (const t of ((r && r.lista) || []).filter(t => !t.drive && Date.parse(t.fecha) > desde)) {
+  for (const t of ((r && r.lista) || []).filter(t => !t.drive && suelto(t) && Date.parse(t.fecha) > desde)) {
     const tk = (await tokenDeEmpresa(n.padre).catch(() => null)) || token;     // (una subida larga: el token pudo caducar)
     const x = await fs.enPerfil(n.id, "terminados-subir", t.id, tk, n.nombre, { id: s.id, nombre: s.nombre });
     if (x && x.ok) { hechos++; window.dispatchEvent(new CustomEvent("rs-salida-subido", { detail: { nombre: t.nombre, carpeta: s.nombre, perfil: n.id } })); }

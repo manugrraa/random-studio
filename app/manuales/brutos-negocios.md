@@ -218,3 +218,36 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
 - Los perfiles locales y la tarjeta Manu solo existen en este equipo: su sitio va en `localStorage › rs_orden_perfiles`
   (la lista entera tal como se dejó; `conOrdenLocal` los mete en su posición entre las cuentas).
 - Para probarla sin servidor: `vite` con `?diseno=1&perfiles=1` (`src/perfiles_falsa.js`).
+
+## Montajes por pasos y su vídeo en Drive (13-12, 4.114.0)
+Él: «no permite subir al Drive los vídeos… no puedo ver los vídeos que ya están subidos… sale carpeta y pone todo montado. Y no sé qué vídeos están hechos y cuáles faltan… qué está subido y qué falta por subir».
+
+**Por qué no subía:**
+- `terminados-detectar` daba un vídeo por subido con que en Drive hubiera una carpeta o un archivo con su NOMBRE.
+- Así, un vídeo retocado y vuelto a exportar nunca volvía a subir.
+- Tampoco subía uno nuevo que se llamaba como otro viejo: «Coches Black Friday» exporta `Black Friday.mp4`, y ya había un «Black Friday» del 29-11 en AA Terminados.
+- Ahora solo cuenta si en Drive está ESE archivo con el MISMO tamaño. Lo que se dio por subido solo por el nombre (`detectado`) se vuelve a mirar.
+
+**Cada carpeta de montaje es un vídeo con su paso** (`src/montajes_drive.js`, `pasoDe`): Sin montar → En cola → Por revisar → Revisado (subiendo) → Subido → Publicado.
+- **Montado:** el equipo que TIENE el vídeo lo sube a `RandomStudio/<negocio> - .Por revisar/<carpeta>/`, con su miniatura si la hay. Así se ve («▶ Ver», en streaming desde Drive) en el móvil y en otro PC.
+  - «El suyo» es el `resultado.mp4` del montaje o, en otro equipo, uno con el mismo nombre exportado DESPUÉS de `cola.terminado`. Uno viejo con el mismo nombre es otro vídeo.
+- **«Revisado»:** desde cualquier sitio, también el móvil; está en la tarjeta y dentro de la carpeta. Un PC lo MUEVE a `<salida>/<carpeta>/`, es decir, a la carpeta de terminados elegida (AA Terminados), sin volver a subirlo. Eso es «Subido».
+  - En MDM Studio pasa a «Revisado» y luego a «Subido».
+  - «Deshacer revisado» funciona mientras no se haya movido.
+- **Retocado y exportado otra vez** (otro tamaño, más nuevo): se vuelve a subir y sustituye la copia de Drive. Drive guarda la anterior en su historial. Si estaba en «Por revisar» y ya está revisado, va directo a los terminados y la copia vieja va a la papelera.
+- **Lo de antes de la 4.114.0:** si en los terminados ya está ese archivo con el mismo tamaño, en una carpeta con el nombre de la carpeta o del vídeo, se da por revisado y subido sin tocar nada.
+- **MDM Studio manda:** si allí el vídeo está revisado, subido o publicado, aquí cuenta como revisado. Con «publicado» sale «Publicado». Viene de `studio_fases` de `/api/mdm` (`fasesMdm` en `studio_puente.js`), consultado cada 5 min.
+- En la nube, en cada carpeta:
+  - `video { id, mini, carpeta, tam, mtime, archivo, en: "revisar"|"terminados", fecha, equipo }`
+  - `revisado` (fecha)
+  - `subido` (fecha)
+  - `mdm_fase`
+- **Quién lo hace:** la vuelta de la cola de cada PC (`cola_reachit.js` → `sincronizarMontajes`), cada minuto, antes de montar. Sube como mucho 2 vídeos por vuelta.
+  - IPC `montajes-drive` (`electron/brutos.cjs`, por `enPerfil`), con tres acciones: `subir`, `buscar` y `mover`.
+- **La subida suelta de «Terminados»** (`salida_drive.js`, y la tarjeta, que en un negocio se llama «Otros vídeos exportados») ya NO toca los vídeos de las carpetas de montaje (`mp4sDeNegocio`). Antes, el «Black Friday» nuevo habría pisado al viejo.
+- **Pantalla:**
+  - En el móvil, las pestañas son Brutos · Montajes · Cola.
+  - Filtros con su número: Todas · Sin montar · En cola · Por revisar · Por subir · Subidos.
+  - Primero sale lo que le toca a él (por revisar, con error, sin montar) y lo subido va al final.
+  - En los ya montados no sale la tira de clips.
+- **Para probar sin servidor:** `vite` con `?diseno=1&brutos=1` (`src/brutos_falsa.js`). Tiene siete montajes, uno en cada paso.

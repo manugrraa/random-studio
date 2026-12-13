@@ -253,14 +253,64 @@ ipcMain.handle("terminados-detectar", async (e, token, perfilNombre, destino) =>
         if (ya) { await drive.papelera(token, f.id); repetidos++; }
         else { await drive.mover(token, f.id, suya.id, destino.id); dentro.get(suya.id).push(f); ordenados++; }
       }
-      const enAlguna = [...dentro.values()].some(fs => fs.some(x => x.name === path.basename(t.video)));
-      if ((suya || enAlguna) && !(reg[t.id] && reg[t.id].tam === t.tam)) {
+      // (13-12, 4.114.0, él: «no permite subir al Drive los vídeos») antes bastaba con que hubiera una carpeta o un archivo
+      // con su NOMBRE: un vídeo retocado y vuelto a exportar, o uno nuevo que se llama como otro viejo («Black Friday»), se
+      // daba por subido y no llegaba nunca. Ahora solo si en Drive está ESE archivo con el MISMO tamaño.
+      const igual = (x) => x.name === path.basename(t.video) && Number(x.size) === Number(t.tam);
+      const enAlguna = [...dentro.values()].some(fs => fs.some(igual)) || sueltos.some(igual);
+      if (reg[t.id] && reg[t.id].detectado && !enAlguna) { delete reg[t.id]; continue; }   // (lo que se dio por subido solo por el nombre)
+      if (enAlguna && !(reg[t.id] && reg[t.id].tam === t.tam)) {
         reg[t.id] = { fecha: new Date().toISOString(), tam: t.tam, carpeta: "https://drive.google.com/drive/folders/" + (suya ? suya.id : destino.id), detectado: true, destino: String(destino.nombre || "") };
         detectados++;
       }
     }
     escribirJson(terminadosRegistro(), reg);
     return { ok: true, detectados, ordenados, repetidos };
+  } catch (x) { return { error: x.message || String(x) }; }
+});
+/* (13-12, 4.114.0, él: «no sé qué vídeos están hechos y cuáles faltan… qué está subido y qué falta por subir») LOS VÍDEOS
+ * MONTADOS DE UN NEGOCIO, EN DRIVE. Cada carpeta de montaje montada lleva su vídeo a Drive (src/montajes_drive.js):
+ *  - sin revisar, a «RandomStudio/<negocio> - .Por revisar/<carpeta>/» (para verlo y revisarlo desde el móvil);
+ *  - con «Revisado», se MUEVE (sin volver a subir) a la carpeta de los terminados que eligió: «<salida>/<carpeta>/». Eso es «Subido».
+ * accion:
+ *  - "subir" { video (id de terminados-lista), partes, anterior? {id, mini, carpeta} } → { id, mini, carpeta, tam, mtime }
+ *  - "buscar" { destino, nombres[], archivo, tam } → el que ya estaba en los terminados (subido antes de la 4.114.0) o null
+ *  - "mover" { de {id, mini, carpeta}, partes } → { carpeta } */
+ipcMain.handle("montajes-drive", async (e, accion, token, o) => {
+  try {
+    o = o || {};
+    if (accion === "subir") {
+      const t = terminadosLista().lista.find(x => x.id === o.video);
+      if (!t) return { error: "Ese vídeo ya no está en este equipo" };
+      const v = await drive.subir(token, t.video, o.partes);
+      const m = t.miniatura ? await drive.subir(token, t.miniatura, o.partes).catch(() => null) : null;
+      const a = o.anterior;
+      if (a && a.carpeta && a.carpeta !== v.carpeta) {        // la copia de antes estaba en otra carpeta (la de revisar): a la papelera
+        for (const id of [a.id, a.mini]) if (id && /^[\w-]{10,}$/.test(id)) await drive.papelera(token, id).catch(() => {});
+        try { if (!(await drive.hijos(token, a.carpeta)).length) await drive.papelera(token, a.carpeta); } catch (x) {}
+      }
+      return { ok: true, id: v.id, mini: m ? m.id : null, carpeta: v.carpeta, tam: t.tam, mtime: t.fecha, archivo: path.basename(t.video) };
+    }
+    if (accion === "buscar") {
+      if (!/^[\w-]{10,}$/.test(String(o.destino || ""))) return { ok: true, video: null };
+      const quiero = new Set((o.nombres || []).map(normal).filter(Boolean));
+      for (const c of (await drive.hijos(token, o.destino)).filter(f => f.carpeta && quiero.has(normal(f.name)))) {
+        const fs2 = await drive.hijos(token, c.id);
+        const v = fs2.find(x => x.name === o.archivo && Number(x.size) === Number(o.tam));
+        if (v) { const m = fs2.find(x => !x.carpeta && /\.(jpe?g|png)$/i.test(x.name)); return { ok: true, video: { id: v.id, mini: m ? m.id : null, carpeta: c.id } }; }
+      }
+      return { ok: true, video: null };
+    }
+    if (accion === "mover") {
+      const de = o.de || {};
+      const a = await drive.rutaCarpetas(token, o.partes);
+      if (de.carpeta && de.carpeta !== a) {
+        for (const id of [de.id, de.mini]) if (id && /^[\w-]{10,}$/.test(id)) await drive.mover(token, id, a, de.carpeta);
+        try { if (!(await drive.hijos(token, de.carpeta)).length) await drive.papelera(token, de.carpeta); } catch (x) {}
+      }
+      return { ok: true, carpeta: a };
+    }
+    return { error: "acción desconocida" };
   } catch (x) { return { error: x.message || String(x) }; }
 });
 ipcMain.handle("terminados-carpeta", async (e, token, perfilNombre) => {

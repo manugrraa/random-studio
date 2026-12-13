@@ -39,6 +39,10 @@ export async function ponerMontaEste(n, on) {
   return true;
 }
 export const salidaDeNegocio = (id) => Object.prototype.hasOwnProperty.call(_salidas, id) ? _salidas[id] : undefined;
+// (13-12, 4.114.0) los vídeos de las carpetas de montaje de cada negocio (nombre sin extensión): los sube montajes_drive.js,
+// así que la subida suelta de «Terminados» no los toca (antes, un «Black Friday» nuevo pisaba o se confundía con el viejo)
+const _mp4s = {};
+export const mp4sDeNegocio = (id) => Object.prototype.hasOwnProperty.call(_mp4s, id) ? _mp4s[id] : undefined;
 /** El id de ESTE equipo (el mismo que ve el servidor). */
 export async function miEquipoId() {
   if (_yo) return _yo;
@@ -168,6 +172,7 @@ async function unaVuelta() {
     let est; try { est = await leer(n.id, token); } catch (e) { anotar("cola: no se pudo leer la cola de " + n.nombre + ": " + e.message); continue; }
     est = await senales(n, token, est || estadoVacio(), yo);
     _salidas[n.id] = est.salida || null;      // (4.44.0) la carpeta de Drive de sus terminados, para la subida de fondo
+    try { _mp4s[n.id] = (await import("./montajes_drive")).mp4sDe(est); } catch (e) {}
     if (_montaEste[n.id] !== montanDe(est).includes(yo)) { _montaEste[n.id] = montanDe(est).includes(yo); try { window.dispatchEvent(new Event("rs-disponible-perfiles")); } catch (e) {} }
     // una carpeta «montando» de este PC que ya no monta (la app se cerró o se actualizó a mitad), o con más de 3 h, vuelve a la cola
     for (const x of est.carpetas || []) {
@@ -190,6 +195,14 @@ async function unaVuelta() {
       _alMovil[x.id] = true;
       try { (await import("./movil_pc")).publicarMontado(x.resultado.proyecto, n.id); } catch (e) {}
     }
+    // (13-12, 4.114.0) los vídeos montados, a Drive: por revisar → (Revisado) → a los terminados. Lo hace cualquier equipo
+    // que tenga el vídeo (y el paso a los terminados, cualquiera). Ver montajes_drive.js
+    try {
+      const M = await import("./montajes_drive");
+      est = await M.sincronizarMontajes(n, token, est, { yo, anotar, tokenFresco: () => tokenDeEmpresa(n.padre).catch(() => null),
+        cambiarCarpeta: async (id, patch) => cambiarCarpeta(n.id, (await tokenDeEmpresa(n.padre).catch(() => null)) || token, id, patch) });
+      _mp4s[n.id] = M.mp4sDe(est);
+    } catch (e) { anotar("montajes: " + (e.message || e)); }
     if (!montanDe(est).includes(yo)) continue;                 // este equipo no monta este negocio
     // (5-12) las que fallaron porque el equipo no tenía el montaje («can't open file … clon.py») vuelven solas a la cola
     // en cuanto este equipo ya lo tiene (las 4 de Carental del 5-12)
