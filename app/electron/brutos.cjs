@@ -292,14 +292,24 @@ ipcMain.handle("montajes-drive", async (e, accion, token, o) => {
       return { ok: true, id: v.id, mini: m ? m.id : null, carpeta: v.carpeta, tam: t.tam, mtime: t.fecha, archivo: path.basename(t.video) };
     }
     if (accion === "buscar") {
+      // (13-12) es «el suyo» si, en una carpeta con su nombre, está su archivo con el MISMO tamaño que el de este equipo o, sin
+      // tenerlo aquí (lo montó el portátil y está apagado), subido DESPUÉS de su montaje (o.desde). Así el «Black Friday» del
+      // 29-11 no cuenta como «Coches Black Friday» (montado el 6-12), que exporta un «Black Friday.mp4».
       if (!/^[\w-]{10,}$/.test(String(o.destino || ""))) return { ok: true, video: null };
       const quiero = new Set((o.nombres || []).map(normal).filter(Boolean));
+      const desde = Number(o.desde) || 0;
+      let mejor = null;
       for (const c of (await drive.hijos(token, o.destino)).filter(f => f.carpeta && quiero.has(normal(f.name)))) {
         const fs2 = await drive.hijos(token, c.id);
-        const v = fs2.find(x => x.name === o.archivo && Number(x.size) === Number(o.tam));
-        if (v) { const m = fs2.find(x => !x.carpeta && /\.(jpe?g|png)$/i.test(x.name)); return { ok: true, video: { id: v.id, mini: m ? m.id : null, carpeta: c.id } }; }
+        for (const v of fs2.filter(x => !x.carpeta && x.name === o.archivo)) {
+          const igual = o.tam != null && Number(v.size) === Number(o.tam), despues = desde > 0 && Date.parse(v.modifiedTime || 0) >= desde - 60000;
+          if (!igual && !despues) continue;
+          const m = fs2.find(x => !x.carpeta && /\.(jpe?g|png)$/i.test(x.name));
+          const cand = { id: v.id, mini: m ? m.id : null, carpeta: c.id, tam: Number(v.size) || null, modificado: v.modifiedTime || null, igual };
+          if (!mejor || (igual && !mejor.igual) || (igual === mejor.igual && Date.parse(cand.modificado || 0) > Date.parse(mejor.modificado || 0))) mejor = cand;
+        }
       }
-      return { ok: true, video: null };
+      return { ok: true, video: mejor };
     }
     if (accion === "mover") {
       const de = o.de || {};
