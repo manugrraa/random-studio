@@ -325,3 +325,13 @@ adaptándolo a su formato», tomando como referencia CapCut y otros editores con
 - Probado en vite a 393×852 con el PC de mentira de `prueba_dev.jsx` (catálogo pedido, meter música, seguir la cara con
   una edición sin guardar delante, cancelar, quitar el aire, generar subtítulos, salir y volver esperando) y las cuentas
   de `tareas_pc.js` con el proyecto real. **Sin probar de punta a punta** con el PC de verdad (el clon y el envío).
+
+## Botón «Guardar» a la vista (13-12, 4.114.2)
+- **Qué pasó:** editó «Carental - Black Friday» de urgencia desde el móvil y creyó que no se podía guardar: «solo me da la opción de exportar».
+- **Lo que de verdad había:** se guardaba solo cada 2 s (31 guardados, el último a las 15:14). El Ordenador lo aplicó a los 10 s y lo exportó a las 15:16 (121 MB). No se perdió nada, pero el único rastro era un «Guardado» pequeño bajo el título.
+- **Ahora:**
+  - En la cabecera hay un botón «Guardar», con borde dorado, al lado de «Exportar».
+  - Al pulsarlo guarda ya, aunque no haya cambios, y avisa al PC al momento (timbre).
+  - Después mira el índice cada 4 s, durante 2 min como mucho, hasta que el PC lo ha pasado a su proyecto (`aplicado.version ≥ edV`).
+  - Bajo el título sale el estado: «Se guarda solo» → «Guardando…» → «Guardado» → «Guardado en el PC», o «Sin conexión».
+- Probado a 393×852 con `?editormovil=1`: el «PC» se simuló poniendo `aplicado` a mano.
