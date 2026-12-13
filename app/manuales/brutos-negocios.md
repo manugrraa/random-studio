@@ -251,3 +251,9 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
   - Primero sale lo que le toca a él (por revisar, con error, sin montar) y lo subido va al final.
   - En los ya montados no sale la tira de clips.
 - **Para probar sin servidor:** `vite` con `?diseno=1&brutos=1` (`src/brutos_falsa.js`). Tiene siete montajes, uno en cada paso.
+- **(4.114.1) Detectar lo ya subido sin tener el vídeo.** Él marcó los 7 como revisados desde el móvil: «tienes que detectar los que ya están subidos… el único que queda por subir era uno».
+  - En la 4.114.0 solo se reconocía lo subido si ESE equipo tenía el vídeo y pesaba igual. Los 3 que montó el portátil (apagado) se habrían quedado en «Por subir».
+  - Ahora `buscar` también vale sin el vídeo, desde cualquier equipo. Cuenta si, en una carpeta de los terminados con el nombre de la carpeta, del vídeo o del título, está su archivo subido DESPUÉS del montaje (`modifiedTime` ≥ `cola.terminado`, 1 min de margen) o con el mismo tamaño que el de aquí.
+  - Una carpeta se busca como mucho una vez cada 10 min por equipo, hasta encontrarla. Lo encontrado no avisa al móvil, pero sí pasa a «Subido» en MDM.
+  - Si luego se retoca, se vuelve a subir a SU carpeta de los terminados (`[{ id: video.carpeta }]`), no a una nueva con el nombre de la carpeta de montaje.
+  - Mientras ningún equipo lo tenga, la tarjeta dice «lo sube <equipo que lo montó> cuando esté encendido».

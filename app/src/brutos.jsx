@@ -776,7 +776,9 @@ export function BrutosView({ toast }) {
                         <span style={{ color: P.c, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 7, height: 7, borderRadius: 99, background: P.c }} />{p === "cola" ? txt : P.n}</span>
                         <span>· {c.clips.length} clip{c.clips.length === 1 ? "" : "s"}</span>
                         {(p === "subido" || p === "publicado") && c.subido && <span>· {new Date(c.subido).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</span>}
-                        {p === "subiendo" && <span>· {salida && salida.id ? "pasa a Drive en un minuto" : "falta elegir la carpeta de Drive de los terminados"}</span>}
+                        {p === "subiendo" && <span>· {!(salida && salida.id) ? "falta elegir la carpeta de Drive de los terminados"
+                          : c.video && c.video.id ? "pasa a Drive en un minuto"
+                          : "lo sube " + (((est.equipos || {})[(c.cola || {}).montador] || {}).nombre || "el PC que lo montó") + " cuando esté encendido"}</span>}
                         {p === "revisar" && !(c.video && c.video.id) && <span>· subiéndose a Drive para verlo</span>}
                       </div>; })()
                       : <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{c.clips.length} clip(s) · <span style={{ color: col, fontWeight: 700 }}>{txt}</span>{c.drive ? " · ☁ Drive" : ""}</div>}

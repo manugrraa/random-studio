@@ -40,6 +40,7 @@ const limpio = (s) => String(s || "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").
 /** Los nombres (sin extensión) de los vídeos de las carpetas de montaje: la subida suelta de terminados no los toca. */
 export const mp4sDe = (est) => new Set((est && est.carpetas || []).filter(c => c.resultado && c.resultado.mp4).map(c => sinExt(nombreDe(c.resultado.mp4))));
 
+const _buscado = {};        // carpeta → cuándo se buscó en los terminados (una vez cada 10 min por equipo, hasta encontrarla)
 const _fases = {};          // negocio → { cuando, fases }
 async function fasesMdm(n) {
   const x = _fases[n.id];
@@ -86,13 +87,18 @@ export async function sincronizarMontajes(n, token, est, ayudas) {
     const v = c.video || null;
     const final = salida ? [{ id: salida.id }, carpetaNombre] : null;
     try {
-      // a) antes de la 4.114.0: ¿ya estaba en los terminados (mismo archivo, mismo tamaño)? → subido, sin tocar nada
-      if (!v && local && salida) {
-        const b = await fs.enPerfil(n.id, "montajes-drive", "buscar", (await ayudas.tokenFresco()) || token, { destino: salida.id, nombres: [c.nombre, base, c.titulo].filter(Boolean), archivo, tam: local.tam });
+      // a) ¿ya estaba en los terminados? (subido antes de la 4.114.0, a mano o por la subida suelta) → subido, sin tocar nada.
+      // Cualquier equipo lo mira, tenga o no el vídeo: mismo tamaño que el de aquí, o subido después de su montaje.
+      if (!v && salida && Date.now() - (_buscado[c.id] || 0) > 600000) {
+        _buscado[c.id] = Date.now();
+        const b = await fs.enPerfil(n.id, "montajes-drive", "buscar", (await ayudas.tokenFresco()) || token,
+          { destino: salida.id, nombres: [c.nombre, base, c.titulo].filter(Boolean), archivo, tam: local ? local.tam : null, desde: montadoEn });
         if (b && b.video) {
-          const ahora = new Date().toISOString();
-          est = await cambiarCarpeta(c.id, { video: { ...b.video, tam: local.tam, mtime: local.fecha, archivo, en: "terminados", fecha: ahora, equipo: yo }, revisado: c.revisado || ahora, subido: c.subido || ahora });
+          const ahora = new Date().toISOString(), bv = b.video;
+          est = await cambiarCarpeta(c.id, { video: { id: bv.id, mini: bv.mini, carpeta: bv.carpeta, tam: bv.tam, mtime: Date.parse(bv.modificado || 0) || Date.now(), archivo, en: "terminados", fecha: ahora, equipo: yo },
+            revisado: c.revisado || ahora, subido: c.subido || ahora });
           anotar("montajes: «" + c.nombre + "» ya estaba en Drive › " + salida.nombre);
+          if (c.mdm_fase !== "publicado") await alSubir(n, c, salida, true);
           continue;
         }
       }
@@ -101,7 +107,8 @@ export async function sincronizarMontajes(n, token, est, ayudas) {
       if (nuevo) {
         if (subidas >= 2) continue;                    // (como mucho 2 por vuelta: la cola no se queda esperando)
         const aFinal = !!(c.revisado && final);
-        const partes = aFinal ? final : ["RandomStudio", n.nombre + " - .Por revisar", carpetaNombre];
+        // (en los terminados, a SU carpeta de siempre: la que se encontró ya subida puede llamarse como el vídeo, no como la carpeta)
+        const partes = aFinal ? (v && v.en === "terminados" && v.carpeta ? [{ id: v.carpeta }] : final) : ["RandomStudio", n.nombre + " - .Por revisar", carpetaNombre];
         const tk = (await ayudas.tokenFresco()) || token;
         const x = await fs.enPerfil(n.id, "montajes-drive", "subir", tk, { video: local.id, partes, anterior: v });
         if (!x || x.error) { anotar("montajes: no se pudo subir «" + c.nombre + "» a Drive: " + ((x && x.error) || "error")); continue; }
@@ -127,7 +134,8 @@ export async function sincronizarMontajes(n, token, est, ayudas) {
   return est;
 }
 
-async function alSubir(n, c, salida) {
+async function alSubir(n, c, salida, callado) {
   try { await (await import("./mdm/studio_puente")).marcarMdm(n.id, c, "subido"); } catch (e) {}
+  if (callado) return;       // (lo que ya estaba subido: sin aviso al móvil)
   try { const { avisar } = await import("./avisos"); avisar("Subido a Drive · " + n.nombre, "«" + c.nombre + "» está en «" + salida.nombre + "»", "montaje-subido" + c.id); } catch (e) {}
 }

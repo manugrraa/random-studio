@@ -129,7 +129,7 @@ async function hijos(token, padre) {
   const out = []; let pag = "";
   do {
     const q = `'${padre}' in parents and trashed=false`;
-    const j = await (await g(token, API + "/files?pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=" + encodeURIComponent("nextPageToken,files(id,name,mimeType,size)")
+    const j = await (await g(token, API + "/files?pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=" + encodeURIComponent("nextPageToken,files(id,name,mimeType,size,modifiedTime)")
       + "&q=" + encodeURIComponent(q) + (pag ? "&pageToken=" + pag : ""))).json();
     out.push(...(j.files || [])); pag = j.nextPageToken || "";
   } while (pag);
