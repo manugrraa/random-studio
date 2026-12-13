@@ -297,6 +297,29 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
   // (si no hubo red, se vuelve a intentar)
   useEffect(() => { if (estG !== "error") return; const t = setTimeout(() => guardarYa(false), 10000); return () => clearTimeout(t); }, [estG]);
   const volver = async () => { setJugando(0); await guardarYa(true); onVolver(); };
+  // (13-12, 4.114.2) «Guardar» a la vista: ya se guardaba solo cada 2 s, pero no se veía y él creyó que no se podía guardar.
+  // Al pulsarlo se guarda YA, se avisa al PC al momento (timbre) y se mira cuándo lo ha pasado a su proyecto.
+  const [enPC, setEnPC] = useState(() => (entrada0.movil && entrada0.movil.version > 0 && aplicadaV(entrada0) >= entrada0.movil.version) ? ((entrada0.equipo && entrada0.equipo.nombre) || "el PC") : "");
+  const mirandoPC = useRef(0);
+  const mirarPC = async () => {
+    const yo = ++mirandoPC.current;
+    for (let n = 0; n < 30 && yo === mirandoPC.current; n++) {
+      await new Promise(r => setTimeout(r, n ? 4000 : 1500));
+      try {
+        const e = (await api.leerIndice()).proyectos[id];
+        if (e && aplicadaV(e) >= doc.current.edV) { if (yo === mirandoPC.current) setEnPC((e.equipo && e.equipo.nombre) || "el PC"); return; }
+      } catch (er) {}
+    }
+  };
+  useEffect(() => { if (estG === "guardando") setEnPC(""); }, [estG]);
+  const guardarAhora = async () => {
+    detener();
+    sucio.current = true;          // aunque no haya cambios: que el PC lo reciba y lo confirme
+    const ok = await guardarYa(true);
+    if (!ok) { toast && toast("No se pudo guardar (¿sin conexión?). Se reintenta solo cada 10 s."); return; }
+    toast && toast("Guardado. Lo tienes en la nube y el PC lo pasa a su proyecto en unos segundos.");
+    mirarPC();
+  };
 
   // ---- reproducir (igual que en el PC: la vara la lleva el sonido)
   const jugandoRef = useRef(0);
@@ -712,9 +735,11 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     <div className="em-editor">
       <div className="em-cab">
         <button className="em-ico" onClick={volver} aria-label="Volver">{FLECHA_IZQ}</button>
-        <div className="em-titulo pequeno">{doc.current.nombre}<span>{estG === "guardando" ? "Guardando…" : estG === "guardado" ? "Guardado" : estG === "error" ? "Sin conexión: se guardará al volver" : ""}</span></div>
+        <div className="em-titulo pequeno">{doc.current.nombre}<span>{estG === "guardando" ? "Guardando…" : estG === "error" ? "Sin conexión"
+          : enPC ? "Guardado en el PC" : estG === "guardado" ? "Guardado" : "Se guarda solo"}</span></div>
         <button className="em-ico" onClick={deshacer} disabled={!pasado.current.length} aria-label="Deshacer">{I.deshacer}</button>
         <button className="em-ico" onClick={rehacer} disabled={!futuro.current.length} aria-label="Rehacer">{I.rehacer}</button>
+        <button className="em-guardar" onClick={guardarAhora} disabled={estG === "guardando"}>{estG === "guardando" ? "…" : "Guardar"}</button>
         <button className="em-exportar" onClick={() => { detener(); setExportar(true); }}>Exportar</button>
       </div>
       {aviso && <div className="em-aviso" onClick={() => setAviso("")}>{aviso}</div>}
@@ -1075,7 +1100,9 @@ const ESTILOS = `
 .em-ico{width:42px;height:42px;display:grid;place-items:center;border:none;background:none;border-radius:10px;flex:none}
 .em-ico:active{background:var(--card-2)}
 .em-ico:disabled{opacity:.3}
-.em-exportar{border:none;background:var(--gold);color:#111 !important;font-weight:800;font-size:14px;padding:9px 14px;border-radius:10px;margin-left:4px;flex:none}
+.em-guardar{border:1px solid var(--gold);background:transparent;color:var(--gold);font-weight:800;font-size:13.5px;padding:8px 9px;border-radius:10px;margin-left:2px;flex:none}
+.em-guardar:disabled{opacity:.6}
+.em-exportar{border:none;background:var(--gold);color:#111 !important;font-weight:800;font-size:13.5px;padding:9px 10px;border-radius:10px;margin-left:4px;flex:none}
 .em-pcs{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px 0}
 .em-pc{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);background:var(--card);border:1px solid var(--border);border-radius:20px;padding:4px 10px}
 .em-pc i{width:8px;height:8px;border-radius:50%;background:var(--text-3)}
