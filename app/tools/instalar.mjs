@@ -47,7 +47,8 @@ function atajos() {
 // que se puedan manejar desde el ordenador»). Cada app aparte (RandomCash, RandomFit, RandomFood, MDM Studio):
 //  - su .ico con el logo nuevo en App\versiones\iconos\<app>-<huella>-r.ico (el mismo nombre que usa main.cjs › iconoApp,
 //    con la huella para que Windows no tire de su caché);
-//  - su acceso directo en el escritorio y en el menú Inicio (RandomStudio.exe --app=<app>), y los anclados, al icono nuevo;
+//  - su acceso directo en el menú Inicio (RandomStudio.exe --app=<app>) y los anclados, al icono nuevo; el del escritorio
+//    solo si ya está (14-12: nunca se crea, él los borra);
 //  - su propio .exe en <RandomStudio>\Apps (un lanzador pequeño con su icono que abre RandomStudio.exe --app=<app>).
 const APPS = { cash: ["RandomCash", "Tus cuentas"], fit: ["RandomFit", "Tu gimnasio"], food: ["RandomFood", "Comida con Claudia"], mdm: ["MDM Studio", "Ideas, grabaciones y vídeos de MDM"],
   editor: ["RandomEditor", "Editor de vídeo"] };   // (4.95.0) también el editor
@@ -66,6 +67,8 @@ async function appsPC() {
   for (const [t, [titulo, desc]] of Object.entries(APPS)) {
     let ico; try { ico = icoApp(t); } catch (e) { console.warn("Sin icono de " + titulo + ":", e.message); continue; }
     for (const dir of [escritorio, inicio]) {
+      // (14-12, él: los del escritorio volvían aunque los borrara) en el escritorio, NUNCA se crea: solo se pone al día el que ya hay
+      if (dir === escritorio && !fs.existsSync(path.join(dir, titulo + ".lnk"))) continue;
       try { ps(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${path.join(dir, titulo + ".lnk")}'); $s.TargetPath='${exe}'; $s.Arguments='--app=${t}'; ` +
         `$s.WorkingDirectory='${destino}'; $s.IconLocation='${ico},0'; $s.Description='${titulo} · ${desc}'; $s.Save()`); }
       catch (e) { console.warn("Sin acceso directo de " + titulo + ":", e.message); }

@@ -85,3 +85,13 @@ La base de datos gratis se cayó 5 veces en un día. Causas y arreglos:
   2. El evento `rs-seguridad` con `{estado:"aprobado",rol:"dueno"}`.
   3. `rds_modulos_off` con los apartados apagados de la empresa.
 - **Sin probar en el iPhone de verdad:** el borde de la isla y de abajo (vite no simula `safe-area`). Lo comprueba él.
+
+## Accesos directos: el escritorio no se toca (14-12, 4.115.1)
+Él borraba los accesos directos del escritorio y volvían.
+- **Culpables:**
+  - `tools/instalar.mjs` (`appsPC`) los creaba en cada `npm run dist`.
+  - `electron/main.cjs` › `crearAccesosApps()` solo respetaba un borrado si el .exe era el mismo, y cada actualización cambia la ruta (otra carpeta en versiones/).
+- **Ahora:**
+  - En el escritorio NUNCA se crea un acceso. Solo se pone al día (icono, destino) el que ya esté.
+  - En el menú Inicio se crea una vez por equipo. Si lo borra, no vuelve (`accesos_apps.json` guarda la clave aunque cambie el .exe).
+- El instalador de electron-builder no crea nada: el target es `dir`, sin NSIS.
