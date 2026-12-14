@@ -1085,8 +1085,12 @@ function crearAccesosApps() {
     if (c.sinAcceso) continue;
     for (const [donde, dir] of [["escritorio", app.getPath("desktop")], ["inicio", inicio]]) {
       const k = t + ":" + donde, lnk = path.join(dir, c.titulo + ".lnk");
-      if (hechos[k] === process.execPath && fs.existsSync(lnk)) continue;
-      if (hechos[k] && hechos[k] === process.execPath) continue;   // (lo borró él: se respeta)
+      const esta = fs.existsSync(lnk);
+      if (hechos[k] === process.execPath && esta) continue;
+      // (14-12, él: «vuelven a aparecer aunque los borre») antes solo se respetaba el borrado si el .exe era el mismo, y cada
+      // actualización (otra carpeta en versiones/) los volvía a crear. Ahora: en el ESCRITORIO nunca se crea ninguno (solo se
+      // pone al día el que ya hay) y en el menú Inicio se crea una sola vez por equipo; si lo borra, no vuelve.
+      if (!esta && (donde === "escritorio" || hechos[k])) { if (!hechos[k]) { hechos[k] = "no"; cambio = true; } continue; }
       try {
         shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? "replace" : "create", { target: process.execPath, args: argsApp(t), cwd: path.dirname(process.execPath),
           icon: iconoApp(t), iconIndex: 0, appUserModelId: c.id, description: c.titulo + " · " + c.desc });
