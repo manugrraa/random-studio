@@ -24,7 +24,8 @@ self.addEventListener("notificationclick", (e) => {
       if (suya) { suya.postMessage({ aviso: url }); return suya.focus(); }
       return self.clients.openWindow(url);
     }
-    for (const c of cs) if ("focus" in c) return c.focus();
+    // (14-12) el Studio abierto también se entera del aviso (la revisión semanal: «Hecho» desde el botón del aviso)
+    for (const c of cs) if ("focus" in c) { try { c.postMessage({ aviso: url }); } catch (x) {} return c.focus(); }
     return self.clients.openWindow(url);
   }));
 });

@@ -464,3 +464,19 @@ Lo que pidió Manu: «que no siempre sea el mismo emoji de la cara llorando… u
   - `tools/estudio/guion.md`: el emoji de la idea es orientativo, así que también cambian las ideas que ya estaban en la cola;
   - `tools/estudio/reglas_historial.md`: el porqué.
 - Llega a los demás equipos con el kit vivo (el portátil lo sube a Drive al cambiar), no hace falta versión.
+
+## Revisión semanal: alarma de los lunes (14-12, 4.115.0)
+Él, por la sesión de RandomHistorias: un aviso al móvil los lunes por la mañana, «Revisión semanal de RandomHistorias», que se repite cada 1-2 h, y «hasta que no le dé a hecho, no se puede quitar».
+- **Quién avisa:** el servidor (`avisarSemanal` en `api/avisos.js`, desde el cron de 15 min del Worker). Así suena aunque los PCs estén apagados.
+- **Cuándo:** desde el lunes a las 9:00 (hora de España), cada hora (55 min como mínimo entre avisos), solo entre las 9:00 y las 23:00.
+  - Si el lunes se le pasa, sigue los días siguientes de esa semana. El lunes siguiente empieza otra.
+- **Dónde llega:** a los móviles apuntados al perfil `randomhistorias`. Siempre con la misma etiqueta: cada aviso sustituye al anterior.
+- **Dónde se guarda:** en la tabla `recordatorios`, con la clave `semanal-historias-<lunes>` y los campos `hecho`, `avisos` y `ultimo`. RLS sin políticas: solo la toca el Worker.
+- **«Hecho»:**
+  - En Android, el botón del propio aviso abre `?r=hecho` y la marca sola.
+  - En iPhone los avisos no llevan botones: al tocarlo se abre el Studio con `?semanal=1`.
+  - En los dos, la ficha fija roja de arriba (`src/alarma_semanal.jsx`, en `Principal.jsx` debajo del aviso de actualización) tiene el botón «Hecho».
+  - La ficha mira el estado al abrir, cada 5 min y al volver a la app (`/api/avisos` con `accion: "semanal"`).
+  - `sw.js` ahora también le pasa el aviso al Studio ya abierto (`postMessage({ aviso })`).
+- **Que no se pueda quitar:** el sistema no deja hacer avisos imborrables en iPhone. Si lo quita, a la hora vuelve, hasta que pulse «Hecho».
+- **2 Shorts al día hasta el 31-12:** el horario (Ajustes → YouTube, `yt_horario.js`) admite cualquier número de horas. Basta con dejar 2. Volver a 3 el 1-1 es a mano.

@@ -64,3 +64,6 @@ export const probarAviso = () => api({ accion: "probar" });
 
 /** Desde un escritorio: avisar a los móviles apuntados. */
 export const avisar = (titulo, cuerpo, etiqueta) => api({ accion: "enviar", titulo, cuerpo, etiqueta, url: "./" }).catch(() => {});
+
+/** (14-12) La revisión semanal de RandomHistorias: { pendiente } o, con hecho, la marca hecha (se acaban los avisos). */
+export const revisionSemanal = (hecho) => api({ accion: "semanal", ...(hecho ? { hecho: true } : {}) });

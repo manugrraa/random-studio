@@ -16,6 +16,7 @@ import { AdminView, esAdmin, useRolEquipo, useSolicitudesPendientes } from "./ad
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
 import { iniciarVigilante } from "./vigilante";
 import { AvisoActualizacion } from "./actualizar";
+import { AlarmaSemanal } from "./alarma_semanal";   // (14-12) la revisión semanal de RandomHistorias
 import { UsoClaude } from "./uso_claude";
 import { ChecklistsView } from "./checklists";
 import { EstadoHistoriasLateral } from "./cola";
@@ -1226,6 +1227,7 @@ export function App() {
         tema={theme} onTema={()=>setTheme(t=>t==="dark"?"light":"dark")}/>
       <div className="app-col" style={{flex:1,minWidth:0,display:"flex",flexDirection:"column"}}>
       <AvisoActualizacion/>
+      <AlarmaSemanal toast={toast}/>
       {/* HEADER (v3.43): dónde estás, las acciones de ESTA vista (portal rs-acciones) y el buscador. Lo demás vive en la barra lateral. */}
       <header className="app-header-wrap">
         <div className="app-header">
