@@ -79,5 +79,12 @@ Le pregunté porque el 5-12 pidió Admin (no «Más») en la barra de abajo. Eli
 - La lupa y el ☰ (con los grupos desplegables) a la derecha. En el PC no cambia nada (clases `titulo-pc` / `cab-movil`).
 - La barra de abajo sigue: 4 primeros apartados + Admin (o Configuración).
 
+## Brutos: las carpetas con punto (15-12, sin versión: es del clon)
+Él tiene `Sin Editar\.Brutos\Vertical` y `\Horizontal` (el punto, para que salga arriba) y Brutos no los veía: solo
+salía «Vlogs / Cumpleaños». Causa: `RandomClon/clon/brutos.py › listar` se saltaba TODA carpeta que empezara por «.» o
+«_». Ahora `_saltar()` solo se salta las «_…» (de trabajo), las ocultas o de sistema de Windows y las de programas
+(.git, $RECYCLE.BIN…). Probado: sale «.Brutos / Vertical» con «Mi PRIMERA PARTIDA de esta TEMPORADA» (4:26). Se nota al
+pulsar «Actualizar» en Brutos, sin reinstalar el Studio.
+
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.
