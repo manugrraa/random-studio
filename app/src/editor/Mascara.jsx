@@ -41,6 +41,10 @@ export function contorno(m, W, H) {
   return ps.map(([x, y])=>[cx + x*co - y*si, cy + x*si + y*co]);
 }
 
+// (15-12) la máscara vista en espejo (respecto al centro del lienzo): para un clip volteado
+export const espejoMascara = (m, h, v) => ({...m, x: h ? -(m.x || 0) : m.x, y: v ? -(m.y || 0) : m.y, rot: (h !== v) ? -(m.rot || 0) : m.rot,
+  puntos: m.puntos ? m.puntos.map(p=>[h ? -p[0] : p[0], v ? -p[1] : p[1]]) : m.puntos});
+
 const cache = new Map();
 export function mascaraCss(c, W, H) {
   const m = c && c.mascara; if(!m || !m.forma) return "";

@@ -3,6 +3,7 @@
  * Z = retocar o arreglar. La del paquete (`package.json`) sigue siendo la del Studio, que es quien lo publica. Cada vez
  * que se publique algo del RandomEditor se suma aquí (la más nueva arriba); `studio` = la versión del Studio con la que salió. */
 export const HISTORIAL = [
+  { v: "1.2.0", studio: "4.133.0", fecha: "15-12", que: "Pestaña «Efectos» en cada clip: desenfoque (con botones rápidos), nitidez, viñeta, grano y voltear horizontal/vertical; se ven igual al exportar y se copian con «Copiar atributos». Los efectos de la Biblioteca (confeti, destellos…) ya no salen con fondo en el visor. Los subtítulos van siempre en la pista de arriba del todo" },
   { v: "1.1.0", studio: "4.132.0", fecha: "15-12", que: "Subtítulos: «Escuchar» varias pistas a la vez o «Todas las pistas con sonido» (p. ej. el audio normal en V1 y la voz en off en V2): se escuchan juntas, como suenan, en una sola pasada" },
   { v: "1.0.0", studio: "4.131.0", fecha: "15-12", que: "Punto de partida de la versión propia del RandomEditor: todo lo anterior salió dentro de las versiones del Studio (manuales randomeditor-*.md)" },
 ];

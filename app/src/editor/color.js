@@ -92,3 +92,34 @@ function svgFiltroCalc(id, e) {
     + `<feComponentTransfer><feFuncR type="table" tableValues="${t}"/><feFuncG type="table" tableValues="${t}"/><feFuncB type="table" tableValues="${t}"/></feComponentTransfer>`
     + `<feColorMatrix type="matrix" values="${fila(salida(e))}"/></filter>`;
 }
+
+/* 15-12 (él: «quiero ponerle un filtro de borroso, de desenfoque, a un par de clips, pero no puedo; que crees los filtros»):
+   los EFECTOS del clip (`c.fx`): desenfoque (px del lienzo), nitidez, viñeta y grano (0-100) y voltear. Lo mismo al exportar
+   (clon/random_editor.py › _fx: gblur, unsharp, noise, vignette, hflip/vflip). Aquí: el desenfoque es un blur() de CSS y la
+   nitidez, la viñeta y el grano, un filtro SVG (aproximado: misma ley de la viñeta, cos⁴, que el vignette de ffmpeg). */
+export const FX0 = { desenfoque:0, nitidez:0, vineta:0, grano:0, voltear_h:false, voltear_v:false };
+export const conFx = c => { const f = c && c.fx; return !!(f && Object.keys(FX0).some(k=>f[k] && f[k] !== FX0[k])); };
+export const conFxSvg = c => { const f = (c && c.fx) || {}; return (f.nitidez || 0) > 0 || (f.vineta || 0) > 0 || (f.grano || 0) > 0; };
+const CACHE_FX = new Map();
+export function svgFx(id, c, W, H) {
+  const f = c.fx || {}, k = id + "|" + JSON.stringify([f.nitidez, f.vineta, f.grano, W, H]);
+  const ya = CACHE_FX.get(k); if(ya) return ya;
+  if(CACHE_FX.size > 500) CACHE_FX.clear();
+  let s = `<filter id="${id}" color-interpolation-filters="sRGB" primitiveUnits="objectBoundingBox" x="0" y="0" width="1" height="1">`, ult = "SourceGraphic";
+  const n = (f.nitidez || 0) / 100;
+  if(n > 0){ const a = (n * 1.5 / 4).toFixed(4), c0 = (1 + 4 * a).toFixed(4);
+    s += `<feConvolveMatrix in="${ult}" order="3" kernelMatrix="0 -${a} 0 -${a} ${c0} -${a} 0 -${a} 0" preserveAlpha="true" result="ni"/>`; ult = "ni"; }
+  const g = (f.grano || 0) / 100;
+  if(g > 0){ s += `<feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="tu"/>`
+    + `<feColorMatrix in="tu" type="matrix" values="0.33 0.33 0.33 0 0 0.33 0.33 0.33 0 0 0.33 0.33 0.33 0 0 0 0 0 0 1" result="tg"/>`
+    + `<feComposite in="${ult}" in2="tg" operator="arithmetic" k1="0" k2="1" k3="${(g * 0.6).toFixed(3)}" k4="${(-g * 0.3).toFixed(3)}" result="gr"/>`; ult = "gr"; }
+  const v = (f.vineta || 0) / 100;
+  if(v > 0){ const ang = v * Math.PI / 2, R = Math.hypot(W / 2, H / 2);
+    const stops = Array.from({length:9}, (_, i)=>{ const d = i / 8, fac = Math.pow(Math.max(0, Math.cos(ang * d)), 4); return `<stop offset='${d}' stop-color='black' stop-opacity='${(1 - fac).toFixed(3)}'/>`; }).join("");
+    const img = `<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${H}' viewBox='0 0 ${W} ${H}' preserveAspectRatio='none'><defs><radialGradient id='g' gradientUnits='userSpaceOnUse' cx='${W/2}' cy='${H/2}' r='${R.toFixed(1)}'>${stops}</radialGradient></defs><rect width='${W}' height='${H}' fill='white'/><rect width='${W}' height='${H}' fill='url(#g)'/></svg>`;
+    s += `<feImage href="data:image/svg+xml;utf8,${img.replace(/</g, "%3C").replace(/>/g, "%3E").replace(/#/g, "%23")}" x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="vi"/>`
+      + `<feBlend in="${ult}" in2="vi" mode="multiply" result="vb"/>`; ult = "vb"; }
+  s += `<feComposite in="${ult}" in2="SourceGraphic" operator="in"/></filter>`;
+  CACHE_FX.set(k, s);
+  return s;
+}
