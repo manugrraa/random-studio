@@ -78,6 +78,30 @@
 "lado",
 "detras"
 ],
+"press_isolateral__alterno_hombre": [
+"lado",
+"frente"
+],
+"press_isolateral__neutro_hombre": [
+"lado",
+"frente"
+],
+"press_isolateral__prono_hombre": [
+"lado",
+"frente"
+],
+"press_isolateral__una_hombre": [
+"lado",
+"frente"
+],
+"press_pecho_maq__neutro_hombre": [
+"lado",
+"frente"
+],
+"press_pecho_maq__prono_hombre": [
+"lado",
+"frente"
+],
 "pullover_polea__barra_hombre": [
 "lado",
 "detras"
