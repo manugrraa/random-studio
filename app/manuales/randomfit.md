@@ -378,13 +378,52 @@ Las dictó en el gimnasio:
   - viniendo de Google (`?code=`) no recarga al abrir, para no cortar la entrada.
 - Vale para las tres páginas: `index.html`, `cash.html` y `fit.html`. No toca Supabase.
 
+## Animaciones 3D de los ejercicios (2-12 y 3-12, fuera de la app todavía)
+Se hacen en Blender 4.5, en `E:\A RdeRandom\RandomStudio\RandomFit\Animaciones` (no en este repositorio).
+- **Estilo elegido:** cuerpo blanco mate con ojos naranja; los músculos que trabajan llevan fibras de color según el esfuerzo (rojo, naranja, amarillo). Están juntos en todo el cuerpo: entre uno y otro solo cambia el color.
+- **Técnica:** cada ejercicio sigue su ficha de `Animaciones/tecnica/grupo_*.md`, con su tempo, su balanceo natural y un vídeo por agarre. Es una repetición en bucle perfecto.
+- **Código:** las poses viven en `scripts/tecnica_anim.py` y `tecnica_a.py`, `tecnica_b.py`, `tecnica_c.py` y `tecnica_d.py`, que se registran al final de `ejercicios_anim.py` (el último manda). Las máquinas montan los mangos de cada agarre (`maquinas.CATALOGO[n](agarre)`).
+- **Vídeos:** salen en `renders/videos/<ejercicio>[__agarre]_hombre.mp4`, con las vistas lado a lado y también un mp4 por vista.
+- **Estado (3-12): SUSPENDIDOS los 81 vídeos del hombre.** Él vio fallos de técnica: gaviota en el jalón supino, codos a la altura del hombro en el prono, remo poco fluido y la mancuerna atravesando la cadera en el curl inclinado. El plan está en `Animaciones/tecnica/PLAN_REVISION.md`: ficha medible, revisor sin render, piloto en baja y después grupo a grupo. Nada se renderiza en calidad final sin su visto bueno.
+- **Avance (4-12):** grupo A aprobado por él (21 variantes); grupo B (pecho, hombro y tríceps, 32 variantes) en verde con 3 vaivenes y en vídeo en baja para su revisión. El B lo aprobó también. El grupo C (pierna y glúteo, 21 variantes) está en verde y pasa a vídeo en baja. Queda el D. Las lecciones de cada grupo están en `PLAN_REVISION.md`. La principal del B es que el inicio lo marca dónde está el mango o la barra, no un ángulo de codo de las guías. La del C es que la máquina sigue a la pierna y que el tronco gira sobre su apoyo de la espalda. El C también lo aprobó. El D (colgados, suelo, mancuernas y cardio: 15 ejercicios) está en verde y lo aprobó el 5-12: los cuatro grupos del hombre (96 vídeos para los 66 ejercicios) están aprobados. Decidió dejar el render final para una noche (`Animaciones/render_final_noche.sh`, unas 6 h) y hacer la mujer antes de meterlos en la app. Su lección principal: cerca de recto se interpola el ángulo del codo o de la rodilla, no la distancia, y el polo del codo de la IK es el mismo que el que fija la muñeca.
+- **Cómo se revisa ahora:**
+  - `scripts/fichas_tecnica.py`: cada técnica en números con su margen (`LIMITES_EJ`: excepciones por ejercicio, solo tras mirarlo en imagen).
+  - `scripts/auditar.py`: mide la repetición entera sin render (unos 30 s), con verde o rojo por punto, choques, palma en el mango, fluidez y empalme.
+  - `scripts/afinar.py`: prueba rejillas de parámetros contra la ficha en segundos.
+  - `RF_SEMILLA=n` cambia el vaivén natural para comprobar que no depende de él.
+  - `RF_BAJA=1` en `video_ejercicio.py` saca la prueba en baja (mitad de tamaño, 8 muestras).
+- **Brazos (`scripts/brazo.py`):**
+  - El codo se calcula exacto en el plano de su polo, en el marco del tronco.
+  - `cinematica.poner` gira el brazo sobre el eje hombro-muñeca hasta dejarlo ahí, porque el polo de Blender se desviaba 10-20 cm.
+  - En tirones y empujes con las dos manos, `brazo.arco` hace que el codo salga de ~170° (nunca recto del todo) y se cierre a ritmo.
+  - `brazo.igualar` iguala los dos brazos.
+  - Los ejercicios que aún suponían la palma a 33 cm del codo (son 40) hay que pasarlos a esto.
+- **Piloto (3-12):** jalón prono, supino, V y paralelo, remo sentado con V y con barra, y curl inclinado. Todos en verde con tres vaivenes; los vídeos en baja están en `renders/prueba_baja/`, esperando su veredicto.
+- **Hecho antes de la suspensión:** los grupos A (espalda y brazos), B (pecho, hombro y tríceps), C (pierna) y D (core y peso libre) del hombre. Falta lo siguiente:
+  - revisar y corregir TODOS con el método del piloto, si él lo da por bueno;
+  - la dominada aprobada tiene la barra 1,6 cm dentro de la cabeza arriba;
+  - la versión de mujer;
+  - meterlos en la app: el maniquí según el sexo del usuario, las vistas que se pasan y el selector de agarre;
+  - la elevación con tobillera (no hay modelo de tobillera).
+
+## Demostraciones en la app (15-12, 4.116.0)
+- `src/fit/demo.jsx` (`DemoEjercicio`), en la ficha del ejercicio encima del maniquí: el vídeo de UNA repetición que se repite solo, con selector de agarre (si hay varios) y de vista (De lado / De frente / Detrás...).
+- Los vídeos están en el repo, en `fit-videos/` (se sirven desde Pages): `<ej>[__agarre]_<sexo>_<vista>.mp4`, 480×640, unos 30 KB cada uno, y `fit-videos/indice.json`. La app solo enseña lo que está en el índice; sin vídeo, no sale nada.
+- Los deja `RandomFit/Animaciones/scripts/exportar_app.py [hombre|mujer]` a partir del render final (`renders/videos` + `renders/fotogramas`); no rehace lo que ya está.
+- La mujer ve los vídeos del hombre hasta que estén los suyos (`_mujer`).
+
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
 - Poses del avatar.
+- Vídeos 3D: los del hombre se van subiendo según sale el render final (15-12); faltan los de la mujer.
 - Lo que él vaya pidiendo al usarla.
 - Revisar la rutina cuando haya 2-3 semanas de datos: con `datosParaClaude` o leyendo la copia `-fit`.
 - Su peso real: se apunta en la app.
-- Avisos al móvil (como RandomCash) si los quiere: recordatorio del entreno del día y fin del descanso con la pantalla bloqueada.
+- **Orden que marcó él (3-12):** primero los vídeos 3D de todos los ejercicios, después meterlos en cada ejercicio y luego lo siguiente:
+  - notificaciones de varios tipos;
+  - el cronómetro de descanso visible con el móvil bloqueado;
+  - usar RandomFit desde el reloj inteligente;
+  - seguidores, con dos pestañas arriba en Comunidad. Propuesta: «Todos | Siguiendo», ambas por orden de llegada; sin confirmar.
 
 ## Icono (1-12, 4.32.4)
 El mismo diseño en RandomStudio (dorado), RandomCash (verde, con €) y RandomFit (naranja, con mancuerna). Él eligió entre 4 bocetos la **variante D**:

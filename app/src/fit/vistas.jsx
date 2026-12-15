@@ -5,6 +5,7 @@ import * as M from "./modelo";
 import { EQUIPOS, GRUPOS, MUSCULOS } from "./ejercicios";
 import { AMARILLO, AZUL, Barras, BarraObjetivo, Boton, Campo, Cifra, Entrada, fechaCorta, fechaLarga, Ic, Linea, miles, NARANJA, NARANJA_SUAVE, Pregunta, ROJO, Selector, Seg, Tarjeta, Vacio, Ventana, VERDE } from "./ui";
 import { Maniqui } from "./musculos";
+import { DemoEjercicio } from "./demo";
 const { useState, useMemo } = React;
 
 const resumenRutina = (est, r) => { const ms = new Set((r.ejercicios || []).map(x => MUSCULOS[M.ejercicio(est, x.ej).m]).filter(Boolean)); return [...ms].slice(0, 5).join(" · "); };
@@ -249,6 +250,7 @@ export function InfoEjercicio({ est, id, onCerrar, cambiarEst }) {
   return (
     <Ventana titulo={e.nombre} onCerrar={onCerrar} ancho={600}>
       <div style={{ fontSize: 13, color: "var(--text-3)" }}>{MUSCULOS[e.m]}{(e.s || []).length ? " · también " + e.s.map(x => MUSCULOS[x]).join(", ").toLowerCase() : ""} · {EQUIPOS[e.eq] || ""}</div>
+      <DemoEjercicio id={e.id} sexo={(est.perfil || {}).sexo === "mujer" ? "mujer" : "hombre"} />
       <Maniqui ej={e} sexo={(est.perfil || {}).sexo === "mujer" ? "mujer" : "hombre"} />
       {e.como && <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}><b style={{ color: "var(--text)" }}>Cómo se hace. </b>{e.como}</div>}
       {(() => { const nt = M.notasDe(est, id); return (nt.asiento || nt.nota || cambiarEst) ? (
