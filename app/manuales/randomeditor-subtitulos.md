@@ -53,3 +53,12 @@ escuchada dura ≤ 10 min, ffmpeg monta su sonido como suena en la línea de tie
 clips silenciados, salvo que lo estén todos) y Whisper escucha eso: las palabras salen ya en tiempo de la línea de tiempo.
 Caché `transcripciones/montaje_<md5>.json` por montaje (cambiar un corte = volver a escuchar, unos segundos en un Short).
 Pistas de más de 10 min: como antes (archivo a archivo).
+
+### Editor 1.1.0 / Studio 4.132.0 (15-12): escuchar varias pistas o todas
+Él: «en el V1 tengo el audio normal y en el V2 voz en off; quiero que los subtítulos salgan de los dos». En el panel,
+«Escuchar»: casilla «Todas las pistas con sonido» y una casilla por pista (vídeo o audio con clips). `p.subs_pista` = un id,
+una lista de ids o `"*"`; sin nada, la principal. RandomEditor: `pistasEscuchadas`, `idsOir`, `oirActual` (memorizado).
+`clon/subtitulos.py` › `transcribir`: junta los clips de todas las elegidas (con `"*"`, las que no están mudas y tienen
+clips con sonido) y `_palabras_montaje` los escucha JUNTOS, montados como suenan (los silenciados no cuentan), en una sola
+pasada; los cortes de las tarjetas son los de todas. Más de 10 min de línea de tiempo: archivo a archivo, como antes.
+Versión propia del editor: `src/editor/version.js` (se ve junto a «RandomEditor», arriba a la izquierda).

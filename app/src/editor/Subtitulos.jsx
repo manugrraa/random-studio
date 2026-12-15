@@ -182,14 +182,19 @@ export function PanelSubtitulos({ onPosTodas, info, pista, elegida, setElegida, 
         <span>Corregir con IA lo que se oye mal</span><input type="checkbox" checked={!!ia} onChange={ev=>setIa(ev.target.checked)}/></label>}
       {setIa && ia && <input value={contexto || ""} onChange={ev=>setContexto(ev.target.value)} className="rd-input" placeholder="De qué va (nombres, marcas, sitio…) para que acierte más"
         title="Por ejemplo: «concesionario Carental en La Carlota; salen Dani y Agustín; Audi Q8, TDI»"/>}
-      {/* 30-11 (4.25) de qué pista salen: la de su cara y su voz puede no ser la principal */}
-      {setPistaOir && <label style={{display:"flex",flexDirection:"column",gap:4,fontSize:12}} title="La pista cuyo sonido se escucha para sacar los subtítulos (se guarda en este proyecto)">
-        Escuchar la pista
-        <select value={pistaOir || "v1"} onChange={ev=>setPistaOir(ev.target.value)} className="rd-input">
-          {pistasOir.map(x=><option key={x.id} value={x.id}>{x.et}</option>)}
-        </select></label>}
+      {/* 30-11 (4.25) de qué pista salen: la de su cara y su voz puede no ser la principal. 15-12: una, varias o TODAS a la
+          vez (se escuchan juntas, montadas como suenan, en una sola pasada) */}
+      {setPistaOir && (()=>{ const todas = pistaOir === "*", sel = todas ? pistasOir.map(x=>x.id) : (Array.isArray(pistaOir) ? pistaOir : [pistaOir || "v1"]);
+        return <div style={{display:"flex",flexDirection:"column",gap:4,fontSize:12}} title="Las pistas cuyo sonido se escucha para sacar los subtítulos (se guarda en este proyecto)">
+          <span style={fila}>Escuchar<span style={{color:"#888",fontSize:11}}>{todas ? "todas las pistas" : sel.length > 1 ? sel.length + " pistas a la vez" : "una pista"}</span></span>
+          <label style={{...fila,justifyContent:"flex-start",gap:7,cursor:"pointer"}}>
+            <input type="checkbox" checked={todas} onChange={ev=>setPistaOir(ev.target.checked ? "*" : ["v1"])}/><span>Todas las pistas con sonido</span></label>
+          {pistasOir.map(x=><label key={x.id} style={{...fila,justifyContent:"flex-start",gap:7,cursor:todas ? "default" : "pointer",opacity:todas ? 0.55 : 1}}>
+            <input type="checkbox" disabled={todas} checked={sel.includes(x.id)}
+              onChange={ev=>{ const n = ev.target.checked ? [...sel, x.id] : sel.filter(y=>y !== x.id); setPistaOir(n.length ? n : ["v1"]); }}/><span>{x.et}</span></label>)}
+        </div>; })()}
       <button onClick={onGenerar} disabled={ocupado} className="rd-btn primario" style={{justifyContent:"center",padding:"8px 0"}}
-        title="Escucha lo que suena en la pista elegida en «Escuchar la pista» (Whisper large-v3) y lo pone en tarjetas. Cada archivo se escucha una vez: rehacerlos tras cortar es inmediato">
+        title="Escucha lo que suena en las pistas marcadas en «Escuchar», juntas (Whisper large-v3) y lo pone en tarjetas. Cada archivo se escucha una vez: rehacerlos tras cortar es inmediato">
         {generando ? (ia ? "Escuchando y corrigiendo…" : "Escuchando…") : pista ? "Volver a generar los subtítulos" : "Generar subtítulos"}</button>
       {pista && <>
         <div style={{fontSize:10.5,fontWeight:700,color:"#888",letterSpacing:0.4,padding:"6px 2px 0"}}>ESTILO · {pista.clips.length} TARJETAS</div>
