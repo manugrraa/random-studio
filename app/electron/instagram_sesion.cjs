@@ -86,13 +86,26 @@ function pedir(ruta) {
       .then(async r => ({ status: r.status, texto: await r.text() })).catch(e => ({ status: 0, texto: String(e) }))`, true);
   });
   _cadena = r.catch(() => {});
+  const fallo = (m, st, grave) => { const e = new Error(m); e.status = st; e.grave = !!grave; return e; };
   return r.then(({ status, texto }) => {
-    if (status === 429) throw new Error("Instagram pide parar un rato (demasiadas peticiones). Espera 10-15 minutos.");
-    if (status === 401 || status === 403 || /"require_login"\s*:\s*true|login_required/.test(texto)) throw new Error("La sesión de Instagram del Studio ha caducado: vuelve a entrar.");
-    if (status === 404) throw new Error("Esa cuenta no existe.");
-    if (status !== 200) throw new Error("Instagram respondió " + status);
-    try { return JSON.parse(texto); } catch (x) { throw new Error("Instagram no devolvió datos (¿ha pedido verificar la cuenta? Abre «Entrar» y míralo)."); }
+    registrar(ruta, status, texto);
+    if (status === 429) throw fallo("Instagram pide parar un rato (demasiadas peticiones). Espera 10-15 minutos.", status, true);
+    if (status === 401 || status === 403 || /"require_login"\s*:\s*true|login_required/.test(texto)) throw fallo("La sesión de Instagram del Studio ha caducado: vuelve a entrar.", status, true);
+    if (status === 404) throw fallo("Instagram no encuentra eso.", 404);
+    if (status !== 200) throw fallo("Instagram respondió " + status, status);
+    try { return JSON.parse(texto); } catch (x) { throw fallo("Instagram no devolvió datos (¿ha pedido verificar la cuenta? Abre «Entrar» y míralo).", status); }
   });
+}
+/** (4.123.0) Lo que contesta Instagram, para ver qué pasa cuando algo falla: ruta, estado y el principio de la respuesta
+ *  (nunca cookies ni cabeceras). userData\redes\ig_registro.txt, las últimas ~200 líneas. */
+function registrar(ruta, status, texto) {
+  try {
+    const f = path.join(app.getPath("userData"), "redes", "ig_registro.txt");
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    let viejo = ""; try { viejo = fs.readFileSync(f, "utf8"); } catch (x) {}
+    const linea = new Date().toISOString() + " " + status + " " + String(ruta).slice(0, 160) + " :: " + String(texto || "").replace(/\s+/g, " ").slice(0, status === 200 ? 120 : 400);
+    fs.writeFileSync(f, viejo.split("\n").filter(Boolean).slice(-200).concat(linea).join("\n") + "\n", "utf8");
+  } catch (x) {}
 }
 const usuarioDe = (url) => { const m = String(url || "").match(/instagram\.com\/([A-Za-z0-9._]{1,30})\/?(?:reels\/?)?(?:[?#]|$)/i); return m && !/^(p|reel|reels|tv|stories|explore|accounts)$/i.test(m[1]) ? m[1] : null; };
 const _mayor = (cs) => (cs || []).filter(c => c && c.url).sort((a, b) => (b.width || 0) * (b.height || 0) - (a.width || 0) * (a.height || 0));
@@ -116,18 +129,38 @@ async function listar(url, o = {}) {
   if (!(await estado()).dentro) throw new Error("Para ver una cuenta de Instagram, primero entra con tu cuenta de Instagram en el convertidor («Entrar en Instagram»).");
   const usuario = usuarioDe(url);
   if (!usuario) throw new Error("Eso no es el enlace de una cuenta de Instagram (tiene que ser instagram.com/usuario).");
-  let p = _perfiles.get(usuario.toLowerCase());
+  let p = _perfiles.get(usuario.toLowerCase()), j = null;
   if (!o.mas || !p) {
-    const j = await pedir("/api/v1/users/web_profile_info/?username=" + encodeURIComponent(usuario));
-    const u = j && j.data && j.data.user;
-    if (!u) throw new Error("No se pudo leer esa cuenta.");
-    if (u.is_private && !u.followed_by_viewer) throw new Error("Esa cuenta es privada.");
+    // (4.123.0) web_profile_info contestó 404 con una cuenta que existe (@telepizza_es, 15-12): ahora se prueba primero el
+    // feed por nombre (da la cuenta Y la primera página de una vez) y, si no, web_profile_info y la búsqueda.
+    const errores = [];
+    let u = null;
+    try {
+      j = await pedir("/api/v1/feed/user/" + encodeURIComponent(usuario) + "/username/?count=" + POR_PAGINA);
+      if (j && j.user && (j.user.pk || j.user.id)) u = { id: String(j.user.pk || j.user.id), username: j.user.username || usuario, full_name: j.user.full_name };
+      else j = null;
+    } catch (x) { if (x.grave) throw x; errores.push(x); j = null; }
+    if (!u) {
+      try {
+        const k = await pedir("/api/v1/users/web_profile_info/?username=" + encodeURIComponent(usuario));
+        const v = k && k.data && k.data.user;
+        if (v) { if (v.is_private && !v.followed_by_viewer) throw new Error("Esa cuenta es privada."); u = v; }
+      } catch (x) { if (x.grave || /privada/.test(x.message)) throw x; errores.push(x); }
+    }
+    if (!u) {
+      try {
+        const k = await pedir("/web/search/topsearch/?context=blended&query=" + encodeURIComponent(usuario) + "&include_reel=false");
+        const v = ((k && k.users) || []).map(x => x.user).find(x => x && String(x.username).toLowerCase() === usuario.toLowerCase());
+        if (v) u = { id: String(v.pk || v.pk_id || v.id), username: v.username, full_name: v.full_name };
+      } catch (x) { if (x.grave) throw x; errores.push(x); }
+    }
+    if (!u) throw new Error("Instagram no encuentra la cuenta @" + usuario + (errores.length && errores.every(e => e.status === 404) ? ". Mira que el nombre esté bien escrito (con _ si lo lleva)." : ": " + ((errores[errores.length - 1] || {}).message || "no se pudo leer")));
     p = { id: u.id, usuario: u.username, nombre: u.full_name || u.username, paginas: 0, cursor: null, fin: false };
     _perfiles.set(usuario.toLowerCase(), p);
   }
   if (p.fin) return { cuenta: "@" + p.usuario + (p.nombre && p.nombre !== p.usuario ? " (" + p.nombre + ")" : ""), red: "instagram", entradas: [], hayMas: false };
   if (p.paginas >= MAX_PAGINAS) throw new Error("Ya van " + (MAX_PAGINAS * POR_PAGINA) + " publicaciones de esta cuenta: para no forzar tu cuenta de Instagram, no se cargan más.");
-  const j = await pedir("/api/v1/feed/user/" + encodeURIComponent(p.id) + "/?count=" + POR_PAGINA + (p.cursor ? "&max_id=" + encodeURIComponent(p.cursor) : ""));
+  if (!j) j = await pedir("/api/v1/feed/user/" + encodeURIComponent(p.id) + "/?count=" + POR_PAGINA + (p.cursor ? "&max_id=" + encodeURIComponent(p.cursor) : ""));
   p.paginas++; p.cursor = j.next_max_id || null; p.fin = !j.more_available || !p.cursor;
   const ancho = o.movil ? 120 : 240, entradas = [];
   for (const it of (j.items || [])) {

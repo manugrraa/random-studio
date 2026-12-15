@@ -110,6 +110,18 @@ salgan todas las publicaciones para que yo seleccione la que quiera y se envíe 
 - Probado en vite con `studioFS` simulado (escribir `@telepizza_es` + Intro, Cargar todas hasta el final, marcar 2 y
   Descargar → cola) y la versión del móvil a 393 px. Sin probar con la sesión de Instagram de verdad.
 
+### «Esa cuenta no existe» con @telepizza_es e historial (15-12, 4.123.0)
+- Con su sesión real, `web_profile_info` contestó **404** con @telepizza_es (que existe). Ahora `listar` busca la cuenta
+  en este orden y se queda con la primera que sirva: `/api/v1/feed/user/<usuario>/username/?count=12` (da la cuenta y la
+  primera página a la vez), `web_profile_info` y `/web/search/topsearch/` (nombre exacto). 429 y sesión caducada cortan al
+  momento. Si nada la encuentra: «Instagram no encuentra la cuenta @x…».
+- **Registro**: lo que contesta Instagram a cada petición (hora, estado, ruta y el principio de la respuesta; nunca cookies)
+  va a `userData\redes\ig_registro.txt` (en este PC `%APPDATA%\RDeRandom Studio\redes\ig_registro.txt`), las últimas
+  ~200 líneas. Si vuelve a fallar, mirarlo ahí primero.
+- **Buscados antes**: debajo del buscador, los perfiles que se leyeron bien (en el móvil, los pedidos), del más reciente al
+  más viejo, 16 como mucho, con la red de color; tocar uno lo busca otra vez y ✕ lo quita. localStorage
+  `rds_redes_perfiles_hist` (cada equipo el suyo). Él: «que salga telepizza, yo le doy y automáticamente ya se me busca».
+
 ## Límites conocidos
 - **Instagram no deja listar una cuenta entera** sin sesión (yt-dlp tiene ese extractor marcado como roto). Desde la 4.113.0 se
   puede con la sesión de Instagram del Studio (arriba). Sin sesión, se pega el enlace de cada reel. Los reels sueltos de cuentas públicas sí bajan sin sesión. Si Instagram corta por muchas
