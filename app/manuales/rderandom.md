@@ -37,8 +37,7 @@ TikTok, que se puedan activar y desactivar». En todos los perfiles:
   **Ideas por revisar** (las `propuesta` de MDM, con `N.leerIdeasMdm`; sin sesión de MDM sale un aviso y el enlace a
   Ideas); **Cómo va cada vídeo** (cuántos hay en cada estado; tocar = Tablero); **Tus tareas** (vencidas o de hoy, y las
   diarias sin hacer hoy); y en el PC **Producción** (Brutos, RandomEditor, Directos).
-- **Menú plano**: `BarraLateral plana` (navegacion.jsx) quita en RDeRandom los títulos de grupo (Planificación, Canal…);
-  los apartados van seguidos con su icono, como en MDM Studio. Icono nuevo `Icons.home`.
+- ~~Menú plano~~ (4.126.0) — SUSTITUIDO en 4.128.0 por los grupos desplegables (abajo). Icono nuevo `Icons.home`.
 - En el móvil, la barra de abajo queda Inicio · Calendario · Ideas · Tablero · Configuración.
 - Probado en vite a 1280 y a 393×852 (sin desbordar; «Lo próximo» abre la ficha).
 
@@ -61,5 +60,17 @@ TikTok, que se puedan activar y desactivar». En todos los perfiles:
 | Redes | El botón **Programar** de cada vídeo (4.121.0) |
 | Grabaciones verticales | **Brutos** (PC) |
 
+## Grupos desplegables en la barra (15-12, 4.128.0, TODOS los perfiles)
+Él: «los apartados los dividiera dentro de apartados desplegables… yo veo eso a la izquierda y me saturo… Inicio es el
+único que no va a estar dentro de un apartado».
+- `navegacion.jsx › ListaAgrupada`: Inicio suelto arriba (grupo `suelto`) y debajo los grupos, cada uno se abre y se
+  cierra con su título (flecha). Lo abierto se recuerda por perfil (`rds_grupos_abiertos`); al entrar en un apartado
+  (Ctrl+número, buscador, enlace del Inicio) su grupo se abre solo. Cerrado, el título enseña un punto dorado si estás
+  dentro y la suma de avisos.
+- Grupos: **Planificación** (Calendario, Ideas, Tablero, Tareas, Checklists) · **Canal** (YouTube, Estadísticas) ·
+  **Producción** (Brutos, RandomEditor, RandomHistorias, Convertidor, MDM Studio) · **Directos** (Directos, Clips,
+  Ranking de Shorts, RandomChat; solo PC) · **Asistente** (Agente, si se enciende). Configuración y Papelera, abajo.
+- El menú ☰ del móvil usa la misma lista. Con la barra plegada (solo iconos) no hay desplegables.
+
 ## Pendiente
-- Optimizar el Studio en el móvil.
+- Optimizar el Studio en el móvil como MDM Studio (cabecera con el perfil, barra de abajo con «Más»).

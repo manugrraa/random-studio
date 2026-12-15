@@ -103,7 +103,7 @@ export function ordenarTabs(tabs, orden) {
   return tabs.map((t, i) => ({ t, p: pos(t, i) })).sort((a, b) => a.p - b.p).map(x => x.t);
 }
 
-const GRUPOS = { plan: "Planificación", canal: "Canal", produccion: "Producción", asistente: "Asistente" };
+const GRUPOS = { suelto: "Arriba", plan: "Planificación", canal: "Canal", produccion: "Producción", directos: "Directos", asistente: "Asistente" };
 
 export function ModulosPanel({ modulos, toast, Fila }) {
   const off = useModulosOff();
