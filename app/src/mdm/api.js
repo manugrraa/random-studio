@@ -89,6 +89,17 @@ export async function retranscribir(id) {
   if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j.reporte;
 }
+/** (0.10) Un PDF de ideas: se sube tal cual y el servidor lo lee y lo separa por ideas. No guarda nada: devuelve
+ * { ideas: [{ titulo, gancho, guion, formato, a_camara, notas, original }], como, avisos } para revisarlas. */
+export async function leerPdf(archivo) {
+  if (falsa()) return falsa().leerPdf(archivo);
+  const tk = await token();
+  const r = await fetch(YT_BACKEND + "/api/mdm/pdf?nombre=" + encodeURIComponent(archivo.name || "ideas.pdf"), { method: "POST",
+    headers: { "Content-Type": "application/pdf", ...(tk ? { Authorization: "Bearer " + tk } : {}) }, body: archivo, signal: AbortSignal.timeout(180000) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return j;
+}
 /** (0.7) Para escucharlo: el audio como enlace local (el servidor pide la sesión, que un <audio> no sabe mandar). */
 export async function urlAudio(id) {
   if (falsa()) return falsa().urlAudio(id);
