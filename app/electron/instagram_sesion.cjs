@@ -58,6 +58,8 @@ function entrar() {
 async function salir() {
   try { if (ventanaOculta && !ventanaOculta.isDestroyed()) ventanaOculta.destroy(); } catch (x) {}
   ventanaOculta = null;
+  try { if (ventanaPerfil && !ventanaPerfil.isDestroyed()) ventanaPerfil.destroy(); } catch (x) {}
+  ventanaPerfil = null; _plantilla = null; _perfiles.clear();
   await prepararSesion().clearStorageData();
   avisar();
   return { ok: true };
@@ -73,6 +75,12 @@ async function oculta() {
   ventanaOculta = new BrowserWindow({ show: false, width: 400, height: 400, webPreferences: { partition: PARTICION, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
   await ventanaOculta.loadURL("https://www.instagram.com/robots.txt");   // (mismo origen, sin cargar la web entera)
   return ventanaOculta;
+}
+/** (4.124.0) La pausa de persona (4-7 s) entre dos peticiones a Instagram, de una en una. */
+function turno() {
+  const r = _cadena.then(async () => { const falta = _ultimaPeticion + azar(4000, 7000) - Date.now(); if (falta > 0) await espera(falta); _ultimaPeticion = Date.now(); });
+  _cadena = r.catch(() => {});
+  return r;
 }
 /** Una petición GET a la API de la web, de una en una y con pausa de persona entre ellas. */
 function pedir(ruta) {
@@ -123,56 +131,141 @@ async function miniatura(item, ancho) {
     return "data:image/jpeg;base64," + img.toJPEG(ancho > 160 ? 70 : 55).toString("base64");
   } catch (x) { return null; }
 }
-const _perfiles = new Map();   // usuario → { id, nombre, paginas, cursor } (para «Cargar más» sin volver a pedir el perfil)
+/* (15-12, 4.124.0) INSTAGRAM YA NO CONTESTA A /api/v1 DESDE LA WEB: web_profile_info, feed/user/... y topsearch dan 404
+ * «Page Not Found» a todo el mundo (con su sesión buena, probado con @telepizza_es). La web de ahora lee las publicaciones
+ * con GraphQL («PolarisProfilePostsTabContentQuery_connection»). Así que se hace como la web:
+ *  1. Una ventana oculta abre el perfil de verdad (instagram.com/usuario) con su sesión y baja la página una vez: la web
+ *     pide entonces la página 2 con esa consulta, y aquí se copia TAL CUAL (dirección, cabeceras y cuerpo, con sus fichas).
+ *  2. Las páginas se piden repitiendo esa consulta con «after» = el marcador de la anterior (null = las 12 más nuevas) y
+ *     «username» = la cuenta, desde la propia página. Los datos llegan con la misma forma que antes (code, media_type,
+ *     caption, image_versions2, carousel_media…). Pausa de 4-7 s entre peticiones, como siempre.
+ *  3. Si la cuenta tiene pocas publicaciones y la web no pide la 2.ª página, se usa la consulta copiada de otro perfil
+ *     (cambiando «username»); y si no hay ninguna, lo que se ve en la página (sin descripción).
+ * Probado el 15-12 con una copia de su sesión: 12 más nuevas + las 12 siguientes de @telepizza_es. */
+const _perfiles = new Map();   // usuario → { usuario, nombre, cursor, paginas, fin }
+let ventanaPerfil = null, _plantilla = null, _esperandoPlantilla = null;
+async function ventanaDePerfil() {
+  if (ventanaPerfil && !ventanaPerfil.isDestroyed()) return ventanaPerfil;
+  prepararSesion();
+  ventanaPerfil = new BrowserWindow({ show: false, width: 1200, height: 900, webPreferences: { partition: PARTICION, contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
+  ventanaPerfil.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  ventanaPerfil.webContents.setAudioMuted(true);
+  const dbg = ventanaPerfil.webContents.debugger;
+  try { dbg.attach("1.3"); } catch (x) {}
+  dbg.sendCommand("Network.enable", { maxPostDataSize: 65536 }).catch(() => {});
+  dbg.on("message", (e, m, p) => {
+    if (m !== "Network.requestWillBeSent" || !/instagram\.com\/(api\/graphql|graphql\/query)/.test(p.request.url)) return;
+    const h = p.request.headers || {}, nombre = h["X-FB-Friendly-Name"] || h["x-fb-friendly-name"] || "";
+    if (!/ProfilePostsTabContentQuery_connection/.test(nombre) || !p.request.postData) return;
+    _plantilla = { url: p.request.url, headers: h, post: p.request.postData };
+    if (_esperandoPlantilla) { _esperandoPlantilla(); _esperandoPlantilla = null; }
+  });
+  ventanaPerfil.on("closed", () => { ventanaPerfil = null; });
+  return ventanaPerfil;
+}
+const js = (w, code) => w.webContents.executeJavaScript(code, true);
+const POSTS_EN_PAGINA = "document.querySelectorAll('a[href*=\"/p/\"],a[href*=\"/reel/\"]').length";
+/** Abre el perfil en la ventana oculta, comprueba que existe y consigue la consulta de las páginas. */
+async function abrirPerfil(usuario) {
+  const w = await ventanaDePerfil();
+  await turno();
+  const plantillaVieja = _plantilla; _plantilla = null;
+  w.loadURL("https://www.instagram.com/" + encodeURIComponent(usuario) + "/").catch(() => {});
+  let n = 0, texto = "";
+  for (let i = 0; i < 25; i++) {
+    await espera(1000);
+    try { n = await js(w, POSTS_EN_PAGINA); texto = await js(w, "(document.body && document.body.innerText || '').slice(0, 3000)"); } catch (x) { continue; }
+    if (/accounts\/login/.test(w.webContents.getURL())) throw new Error("La sesión de Instagram del Studio ha caducado: vuelve a entrar.");
+    if (n >= 1 && i >= 2) break;
+    if (/no est[aá] disponible|isn.t available|not available/i.test(texto) && i >= 3) throw new Error("Instagram no encuentra la cuenta @" + usuario + ". Mira que el nombre esté bien escrito (con _ si lo lleva).");
+  }
+  registrar("perfil " + usuario, n ? 200 : 0, n + " publicaciones en la página");
+  if (/(cuenta es privada|account is private)/i.test(texto)) throw new Error("Esa cuenta es privada.");
+  if (!n) throw new Error(/no est[aá] disponible|isn.t available/i.test(texto) ? "Instagram no encuentra la cuenta @" + usuario + "." : "La página del perfil no cargó (¿Instagram pide verificar la cuenta? Abre «Entrar en Instagram» y míralo).");
+  // bajar para que la web pida la 2.ª página (y copiar su consulta)
+  const llega = new Promise(r => { _esperandoPlantilla = r; });
+  for (let k = 0; k < 3 && !_plantilla; k++) {
+    try { await js(w, "window.scrollTo(0, document.body.scrollHeight)"); } catch (x) {}
+    await Promise.race([llega, espera(5000)]);
+  }
+  _esperandoPlantilla = null;
+  if (!_plantilla && plantillaVieja) _plantilla = plantillaVieja;   // (pocas publicaciones: la de otro perfil)
+  const t = ((await js(w, "document.title").catch(() => "")) || "").replace(/^\(\d+\)\s*/, "");
+  const m = t.match(/^(.+?)\s*\(@[\w.]+\)/);   // «Telepizza España (@telepizza_es) • Instagram…»; si no, el de las publicaciones
+  const nombre = m ? m[1].trim() : "";
+  return { w, nombre };
+}
+/** Una página con la consulta copiada de la web: after = marcador (null = las más nuevas). */
+async function paginaGraphql(w, usuario, after) {
+  if (!_plantilla) return null;
+  await turno();
+  const post = new URLSearchParams(_plantilla.post);
+  const v = JSON.parse(post.get("variables") || "{}");
+  v.after = after || null; v.before = null; v.username = usuario; v.first = POR_PAGINA; if (v.data) v.data.count = POR_PAGINA;
+  post.set("variables", JSON.stringify(v));
+  const h = {};
+  for (const [k, val] of Object.entries(_plantilla.headers)) if (!/^(cookie|content-length|user-agent|referer|origin|host|sec-|accept-encoding|connection)/i.test(k)) h[k] = val;
+  const r = await js(w, `fetch(${JSON.stringify(_plantilla.url)}, { method: "POST", credentials: "include", headers: ${JSON.stringify(h)}, body: ${JSON.stringify(post.toString())} })
+    .then(async r => ({ status: r.status, texto: await r.text() })).catch(e => ({ status: 0, texto: String(e) }))`);
+  registrar("graphql posts " + usuario + " after=" + (after ? "…" : "null"), r.status, r.texto);
+  if (r.status === 429) throw new Error("Instagram pide parar un rato (demasiadas peticiones). Espera 10-15 minutos.");
+  if (r.status === 401 || r.status === 403) throw new Error("La sesión de Instagram del Studio ha caducado: vuelve a entrar.");
+  let c = null;
+  for (const l of String(r.texto || "").replace(/^for \(;;\);/, "").split("\n")) {
+    try { const o = JSON.parse(l); const x = o && o.data && o.data.xdt_api__v1__feed__user_timeline_graphql_connection; if (x) { c = x; break; } } catch (x) {}
+  }
+  if (!c) return null;
+  return { items: (c.edges || []).map(e => e && e.node).filter(Boolean), cursor: c.page_info && c.page_info.end_cursor, hayMas: !!(c.page_info && c.page_info.has_next_page) };
+}
+/** Si no hay consulta que copiar: lo que se ve en la página (enlace y miniatura; sin descripción). */
+async function desdeLaPagina(w, ancho) {
+  const xs = await js(w, `[...document.querySelectorAll('a[href*="/p/"],a[href*="/reel/"]')].map(a => { const i = a.querySelector("img"); return { href: a.href, src: i && (i.currentSrc || i.src), alt: i && i.alt || "" }; })`).catch(() => []);
+  const vistos = new Set(), out = [];
+  for (const x of xs) {
+    const m = String(x.href).match(/\/(p|reel)\/([\w-]+)/); if (!m || vistos.has(m[2])) continue; vistos.add(m[2]);
+    out.push({ url: "https://www.instagram.com/" + m[1] + "/" + m[2] + "/", id: m[2], titulo: "", tipo: m[1] === "reel" ? "video" : "foto", n: 1, duracion: null, vistas: null, fecha: null,
+      miniatura: x.src ? await miniatura({ image_versions2: { candidates: [{ url: x.src, width: ancho, height: ancho }] } }, ancho) : null });
+  }
+  return out;
+}
+async function aEntrada(it, ancho) {
+  const video = it.media_type === 2 || (it.media_type === 8 && (it.carousel_media || []).some(m => m.media_type === 2));
+  const n = it.media_type === 8 ? (it.carousel_media_count || (it.carousel_media || []).length) : 1;
+  return { url: "https://www.instagram.com/" + (it.product_type === "clips" ? "reel" : "p") + "/" + it.code + "/", id: it.code,
+    titulo: String((it.caption && it.caption.text) || "").slice(0, 300), tipo: it.media_type === 8 ? "carrusel" : video ? "video" : "foto", n,
+    duracion: it.video_duration ? Math.round(it.video_duration) : null, vistas: it.play_count != null ? it.play_count : it.view_count != null ? it.view_count : null,
+    fecha: it.taken_at || null, miniatura: await miniatura(it, ancho) };
+}
 /** Una página (12) de las publicaciones de un perfil. `mas` = la siguiente página del mismo perfil. */
 async function listar(url, o = {}) {
   if (!(await estado()).dentro) throw new Error("Para ver una cuenta de Instagram, primero entra con tu cuenta de Instagram en el convertidor («Entrar en Instagram»).");
   const usuario = usuarioDe(url);
   if (!usuario) throw new Error("Eso no es el enlace de una cuenta de Instagram (tiene que ser instagram.com/usuario).");
-  let p = _perfiles.get(usuario.toLowerCase()), j = null;
+  const clave = usuario.toLowerCase(), ancho = o.movil ? 120 : 240;
+  let p = _perfiles.get(clave);
+  const cuentaDe = (p) => "@" + p.usuario + (p.nombre && p.nombre.toLowerCase() !== p.usuario.toLowerCase() ? " (" + p.nombre + ")" : "");
   if (!o.mas || !p) {
-    // (4.123.0) web_profile_info contestó 404 con una cuenta que existe (@telepizza_es, 15-12): ahora se prueba primero el
-    // feed por nombre (da la cuenta Y la primera página de una vez) y, si no, web_profile_info y la búsqueda.
-    const errores = [];
-    let u = null;
-    try {
-      j = await pedir("/api/v1/feed/user/" + encodeURIComponent(usuario) + "/username/?count=" + POR_PAGINA);
-      if (j && j.user && (j.user.pk || j.user.id)) u = { id: String(j.user.pk || j.user.id), username: j.user.username || usuario, full_name: j.user.full_name };
-      else j = null;
-    } catch (x) { if (x.grave) throw x; errores.push(x); j = null; }
-    if (!u) {
-      try {
-        const k = await pedir("/api/v1/users/web_profile_info/?username=" + encodeURIComponent(usuario));
-        const v = k && k.data && k.data.user;
-        if (v) { if (v.is_private && !v.followed_by_viewer) throw new Error("Esa cuenta es privada."); u = v; }
-      } catch (x) { if (x.grave || /privada/.test(x.message)) throw x; errores.push(x); }
-    }
-    if (!u) {
-      try {
-        const k = await pedir("/web/search/topsearch/?context=blended&query=" + encodeURIComponent(usuario) + "&include_reel=false");
-        const v = ((k && k.users) || []).map(x => x.user).find(x => x && String(x.username).toLowerCase() === usuario.toLowerCase());
-        if (v) u = { id: String(v.pk || v.pk_id || v.id), username: v.username, full_name: v.full_name };
-      } catch (x) { if (x.grave) throw x; errores.push(x); }
-    }
-    if (!u) throw new Error("Instagram no encuentra la cuenta @" + usuario + (errores.length && errores.every(e => e.status === 404) ? ". Mira que el nombre esté bien escrito (con _ si lo lleva)." : ": " + ((errores[errores.length - 1] || {}).message || "no se pudo leer")));
-    p = { id: u.id, usuario: u.username, nombre: u.full_name || u.username, paginas: 0, cursor: null, fin: false };
-    _perfiles.set(usuario.toLowerCase(), p);
+    const { w, nombre } = await abrirPerfil(usuario);
+    p = { usuario, nombre, cursor: null, paginas: 0, fin: false, w };
+    _perfiles.set(clave, p);
   }
-  if (p.fin) return { cuenta: "@" + p.usuario + (p.nombre && p.nombre !== p.usuario ? " (" + p.nombre + ")" : ""), red: "instagram", entradas: [], hayMas: false };
+  if (p.fin) return { cuenta: cuentaDe(p), red: "instagram", entradas: [], hayMas: false };
   if (p.paginas >= MAX_PAGINAS) throw new Error("Ya van " + (MAX_PAGINAS * POR_PAGINA) + " publicaciones de esta cuenta: para no forzar tu cuenta de Instagram, no se cargan más.");
-  if (!j) j = await pedir("/api/v1/feed/user/" + encodeURIComponent(p.id) + "/?count=" + POR_PAGINA + (p.cursor ? "&max_id=" + encodeURIComponent(p.cursor) : ""));
-  p.paginas++; p.cursor = j.next_max_id || null; p.fin = !j.more_available || !p.cursor;
-  const ancho = o.movil ? 120 : 240, entradas = [];
-  for (const it of (j.items || [])) {
-    const code = it.code; if (!code) continue;
-    const video = it.media_type === 2 || (it.media_type === 8 && (it.carousel_media || []).some(m => m.media_type === 2));
-    const n = it.media_type === 8 ? (it.carousel_media || []).length : 1;
-    entradas.push({ url: "https://www.instagram.com/" + (it.product_type === "clips" ? "reel" : "p") + "/" + code + "/", id: code,
-      titulo: String((it.caption && it.caption.text) || "").slice(0, 300), tipo: it.media_type === 8 ? "carrusel" : video ? "video" : "foto", n,
-      duracion: it.video_duration ? Math.round(it.video_duration) : null, vistas: it.play_count != null ? it.play_count : it.view_count != null ? it.view_count : null,
-      fecha: it.taken_at || null, miniatura: await miniatura(it, ancho) });
+  const w = (p.w && !p.w.isDestroyed()) ? p.w : await ventanaDePerfil();
+  const pg = await paginaGraphql(w, p.usuario, p.cursor);
+  if (!pg) {
+    if (p.paginas > 0) throw new Error("Instagram no dio más publicaciones de esta cuenta ahora mismo. Prueba en un rato.");
+    p.fin = true; p.paginas = 1;
+    const entradas = await desdeLaPagina(w, ancho);
+    if (!entradas.length) throw new Error("No se pudieron leer las publicaciones de @" + usuario + ".");
+    return { cuenta: cuentaDe(p), red: "instagram", entradas, hayMas: false, aviso: "Sin descripciones: Instagram no dejó leerlas (salen al bajarlas)." };
   }
-  return { cuenta: "@" + p.usuario + (p.nombre && p.nombre !== p.usuario ? " (" + p.nombre + ")" : ""), red: "instagram", entradas, hayMas: !p.fin && p.paginas < MAX_PAGINAS };
+  p.paginas++; p.cursor = pg.cursor || null; p.fin = !pg.hayMas || !p.cursor;
+  const u0 = pg.items.map(x => x && x.user).find(u => u && String(u.username || "").toLowerCase() === p.usuario.toLowerCase());
+  if (u0 && u0.full_name && !p.nombre) p.nombre = u0.full_name;
+  const entradas = [];
+  for (const it of pg.items) if (it && it.code) entradas.push(await aEntrada(it, ancho));
+  return { cuenta: cuentaDe(p), red: "instagram", entradas, hayMas: !p.fin && p.paginas < MAX_PAGINAS };
 }
 
 /* ---------------- las cookies para yt-dlp (y la pausa entre descargas) ---------------- */
