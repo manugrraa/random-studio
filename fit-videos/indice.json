@@ -182,6 +182,10 @@
 "lado",
 "detras"
 ],
+"peso_muerto_rumano_mancuernas_hombre": [
+"lado",
+"frente"
+],
 "prensa__altos_hombre": [
 "lado",
 "detras"
@@ -303,6 +307,14 @@
 "frente"
 ],
 "triceps_sentado_hombre": [
+"lado",
+"frente"
+],
+"zancadas__alterna_hombre": [
+"lado",
+"frente"
+],
+"zancadas__en_el_sitio_hombre": [
 "lado",
 "frente"
 ]
