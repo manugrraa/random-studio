@@ -4,6 +4,14 @@
 "lado",
 "frente"
 ],
+"dominada_asistida__prono_hombre": [
+"lado",
+"frente"
+],
+"face_pull_hombre": [
+"lado",
+"detras"
+],
 "jalon_neutro__paralelo_hombre": [
 "lado",
 "detras"
@@ -20,6 +28,14 @@
 "lado",
 "detras"
 ],
+"pullover_polea__barra_hombre": [
+"lado",
+"detras"
+],
+"pullover_polea__cuerda_hombre": [
+"lado",
+"detras"
+],
 "remo_iso__neutro_hombre": [
 "lado",
 "detras"
@@ -32,7 +48,15 @@
 "lado",
 "detras"
 ],
+"remo_mancuerna_hombre": [
+"lado",
+"tres_cuartos"
+],
 "remo_pecho_apoyado__neutro_hombre": [
+"lado",
+"tres_cuartos"
+],
+"remo_pecho_apoyado__prono_hombre": [
 "lado",
 "tres_cuartos"
 ],
