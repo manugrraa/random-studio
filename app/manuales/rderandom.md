@@ -42,5 +42,24 @@ TikTok, que se puedan activar y desactivar». En todos los perfiles:
 - En el móvil, la barra de abajo queda Inicio · Calendario · Ideas · Tablero · Configuración.
 - Probado en vite a 1280 y a 393×852 (sin desbordar; «Lo próximo» abre la ficha).
 
+## Limpieza de apartados (15-12, 4.127.0)
+Él: «limpiar los apartados que sobran (por ejemplo Ideas y tablero) y explicar dónde queda cada cosa». Eligió quitar
+**Tablero, Agente y RandomHistorias**, y «en todos» sus perfiles de canal.
+- `modulos.jsx › limpiezaUnaVez()`: la primera vez que se abre cada perfil de canal en cada equipo los apaga (marca
+  `rds_limpieza_4127`). En el perfil de RandomHistorias su apartado RandomHistorias se queda. Locales, empresas y negocios
+  no se tocan (ya llevan sus apartados). Se vuelven a encender en **Configuración › Apartados** (salen en gris).
+- El Inicio ya no enlaza al Tablero: «Cómo va cada vídeo» solo cuenta.
+
+### Dónde queda cada cosa (RDeRandom)
+| Antes | Ahora |
+|---|---|
+| Ideas y tablero › ideas | **Ideas** (las de Claude de lunes y jueves, aceptar, editar, al calendario) |
+| Ideas y tablero › columnas por estado | **Inicio › Cómo va cada vídeo** (cuántos hay) y el estado en la ficha de cada vídeo |
+| Vídeos sin fecha | **Calendario › Sin asignar** |
+| Agente (plantillas de prompts) | Nada: lo hace Maggi desde Claude Code |
+| RandomHistorias | Su perfil propio (RandomHistorias) |
+| Redes | El botón **Programar** de cada vídeo (4.121.0) |
+| Grabaciones verticales | **Brutos** (PC) |
+
 ## Pendiente
-- Limpieza de apartados (qué sobra en RDeRandom) y optimizar el Studio en el móvil.
+- Optimizar el Studio en el móvil.
