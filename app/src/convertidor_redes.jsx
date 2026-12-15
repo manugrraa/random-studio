@@ -311,6 +311,12 @@ function BuscarPerfil({ onVer, movil }) {
 }
 
 const TIPO_IG = { video: "Vídeo", foto: "Foto", carrusel: "Carrusel" };
+/** (4.125.0) Vista previa antes de bajar: en el PC, una ventana del Studio con la publicación (Instagram con su sesión);
+ *  en el móvil, el enlace (se abre en la app de Instagram o TikTok). Nada pasa por el servidor. */
+const verPublicacion = (url) => {
+  if (window.studioFS && window.studioFS.igVer) { window.studioFS.igVer(url); return; }
+  try { window.open(url, "_blank", "noopener"); } catch (e) { location.href = url; }
+};
 const fechaPub = (f) => { if (!f) return ""; const d = typeof f === "number" ? new Date(f * 1000) : /^\d{8}$/.test(String(f)) ? new Date(String(f).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3")) : new Date(f);
   return isNaN(d) ? "" : d.toLocaleDateString("es-ES", { day: "numeric", month: "short", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }); };
 
@@ -338,7 +344,8 @@ function ListaCuenta({ cuenta, setCuenta, meter, onMas, onTodas, onParar, onEntr
         {cuenta.entradas.map(e => {
           const on = el.has(e.url);
           return (
-            <button key={e.url} onClick={() => { const s = new Set(el); on ? s.delete(e.url) : s.add(e.url); poner(s); }}
+            <div key={e.url} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <button onClick={() => { const s = new Set(el); on ? s.delete(e.url) : s.add(e.url); poner(s); }}
               style={{ display: "flex", flexDirection: "column", gap: 4, textAlign: "left", padding: 4, borderRadius: 10, border: "2px solid " + (on ? "var(--gold)" : "transparent"), background: on ? "rgba(212,175,55,0.08)" : "transparent" }}>
               <div style={{ position: "relative", width: "100%", aspectRatio: "9 / 16", borderRadius: 8, overflow: "hidden", background: "var(--border)" }}>
                 {e.miniatura && <img src={e.miniatura} referrerPolicy="no-referrer" alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
@@ -348,7 +355,10 @@ function ListaCuenta({ cuenta, setCuenta, meter, onMas, onTodas, onParar, onEntr
               </div>
               {e.fecha && cuenta.red === "instagram" && <span style={{ fontSize: 11, color: "var(--text-3)" }}>{fechaPub(e.fecha)}</span>}
               <span title={e.titulo} style={{ fontSize: 11.5, color: "var(--text-2)", lineHeight: 1.25, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{e.titulo || (cuenta.red === "instagram" ? "Sin descripción" : "")}</span>
-            </button>);
+            </button>
+            <button onClick={() => verPublicacion(e.url)} title="Verla en grande antes de bajarla" aria-label={"Ver " + (TIPO_IG[e.tipo] || "la publicación").toLowerCase() + " en grande"}
+              style={{ ...boton(false), padding: "5px 8px", fontSize: 12, margin: "0 4px" }}>Ver</button>
+            </div>);
         })}
       </div>
       {onMas && (cuenta.hayMas || cuenta.errorMas) && <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>

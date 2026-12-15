@@ -140,6 +140,15 @@ salgan todas las publicaciones para que yo seleccione la que quiera y se envíe 
 - Si un día deja de ir: mirar `ig_registro.txt`; lo más probable es que la web cambie el nombre de la consulta
   (`ProfilePostsTabContentQuery_connection`) o de la raíz.
 
+### Vista previa antes de bajar (15-12, 4.125.0)
+Él: «tener la vista previa de los vídeos y las fotos en grande antes de descargármelo… un vídeo, si no lo veo, no sé de
+qué va». Debajo de cada publicación de la rejilla hay **Ver** (tocar la miniatura sigue siendo marcarla).
+- PC: `studioFS.igVer(url)` → IPC `ig-ver` (`instagram_sesion.cjs`) abre una ventana vertical (480×900) «Vista previa» con
+  la publicación de verdad: Instagram con su sesión (vídeo con sonido, carrusel y texto), TikTok y YouTube sin sesión. Una
+  sola ventana que se reutiliza; solo deja abrir enlaces de esas tres redes.
+- Móvil: abre el enlace (la app de Instagram o TikTok lo coge). No pasa nada por Supabase ni por el Ordenador.
+- El error del móvil cuando el PC que lee no tiene sesión ahora dice el nombre de ese PC (`os.hostname()`).
+
 ## Límites conocidos
 - **Instagram no deja listar una cuenta entera** sin sesión (yt-dlp tiene ese extractor marcado como roto). Desde la 4.113.0 se
   puede con la sesión de Instagram del Studio (arriba). Sin sesión, se pega el enlace de cada reel. Los reels sueltos de cuentas públicas sí bajan sin sesión. Si Instagram corta por muchas
