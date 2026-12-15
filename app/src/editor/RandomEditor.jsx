@@ -12,6 +12,7 @@ import { Fps, Medidor, AjustesEditor, useAjuste } from "./Rendimiento";
 import { InspectorTexto } from "./Textos";
 import { PanelTransformar, PanelVelocidad } from "./Transformar";
 import { PanelColor } from "./PanelColor";
+import { PanelFx } from "./Fx";
 import { PanelMascara, ChipsMascaras } from "./Mascara";
 import { PanelAtributos, copiarDe, pegarEn, claseDe } from "./Atributos";
 import { VERSION_EDITOR, HISTORIAL as HISTORIAL_EDITOR } from "./version";
@@ -212,7 +213,7 @@ export function RandomEditor({ toast }) {
 
   // proxies de los vídeos, de uno en uno (la gráfica los hace en segundos) y en caché
   // (14-11) de TODAS las pistas de vídeo: los planos de encima se leían del original y daban tirones con varias capas
-  const rutasVideo = [...new Set(p.pistas.filter(pi=>pi.tipo==="video").flatMap(pi=>pi.clips).map(c=>c.ruta).filter(r=>r && !M.IMAGEN.test(r)))];
+  const rutasVideo = [...new Set(p.pistas.filter(pi=>pi.tipo==="video").flatMap(pi=>pi.clips).map(c=>c.ruta).filter(r=>r && !M.IMAGEN.test(r) && !/\.webm$/i.test(r)))];   // (15-12: los efectos .webm sin proxy: el mp4 perdía la transparencia)
   useEffect(()=>{
     if(!usarProxies) return;
     const q = colaProxy.current;
@@ -644,7 +645,7 @@ export function RandomEditor({ toast }) {
     if(!callado) toast("Proyecto guardado");
     return r.ruta;
   };
-  const cargarProyecto = pr => { pRef.current = M.quitarVaciadas(null, M.ordenar(M.rejilla(M.normalizar({...M.nuevoProyecto(), ...pr}))), true); pasado.current = []; futuro.current = []; sucio.current = false; setSel(new Set()); repintar(x=>x+1); setTimeout(()=>{ ir(0); ajustar(); }, 60); };
+  const cargarProyecto = pr => { pRef.current = M.subsArriba(M.quitarVaciadas(null, M.ordenar(M.rejilla(M.normalizar({...M.nuevoProyecto(), ...pr}))), true)); pasado.current = []; futuro.current = []; sucio.current = false; setSel(new Set()); repintar(x=>x+1); setTimeout(()=>{ ir(0); ajustar(); }, 60); };
   const abrir = async nombre => {
     if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Abrir otro proyecto igualmente?")) return;
     const r = await window.studioFS.redAbrir(nombre); if(r.error){ toast(r.error); return; } cargarProyecto(r.proyecto);
@@ -1009,9 +1010,9 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           {uno && uno.tipo === "texto" && <InspectorTexto c={uno} fuentes={fuentes} presets={presets} alGesto={alGesto} cambiarEstilo={cambiarEstilo} cambiarTexto={cambiarTexto} W={p.ancho} H={p.alto}
             estilos={estilosTexto} setEstilos={setEstilosTexto}/>}
           {/* 31/10 (v3.18): propiedades por pestañas, como CapCut: Básico · Transformar · Velocidad */}
-          {uno && uno.ruta && <div style={{display:"flex",gap:3}}>
-            {[["basico","Básico"], ...(esVideo ? [["transformar","Transformar"],["color","Color"],["mascara","Máscara"]] : []), ...(uno.imagen ? [] : [["velocidad","Velocidad"]])].map(([k2, l])=>
-              <button key={k2} onClick={()=>setPestInsp(k2)} className={"rd-tab"+(pestInsp===k2 || (!["transformar","velocidad","color","mascara"].includes(pestInsp) && k2==="basico") ? " on" : "")} style={{fontSize:11.5,padding:"5px 0"}}>{l}</button>)}
+          {uno && uno.ruta && <div style={{display:"flex",gap:3,flexWrap:"wrap"}}>
+            {[["basico","Básico"], ...(esVideo ? [["transformar","Transformar"],["color","Color"],["fx","Efectos"],["mascara","Máscara"]] : []), ...(uno.imagen ? [] : [["velocidad","Velocidad"]])].map(([k2, l])=>
+              <button key={k2} onClick={()=>setPestInsp(k2)} className={"rd-tab"+(pestInsp===k2 || (!["transformar","velocidad","color","fx","mascara"].includes(pestInsp) && k2==="basico") ? " on" : "")} style={{fontSize:11.5,padding:"5px 0"}}>{l}</button>)}
           </div>}
           {uno && uno.tomas && uno.tomas.length > 1 && <div style={{display:"flex",flexDirection:"column",gap:5,border:"1px solid rgba(212,175,55,0.35)",borderRadius:7,padding:7}}>
             <b style={{fontSize:12}}>Audición · {uno.tomas.length} tomas</b>
@@ -1027,9 +1028,10 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             onCara={uno.imagen ? null : o=>seguirCara(uno, o)} haciendoCara={haciendoCara}/>}
           {uno && uno.ruta && pestInsp==="velocidad" && <PanelVelocidad c={uno} alGesto={alGesto} cambiarClip={cambiarClip}/>}
           {uno && uno.ruta && pestInsp==="color" && esVideo && <PanelColor c={uno} alGesto={alGesto} cambiarClip={cambiarClip} reloj={reloj}/>}
+          {uno && uno.ruta && pestInsp==="fx" && esVideo && <PanelFx c={uno} alGesto={alGesto} cambiarClip={cambiarClip}/>}
           {uno && uno.ruta && pestInsp==="mascara" && esVideo && <PanelMascara c={uno} W={p.ancho} H={p.alto} alGesto={alGesto} cambiarClip={cambiarClip}
             predef={predef.mascaras} onAplicarPredef={aplicarMascaraPredef} onQuitarPredef={quitarMascaraPredef} onGuardarPredef={(n, t)=>guardarMascaraPredef(uno, n, t)}/>}
-          {(!uno || !uno.ruta || !["transformar","velocidad","color","mascara"].includes(pestInsp) || (["transformar","color","mascara"].includes(pestInsp) && !esVideo) || (pestInsp==="velocidad" && uno.imagen)) && <>
+          {(!uno || !uno.ruta || !["transformar","velocidad","color","fx","mascara"].includes(pestInsp) || (["transformar","color","fx","mascara"].includes(pestInsp) && !esVideo) || (pestInsp==="velocidad" && uno.imagen)) && <>
           {uno && <div style={{color:"#aaa",lineHeight:1.7,fontFamily:"ui-monospace, Consolas, monospace",fontSize:11.5}}>
             {uno.ruta ? <div style={{display:"grid",gridTemplateColumns:"auto 1fr",gap:"4px 8px",alignItems:"center",fontFamily:"system-ui",fontSize:12,color:"#ccc"}}>
               {/* 31/10, él: "modificar los atributos de la música y los SFX, desde dónde empiezan y dónde acaban, o su volumen (como DaVinci)" */}

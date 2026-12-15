@@ -1,8 +1,8 @@
 import React from "react";
 import { fin, volumenEn, local, vel, valorEn } from "./modelo";
 import { Transformador, transformCss } from "./Transformar";
-import { svgFiltro, conColor } from "./color";
-import { mascaraCss, EditorMascara } from "./Mascara";
+import { svgFiltro, conColor, svgFx, conFxSvg } from "./color";
+import { mascaraCss, EditorMascara, espejoMascara } from "./Mascara";
 import { IMAGEN } from "./modelo";
 import { CapaTextos } from "./Textos";
 import { CapaSubtitulos } from "./Subtitulos";
@@ -60,15 +60,19 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
   // 31/10: las capas de las pistas de vídeo superpuestas (un reproductor o imagen por pista)
   const capas = useRef({});
   const aplicar = (el, c, t) => {
-    el.style.transform = transformCss(c, t - c.en, kRef.current);
+    const fx = c.fx || {};
+    // (15-12) voltear: el clip se da la vuelta; su máscara NO (se le da la vuelta antes para que, volteada, quede igual)
+    el.style.transform = transformCss(c, t - c.en, kRef.current) + (fx.voltear_h ? " scaleX(-1)" : "") + (fx.voltear_v ? " scaleY(-1)" : "");
     el.style.opacity = valorEn(c, "opacidad", t - c.en);
     // (7/11) + la entrada con desenfoque de Carental (su «Movimiento 1»): empieza borroso y queda nítido en `dur`
     // (8/11) como al exportar: solo en la principal, y también el «golpe» (su desenfoque de movimiento, aproximado)
     const e = c.entrada, v1p = pRef.current.pistas.find(x=>x.id==="v1"), enV1 = !!(v1p && v1p.clips.some(x=>x.id===c.id));
     const u = enV1 && e && (e.tipo === "desenfoque" || e.tipo === "golpe") ? (t - c.en) / (e.dur || 0.3) : 1;
-    const fs = [conColor(c) ? `url(#rfc_${c.id})` : "", u >= 0 && u < 1 ? `blur(${((e.tipo === "golpe" ? 7 : 14) * (1 - u)).toFixed(1)}px)` : ""].filter(Boolean);
+    const fs = [conColor(c) ? `url(#rfc_${c.id})` : "", (fx.desenfoque || 0) > 0 ? `blur(${(fx.desenfoque * kRef.current).toFixed(2)}px)` : "", conFxSvg(c) ? `url(#rfx_${c.id})` : "",
+      u >= 0 && u < 1 ? `blur(${((e.tipo === "golpe" ? 7 : 14) * (1 - u)).toFixed(1)}px)` : ""].filter(Boolean);
     el.style.filter = fs.length ? fs.join(" ") : "none";
-    const m = mascaraCss(c, pRef.current.ancho, pRef.current.alto);
+    const W0 = pRef.current.ancho, H0 = pRef.current.alto, mm = c.mascara;
+    const m = mascaraCss(mm && (fx.voltear_h || fx.voltear_v) ? {...c, mascara: espejoMascara(mm, !!fx.voltear_h, !!fx.voltear_v)} : c, W0, H0);
     el.style.webkitMaskImage = el.style.maskImage = m || "none";
     el.style.webkitMaskSize = el.style.maskSize = "100% 100%";       // (la máscara, del tamaño del lienzo del clip)
     el.style.webkitMaskRepeat = el.style.maskRepeat = "no-repeat";
@@ -267,7 +271,8 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
   useEffect(()=>()=>{ Object.values(auds.current).forEach(a=>{ try { a.pause(); a.src=""; } catch(e){} }); },[]);
   const [W, H] = [proyecto.ancho, proyecto.alto];
   // (16/11, fase 4) los filtros de color, solo cuando cambian las pistas (no en cada fotograma de la vara)
-  const filtrosHtml = React.useMemo(()=>proyecto.pistas.filter(x=>x.tipo==="video").flatMap(x=>x.clips).filter(conColor).map(c=>svgFiltro("rfc_" + c.id, c)).join(""), [proyecto.pistas]);
+  const filtrosHtml = React.useMemo(()=>{ const cs = proyecto.pistas.filter(x=>x.tipo==="video").flatMap(x=>x.clips);
+    return cs.filter(conColor).map(c=>svgFiltro("rfc_" + c.id, c)).join("") + cs.filter(conFxSvg).map(c=>svgFx("rfx_" + c.id, c, proyecto.ancho, proyecto.alto)).join(""); }, [proyecto.pistas]);
   const estiloV = {position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"contain",opacity:0,transition:"none"};
   // la altura de cada pista de vídeo: la de más abajo en la línea de tiempo, al fondo
   const vids = proyecto.pistas.filter(x=>x.tipo==="video"), zDe = id => 1 + vids.length - vids.findIndex(x=>x.id===id);

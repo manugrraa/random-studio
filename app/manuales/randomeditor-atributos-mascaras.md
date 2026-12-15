@@ -77,6 +77,22 @@ la elegida pasa a id `v1` (nombre «Principal») y la de antes a uno nuevo; si e
 capas; `subs_pista` que apuntaba a la elegida se borra (ya es la principal). Tras el cambio se resincroniza el visor
 (`ir(reloj.t)`). Exportar con la principal vacía avisa de qué V es y dónde está el botón (`avisoPrincipal`).
 
+## Efectos del clip (Editor 1.2.0 / Studio 4.133.0, 15-12)
+Él: «quiero ponerle un filtro de borroso, de desenfoque, a un par de clips, pero no puedo… y los efectos se ponen con un
+fondo blanco». Pestaña **Efectos** (entre Color y Máscara; `src/editor/Fx.jsx`): `c.fx = {desenfoque (px del lienzo),
+nitidez, vineta, grano (0-100), voltear_h, voltear_v}` (solo lo que no es de serie). Botones rápidos de desenfoque (6/20/45).
+- Visor (`Vista.jsx` › `aplicar`): desenfoque = `blur(σ·k px)`; nitidez, grano y viñeta = filtro SVG `rfx_<id>`
+  (`color.js` › `svgFx`: feConvolveMatrix, feTurbulence, feImage con gradiente cos⁴); voltear = `scaleX/scaleY(-1)` al final
+  del transform, y la máscara se pasa por `espejoMascara` para que, volteada con el clip, quede donde estaba.
+- Exportar (`clon/random_editor.py` › `_fx`, tras `color.cadena`): hflip/vflip, gblur=sigma, unsharp, noise, vignette
+  (ángulo = % · π/2, la misma ley que el visor). La máscara va después (no se voltea).
+- «Copiar atributos» tiene el apartado «Efectos» (`Atributos.jsx`).
+- Efectos de la Biblioteca con fondo: el visor usaba el PROXY (mp4, sin transparencia) de los `.webm`. Ahora los `.webm` no
+  tienen proxy (`rutasVideo` en RandomEditor).
+- Subtítulos arriba del todo: `modelo.ponerSubtitulos` crea su pista la primera y `subsArriba` la sube al abrir (antes iba
+  justo encima de la principal, entre capas).
+- Prueba: `prueba_fx.mjs` (scratchpad 15-12) y exportación de 2 s con los cinco efectos y una máscara en un clip volteado.
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,

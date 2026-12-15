@@ -158,10 +158,13 @@ export const TEXTO0 = 1000;
 export function ponerSubtitulos(p, clips, plantilla, estilo) {
   const prev = p.pistas.find(x=>x.tipo==="subtitulos");
   const pista = { id: prev ? prev.id : "s"+uid(), tipo:"subtitulos", nombre:"Subtítulos", plantilla, estilo: estilo ?? ((prev && prev.estilo) || {}), clips };
-  if(prev) return {...p, pistas: p.pistas.map(x=>x.id===prev.id ? {...x, ...pista} : x)};
-  const i = p.pistas.findIndex(x=>x.id==="v1");
-  return {...p, pistas: [...p.pistas.slice(0, i), pista, ...p.pistas.slice(i)]};
+  // (15-12, él: «los subtítulos se han creado entre el V1 y el V2; siempre tienen que ir arriba del todo») la pista de
+  // subtítulos, la PRIMERA de la línea de tiempo (antes iba justo encima de la principal, aunque hubiera capas encima)
+  if(prev) return subsArriba({...p, pistas: p.pistas.map(x=>x.id===prev.id ? {...x, ...pista} : x)});
+  return {...p, pistas: [pista, ...p.pistas]};
 }
+export const subsArriba = p => { const s = p.pistas.filter(x=>x.tipo==="subtitulos");
+  return !s.length || p.pistas.slice(0, s.length).every(x=>x.tipo==="subtitulos") ? p : {...p, pistas: [...s, ...p.pistas.filter(x=>x.tipo!=="subtitulos")]}; };
 // el texto de una tarjeta cambiado a mano: si tiene las mismas palabras, conservan su tiempo; si no, se reparten
 export function retextoTarjeta(c, texto) {
   const ws = texto.split(/\s+/).filter(Boolean), viejas = c.palabras || [], dur = largo(c);
