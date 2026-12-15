@@ -43,3 +43,31 @@ export function limpiarAvisos() {
   if (!posible()) return;
   navigator.serviceWorker.getRegistration().then(reg => reg && reg.getNotifications({ tag: "fit-descanso" })).then(ns => (ns || []).forEach(n => n.close())).catch(() => {});
 }
+
+/* (4.118.2) Él: «quizás tienes que habilitar la opción de habilitar las notificaciones». El interruptor de Ajustes. */
+const esIphone = () => /iPhone|iPad/i.test(navigator.userAgent);
+const enPantallaInicio = () => !!(window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true));
+
+/** «activos» | «denegado» | «sin_activar» | «pantalla_inicio» (iPhone desde Safari) | «imposible» */
+export async function estadoAvisos() {
+  if (!posible()) return esIphone() && !enPantallaInicio() ? "pantalla_inicio" : "imposible";
+  if (Notification.permission === "denied") return "denegado";
+  if (Notification.permission !== "granted") return "sin_activar";
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+  const sub = reg && await reg.pushManager.getSubscription().catch(() => null);
+  return sub ? "activos" : "sin_activar";
+}
+/** Pide permiso y se apunta (dentro del toque). */
+export async function activarAvisos() {
+  if (!posible()) throw new Error(esIphone() && !enPantallaInicio() ? "En iPhone, primero añade RandomFit a la pantalla de inicio (Compartir › Añadir a pantalla de inicio) y ábrela desde ese icono" : "Este navegador no admite avisos");
+  const sub = await suscripcion();
+  if (!sub) throw new Error(Notification.permission === "denied" ? "Los avisos están bloqueados: actívalos en Ajustes del iPhone › Notificaciones › RandomFit" : "No has dado permiso para los avisos");
+  return sub;
+}
+/** Un aviso de prueba dentro de 10 s: da tiempo a bloquear el móvil. */
+export async function probarAvisos() {
+  const sub = await activarAvisos();
+  const r = await api("descanso", { fin: Date.now() + 10000, sub, titulo: "Prueba de RandomFit", cuerpo: "Así te llegará el fin del descanso" });
+  if (!r || r.hecho === false) throw new Error("El servidor no ha podido programar el aviso");
+  pendiente = true;
+}

@@ -6,7 +6,8 @@ import { EQUIPOS, GRUPOS, MUSCULOS } from "./ejercicios";
 import { AMARILLO, AZUL, Barras, BarraObjetivo, Boton, Campo, Cifra, Entrada, fechaCorta, fechaLarga, Ic, Linea, miles, NARANJA, NARANJA_SUAVE, Pregunta, ROJO, Selector, Seg, Tarjeta, Vacio, Ventana, VERDE } from "./ui";
 import { Maniqui } from "./musculos";
 import { DemoEjercicio } from "./demo";
-const { useState, useMemo } = React;
+import { activarAvisos, estadoAvisos, probarAvisos } from "./aviso_descanso";
+const { useState, useMemo, useEffect } = React;
 
 const resumenRutina = (est, r) => { const ms = new Set((r.ejercicios || []).map(x => MUSCULOS[M.ejercicio(est, x.ej).m]).filter(Boolean)); return [...ms].slice(0, 5).join(" · "); };
 const seriesRutina = (r) => (r.ejercicios || []).reduce((a, x) => a + (x.series || []).filter(s => s.t !== "a").length, 0);
@@ -502,6 +503,29 @@ export function Entrenador({ est, cambiar }) {
 }
 
 // ================================================================== AJUSTES
+/* (4.118.2) Los avisos del móvil (fin del descanso): ver si están activos, activarlos y probarlos con el móvil bloqueado. */
+const TEXTO_AVISOS = {
+  activos: "Activados. Cuando acabe el descanso te llega un aviso sin sonido, aunque tengas el móvil bloqueado.",
+  sin_activar: "Sin activar. Actívalos para que te avise al acabar el descanso con el móvil bloqueado.",
+  denegado: "Bloqueados en el móvil. Ve a Ajustes del iPhone › Notificaciones › RandomFit y permite las notificaciones.",
+  pantalla_inicio: "En iPhone solo funcionan con RandomFit en la pantalla de inicio: en Safari toca Compartir › Añadir a pantalla de inicio y abre la app desde ese icono.",
+  imposible: "Este navegador no admite avisos.",
+};
+function AvisosAjustes({ toast }) {
+  const [estado, setEstado] = useState(null), [ocupado, setOcupado] = useState(false);
+  const mirar = () => estadoAvisos().then(setEstado).catch(() => setEstado("imposible"));
+  useEffect(() => { mirar(); }, []);
+  const hacer = (f, ok) => { setOcupado(true); f().then(() => { toast(ok); }).catch(e => toast(e.message || "No se ha podido")).finally(() => { setOcupado(false); mirar(); }); };
+  return (
+    <Tarjeta titulo="Avisos">
+      <div style={{ fontSize: 13.5, color: estado === "activos" ? "var(--text-2)" : estado === "denegado" ? ROJO : "var(--text-2)", lineHeight: 1.5 }}>{estado ? TEXTO_AVISOS[estado] : "Mirando…"}</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {(estado === "sin_activar" || estado === "denegado") && <Boton tipo="naranja" icono="campana" disabled={ocupado} onClick={() => hacer(activarAvisos, "Avisos activados")}>Activar avisos</Boton>}
+        {estado === "activos" && <Boton icono="campana" disabled={ocupado} onClick={() => hacer(probarAvisos, "Aviso de prueba en 10 s: bloquea el móvil")}>Probar (llega en 10 s)</Boton>}
+      </div>
+    </Tarjeta>);
+}
+
 export function Ajustes({ est, cambiar, sync, toast }) {
   const p = est.perfil || {}, a = est.ajustes || {};
   const n = (v) => v === "" ? null : +String(v).replace(",", ".");
@@ -532,6 +556,7 @@ export function Ajustes({ est, cambiar, sync, toast }) {
           <Campo etiqueta="Descanso por defecto (s)"><Entrada inputMode="numeric" value={a.descansoDefecto || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { descansoDefecto: n(e.target.value) }))} /></Campo>
         </div>
       </Tarjeta>
+      <AvisosAjustes toast={toast} />
       <Tarjeta titulo="Datos">
         <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>{sync === "sin" ? "Sin conexión: se guarda en este dispositivo y se sube solo al volver." : "Guardado en tu nube privada del Studio: solo lo abren tus equipos (portátil, ordenador y móvil). Sin red social: nadie más lo ve."}</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
