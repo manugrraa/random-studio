@@ -110,6 +110,18 @@
 "lado",
 "frente"
 ],
+"gemelo_maq_hombre": [
+"lado",
+"frente"
+],
+"gemelo_prensa_hombre": [
+"lado",
+"detras"
+],
+"hack_hombre": [
+"lado",
+"frente"
+],
 "hiperextension_hombre": [
 "lado",
 "detras"
@@ -135,6 +147,14 @@
 "detras"
 ],
 "pajaros_maq__prono_hombre": [
+"lado",
+"detras"
+],
+"prensa__altos_hombre": [
+"lado",
+"detras"
+],
+"prensa__normal_hombre": [
 "lado",
 "detras"
 ],
