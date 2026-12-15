@@ -128,6 +128,18 @@ export async function leerPerfil(id) {
   if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j.data || null;
 }
+/** (15-12) Cambiar UN vídeo de otro perfil desde el calendario de «Manu» (día, hora, estado, título). El servidor lee la
+ * copia, toca solo ese vídeo con updatedAt nuevo y la guarda (api/datos.js › cambioDesdeManu). */
+export async function cambiarVideo(perfilId, id, campos) {
+  if (falsa()) return { ...campos, id };
+  const token = await cloudToken();
+  const cuerpo = JSON.stringify({ code: codigoDePerfil(perfilId), manuCambio: { id, ...campos } });
+  const r = await fetch(YT_BACKEND + "/api/datos", { method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo("POST", "/api/datos")) }, body: cuerpo });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return j.video;
+}
 /** Las checklists (una copia para todos los perfiles). */
 export const CHECKLISTS = MAIN_SYNC_CODE + "-checklists";
 export async function leerChecklists() { const r = await cLoad(CHECKLISTS); return r && r.data ? r.data : null; }
