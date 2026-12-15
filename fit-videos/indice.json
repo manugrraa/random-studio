@@ -20,6 +20,10 @@
 "lado",
 "frente"
 ],
+"colgado_hombre": [
+"lado",
+"frente"
+],
 "cruces_polea_bajo_hombre": [
 "lado",
 "frente"
@@ -138,6 +142,10 @@
 "lado",
 "detras"
 ],
+"flexiones_hombre": [
+"lado",
+"frente"
+],
 "fondos_hombre": [
 "lado",
 "frente"
@@ -198,6 +206,10 @@
 "lado",
 "frente"
 ],
+"plancha_hombre": [
+"lado",
+"frente"
+],
 "prensa__altos_hombre": [
 "lado",
 "detras"
@@ -214,7 +226,15 @@
 "lado",
 "frente"
 ],
+"press_hombro_mancuernas_hombre": [
+"lado",
+"frente"
+],
 "press_inclinado_guiada_hombre": [
+"lado",
+"frente"
+],
+"press_inclinado_mancuernas_hombre": [
 "lado",
 "frente"
 ],
@@ -239,6 +259,10 @@
 "frente"
 ],
 "press_isolateral__una_hombre": [
+"lado",
+"frente"
+],
+"press_mancuernas_hombre": [
 "lado",
 "frente"
 ],
