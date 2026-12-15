@@ -40,7 +40,8 @@ const ESTILOS = `
 .rf-rir{font-size:14px;padding:9px 2px}
 .rf-check{height:38px;border-radius:9px!important;display:flex;align-items:center;justify-content:center}
 .rf-descanso{position:fixed;left:0;right:0;bottom:0;z-index:220;display:flex;align-items:center;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg-2);border-top:1px solid var(--border);box-shadow:0 -10px 30px rgba(0,0,0,.4)}
-.rf-marcha{position:fixed;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:${NARANJA};color:#1a0b00;font-weight:800;box-shadow:0 10px 30px rgba(255,122,26,.35);max-width:560px;margin:0 auto}
+/* (4.118.1) con «.rf-app button» delante: esa regla (fondo transparente) pesaba más y la barra se veía sin fondo */
+.rf-app button.rf-marcha,button.rf-marcha{position:fixed;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:60;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:${NARANJA};color:#1a0b00;font-weight:800;box-shadow:0 10px 30px rgba(255,122,26,.35);max-width:560px;margin:0 auto;border:none}
 html,body{overscroll-behavior:none}
 /* (2-12, él: «hay botones y opciones que no están bien encuadrados y se salen de su sitio… todo responsive»)
    Safari del iPhone le da a los campos de fecha su propio ancho y alto (se salían de su columna): fuera su aspecto nativo */
@@ -62,7 +63,7 @@ html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top,0px))}
   .rf-abajo button.on{color:${NARANJA}}
   /* el administrador lleva un sexto botón («Admin»): la letra un pelo más pequeña para que «Comunidad» quepa en 320 px */
   .rf-abajo.seis button{font-size:10px;letter-spacing:-.25px}
-  .rf-marcha{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+  .rf-app button.rf-marcha,button.rf-marcha{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
 }
 @media (max-width: 380px){ .rf-fila{grid-template-columns:32px minmax(46px,1fr) minmax(48px,1fr) minmax(42px,.9fr) 34px 40px;gap:4px} }
 @media (min-width: 821px){ .rf-solo-movil{display:none!important} .rf-fondo-ventana{align-items:center!important;padding:24px!important} .rf-ventana{border-radius:18px!important} }
