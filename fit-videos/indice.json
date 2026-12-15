@@ -8,6 +8,10 @@
 "lado",
 "frente"
 ],
+"cruces_polea_bajo_hombre": [
+"lado",
+"frente"
+],
 "curl_bayesiano_hombre": [
 "lado",
 "frente"
@@ -85,6 +89,22 @@
 "jalon_prono__supino_hombre": [
 "lado",
 "detras"
+],
+"pajaros_maq__neutro_hombre": [
+"lado",
+"detras"
+],
+"pajaros_maq__prono_hombre": [
+"lado",
+"detras"
+],
+"press_banca__estrecho_hombre": [
+"lado",
+"frente"
+],
+"press_banca__medio_hombre": [
+"lado",
+"frente"
 ],
 "press_inclinado_guiada_hombre": [
 "lado",
