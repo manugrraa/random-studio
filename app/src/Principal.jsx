@@ -30,6 +30,7 @@ import { APP_VERSION, DEFAULT_FORMATS, Icons, SEED, STATUSES, clone, dnd, makeVi
 import { DEFAULT_TASK_LISTS, StatStrip, bumpIdFrom, clasificarFormato, clearStore, cloudFecha, cloudLoad, cloudSave, cloudSaveUrgente, completarChecklist, ensureAuth, esFormatosV2, fireNotification, getClient, getSyncCode, loadStore, mergeById, mergeDailyArchive, mergeTaskLists, migrarFormatosV2, normalizarDatos, pruneTombs, registerNotifSW, saveStore, storeSyncCode, ytCaptureAuthFromHash, ytCheckVideos, driveConectado, driveConectar, ytExchangeCode, ytIsConnected, ytPostComment, ytSilentRefresh, ytEnsureToken, ytStartAuth, ytTokenValid, ytUpdateSchedule } from "./datos";
 import { ConfirmDialog, SyncModal } from "./dialogos";
 import { CalendarView, FormatsModal, KanbanView } from "./planificacion";
+const ProgramarShortPerezoso = React.lazy(() => import("./redes").then(m => ({ default: m.ProgramarShort })));
 const IdeasRdr = React.lazy(() => import("./ideas_rdr"));   // (15-12) las ideas de RDeRandom (las de MDM Studio, nicho RIVALS)
 import { TasksView, dailyDayKey, weekKey } from "./tareas";
 import { ExpandCtx, VideoModal, YouTubeUploadModal, inputStyle } from "./videos";
@@ -125,7 +126,9 @@ export function App() {
   const [calView, setCalView] = useState("week"); // month | week | day
   // 8/11 (fase 3): el editor pide «Programar en redes» → al programador, con ese vídeo resaltado en la bandeja
   useEffect(()=>{ if(!window.studioFS || !window.studioFS.onIrAProgramar) return;
-    return window.studioFS.onIrAProgramar(ruta=>{ setView("calendar"); setCalView("redes"); window.__rsResaltar = ruta; setTimeout(()=>window.dispatchEvent(new CustomEvent("rs-resaltar", {detail: ruta})), 200); }); },[]);
+    // (15-12) sin «Redes» en el calendario: se abre el cuadro de programar con ese vídeo
+    return window.studioFS.onIrAProgramar(ruta=>{ setView("calendar"); setProgramarRuta(ruta); }); },[]);
+  const [programarRuta, setProgramarRuta] = useState(null);
   const [editing, setEditing] = useState(null);
   const [showFormats, setShowFormats] = useState(false);
   const [weekOffset, setWeekOffset] = useState(0);
@@ -1407,6 +1410,7 @@ export function App() {
       </div>
 
       {editing && <ProtegerVista nombre="ficha" flotante onCerrar={()=>setEditing(null)}><VideoModal v={editing} allVideos={videos} goals={goals} onClose={()=>setEditing(null)} onSave={saveVideo} onDelete={deleteVideo} onDuplicate={duplicateVideo} onUploadYouTube={(draft)=>{ setEditing(null); setYtUpload(draft); }} promptTemplates={promptTemplates} toast={toast} formats={formats}/></ProtegerVista>}
+      {programarRuta && <React.Suspense fallback={null}><ProgramarShortPerezoso ruta={programarRuta} nombre={String(programarRuta).split(/[\\/]/).pop().replace(/\.[^.]+$/,"")} toast={toast} onCerrar={()=>setProgramarRuta(null)}/></React.Suspense>}
       {ytUpload && <YouTubeUploadModal video={ytUpload} allVideos={videos} tagTemplates={tagTemplates} setTagTemplates={setTagTemplates} onClose={()=>setYtUpload(null)} onDone={(yt)=>{ setVideos(vs=>vs.map(v=>v.id===ytUpload.id?completarChecklist({...v, ...yt, updatedAt:Date.now()}):v)); }} toast={toast}/>}
       {showFormats && <FormatsModal formats={formats} setFormats={setFormats} videos={videos} onClose={()=>setShowFormats(false)} toast={toast} askConfirm={(cfg)=>setConfirm({...cfg, onConfirm:()=>{ cfg.onConfirm(); setConfirm(null); }})}/>}
       {showSync && <SyncModal syncCode={syncCode} status={syncStatus} syncMode={syncMode} setSyncMode={setSyncMode} pendingChanges={pendingChanges} onClose={()=>setShowSync(false)} onLink={linkToCode} onExport={exportData} onImport={importData} onSyncNow={syncNow} syncing={manualSyncing} toast={toast}/>}

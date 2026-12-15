@@ -1,6 +1,7 @@
 import React from "react";
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { FormatPill, Icons, STATUSES, StatusDot, clone, dnd, sortedFormats, touchDrag } from "./base";
+import { RED, socialApi } from "./redes";   // (15-12) Programar también en Instagram y TikTok
 import { YT_CATEGORIES, fechaISO, iaDisponible, iaGenerar, ytAddToPlaylist, ytEnsureToken, ytGetTokens, ytGetVideoDetails, ytIsConnected, ytListMyVideos, ytListPlaylists, ytPostComment, ytSearchDrive, ytStartAuth, ytUpdateVideoMeta, ytUploadViaBackend, ytVideoDiario, ytVideoStats } from "./datos";
 import { BarraProgreso, ingresosEstimadosActivos } from "./youtube";
 
@@ -513,15 +514,23 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
                 flex:1,minWidth:180,display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:13.5,fontWeight:700,color:"var(--gold)",padding:"12px 16px",
                 border:"1px solid var(--border-gold)",borderRadius:11
               }}>{Icons.edit} Fijar juego · YT Studio</a>
+              <button onClick={()=>{ onSave(draft); onUploadYouTube && onUploadYouTube(draft); }} title="Programarlo también en Instagram o TikTok" style={{
+                flex:"1 1 100%",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:13.5,fontWeight:700,color:"var(--text-2)",padding:"11px 16px",
+                border:"1px solid var(--border)",borderRadius:11
+              }}>{Icons.calendar} Programar en Instagram o TikTok</button>
             </div>
           ) : (
-            <button onClick={()=>{ onSave(draft); onUploadYouTube && onUploadYouTube(draft); }} title="Subir este vídeo a YouTube" style={{
-              display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:14,fontWeight:700,color:"#fff",padding:"13px 16px",
-              borderRadius:11,width:"100%",background:"#FF0000",transition:"filter .15s"
+            <button onClick={()=>{ onSave(draft); onUploadYouTube && onUploadYouTube(draft); }} title="Programar este vídeo en YouTube, Instagram y TikTok" className="grad-gold" style={{
+              display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:14,fontWeight:700,color:"#000",padding:"13px 16px",
+              borderRadius:11,width:"100%",transition:"filter .15s"
             }} onMouseEnter={e=>e.currentTarget.style.filter="brightness(1.1)"} onMouseLeave={e=>e.currentTarget.style.filter="none"}>
-              {Icons.youtube} Subir a YouTube
+              {Icons.calendar} Programar
             </button>
           )}
+          {draft.redes && Object.keys(draft.redes).length>0 && <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+            {Object.entries(draft.redes).map(([r,x])=> RED[r] && <span key={r} style={{fontSize:12,padding:"4px 10px",borderRadius:99,border:"1px solid var(--border)",color:"var(--text-2)"}}>
+              <b style={{color:RED[r].color}}>{RED[r].icono}</b> {RED[r].nombre} · {x && x.hora ? new Date(x.hora).toLocaleString("es-ES",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "programado"}</span>)}
+          </div>}
         </div>
       </div>
     </div>
@@ -568,6 +577,20 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
   const [archivosLocales, setArchivosLocales] = useState([]); // candidatos que casan con el título
   const [selectedLocal, setSelectedLocal] = useState(null);   // {path,name,size}
   const [uploadPct, setUploadPct] = useState(null);
+  /* (15-12, él: «en la pestaña de cada vídeo, un botón de programar… YouTube, Instagram y TikTok, que se puedan activar y
+   * desactivar, y que se programe en las que estén activadas»). Instagram y TikTok van como en el antiguo «Redes»: el PC
+   * deja una copia de ≤48 MB en el almacén y el servidor la publica a su hora (/api/social, cada 5 min). */
+  const [redes, setRedes] = useState(() => ({ youtube: !video.youtubeId, instagram: false, tiktok: false }));
+  const [social, setSocial] = useState(null);   // { cuentas, apps } de /api/social o { error }
+  const leerSocial = () => socialApi("estado").then(setSocial).catch(e => setSocial({ error: e.message }));
+  useEffect(() => { leerSocial(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const cuentaDe = (r) => social && (social.cuentas || []).find(x => x.red === r);
+  const conectarRed = async (r) => {
+    let w = null; try { w = window.open("", "_blank"); } catch (e) {}
+    try { const x = await socialApi("conectar", { red: r }); if (w && !w.closed) w.location.href = x.url; else window.location.href = x.url;
+      toast("Se ha abierto " + RED[r].nombre + ": acepta los permisos y vuelve aquí"); setTimeout(leerSocial, 20000); }
+    catch (e) { try { w && w.close(); } catch (x) {} toast("❌ " + e.message); }
+  };
 
   // Buscar en la carpeta local archivos que se parezcan al título
   const buscarLocal = async (carpeta, titulo) => {
@@ -715,15 +738,15 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
     finally { setAiBusy(null); }
   };
 
-  const handleUpload = async () => {
+  // (15-12) YouTube: lo de siempre, pero devuelve lo que cambia en el vídeo (o null si falta algo) y lo cierra quien llama
+  const subirYouTube = async () => {
     const usaLocal = esEscritorio && selectedLocal;
-    if(!usaLocal && !selected){ toast("Selecciona un archivo (del PC o de Drive)"); return; }
-    if(!title.trim()){ toast("El título no puede estar vacío"); return; }
+    if(!usaLocal && !selected){ toast("Selecciona un archivo (del PC o de Drive)"); return null; }
+    if(!title.trim()){ toast("El título no puede estar vacío"); return null; }
     await ytEnsureToken();
     const tok = ytGetTokens();
-    if(!tok || !tok.access_token){ toast("Conecta con Google primero"); setConnected(false); return; }
-    setUploading(true);
-    try {
+    if(!tok || !tok.access_token){ toast("Conecta con Google primero"); setConnected(false); return null; }
+    {
       // La descripción final incluye el título del juego si se indicó
       let finalDesc = desc;
       const schedIso = scheduledAt ? new Date(scheduledAt).toISOString() : null;
@@ -757,7 +780,7 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
           try { await ytPostComment(videoId, pinnedComment.trim()); commentOk = true; } catch(e){}
         }
         toast("✅ Vídeo " + (schedIso?"programado":"subido") + " en YouTube");
-        onDone && onDone({
+        return ({
           youtubeId: videoId,
           youtubeStatus: schedIso ? "scheduled" : "uploaded",
           youtubeUrl: "https://youtu.be/"+videoId,
@@ -766,8 +789,6 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
           pinnedComment: pinnedComment,
           pinnedCommentPosted: commentOk
         });
-        onClose();
-        return;
       }
 
       // ——— VÍA DRIVE + SERVIDOR (web, o si no elegiste archivo del PC) ———
@@ -788,7 +809,7 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
       setProgress("Descargando de Drive y subiendo a YouTube… (puede tardar)");
       const result = await ytUploadViaBackend(payload);
       toast("✅ Vídeo " + (scheduledAt?"programado":"subido") + " en YouTube");
-      onDone && onDone({
+      return ({
         youtubeId: result.videoId,
         youtubeStatus: scheduledAt ? "scheduled" : "uploaded",
         youtubeUrl: result.youtubeUrl || ("https://youtu.be/"+result.videoId),
@@ -799,6 +820,44 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
         // Si es programado, el backend no puede comentarlo aún → la app lo hará al publicarse.
         pinnedCommentPosted: !!result.commentOk
       });
+    }
+  };
+  // (15-12) Instagram y TikTok: una copia del vídeo del PC y una publicación programada por red, a la misma hora
+  const programarSociales = async (sociales) => {
+    const hora = scheduledAt ? new Date(scheduledAt) : new Date(Date.now() + 5 * 60000);
+    if (hora.getTime() < Date.now() + 2 * 60000) throw new Error("Pon una hora de dentro de unos minutos como poco");
+    setProgress("Preparando el vídeo para " + sociales.map(r => RED[r].nombre).join(" y ") + "…");
+    const pr = await window.studioFS.redesPreparar(selectedLocal.path);
+    if (pr.error) throw new Error(pr.error);
+    setProgress("Subiéndolo (" + Math.round(pr.tam / 1e6) + " MB)…");
+    const sb = await socialApi("subida", { nombre: (title.trim() || "video") + ".mp4", tam: pr.tam });
+    const up = await window.studioFS.redesSubir(pr.ruta, sb.url, !!pr.temporal);
+    if (up.error) throw new Error(up.error);
+    const caption = (title.trim() + (desc.trim() ? "\n\n" + desc.trim() : "")).slice(0, 2200);
+    const out = {};
+    for (const r of sociales) {
+      setProgress("Programando en " + RED[r].nombre + "…");
+      const x = await socialApi("programar", { red: r, hora: hora.toISOString(), titulo: title.trim(), caption, archivo: sb.archivo, tam: pr.tam, video_ref: selectedLocal.path });
+      out[r] = { hora: hora.toISOString(), id: (x.programado && x.programado.id) || null, estado: "programado" };
+    }
+    return out;
+  };
+  const handleUpload = async () => {
+    const sociales = ["instagram", "tiktok"].filter(r => redes[r]);
+    if (!redes.youtube && !sociales.length) { toast("Activa al menos una red"); return; }
+    if (sociales.length && !(esEscritorio && selectedLocal)) { toast("Instagram y TikTok se programan con el vídeo del PC: elígelo arriba"); return; }
+    setUploading(true);
+    let cambios = null;
+    try {
+      if (redes.youtube) { cambios = await subirYouTube(); if (!cambios) return; }
+      if (sociales.length) {
+        try {
+          const r = await programarSociales(sociales);
+          cambios = { ...(cambios || {}), redes: { ...(video.redes || {}), ...r }, ...(cambios ? {} : { status: "programado" }) };
+          toast("📅 Programado en " + sociales.map(x => RED[x].nombre).join(" y "));
+        } catch (e) { toast("❌ " + sociales.map(x => RED[x].nombre).join(" y ") + ": " + e.message); if (!cambios) { setProgress(""); return; } }
+      }
+      onDone && onDone(cambios);
       onClose();
     } catch(e){
       toast("❌ " + e.message);
@@ -816,7 +875,7 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
       <div className="yt-modal-panel" style={panel} onClick={e=>e.stopPropagation()}>
         <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:16}}>
           <span style={{color:"#FF0000",display:"flex"}}>{Icons.youtube}</span>
-          <h3 style={{fontSize:17,fontWeight:700,flex:1}}>Subir a YouTube</h3>
+          <h3 style={{fontSize:17,fontWeight:700,flex:1}}>Programar</h3>
           <button onClick={onClose} style={{color:"var(--text-3)",display:"flex",padding:4}}>{Icons.x}</button>
         </div>
 
@@ -831,6 +890,32 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
           </div>
         ) : (
           <div style={{display:"flex",flexDirection:"column",gap:14}}>
+            {/* (15-12) en qué redes: se activan y desactivan; se programa en las activadas */}
+            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+              {Object.keys(RED).map(r=>{
+                const yt = r==="youtube", cuenta = yt ? true : cuentaDe(r), ya = yt && !!video.youtubeId;
+                const hay = yt || !!cuenta, sinApp = !yt && social && !social.error && !(social.apps||{})[r];
+                const on = !!redes[r] && hay && !ya;
+                return <div key={r} style={{flex:"1 1 150px",display:"flex",alignItems:"center",gap:8,padding:"9px 11px",borderRadius:11,
+                  border:"1px solid "+(on?RED[r].color:"var(--border)"),background:on?"rgba(255,255,255,0.04)":"var(--card)",opacity:hay&&!ya?1:.75}}>
+                  <b style={{color:RED[r].color,width:14}}>{RED[r].icono}</b>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{fontSize:13,fontWeight:700}}>{RED[r].nombre}</div>
+                    <div style={{fontSize:11,color:"var(--text-3)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+                      {ya ? "ya está en YouTube" : yt ? "tu canal" : !social ? "…" : social.error ? "sin conexión" : cuenta ? (cuenta.usuario ? (r==="instagram"?"@":"")+cuenta.usuario : "conectado")
+                        : sinApp ? "falta su API" : <button onClick={()=>conectarRed(r)} style={{fontSize:11,fontWeight:700,color:"var(--gold)"}}>Conectar</button>}</div>
+                  </div>
+                  <button role="switch" aria-checked={on} aria-label={(on?"Quitar ":"Programar en ")+RED[r].nombre} disabled={!hay||ya}
+                    onClick={()=>setRedes(x=>({...x,[r]:!x[r]}))}
+                    style={{width:38,height:22,borderRadius:99,flex:"none",position:"relative",background:on?"var(--gold)":"var(--bg-2)",border:"1px solid var(--border)",cursor:hay&&!ya?"pointer":"default"}}>
+                    <span style={{position:"absolute",top:2,left:on?18:2,width:16,height:16,borderRadius:99,background:on?"#000":"var(--text-3)",transition:"left .15s"}}/>
+                  </button>
+                </div>;
+              })}
+            </div>
+            {(redes.instagram||redes.tiktok) && <div style={{fontSize:11.5,color:"var(--text-3)",marginTop:-6,lineHeight:1.5}}>
+              Instagram y TikTok usan el vídeo del PC, el título y la descripción como texto, y la hora de «Programar publicación» (si no pones hora, en 5 minutos). Lo publica el servidor aunque el PC esté apagado.
+              {redes.tiktok?" Mientras TikTok no apruebe la app, sale en privado.":""}</div>}
             {/* ——— Vídeo desde tu PC (app de escritorio): subida directa, sin Drive ——— */}
             {esEscritorio && (
               <div style={{padding:13,background:"var(--card)",borderRadius:11,border:"1px solid var(--border-gold)"}}>
@@ -1072,9 +1157,11 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
 
             <div style={{display:"flex",gap:10,marginTop:4}}>
               <button onClick={onClose} style={{flex:"0 0 auto",padding:"11px 16px",borderRadius:10,border:"1px solid var(--border)",color:"var(--text-2)",fontSize:13.5,fontWeight:600}}>Cancelar</button>
-              <button onClick={handleUpload} disabled={uploading || (!selected && !selectedLocal)} style={{flex:1,padding:"11px 16px",borderRadius:10,color:"#fff",fontWeight:700,fontSize:14,background:"#FF0000",opacity:(uploading||(!selected&&!selectedLocal))?0.6:1}}>
-                {uploading ? "Subiendo…" : (scheduledAt ? "Subir y programar" : "Subir ahora")}
-              </button>
+              {(()=>{ const activas = Object.keys(RED).filter(r=>redes[r] && (r==="youtube" ? !video.youtubeId : !!cuentaDe(r)));
+                const falta = !activas.length || (!selected && !selectedLocal);
+                return <button onClick={handleUpload} disabled={uploading || falta} className="grad-gold" style={{flex:1,padding:"11px 16px",borderRadius:10,color:"#000",fontWeight:700,fontSize:14,opacity:(uploading||falta)?0.6:1}}>
+                  {uploading ? "Programando…" : !activas.length ? "Activa una red" : (scheduledAt||activas.some(r=>r!=="youtube") ? "Programar en " : "Subir ahora a ")+activas.map(r=>RED[r].nombre).join(", ")}
+                </button>; })()}
             </div>
           </div>
         )}

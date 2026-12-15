@@ -3,7 +3,6 @@ const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { DAYS, Icon, Icons, PALETTE, STATUSES, dnd, touchDrag, iso, sortedFormats } from "./base";
 import { VideoCard, inputStyle, labelStyle } from "./videos";
 import { AccionesDeVista } from "./base";
-import { CarrilesView } from "./redes";
 import { ProgramarHistorias, esPerfilHistorias } from "./programar_historias";
 
 export function FormatsModal({formats, setFormats, videos, onClose, toast, askConfirm}) {
@@ -281,11 +280,11 @@ export function CalendarView({videos, onOpen, onDrop, onDragStart, onDragEnd, we
   if((calView==="historias"||calView==="month"||calView==="week") && esPerfilHistorias()) return <ProgramarHistorias toast={toast}
     vistaInicial={calView==="month"?"mes":calView==="week"?"semana":"proximos"} cabecera={
     <div style={{display:"flex",gap:3,background:"var(--card)",borderRadius:9,padding:3,alignSelf:"flex-start"}}>
-      {[["month","Mes"],["week","Semana"],["day","Día"],["redes","Redes"],["historias","Historias"]].map(([k,label])=>(
+      {[["month","Mes"],["week","Semana"],["day","Día"],["historias","Historias"]].map(([k,label])=>(
         <button key={k} onClick={()=>{ setCalView(k); setWeekOffset(0); }} style={{fontSize:12,fontWeight:600,padding:"6px 12px",borderRadius:6,
           background:calView===k?"var(--gold)":"transparent",color:calView===k?"#000":"var(--text-3)"}}>{label}</button>))}
     </div>}/>;
-  if(calView==="redes") return <CarrilesView videos={videos} weekOffset={weekOffset} setWeekOffset={setWeekOffset} setCalView={setCalView} onOpen={onOpen} toast={toast}/>;
+  // (15-12, él: «quitar el apartado de redes en el calendario») se programa desde la ficha de cada vídeo (botón Programar)
   return (
     <div className="fade-in" style={{padding:"4px 2px"}}>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18,flexWrap:"wrap",gap:12}}>
@@ -298,7 +297,7 @@ export function CalendarView({videos, onOpen, onDrop, onDragStart, onDragEnd, we
         </div>
         <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
           <div style={{display:"flex",gap:3,background:"var(--card)",borderRadius:9,padding:3}}>
-            {[["month","Mes"],["week","Semana"],["day","Día"],["redes","Redes"],...(esPerfilHistorias()?[["historias","Historias"]]:[])].map(([k,label])=>(
+            {[["month","Mes"],["week","Semana"],["day","Día"],...(esPerfilHistorias()?[["historias","Historias"]]:[])].map(([k,label])=>(
               <button key={k} onClick={()=>{ setCalView(k); setWeekOffset(0); }} style={{
                 fontSize:12,fontWeight:600,padding:"6px 12px",borderRadius:6,
                 background:calView===k?"var(--gold)":"transparent",color:calView===k?"#000":"var(--text-3)"

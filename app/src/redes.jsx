@@ -337,7 +337,7 @@ export function ProgramarShort({ ruta, nombre, onCerrar, toast }) {
                 style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--card-2)", opacity: ok ? 1 : .5, textAlign: "left" }}>
                 <b style={{ color: RED[r].color, width: 16 }}>{RED[r].icono}</b>
                 <span style={{ fontWeight: 700, fontSize: 13.5 }}>{RED[r].nombre}</span>
-                <span style={{ marginLeft: "auto", fontSize: 11.5, color: "var(--text-3)" }}>{ok ? "a las " + ls("rds_redes_hora_" + r, HORA_DEF[r]) : r === "youtube" ? "conecta YouTube en este perfil" : !est ? "…" : "conéctalo en Calendario → Redes"}</span>
+                <span style={{ marginLeft: "auto", fontSize: 11.5, color: "var(--text-3)" }}>{ok ? "a las " + ls("rds_redes_hora_" + r, HORA_DEF[r]) : r === "youtube" ? "conecta YouTube en este perfil" : !est ? "…" : "conéctalo en la ficha de un vídeo › Programar"}</span>
               </button>);
           })}
         </div>

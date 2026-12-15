@@ -16,7 +16,18 @@ Manual del perfil RDeRandom. Lo de Brutos en detalle está en `brutos-negocios.m
 - **Producción › Brutos** (solo PC): sus grabaciones de `Vídeos RDR\Sin Editar`, montaje con su máscara de cámara.
 - Sin horario fijo de subida.
 
+## Programar (15-12, 4.121.0)
+Él: «quitar el apartado de redes en el calendario… en la pestaña de cada vídeo, un botón de programar… YouTube, Instagram y
+TikTok, que se puedan activar y desactivar». En todos los perfiles:
+- Ya no hay vista «Redes» en el calendario (`planificacion.jsx`). La ficha de cada vídeo tiene **Programar** (antes «Subir a
+  YouTube») y abre `YouTubeUploadModal` (`videos.jsx`) con tres interruptores: YouTube, Instagram y TikTok. Una red sin
+  cuenta sale con «Conectar» (o «falta su API» si el servidor no tiene sus claves) y no se puede activar.
+- YouTube: lo de siempre (`subirYouTube`). Instagram y TikTok: el vídeo del PC, título + descripción como texto y la hora
+  de «Programar publicación» (sin hora, en 5 min); `redesPreparar` → `socialApi("subida")` → `redesSubir` →
+  `socialApi("programar")` por red, como el antiguo «Redes». Queda en el vídeo `redes: { instagram: { hora, id } … }` y
+  la ficha lo enseña. Si el vídeo ya está en YouTube, el botón pasa a «Programar en Instagram o TikTok».
+- «Programar en redes» del RandomEditor (onIrAProgramar) abre el cuadro de `ProgramarShort` con ese vídeo.
+- TikTok sigue sin claves (TIKTOK_CLIENT_KEY/SECRET) e Instagram depende de su token: eso lo activa él.
+
 ## Pendiente
-- Calendario: quitar «Redes» y poner «Programar» en cada vídeo con YouTube / Instagram / TikTok (las API de Instagram y
-  TikTok las tiene que activar él).
 - Rediseño del perfil al estilo nuevo (el de los negocios y MDM Studio) y limpieza de apartados.
