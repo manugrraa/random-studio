@@ -208,7 +208,11 @@ export function BrutosView({ toast }) {
   const [plegados, setPlegados] = useState(() => new Set(JSON.parse(ls("rds_brutos_plegados", "[]"))));
   const [viendo, setViendo] = useState(null);             // bruto que se está viendo
   const [cargando, setCargando] = useState(false);
-  const [drive, setDrive] = useState(() => driveConectado());
+  // (15-12) él: «los vídeos que haga RDeRandom no se van a subir a Drive para nada»: en RDeRandom no hay subida a Drive
+  // (ni la automática al acabar de montar, ni el botón, ni el panel de Terminados, ni «Conectar Drive» en ⋯)
+  const sinDrive = perfilActual() === "rderandom";
+  const [drive0, setDrive] = useState(() => driveConectado());
+  const drive = drive0 && !sinDrive;
   const [correo, setCorreo] = useState(() => driveCorreo());
   const [subiendo, setSubiendo] = useState(null);         // { id, fraccion }
   const perfil = (PERFILES.find(p => p.id === perfilActual()) || {}).nombre || "Perfil";
@@ -578,7 +582,7 @@ export function BrutosView({ toast }) {
             borderRadius: 12, padding: 10, boxShadow: "0 18px 50px rgba(0,0,0,.55)", display: "flex", flexDirection: "column", gap: 8 }}>
             {enPC && <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-2)" }}>IA del montaje <span style={{ flex: 1 }} /><SelectorModelo clave="rds_modelo_brutos" /></div>}
             {enPC && !(negocio && est.drive && est.drive.id) && <button onClick={() => raiz && window.studioFS.clonAbrir(raiz)} style={boton(false)}>Abrir la carpeta de brutos</button>}
-            {enPC && (drive
+            {enPC && !sinDrive && (drive
               ? <>
                   <span style={{ fontSize: 12, color: "#4ade80", fontWeight: 700 }}>● Drive de los terminados{correo ? " · " + correo : ""}</span>
                   <div style={{ display: "flex", gap: 6 }}><button onClick={carpetaDrive} style={{ ...boton(false), flex: 1 }}>Carpeta en Drive</button><button onClick={conectarDrive} style={boton(false)}>Cambiar</button></div>
@@ -652,7 +656,7 @@ export function BrutosView({ toast }) {
 
       {tarea && tarea.args[0] === "brutosmontar" && <PanelTarea tarea={tarea} onCerrar={cerrarTarea} />}
 
-      {enPC && <Terminados toast={toast} drive={drive} perfil={perfil} onConectar={conectarDrive} negocio={negocio} salida={salida} excluir={excluir}
+      {enPC && !sinDrive && <Terminados toast={toast} drive={drive} perfil={perfil} onConectar={conectarDrive} negocio={negocio} salida={salida} excluir={excluir}
         onElegirSalida={() => abrirCarpetaDrive(est.drive && est.drive.id ? [est.drive] : [], "salida")} onQuitarSalida={() => ponerSalida(null)} />}
 
       {dias && !dias.length && !cargando && (
