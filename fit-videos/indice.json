@@ -1,6 +1,30 @@
 {
 "videos": {
+"curl_bayesiano_hombre": [
+"lado",
+"frente"
+],
 "curl_inclinado_hombre": [
+"lado",
+"frente"
+],
+"curl_mancuerna__alterno_hombre": [
+"lado",
+"frente"
+],
+"curl_mancuerna__simultaneo_hombre": [
+"lado",
+"frente"
+],
+"curl_martillo_polea_hombre": [
+"lado",
+"frente"
+],
+"curl_polea_una_hombre": [
+"lado",
+"detras"
+],
+"curl_predicador_maq_hombre": [
 "lado",
 "frente"
 ],
