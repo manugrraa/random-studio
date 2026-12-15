@@ -8,7 +8,7 @@
  *    negocio, a 30 días si se puede y nunca a menos de 3; eso último lo comprueba también el servidor).
  *  - «Revisado» lo marca solo Manu (el servidor lo rechaza a los demás). */
 import React from "react";
-import { api } from "./api";
+import { api, leerPdf } from "./api";
 import { useBorradorDe, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
@@ -644,6 +644,7 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   useEffect(() => { if (nicho && !nichosVisibles.some(n => n.id === nicho)) setNicho((nichosVisibles[0] || {}).id || ""); }, [datos.nichos]);
   useEffect(() => { if (negVista && negVista.nicho) setNicho(negVista.nicho); }, [vista]);
   const [q, setQ] = useState(""), [abierta, setAbierta] = useState(null), [nueva, setNueva] = useState(false);
+  const [conPdf, setConPdf] = useState(() => !!guardadoLS(K_PDF, null));   // (0.10) si quedó un PDF a medias, se reabre
   const ponPest = (p) => { setPest(p); guardaLS("rmdm_ideas_pest", p); };
   const ponNicho = (n) => { setNicho(n); guardaLS("rmdm_ideas_nicho", n); };
   if (!cont.ideas) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{cont.error || "Cargando…"}</div>;
@@ -655,7 +656,9 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   const usoDe = (id) => (cont.videos || []).filter(v => v.idea === id);
   const i = abierta && cont.ideas.find(x => x.id === abierta);
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-    <Titulo accion={<Boton peque tipo="amarillo" icono="mas" onClick={() => setNueva(true)}>Idea</Boton>}>Ideas</Titulo>
+    <Titulo accion={<div style={{ display: "flex", gap: 6 }}>
+      <Boton peque icono="archivo" onClick={() => setConPdf(true)} title="Subir un PDF con varias ideas">PDF</Boton>
+      <Boton peque tipo="amarillo" icono="mas" onClick={() => setNueva(true)}>Idea</Boton></div>}>Ideas</Titulo>
     <Pestanas valor={pest} onCambio={ponPest} ops={[["carrete", "Carrete"], ["revisar", "Por revisar", propuestas.length], ["archivo", "Archivo"]]} />
     {pest !== "revisar" && nichosVisibles.length > 1 && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
       {nichosVisibles.map(n => <Chip key={n.id} on={nicho === n.id} onClick={() => ponNicho(n.id)}>{n.nombre}</Chip>)}</div>}
@@ -676,6 +679,7 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 800, fontSize: 14.5, lineHeight: 1.3 }}>{x.titulo}</div>
               {x.gancho && <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 4, lineHeight: 1.4 }}>«{x.gancho}»</div>}</div>
+            {x.origen === "pdf" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#60A5FA", border: "1px solid rgba(96,165,250,.4)", borderRadius: 6, padding: "1px 5px" }}>PDF</span>}
             {x.origen === "claude" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#A78BFA", border: "1px solid rgba(167,139,250,.4)", borderRadius: 6, padding: "1px 5px" }}>IA</span>}
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8, fontSize: 11.5, color: "var(--text-3)" }}>
@@ -693,7 +697,125 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
     </div>
     {i && <FichaIdea idea={i} datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => setAbierta(null)} />}
     {nueva && <FichaIdea idea={{ nicho, titulo: "", estado: "aprobada" }} nueva datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => setNueva(false)} />}
+    {conPdf && <IdeasDePdf nichos={nichosVisibles} nichoInicial={nicho} aviso={aviso} cont={cont} onCerrar={() => setConPdf(false)}
+      onGuardadas={(n) => { ponNicho(n); ponPest("carrete"); }} />}
   </div>;
+}
+
+/* ---------------- (0.10) Ideas desde un PDF
+ * Dani le pide ideas con su guion a su Claude y se las da en un PDF (3, 5, 10… en uno). Se elige el nicho, se sube el
+ * PDF y el servidor lo lee y lo separa por ideas (título, gancho, guion y formato copiados del PDF tal cual). Aquí se
+ * revisan: cada una se marca «Está bien» (o se cambia antes), o «Todas están bien», y van al carrete de ese nicho.
+ * Lo leído se queda en este dispositivo hasta guardarlo o descartarlo (si se cierra a medias, se recupera). */
+const K_PDF = "rmdm_pdf_pendiente";
+const normT = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function IdeasDePdf({ nichos, nichoInicial, aviso, cont, onCerrar, onGuardadas }) {
+  const guardado = useMemo(() => { try { return JSON.parse(localStorage.getItem(K_PDF) || "null"); } catch (e) { return null; } }, []);
+  const [nicho, setNicho] = useState(() => (guardado && guardado.nicho) || (nichos.some(n => n.id === nichoInicial) ? nichoInicial : (nichos[0] || {}).id || ""));
+  const [archivo, setArchivo] = useState(null);
+  const [leido, setLeido] = useState(guardado);   // { pdf, nicho, ideas, ok: [bool], como, avisos }
+  const [paso, setPaso] = useState(""), [error, setError] = useState(""), [abierta, setAbierta] = useState(-1), [editando, setEditando] = useState(-1);
+  const ya = useMemo(() => new Set((cont.ideas || []).map(i => normT(i.titulo))), [cont.ideas]);
+  const pon = (l) => { setLeido(l); try { localStorage.setItem(K_PDF, JSON.stringify(l)); } catch (e) {} };
+  const leer = async () => {
+    setError(""); setPaso("leyendo");
+    try { const r = await leerPdf(archivo);
+      if (!r.ideas || !r.ideas.length) throw new Error("No he encontrado ideas en ese PDF");
+      pon({ pdf: archivo.name, nicho, como: r.como, avisos: r.avisos || [], ideas: r.ideas, ok: r.ideas.map(() => false) }); setAbierta(-1); }
+    catch (e) { setError(e.message); }
+    setPaso("");
+  };
+  const descartar = () => { if (leido && !confirm("¿Descartar las ideas de este PDF? No se guarda ninguna.")) return; try { localStorage.removeItem(K_PDF); } catch (e) {} onCerrar(); };
+  const guardar = async (todas) => {
+    const lista = leido.ideas.filter((x, k) => todas || leido.ok[k]);
+    if (!lista.length) return setError("Marca al menos una idea con «Está bien»");
+    setError(""); setPaso("guardando");
+    try {
+      const r = await api("ideas_pdf_guardar", { nicho: leido.nicho, pdf: leido.pdf, ideas: lista.map(({ original, ...x }) => x) });
+      (r.ideas || []).forEach(i => cont.ponIdea(i));
+      try { localStorage.removeItem(K_PDF); } catch (e) {}
+      const n = (r.ideas || []).length, rep = (r.repetidas || []).length;
+      aviso(n ? n + (n === 1 ? " idea al carrete" : " ideas al carrete") + (rep ? " (" + rep + " ya estaba" + (rep === 1 ? "" : "n") + ")" : "") : "Ya estaban todas en el carrete");
+      onGuardadas && onGuardadas(leido.nicho); onCerrar();
+    } catch (e) { setError(e.message); setPaso(""); }
+  };
+  const nombreNicho = (id) => (nichos.find(n => n.id === id) || {}).nombre || "";
+
+  // 1) elegir el nicho y el PDF
+  if (!leido) return <Ventana titulo="Ideas desde un PDF" onCerrar={onCerrar} ancho={560}
+    pie={<Boton tipo="amarillo" disabled={!archivo || !nicho || paso === "leyendo"} onClick={leer} style={{ width: "100%" }}>{paso === "leyendo" ? "Leyendo el PDF…" : "Leer el PDF"}</Boton>}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>Sube el PDF con las ideas que te ha dado Claude, traiga las que traiga. Lo leo, lo separo idea por idea y te las enseño para que digas cuáles van al carrete. Hasta entonces no se guarda nada.</div>
+      <Campo etiqueta="Nicho de estas ideas"><Selector value={nicho} onChange={e => setNicho(e.target.value)}>
+        {!nicho && <option value="">Elige el nicho</option>}{nichos.map(n => <option key={n.id} value={n.id}>{n.nombre}</option>)}</Selector></Campo>
+      <label style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 14px", borderRadius: 12, border: "1.5px dashed " + (archivo ? AMARILLO : "var(--border)"), cursor: "pointer", background: archivo ? AMARILLO_SUAVE : "transparent" }}>
+        <Ic n="archivo" tam={24} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{archivo ? archivo.name : "Elegir el PDF"}</div>
+          <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: 2 }}>{archivo ? (archivo.size / 1048576).toFixed(1).replace(".", ",") + " MB · toca para cambiarlo" : "Del móvil, de Drive o de donde lo tengas"}</div>
+        </div>
+        <input type="file" accept="application/pdf,.pdf" style={{ display: "none" }} onChange={e => { const f = e.target.files && e.target.files[0]; if (f) { setArchivo(f); setError(""); } e.target.value = ""; }} />
+      </label>
+      {paso === "leyendo" && <div style={{ fontSize: 13, color: AMARILLO, lineHeight: 1.45 }}>Leyendo el PDF y separando las ideas. Tarda unos segundos (uno muy largo, hasta un minuto); no cierres la ventana.</div>}
+      {error && <Aviso tipo="error">{error}</Aviso>}
+    </div>
+  </Ventana>;
+
+  // 2) revisar lo que ha salido
+  const marcadas = leido.ok.filter(Boolean).length;
+  const cambia = (k, campo, v) => pon({ ...leido, ideas: leido.ideas.map((x, j) => j === k ? { ...x, [campo]: v } : x) });
+  const marca = (k, v) => pon({ ...leido, ok: leido.ok.map((x, j) => j === k ? v : x) });
+  const quita = (k) => pon({ ...leido, ideas: leido.ideas.filter((x, j) => j !== k), ok: leido.ok.filter((x, j) => j !== k) });
+  const n = leido.ideas.length;
+  return <Ventana titulo={"Ideas del PDF · " + nombreNicho(leido.nicho)} onCerrar={onCerrar} ancho={640}
+    pie={<div style={{ display: "flex", gap: 8, flexWrap: "wrap", width: "100%" }}>
+      <Boton tipo="amarillo" icono="check" disabled={!!paso || !n} onClick={() => guardar(true)} style={{ flex: "1 1 200px" }}>{paso === "guardando" ? "Guardando…" : n === 1 ? "Está bien: al carrete" : "Todas están bien (" + n + ")"}</Boton>
+      {n > 1 && <Boton disabled={!!paso || !marcadas} onClick={() => guardar(false)} style={{ flex: "1 1 200px" }}>Guardar las marcadas ({marcadas})</Boton>}
+    </div>}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>
+        {n === 1 ? "He encontrado 1 idea" : "He encontrado " + n + " ideas"} en «{leido.pdf}». Revísalas: marca «Está bien» en las que valgan (o cámbialas antes) y guarda; las que no marques no se guardan.</div>
+      {leido.como === "una" && n === 1 && <Aviso>No he visto varias ideas separadas: sale todo como una sola. Si eran varias, puedes copiarlas a mano con «Idea».</Aviso>}
+      {(leido.avisos || []).map((a, k) => <Aviso key={k}>{a}</Aviso>)}
+      {leido.ideas.map((x, k) => { const ok = leido.ok[k], repe = ya.has(normT(x.titulo)), ver = abierta === k, ed = editando === k;
+        return <Tarjeta key={k} pad={12} style={{ borderColor: ok ? VERDE : undefined }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+            <button type="button" onClick={() => marca(k, !ok)} aria-label={ok ? "Quitar la marca" : "Está bien"}
+              style={{ width: 30, height: 30, flexShrink: 0, borderRadius: 8, border: "1.5px solid " + (ok ? VERDE : "var(--border)"), background: ok ? VERDE : "transparent", color: "#111", display: "grid", placeItems: "center", cursor: "pointer", marginTop: 1 }}>
+              {ok && <Ic n="check" tam={18} />}</button>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700 }}>Idea {k + 1} de {n}</div>
+              {ed ? <Entrada value={x.titulo} onChange={e => cambia(k, "titulo", e.target.value)} style={{ marginTop: 4 }} />
+                : <div style={{ fontWeight: 800, fontSize: 15, lineHeight: 1.3, marginTop: 2 }}>{x.titulo}</div>}
+              {!ed && x.gancho && <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 4, lineHeight: 1.4 }}>«{x.gancho}»</div>}
+              {!ed && (x.formato || x.a_camara) && <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 6 }}>{[x.formato, x.a_camara ? "a cámara" : ""].filter(Boolean).join(" · ")}</div>}
+              {repe && <div style={{ fontSize: 12, color: AMARILLO, marginTop: 6 }}>Ya hay una idea con este título: si la guardas, no se repite.</div>}
+            </div>
+          </div>
+          {ed && <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
+            <Campo etiqueta="Gancho"><Entrada value={x.gancho || ""} onChange={e => cambia(k, "gancho", e.target.value)} /></Campo>
+            <Campo etiqueta="Formato"><Selector value={FORMATOS.includes(x.formato) ? x.formato : ""} onChange={e => cambia(k, "formato", e.target.value)}>
+              <option value="">Sin decir</option>{FORMATOS.map(f => <option key={f} value={f}>{f}</option>)}</Selector></Campo>
+            <Campo etiqueta="Guion"><textarea rows={Math.min(14, Math.max(5, String(x.guion || "").split("\n").length + 1))} value={x.guion || ""} onChange={e => cambia(k, "guion", e.target.value)} style={tarea} /></Campo>
+            <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14 }}><Interruptor si={!!x.a_camara} onCambio={v => cambia(k, "a_camara", v)} />Necesita a alguien a cámara</label>
+            <Campo etiqueta="Notas"><textarea rows={3} value={x.notas || ""} onChange={e => cambia(k, "notas", e.target.value)} style={tarea} /></Campo>
+          </div>}
+          {!ed && ver && <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+            {x.guion && <div style={{ fontSize: 13.5, lineHeight: 1.5, whiteSpace: "pre-wrap", background: "rgba(255,255,255,.04)", borderRadius: 10, padding: "10px 12px" }}>{x.guion}</div>}
+            {x.notas && <div style={{ fontSize: 12.5, lineHeight: 1.45, whiteSpace: "pre-wrap", color: "var(--text-2)" }}>{x.notas}</div>}
+          </div>}
+          <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+            {!ed && <Boton peque tipo={ok ? "normal" : "amarillo"} icono={ok ? "x" : "check"} onClick={() => marca(k, !ok)}>{ok ? "Quitar" : "Está bien"}</Boton>}
+            {!ed && (x.guion || x.notas) && <Boton peque tipo="nada" onClick={() => setAbierta(ver ? -1 : k)}>{ver ? "Ocultar guion" : "Ver guion"}</Boton>}
+            <Boton peque tipo="nada" icono={ed ? "check" : "lapiz"} onClick={() => setEditando(ed ? -1 : k)}>{ed ? "Listo" : "Cambiar"}</Boton>
+            {!ed && <Boton peque tipo="nada" icono="basura" onClick={() => quita(k)}>Quitar del PDF</Boton>}
+          </div>
+        </Tarjeta>; })}
+      {!n && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>Has quitado todas las ideas de este PDF.</div></Tarjeta>}
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      <div><Boton peque tipo="nada" onClick={descartar}>Descartar este PDF</Boton></div>
+    </div>
+  </Ventana>;
 }
 function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerrar }) {
   const [f, setF] = useState(() => ({ nicho: idea.nicho || (!admin && nichos[0] ? nichos[0].id : ""), titulo: idea.titulo || "", gancho: idea.gancho || "", guion: idea.guion || "", formato: idea.formato || "",
@@ -722,7 +844,7 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
           <option value="">Sin decir</option>{FORMATOS.map(x => <option key={x} value={x}>{x}</option>)}{f.formato && !FORMATOS.includes(f.formato) && <option value="__otro">{f.formato}</option>}</Selector></Campo>
       </div>
       <Campo etiqueta="Gancho (la primera frase)"><Entrada value={f.gancho} onChange={e => pon("gancho", e.target.value)} placeholder="¿Cuánto crees que cuesta este coche?" /></Campo>
-      <Campo etiqueta="Guion corto"><textarea rows={4} value={f.guion} onChange={e => pon("guion", e.target.value)} style={tarea} placeholder="Qué se graba, en qué orden y cómo acaba" /></Campo>
+      <Campo etiqueta="Guion"><textarea rows={Math.min(14, Math.max(4, String(f.guion || "").split("\n").length + 1))} value={f.guion} onChange={e => pon("guion", e.target.value)} style={tarea} placeholder="Qué se graba, en qué orden y cómo acaba" /></Campo>
       <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14 }}><Interruptor si={f.a_camara} onCambio={v => pon("a_camara", v)} />Necesita a alguien a cámara</label>
       <Campo etiqueta="Vídeo que la inspiró (enlace)"><Entrada value={f.referencia} onChange={e => pon("referencia", e.target.value)} autoCapitalize="none" placeholder="https://www.tiktok.com/…" /></Campo>
       <Campo etiqueta="Etiquetas (separadas por comas)"><Entrada value={f.etiquetas} onChange={e => pon("etiquetas", e.target.value)} placeholder="precio, humor" /></Campo>

@@ -62,6 +62,19 @@ export function instalar() {
       guardar(d); return r; },
     retranscribir: async (id) => { await espera(1200); const d = leer(); const r = (d.reportes || []).find(x => x.id === id); if (!r) throw fallo("Ese reporte no existe", 404);
       Object.assign(r, { estado: "listo", error: null, transcripcion: r.transcripcion || "Transcripción de prueba.", resumen: r.resumen || null }); escribir(d); return r; },
+    // (0.10) el PDF de mentira: no se lee de verdad, salen 4 ideas de ejemplo (la segunda, repetida de una que ya existe)
+    leerPdf: async (archivo) => { await espera(1800);
+      if (!/\.pdf$/i.test(archivo.name || "")) throw fallo("Eso no es un PDF");
+      const g = (n, extra) => ({ formato: "", a_camara: false, notas: "", original: "(texto del PDF)", ...extra });
+      return { success: true, como: "encabezados", avisos: [], ideas: [
+        g(1, { titulo: "¿Cuánto crees que cuesta?", gancho: "Si aciertas el precio de este coche, te invito a un café.", formato: "Precio sorpresa", a_camara: true,
+          guion: "- 1. Plano general del coche en la exposición.\n- 2. Manu pregunta a un cliente cuánto cree que cuesta.\n- 3. El cliente responde; se ve su cara.\n- 4. Se revela el precio en pantalla con un sonido de caja registradora.",
+          notas: "Por qué funciona: el espectador juega a adivinar y comenta su número." }),
+        g(2, { titulo: "Adivina el kilometraje", gancho: "Si aciertas, te invitamos a un café", guion: "Se tapa el cuentakilómetros y se pregunta a la gente." }),
+        g(3, { titulo: "El coche de 3.000 € contra el de 30.000 €", gancho: "Uno vale diez veces más. ¿Notas la diferencia?", formato: "Comparativa",
+          guion: "Se enseñan los dos coches por turnos: puertas, maletero, interior, motor. Al final se dice cuál comprarías tú. Texto en pantalla con los precios.", notas: "Duración: 30-40 segundos." }),
+        g(4, { titulo: "Lo que nadie revisa al comprar", gancho: "Este fallo te cuesta 800 euros y casi nadie lo mira.", a_camara: true,
+          guion: "El mecánico enseña a cámara tres cosas que hay que revisar antes de comprar un coche usado: neumáticos, libro de mantenimiento y la correa. Cierra con «en Carental te lo revisamos gratis»." })] }; },
     urlAudio: async (id) => { await espera(); if (!_audios[id]) throw fallo("Ese audio ya no está (en el servidor de mentira se pierde al recargar)", 404); return _audios[id]; },
     cuenta: () => localStorage.getItem(K_YO) ? { access_token: "falsa" } : null,
     salir: () => localStorage.removeItem(K_YO),
@@ -142,6 +155,14 @@ export function instalar() {
           if (!i) { if (String(b.titulo || "").trim().length < 2) throw fallo("Ponle un título a la idea"); i = { id: "i" + Math.random().toString(36).slice(2, 9), origen: "manual", creada_por: yo.id, creado: ahora, estado: "aprobada", etiquetas: [] }; d.ideas.push(i); }
           for (const k of ["nicho", "titulo", "gancho", "guion", "formato", "a_camara", "referencia", "etiquetas", "notas", "estado"]) if (k in b) i[k] = b[k] === "" ? null : b[k];
           i.actualizado = ahora; return fin({ idea: i }); }
+        case "ideas_pdf_guardar": { if (!b.nicho) throw fallo("Elige el nicho de estas ideas"); const ahora = new Date().toISOString();
+          const nt = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+          const ya = new Set(d.ideas.map(i => nt(i.titulo))), nuevas = [], repetidas = [];
+          for (const x of b.ideas || []) { if (ya.has(nt(x.titulo))) { repetidas.push(x.titulo); continue; } ya.add(nt(x.titulo));
+            nuevas.push({ id: "i" + Math.random().toString(36).slice(2, 10), nicho: b.nicho, titulo: x.titulo, gancho: x.gancho || null, guion: x.guion || null, formato: x.formato || null,
+              a_camara: !!x.a_camara, referencia: null, etiquetas: ["pdf"], origen: "pdf", estado: "aprobada", creada_por: yo.id,
+              notas: [x.notas, b.pdf ? "Del PDF «" + b.pdf + "»." : ""].filter(Boolean).join("\n\n") || null, creado: ahora, actualizado: ahora }); }
+          d.ideas.push(...nuevas); return fin({ ideas: nuevas, repetidas }); }
         case "idea_borrar": if (d.videos.some(v => v.idea === b.id)) throw fallo("Ya se ha usado en algún vídeo: archívala en vez de borrarla", 409); d.ideas = d.ideas.filter(x => x.id !== b.id); return fin();
         case "idea_saltar": { const n = d.negocios.find(x => x.id === b.negocio); n.saltadas = b.quitar ? (n.saltadas || []).filter(x => x !== b.idea) : [...new Set([...(n.saltadas || []), b.idea])]; return fin({ negocios: negocios() }); }
         case "siguiente_idea": { const n = d.negocios.find(x => x.id === b.negocio); return { success: true, candidatas: candidatasF(n, b.fecha, d.ideas, d.videos.filter(v => v.id !== b.excepto)).slice(0, 8).map(c => ({ idea: c.idea.id, usos: c.usos, dist: isFinite(c.dist) ? c.dist : null })) }; }
