@@ -9,6 +9,8 @@ self.addEventListener("push", (e) => {
     body: d.cuerpo || "", icon: d.icono || "icono-192.png", badge: d.icono || "icono-192.png", tag: d.etiqueta || undefined, data: { url: d.url || "./" },
     // (MDM Studio 0.8.12) «¿Has publicado?» con «Sí, publicado» y «No: pasarlo» (en iPhone no salen: se toca y se pregunta en la app)
     actions: Array.isArray(d.acciones) ? d.acciones.slice(0, 2) : undefined, requireInteraction: Array.isArray(d.acciones) || undefined,
+    // (4.118.0) RandomFit: el fin del descanso sin sonido ni vibración, y cada aviso nuevo sustituye al anterior
+    silent: d.silencio === true || undefined, renotify: d.silencio === true ? false : undefined,
   }));
 });
 self.addEventListener("notificationclick", (e) => {
