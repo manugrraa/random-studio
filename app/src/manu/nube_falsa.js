@@ -23,6 +23,14 @@ window.__rmNubeFalsa = {
   perfil: async (id) => ({ videos: [
     { id: "a" + id, date: d(0), time: "19:30", title: "Vídeo de " + id, status: "programado" },
     { id: "b" + id, date: d(2), time: "13:00", title: "Otro de " + id, status: "editado" }] }),
+  // (15-12) lo de MDM Studio (studio_calendario) y las ideas de RDeRandom (studio_ideas)
+  mdm: async () => ({ negocios: [{ id: "reachit-carental", nombre: "Carental", color: "#22C55E" }, { id: "reachit-telepizzajaen", nombre: "Telepizza Jaén", color: "#EF4444" },
+      { id: "rderandom", nombre: "RDeRandom", color: "#D4AF37", canal: true }],
+    videos: [{ id: "m1", negocio: "reachit-carental", titulo: "Audi Q3 por dentro", fase: "grabado", fecha: d(1), hora: "18:00" },
+      { id: "m2", negocio: "reachit-telepizzajaen", titulo: "Pizza del mes", fase: "idea", fecha: d(0), hora: null }] }),
+  ideas: async () => ({ nicho: "rivals", ideas: [
+    { id: "i1", titulo: "Gané una partida SOLO con la pala", gancho: "Nadie usa la pala… hasta hoy", formato: "Short", estado: "propuesta", origen: "claude", creado: new Date().toISOString(), etiquetas: [] },
+    { id: "i2", titulo: "1 contra 5 en el mapa nuevo", gancho: null, formato: "Vídeo largo", estado: "aprobada", origen: "manu", creado: new Date().toISOString(), etiquetas: [] }] }),
 };
 docs["a4c23831-be67-4c4c-92d9-f6743acc101e-checklists"] = { listas: { studio: { nombre: "RandomStudio", orden: 0 }, historias: { nombre: "RandomHistorias", orden: 1 } },
   items: [{ id: "c1", apartado: "studio", texto: "Probar el perfil Manu en el móvil", hecho: false, cambio: 1 }, { id: "c2", apartado: "historias", texto: "Subir la historia 120", hecho: true, cambio: 1 }] };

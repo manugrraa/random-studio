@@ -241,6 +241,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   localesMover: (id, destino) => ipcRenderer.invoke("locales-mover", id, destino),
   brutosEstado: () => ipcRenderer.invoke("brutos-estado"),
   brutosCambiar: (cambio) => ipcRenderer.invoke("brutos-cambiar", cambio),
+  brutosLocalPapelera: (rels) => ipcRenderer.invoke("brutos-local-papelera", rels),   // (15-12) RDeRandom: a la Papelera de Windows
   brutosDriveSubir: (id, token, perfil) => ipcRenderer.invoke("brutos-drive-subir", id, token, perfil),
   brutosDriveBajar: (token, items) => ipcRenderer.invoke("brutos-drive-bajar", token, items),
   colaSubirProyecto: (perfil, perfilNombre, nombre, carpetaId, token) => ipcRenderer.invoke("cola-subir-proyecto", perfil, perfilNombre, nombre, carpetaId, token),   // (4.47.7) el proyecto montado, a Drive

@@ -323,6 +323,19 @@ export function BrutosView({ toast }) {
     catch (e) { toast(e.message); }
     finally { setBorrando(false); }
   };
+  // (15-12, RDeRandom) brutos en este PC: a la Papelera de Windows
+  const enLocal = enPC && !enDrive && !!(window.studioFS && window.studioFS.brutosLocalPapelera);
+  const papeleraLocal = async (rels, que) => {
+    if (!rels.length || borrando) return;
+    if (!window.confirm(`¿Mandar ${que} a la Papelera de Windows?\n\nSe puede recuperar desde la Papelera mientras no la vacíes.`)) return;
+    setBorrando(true);
+    try {
+      const r = await window.studioFS.brutosLocalPapelera(rels);
+      if (r && r.error) toast(r.error);
+      else { toast("🗑 " + (r.n || 0) + " a la Papelera de Windows" + (r.fallos && r.fallos.length ? " · no se pudo con " + r.fallos.length : "")); setSel(new Set()); listar(); }
+    } catch (e) { toast(e.message); }
+    finally { setBorrando(false); }
+  };
   const borrarGrabacion = async (d) => {
     if (!d.driveId) return;
     if (!window.confirm(`¿Mandar la carpeta «${d.nombre}» de Drive a la papelera, con sus ${d.brutos.length} clips?\n\nSe puede recuperar desde la papelera de drive.google.com durante 30 días.`)) return;
@@ -464,8 +477,8 @@ export function BrutosView({ toast }) {
   const mandarACola = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
     await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "en cola", error: null, cola: { pedido: new Date().toISOString(), desde: navigator.userAgent.includes("Mobile") ? "móvil" : "PC" } } });
-    toast("«" + c.nombre + "» en la cola");
-    mirarColaYa();
+    toast("«" + c.nombre + "» en la cola" + (negocio ? "" : ": se monta en este PC, una detrás de otra"));
+    if (negocio) mirarColaYa();
   };
   const [preparando, setPreparando] = useState(null);   // (30-11) carpeta cuyos clips se están bajando para montar
   // (4.22.3, RandomVerso: «tengo que marcar yo la carpeta donde quiero ver los vídeos»): elegirla desde Brutos, sin ir a Configuración
@@ -533,6 +546,14 @@ export function BrutosView({ toast }) {
     } catch (e) { toast(e.message); }
     finally { setPreparando(null); }
   };
+
+  // (15-12, RDeRandom) la cola EN LOCAL: con Brutos abierto, este PC monta las carpetas «en cola» de una en una, por orden
+  useEffect(() => {
+    if (negocio || !enPC || ocupado || preparando) return;
+    const sig = (est.carpetas || []).filter(c => c.estado === "en cola" && c.clips.length)
+      .sort((a, b) => String((a.cola || {}).pedido || "").localeCompare(String((b.cola || {}).pedido || "")))[0];
+    if (sig) { const t = setTimeout(() => montar(sig), 1500); return () => clearTimeout(t); }
+  }, [est, ocupado, preparando, negocio]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!enPC && !negocio) return <div style={{ padding: "18px 20px", border: "1px dashed var(--border)", borderRadius: 14, color: "var(--text-2)", fontSize: 13.5 }}>
     Los brutos se montan en el PC, que es donde están los vídeos y tu Claude. Ábrelo desde RandomStudio de escritorio.</div>;
@@ -684,6 +705,7 @@ export function BrutosView({ toast }) {
                   </span>)}
               <button onClick={async () => { await cambiar({ tipo: "descartar", rels: [...sel] }); setSel(new Set()); }} style={boton(false, true)}>Descartar</button>
               {enDrive && <button onClick={borrarClips} disabled={borrando} style={{ ...boton(false, true), opacity: borrando ? .6 : 1 }} title="A la papelera de Drive (se recuperan durante 30 días)">{borrando ? "Borrando…" : "🗑 Borrar de Drive"}</button>}
+              {enLocal && <button onClick={() => papeleraLocal([...sel], sel.size === 1 ? "este bruto" : sel.size + " brutos")} disabled={borrando} style={{ ...boton(false, true), opacity: borrando ? .6 : 1 }} title="A la Papelera de Windows (se recuperan desde ella)">{borrando ? "Borrando…" : "🗑 A la papelera"}</button>}
               {[...sel].some(r => desc.has(r)) && <button onClick={async () => { await cambiar({ tipo: "restaurar", rels: [...sel] }); setSel(new Set()); }} style={boton(false)}>Restaurar</button>}
               <button onClick={() => { setSel(new Set()); setNombrando(null); }} style={{ ...boton(false), marginLeft: "auto" }}>Quitar selección</button>
             </div>)}
@@ -702,6 +724,8 @@ export function BrutosView({ toast }) {
                   <span style={{ fontSize: 12, color: "var(--text-3)" }}>{d.brutos.length} brutos · {mmss(d.brutos.reduce((a, b) => a + (b.dur || 0), 0))}</span>
                   <span style={{ flex: 1 }} />
                   {enDrive && d.driveId && <button onClick={(e) => { e.stopPropagation(); borrarGrabacion(d); }} title="Mandar esta carpeta a la papelera de Drive"
+                    style={{ fontSize: 12, fontWeight: 600, color: "var(--text-3)" }}>🗑</button>}
+                  {enLocal && d.rel && <button onClick={(e) => { e.stopPropagation(); papeleraLocal([d.rel], "la carpeta «" + d.nombre + "» con sus " + d.brutos.length + " brutos"); }} title="Mandar esta carpeta a la Papelera de Windows"
                     style={{ fontSize: 12, fontWeight: 600, color: "var(--text-3)" }}>🗑</button>}
                   {/* (30-11, él: «un botón para seleccionar todos los clips de la carpeta y luego deseleccionar los que no quiera») */}
                   {visibles.length > 0 && (() => { const todos = visibles.every(b => sel.has(b.rel)), algunos = visibles.filter(b => sel.has(b.rel)).length;
@@ -788,7 +812,7 @@ export function BrutosView({ toast }) {
                     {pasoDe(c) === "revisar" && <button onClick={() => marcarRevisado(c)} title="Lo has visto y está bien: pasa a la carpeta de Drive de los terminados" style={{ ...boton(true), fontSize: 11.5, padding: "6px 9px" }}>Revisado</button>}
                     {c.video && c.video.en === "terminados" && c.video.carpeta && <button onClick={() => window.open("https://drive.google.com/drive/folders/" + c.video.carpeta, "_blank")} title={"Abrir su carpeta en Drive › " + ((salida && salida.nombre) || "terminados")} style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>Drive</button>}
                   </div>}
-                  {negocio && (!c.estado || c.estado === "nuevo" || c.estado === "error") && c.clips.length > 0 && !abiertaEsta &&
+                  {(negocio || enPC) && (!c.estado || c.estado === "nuevo" || c.estado === "error") && c.clips.length > 0 && !abiertaEsta &&
                     <button onClick={(e) => { e.stopPropagation(); mandarACola(c); }} style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>Mandar a montar</button>}
                 </div>
                 {/* (29-11) sus clips en pequeño: se quita uno con su «×» sin abrir la carpeta */}
@@ -801,7 +825,7 @@ export function BrutosView({ toast }) {
                     </span>); })}
                   {c.clips.length > 8 && <span style={{ fontSize: 11, color: "var(--text-3)", alignSelf: "center" }}>+{c.clips.length - 8}</span>}
                 </div>}
-                {abiertaEsta && <DetalleCarpeta c={c} mdm={mdm} negocio={negocio} salida={salida} marcarRevisado={marcarRevisado} verMontaje={verMontaje} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
+                {abiertaEsta && <DetalleCarpeta c={c} mdm={mdm} negocio={negocio} salida={salida} marcarRevisado={marcarRevisado} verMontaje={verMontaje} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio || enPC ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}
               </div>);

@@ -257,3 +257,29 @@ eachit-carental\_trabajo` y el clon la buscaba en `Perfiles\local-carental\_trab
   - Una carpeta se busca como mucho una vez cada 10 min por equipo, hasta encontrarla. Lo encontrado no avisa al móvil, pero sí pasa a «Subido» en MDM.
   - Si luego se retoca, se vuelve a subir a SU carpeta de los terminados (`[{ id: video.carpeta }]`), no a una nueva con el nombre de la carpeta de montaje.
   - Mientras ningún equipo lo tenga, la tarjeta dice «lo sube <equipo que lo montó> cuando esté encendido».
+
+## Brutos de RDeRandom, en local (15-12, 4.120.0)
+
+Él: «me hace falta en producción un apartado de brutos… exactamente lo mismo que en Carental… en vez de ser en Drive va a
+ser en un local». Solo en el PC (`soloPC`): Producción › Brutos aparece en RDeRandom.
+
+- **Carpeta**: la clave nueva `grabaciones` de `electron/carpetas.cjs` («Brutos (grabaciones)», en Configuración › Carpetas).
+  En RDeRandom vale `E:\A RdeRandom\Vídeos RDR\Sin Editar`, con sus subcarpetas por temática (se listan recursivas:
+  «Roblox / RIVALS / Brutos / Mejora Recompensa»). En los demás perfiles `resolver()` la iguala a `bruto`, así que Carental
+  no cambia. **No se tocó `bruto`**: en RDeRandom es la de Directos (`clon/directos.py` copia ahí cada VOD).
+  Electron usa `brutosDe(c)` (`grabaciones || bruto`) en brutos.cjs, cola.cjs y movil.cjs; Python, `brutos.raiz()`, que solo
+  la usa si el carpetas.json del perfil la trae (`perfil_carpetas.py` tiene su valor por defecto para la terminal).
+- **Borrar**: «🗑 A la papelera» con brutos elegidos, o la 🗑 de la cabecera de una carpeta. Va a la **Papelera de Windows**
+  (`brutos-local-papelera` → `shell.trashItem`), nunca un borrado definitivo, y solo dentro de la carpeta de brutos.
+- **Cola en local**: «Mandar a montar» deja la carpeta «en cola»; con Brutos abierto, este PC monta las que estén en cola de
+  una en una por orden de pedido (efecto en `brutos.jsx`). No hay cola de la nube: los brutos no están en Drive.
+- **El montaje** (`clon/rdr_vertical.py`; `clon.py brutosmontar` lo elige cuando `--perfil` es RDeRandom). Edición sencilla:
+  1. «Principal»: cada bruto entero, en orden (sin afinar cortes).
+  2. «Cámara» encima: el mismo bruto, mudo, con su máscara «Cam 01» de «Tus máscaras» (predefinidos.json; si no hay ninguna
+     que empiece por «Cam», la franja de arriba de 738 px). Para hacer zoom a la cámara basta con escalar ese clip.
+  3. Subtítulos palabra a palabra (Whisper large-v3 + Claude corrige) con el centro en la línea cámara/juego (y≈0.23).
+  4. Música por tono: Claude lee lo que dice y la energía del audio (dB por segundo) y parte el vídeo; como mucho una parte
+     cada 30 s y ninguna de menos de 12 s. Cada parte, una canción de ese ánimo de `musica_clasificada.json`, sin repetir
+     las de los últimos montajes de RDeRandom; volumen medido, 8 LU bajo lo que suena.
+  5. Exporta a `Editados\RDeRandom\<Título>\<Título>.mp4` y el proyecto queda en el RandomEditor («RDeRandom - <Título>»).
+  Prueba del 15-12 (dos Shorts ya hechos como brutos, 31 s): ~1 min de Whisper + Claude y ~4,5 min de exportación.

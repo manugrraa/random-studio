@@ -87,3 +87,13 @@ equipo, se sube al servidor (`/api/acceso` acción `foto` → columna `perfiles.
 - 4.100.0 (11-12-2026): el perfil Manu pasa a ser un permiso por equipo («Manu · personal»), para abrirlo en el móvil.
 - 4.119.0 (15-12-2026): barra fija, el calendario se gestiona desde aquí (vídeos de los canales), sin perfiles repetidos y
   sin salirse de la pantalla en el móvil.
+
+## Calendario con MDM Studio (15-12, 4.120.0)
+
+- Los negocios (Carental, Telepizza Jaén…) ya no salen de su copia del Studio (`rivals_data`, que solo tenía vídeos viejos de
+  pruebas), sino de MDM Studio: `N.leerMdm(desde, hasta)` → `api/mdm.js › studio_calendario` (de 120 días atrás a 240
+  adelante). Los negocios con `canal: true` (RDeRandom) no se repiten: RDeRandom sale de su perfil del Studio.
+- Tocar uno de MDM abre su ficha: título, día, hora y **fase** de MDM (Idea → Publicado) y «Abrir MDM Studio». Se guarda
+  con `N.cambiarMdm` → `studio_video_cambiar` (pasa por las mismas reglas que `video_guardar`).
+- Hace falta la sesión de Google de MDM en el equipo (`tokenDeEmpresa("reachit")`); si no, el calendario avisa
+  «MDM Studio: …» y enseña el resto.

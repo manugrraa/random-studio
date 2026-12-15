@@ -20,6 +20,7 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const clonkit = require("./clonkit.cjs");
 const carpetas = require("./carpetas.cjs");
+const brutosDe = (c) => (c && (c.grabaciones || c.bruto)) || null;   // (15-12) la carpeta de Brutos (en RDeRandom, «Vídeos RDR\\Sin Editar»)
 const drive = require("./drive.cjs");
 
 const RED = () => path.join(clonkit.clonDir(), "_trabajo", "random_editor");
@@ -489,7 +490,7 @@ ipcMain.handle("movil-subir-uno", async (e, token, carpetaDrive, ruta, sub) => {
 ipcMain.handle("movil-bajar", async (e, perfil, token, items) => {
   try {
     if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil))) return { error: "Perfil no válido" };
-    const raiz = carpetas.carpetasDe(perfil).bruto;
+    const raiz = brutosDe(carpetas.carpetasDe(perfil));
     if (!raiz) return { error: "Ese perfil no tiene carpeta de brutos en este equipo" };
     await require("./cola.cjs").bajar(perfil, token, items || [], (t, h, tot) => avisar(e, { paso: t, frac: tot ? h / tot : 0, bajando: true }));
     return { ok: true, rutas: (items || []).map(it => path.resolve(raiz, String(it.rel || ""))).filter(existe) };

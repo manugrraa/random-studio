@@ -252,11 +252,24 @@ function useCalendarioTodo() {
   const [cargando, setCargando] = useState(false), [error, setError] = useState("");
   // (15-12) Él: «si pulso en uno, se pulsan los 2». Carental y Telepizza venían dos veces en PERFILES (el del servidor y
   // su copia dentro de la empresa) con el mismo id: uno por id.
-  const perfiles = useMemo(() => { const vistos = new Set(); return PERFILES.filter(p => p.activo && !p.local && p.tipo !== "empresa" && !vistos.has(p.id) && vistos.add(p.id)); }, []);
+  // (15-12) los negocios (Carental, Telepizza…) salen de MDM Studio, que es donde está su plan de verdad: su copia del
+  // Studio solo tenía vídeos viejos de pruebas
+  const perfiles = useMemo(() => { const vistos = new Set(); return PERFILES.filter(p => p.activo && !p.local && p.tipo !== "empresa" && p.tipo !== "negocio" && !vistos.has(p.id) && vistos.add(p.id)); }, []);
   const cargar = useCallback(async () => {
     setCargando(true); setError("");
-    const out = []; let fallos = 0;
-    await Promise.all(perfiles.map(async (p, i) => {
+    const out = []; let fallos = 0, falloMdm = "";
+    const negociosMdm = [];
+    const hoy = M.hoyISO();
+    const mdm = N.leerMdm(M.sumarDias(hoy, -120), M.sumarDias(hoy, 240)).then(d => {
+      const ns = (d.negocios || []).filter(n => !n.canal);
+      ns.forEach(n => negociosMdm.push({ id: n.id, nombre: n.nombre, color: n.color || "#22C55E", mdm: true }));
+      for (const v of d.videos || []) {
+        const n = ns.find(x => x.id === v.negocio); if (!n || !v.fecha) continue;
+        out.push({ id: "mdm:" + v.id, perfil: n.id, nombre: n.nombre, color: n.color || "#22C55E", fecha: String(v.fecha).slice(0, 10), hora: v.hora || "",
+          titulo: v.titulo || "(sin título)", estado: v.fase || "idea", tipo: v.tipo || "video", vid: v.id, mdm: true });
+      }
+    }).catch(e => { falloMdm = e.message || String(e); });
+    await Promise.all([mdm, ...perfiles.map(async (p, i) => {
       try {
         const d = await N.leerPerfil(p.id);
         for (const v of (d && d.videos) || []) {
@@ -266,11 +279,14 @@ function useCalendarioTodo() {
             vid: v.id, yt: v.youtubeStatus || "" });
         }
       } catch (e) { fallos++; }
-    }));
+    })]);
     out.sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
-    const r = { at: Date.now(), lista: out, perfiles: perfiles.map((p, i) => ({ id: p.id, nombre: p.nombre, color: COLORES_PERFIL[i % COLORES_PERFIL.length] })) };
+    const r = { at: Date.now(), lista: out, perfiles: [...perfiles.map((p, i) => ({ id: p.id, nombre: p.nombre, color: COLORES_PERFIL[i % COLORES_PERFIL.length] })), ...negociosMdm] };
     setEventos(r); try { localStorage.setItem(K_CAL, JSON.stringify(r)); } catch (e) {}
-    if (fallos) setError(fallos === perfiles.length ? "No se pudieron leer los calendarios (¿sin conexión?)" : "No se pudo leer el calendario de " + fallos + (fallos === 1 ? " perfil" : " perfiles"));
+    const avisos = [];
+    if (fallos) avisos.push(fallos === perfiles.length ? "No se pudieron leer los calendarios (¿sin conexión?)" : "No se pudo leer el calendario de " + fallos + (fallos === 1 ? " perfil" : " perfiles"));
+    if (falloMdm) avisos.push("MDM Studio: " + falloMdm);
+    if (avisos.length) setError(avisos.join(" · "));
     setCargando(false);
   }, [perfiles]);
   useEffect(() => { if (!eventos || Date.now() - eventos.at > 10 * 60000) cargar(); }, []); // eslint-disable-line
@@ -283,7 +299,7 @@ function useCalendarioTodo() {
   }), []);
   return { eventos: { ...ev, lista: unicos(ev.lista, e => e.id), perfiles: unicos(ev.perfiles, p => p.id) }, cargando, error, cargar, cambiarUno };
 }
-const ESTADOS = { idea: "Idea", guion: "Guion", grabado: "Grabado", grabando: "Grabando", editado: "Editado", editando: "Editando", programado: "Programado", publicado: "Publicado",
+const ESTADOS = { idea: "Idea", guion: "Guion listo", montado: "Montado", revisado: "Revisado", subido: "Subido", grabado: "Grabado", grabando: "Grabando", editado: "Editado", editando: "Editando", programado: "Programado", publicado: "Publicado",
   grabacion: "Grabado", edicion: "Editado" };
 function FilaEvento({ e, onTocar }) {
   return <div onClick={onTocar} role="button" style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderBottom: "1px solid var(--border)", cursor: onTocar ? "pointer" : "default" }}>
@@ -299,10 +315,44 @@ function FilaEvento({ e, onTocar }) {
 
 /* (15-12) Él: «desde el perfil personal de Random Studio no puedo gestionar nada… quiero que esté todo sincronizado».
  * Tocar un vídeo del calendario lo abre aquí: título, día, hora y estado. Se guarda en SU perfil (solo ese vídeo). */
+// (15-12) las fases de MDM Studio (las mismas que src/mdm/contenido.jsx › FASES)
+const FASES_MDM = [["idea", "Idea"], ["guion", "Guion listo"], ["grabado", "Grabado"], ["montado", "Montado"], ["revisado", "Revisado"], ["subido", "Subido"], ["publicado", "Publicado"]];
 function EditarEvento({ e, onCerrar, onGuardado, toast }) {
   const [x, setX] = useState({ titulo: e.titulo === "(sin título)" ? "" : e.titulo, fecha: e.fecha, hora: e.hora, estado: e.estado || "idea" });
   const [guardando, setGuardando] = useState(false), [error, setError] = useState("");
   const enYouTube = e.yt === "scheduled" || e.yt === "published";
+  const guardarMdm = async () => {
+    const campos = {};
+    if (x.titulo.trim() && x.titulo.trim() !== e.titulo) campos.titulo = x.titulo.trim();
+    if (x.fecha !== e.fecha) campos.fecha = x.fecha;
+    if (x.hora !== e.hora) campos.hora = x.hora || null;
+    if (x.estado !== e.estado) campos.fase = x.estado;
+    if (!Object.keys(campos).length) return onCerrar();
+    setGuardando(true); setError("");
+    try {
+      await N.cambiarMdm(e.vid, e.perfil, campos);
+      onGuardado({ ...(campos.titulo ? { titulo: campos.titulo } : {}), ...(campos.fecha ? { fecha: campos.fecha } : {}), ...("hora" in campos ? { hora: campos.hora || "" } : {}), ...(campos.fase ? { estado: campos.fase } : {}) });
+      toast("Guardado en MDM Studio › " + e.nombre); onCerrar();
+    } catch (err) { setError(err.message); setGuardando(false); }
+  };
+  const abrirMdm = () => { if (window.studioFS && window.studioFS.abrirMdm) window.studioFS.abrirMdm(); else window.open("mdm.html", "_blank"); };
+  if (e.mdm) return <Ventana titulo={e.nombre + " · MDM Studio"} onCerrar={onCerrar}>
+    <Campo etiqueta="Título"><Entrada value={x.titulo} onChange={ev => setX({ ...x, titulo: ev.target.value })} placeholder="(sin título)" /></Campo>
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <Campo etiqueta="Día"><Entrada type="date" value={x.fecha} onChange={ev => setX({ ...x, fecha: ev.target.value })} /></Campo>
+      <Campo etiqueta="Hora"><Entrada type="time" value={x.hora} onChange={ev => setX({ ...x, hora: ev.target.value })} /></Campo>
+    </div>
+    <Campo etiqueta="Fase"><Selector value={x.estado} onChange={ev => setX({ ...x, estado: ev.target.value })}>
+      {FASES_MDM.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+    </Selector></Campo>
+    {error && <span style={{ color: ROJO, fontSize: 13 }}>{error}</span>}
+    <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+      <Boton tipo="nada" onClick={abrirMdm}>Abrir MDM Studio</Boton>
+      <span style={{ flex: 1 }} />
+      <Boton tipo="nada" onClick={onCerrar}>Cancelar</Boton>
+      <BotonOro onClick={guardarMdm} disabled={guardando}>{guardando ? "Guardando…" : "Guardar"}</BotonOro>
+    </div>
+  </Ventana>;
   const guardar = async () => {
     const campos = {};
     if (x.titulo.trim() && x.titulo.trim() !== e.titulo) campos.title = x.titulo.trim();
@@ -375,7 +425,7 @@ function Calendario({ toast }) {
     </Caja>
     <Caja>
       <b style={{ fontSize: 15 }}>{M.tituloRango("dia", dia)}</b>
-      {(porDia[dia] || []).length ? (porDia[dia] || []).map(e => <FilaEvento key={e.id} e={e} onTocar={() => setEditando({ ...e, vid: e.vid || e.id.slice(e.perfil.length + 1) })} />)
+      {(porDia[dia] || []).length ? (porDia[dia] || []).map(e => <FilaEvento key={e.id} e={e} onTocar={() => setEditando({ ...e, vid: e.vid || (e.mdm ? e.id.slice(4) : e.id.slice(e.perfil.length + 1)) })} />)
         : <span style={{ fontSize: 13.5, color: "var(--text-3)" }}>Nada en el calendario este día.</span>}
     </Caja>
     <span style={{ fontSize: 12, color: "var(--text-3)", textAlign: "center" }}>Los calendarios de todos tus perfiles juntos. Toca un vídeo para cambiarlo.</span>
