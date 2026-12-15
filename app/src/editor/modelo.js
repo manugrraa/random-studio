@@ -353,7 +353,8 @@ export function normalizar(p, limpiarSubs = true) {
     }
     const carriles = [];
     [...clips].sort((a,b)=>a.en-b.en).forEach(c=>{
-      let l = carriles.find(l=>l.every(x=>c.en >= fin(x) - 1e-6 || fin(c) <= x.en + 1e-6));
+      const tol = 0.5 / (p.fps || 30);           // (15-12: un solape de milésimas no es un solape)
+      let l = carriles.find(l=>l.every(x=>c.en >= fin(x) - tol || fin(c) <= x.en + tol));
       if(!l){ l = []; carriles.push(l); }
       l.push(c);
     });
@@ -410,11 +411,50 @@ export function conectar(antes, despues) {
     if(e0 == null || Math.abs(e0 - c.en) > 1e-6) return c;
     const d = deltas.find(([a, b])=>e0 >= a - 1e-6 && e0 < b - 1e-6);
     if(!d) return c;
-    cambio = true; return {...c, en: Math.max(0, +(c.en + d[2]).toFixed(4))};
+    cambio = true; return {...c, en: Math.max(0, qf(c.en + d[2]))};          // (15-12: en un fotograma exacto)
   })})};
   if(!cambio) return despues;
   // (si al correrse algo cae encima de otro de su pista, pasa a otra pista: nunca dos a la vez)
-  return r.pistas.some(pi=>pi.id!=="v1" && pi.tipo!=="subtitulos" && pi.clips.some(c=>solapa(pi, c.en, largo(c), c.id))) ? normalizar(r, false) : r;
+  return recolocar(r, antes);
+}
+
+/* 15-12 (él: «algunos clips del V2 se han ido para arriba y han creado un V3, pero si lo bajo caben perfectos; yo no he hecho
+   eso, se ha hecho solo»). Dos fallos: (1) los clips conectados se corrían una cantidad que no caía en un fotograma y se
+   pisaban MILÉSIMAS con el de al lado; (2) al pisarse, `normalizar` creaba una pista nueva. Ahora un solape de menos de
+   medio fotograma no cuenta, se mueve a otra pista SOLO el que se ha corrido (no el que estaba quieto), primero a una pista
+   que ya existe y tenga sitio (la más cercana), y solo si no cabe en ninguna se crea una. */
+export function recolocar(p, antes) {
+  const tol = 0.5 / (p.fps || 30);
+  const pisa = (a, b) => a.en < fin(b) - tol && fin(a) > b.en + tol;
+  const enAntes = new Map((antes ? antes.pistas : []).flatMap(pi=>pi.clips.map(c=>[c.id, pi.id + "|" + c.en])));
+  const movido = (c, pi) => enAntes.get(c.id) !== pi.id + "|" + c.en;
+  let pistas = p.pistas.map(pi=>({...pi, clips: [...pi.clips]}));
+  const fuera = [];                                    // [clip, pista de donde sale]
+  for(const pi of pistas){
+    if(pi.id === "v1" || pi.tipo === "subtitulos" || pi.bloqueada) continue;
+    const quedan = [];
+    for(const c of [...pi.clips].sort((a, b)=>a.en - b.en)){
+      const choca = quedan.find(x=>pisa(c, x));
+      if(!choca){ quedan.push(c); continue; }
+      // sale el que se ha movido; si se han movido los dos (o ninguno), el que va detrás
+      if(movido(choca, pi) && !movido(c, pi)){ quedan.splice(quedan.indexOf(choca), 1, c); fuera.push([choca, pi]); }
+      else fuera.push([c, pi]);
+    }
+    if(quedan.length !== pi.clips.length) pi.clips = quedan;
+  }
+  if(!fuera.length) return p;
+  for(const [c, pi0] of fuera){
+    const i0 = pistas.findIndex(x=>x.id === pi0.id);
+    const candidatas = pistas.map((x, i)=>[x, i]).filter(([x])=>x.tipo === pi0.tipo && x.id !== pi0.id && x.id !== "v1" && !x.bloqueada)
+      .sort((a, b)=>Math.abs(a[1] - i0) - Math.abs(b[1] - i0) || a[1] - b[1]);
+    const sitio = candidatas.find(([x])=>!x.clips.some(y=>pisa(c, y)));
+    if(sitio){ sitio[0].clips = [...sitio[0].clips, c]; continue; }
+    // (no cabe en ninguna: una pista nueva junto a la suya; encima en vídeo y texto, debajo en audio)
+    const n = {...pi0, id: pi0.id + "_" + uid().slice(0, 4), nombre: (pi0.nombre || "") + " +", clips: [c], bloqueada: false};
+    const j = pistas.findIndex(x=>x.id === pi0.id);
+    pistas = pi0.tipo === "audio" ? [...pistas.slice(0, j + 1), n, ...pistas.slice(j + 1)] : [...pistas.slice(0, j), n, ...pistas.slice(j)];
+  }
+  return {...p, pistas};
 }
 
 /* QUITAR TRAMOS de la línea de tiempo (editar por texto, muletillas — Descript): cada [a, b] sale de la principal
@@ -442,7 +482,7 @@ export function quitarTramos(p, rangos) {
       return {...pi, clips: pi.clips.map(c=>c.en >= b - 0.01 ? {...c, en: +(c.en - L).toFixed(4)} : c.en > a ? {...c, en: a} : c)};
     })};
   }
-  return normalizar(p, false);          // (lo que queda pisándose en una pista pasa a otra)
+  return recolocar(p, null);          // (lo que queda pisándose: a otra pista con sitio; 15-12)
 }
 // las palabras de los subtítulos, en tiempo de la línea: [{ a, b, w, id }]
 export const palabrasLinea = p => p.pistas.filter(pi=>pi.tipo==="subtitulos" && !pi.muda).flatMap(pi=>pi.clips.flatMap(c=>(c.palabras || []).map((w, k)=>({ a: c.en + w[0], b: c.en + w[1], w: w[2], id: c.id + ":" + k }))))

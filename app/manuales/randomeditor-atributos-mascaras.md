@@ -93,6 +93,14 @@ nitidez, vineta, grano (0-100), voltear_h, voltear_v}` (solo lo que no es de ser
   justo encima de la principal, entre capas).
 - Prueba: `prueba_fx.mjs` (scratchpad 15-12) y exportación de 2 s con los cinco efectos y una máscara en un clip volteado.
 
+## Clips que se iban solos a otra pista (Editor 1.2.1 / Studio 4.133.1, 15-12)
+Él: «algunos clips del V2 se han ido para arriba y han creado un V3, pero si los bajo caben perfectos; se ha hecho solo».
+Causa: `modelo.conectar` (clips conectados) corría lo de encima una cantidad que no caía en un fotograma, se pisaba milésimas
+con el vecino y `normalizar` creaba una pista nueva. Ahora: el corrimiento va al fotograma (`qf`), un solape de menos de medio
+fotograma no cuenta (también en `normalizar` al abrir) y `recolocar(p, antes)` saca solo al que se ha corrido y lo pone en
+la pista del mismo tipo más cercana que tenga sitio; solo si no cabe en ninguna crea una. `quitarTramos` (editar por texto)
+usa lo mismo. Prueba de modelo: `t_recolocar.mjs` (scratchpad 15-12).
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,
