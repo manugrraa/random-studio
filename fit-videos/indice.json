@@ -8,6 +8,10 @@
 "lado",
 "frente"
 ],
+"aduccion_hombre": [
+"lado",
+"frente"
+],
 "aperturas_maq__neutro_hombre": [
 "lado",
 "frente"
@@ -23,6 +27,14 @@
 "curl_bayesiano_hombre": [
 "lado",
 "frente"
+],
+"curl_femoral_sentado_hombre": [
+"lado",
+"frente"
+],
+"curl_femoral_tumbado_hombre": [
+"lado",
+"detras"
 ],
 "curl_inclinado_hombre": [
 "lado",
@@ -90,6 +102,10 @@
 "frente",
 "detras"
 ],
+"ext_cuadriceps_hombre": [
+"lado",
+"frente"
+],
 "ext_triceps_cabeza__barra_hombre": [
 "lado",
 "frente"
@@ -131,6 +147,10 @@
 "frente"
 ],
 "hack_hombre": [
+"lado",
+"frente"
+],
+"hip_thrust_maq_hombre": [
 "lado",
 "frente"
 ],
