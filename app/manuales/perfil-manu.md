@@ -56,7 +56,14 @@ RandomVerso y Fantasy Studio, fuera del repo (el repo es PÚBLICO):
 ## Pantallas (`src/manu/ManuApp.jsx`)
 - **Hoy**: cifras de semana/mes/año, el calendario de hoy de todos los perfiles y lo próximo, lo hecho hoy.
 - **Calendario**: mes con puntos de color por perfil (filtro por perfil) y el día elegido con hora. Lee cada perfil
-  con `?manu=1` (`N.leerPerfil`), con caché en `rm_cal` 10 min. Se cambia desde cada perfil, aquí solo se mira.
+  con `?manu=1` (`N.leerPerfil`), con caché en `rm_cal` 10 min. **(4.119.0) Se gestiona aquí**: tocar un vídeo abre
+  `EditarEvento` (título, día, hora, estado). `N.cambiarVideo` → POST `/api/datos { code, manuCambio:{id,…} }`: el servidor
+  (`cambioDesdeManu`, solo equipos con el permiso Manu) lee la copia del perfil, toca SOLO ese vídeo con `updatedAt` nuevo
+  y la guarda; el equipo que la tenga abierta se queda el cambio al juntar por id. Si ya está programado o publicado en
+  YouTube, el día y la hora no se tocan aquí (se cambian desde su perfil para que YouTube cambie también).
+  Perfiles repetidos en `PERFILES` (Carental y Telepizza salían dos veces y al pulsar uno se pulsaban los dos): uno por id.
+  Lo de MDM Studio (publicaciones de los negocios) entrará con `studio_calendario` / `studio_video_cambiar` (pedido a la
+  sesión de MDM Studio el 15-12).
 - **Agenda**: Día / Semana / Mes / Año; cifras (cosas hechas, días con algo, versiones), barras por área (tocar = filtrar),
   agrupado por área › negocio; «+ Apuntar» y tocar un punto para editarlo o quitarlo. En Año, barras por mes y sus dos frases.
 - **Checklists**: todas las de `MAIN-checklists`; marcar lee-junta-guarda.
@@ -71,6 +78,12 @@ equipo, se sube al servidor (`/api/acceso` acción `foto` → columna `perfiles.
 - `http://localhost:5198/?diseno=1&manu=1` con la nube falsa (`src/manu/nube_falsa.js`, solo en desarrollo): crea un PIN
   y mete un lote de prueba cifrado en el buzón. Probar a 393×852.
 
+## Barra de arriba
+(4.119.0) Él: «la barra de Manu, todo guardado y cifrado, que se quede arriba pegada». Con `sticky` se iba en el iPhone
+(el `overflow-x` del body): va `position: fixed` y un hueco (`altoCab`, medido con ResizeObserver) le hace sitio.
+
 ## Historial
 - 4.90.0 (10-12-2026): nace el perfil Manu, la agenda con su historia y la foto predeterminada por perfil.
 - 4.100.0 (11-12-2026): el perfil Manu pasa a ser un permiso por equipo («Manu · personal»), para abrirlo en el móvil.
+- 4.119.0 (15-12-2026): barra fija, el calendario se gestiona desde aquí (vídeos de los canales), sin perfiles repetidos y
+  sin salirse de la pantalla en el móvil.

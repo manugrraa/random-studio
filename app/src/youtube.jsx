@@ -711,9 +711,12 @@ export function ScheduledView({ videos, trashYtIds, onOpen, onUpdateVideo, onAdd
           if(st && st.exists===false){ onUpdateVideo(v.id, { youtubeId:null, youtubeStatus:null, youtubeUrl:null }); cleared++; }
           else if(st && st.exists){
             // youtubeStatus interno: published (público) | scheduled (programado) | uploaded (subido/privado)
-            const ns = st.privacyStatus==="public" ? "published" : (st.publishAt ? "scheduled" : "uploaded");
+            // (15-12) Él: «los vídeos que yo tenga en oculto no es que estén en fase de edición, sino que están publicados,
+            // pero están ocultos… tienen que salir como publicados». Oculto (unlisted) cuenta como publicado.
+            const publicado = st.privacyStatus==="public" || st.privacyStatus==="unlisted";
+            const ns = publicado ? "published" : (st.publishAt ? "scheduled" : "uploaded");
             // status del tablero: se mueve automáticamente a Publicado o Programado
-            const boardStatus = st.privacyStatus==="public" ? "publicado" : (st.publishAt ? "programado" : null);
+            const boardStatus = publicado ? "publicado" : (st.publishAt ? "programado" : null);
             const patch = {};
             if(ns!==v.youtubeStatus) patch.youtubeStatus = ns;
             if(boardStatus && boardStatus!==v.status) patch.status = boardStatus;
@@ -778,7 +781,7 @@ export function ScheduledView({ videos, trashYtIds, onOpen, onUpdateVideo, onAdd
           const p = n=>String(n).padStart(2,"0");
           const date = `${when.getFullYear()}-${p(when.getMonth()+1)}-${p(when.getDate())}`;
           const time = `${p(when.getHours())}:${p(when.getMinutes())}`;
-          const esPublico = u.privacyStatus==="public";
+          const esPublico = u.privacyStatus==="public" || u.privacyStatus==="unlisted";   // (15-12) oculto = publicado
           const tipo = u.live ? "directo" : ((u.durationSec>0 && u.durationSec<=183) ? "short" : "video");
           const base = makeVideo({ title:u.title, date, time }, formats);
           return {
@@ -838,7 +841,7 @@ export function ScheduledView({ videos, trashYtIds, onOpen, onUpdateVideo, onAdd
     if(st && st.privacyStatus==="public") return { label:"Publicado", color:"var(--green)" };
     if(v.youtubeStatus==="scheduled" || (st&&st.publishAt)) return { label:"Programado", color:"var(--gold)" };
     if(st && st.privacyStatus==="private") return { label:"Privado", color:"var(--text-2)" };
-    if(st && st.privacyStatus==="unlisted") return { label:"No listado", color:"var(--blue)" };
+    if(st && st.privacyStatus==="unlisted") return { label:"Oculto", color:"var(--green)" };
     return { label:"Subido", color:"var(--text-2)" };
   };
 

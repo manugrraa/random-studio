@@ -987,14 +987,18 @@ export function App() {
           toast("💬 Comentario publicado en «"+(v.title||"el vídeo")+"»");
         } catch(e){ /* reintento en el próximo ciclo */ }
       }
-      if(scheduled.length===0) return;
+      // (15-12) los subidos que en YouTube están ocultos o públicos pasan a Publicado sin avisar (los de Dani Rep, los visualizers…)
+      const subidos = (s.videos||[]).filter(v=>v.youtubeId && v.youtubeStatus==="uploaded" && v.status!=="publicado").slice(0, 40);
+      if(scheduled.length===0 && subidos.length===0) return;
       try {
-        const map = await ytCheckVideos(scheduled.map(v=>v.youtubeId));
+        const map = await ytCheckVideos([...scheduled, ...subidos].map(v=>v.youtubeId));
+        const ids = new Set(subidos.filter(v=>{ const st = map[v.youtubeId]; return st && st.exists && (st.privacyStatus==="public" || st.privacyStatus==="unlisted"); }).map(v=>v.id));
+        if(ids.size) setVideos(vs=>vs.map(x=>ids.has(x.id)?{...x, youtubeStatus:"published", status:"publicado", updatedAt:Date.now()}:x));
         const nowPublished = [];
         scheduled.forEach(v=>{
           const st = map[v.youtubeId];
           if(!st || !st.exists) return;
-          if(st.privacyStatus==="public"){
+          if(st.privacyStatus==="public" || st.privacyStatus==="unlisted"){   // (15-12) oculto = publicado
             nowPublished.push(v);
             setVideos(vs=>vs.map(x=>x.id===v.id?{...x, youtubeStatus:"published", status:"publicado", updatedAt:Date.now()}:x));
           } else if(st.publishAt){

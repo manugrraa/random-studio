@@ -8,6 +8,7 @@ import React from "react";
 import { abrirCaja, abrirConFaceId, activarFaceId, cambiarPin, crearCaja, descifrarDatos, hayFaceId, puedeFaceId, quitarFaceId } from "../cash/cripto";
 import { Boton, Campo, Entrada, Selector, Ventana, estiloInput } from "../cash/ui";
 import { PERFILES, fotoPerfil } from "../perfiles";
+import { STATUSES } from "../base";
 import * as N from "./nube";
 import * as M from "./modelo";
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
@@ -39,6 +40,12 @@ export function ManuApp({ onSalir }) {
   const [vista, setVista] = useState(() => { try { return localStorage.getItem("rm_vista") || "hoy"; } catch (e) { return "hoy"; } });
   const [foto, setFoto] = useState(() => { try { return localStorage.getItem("rs_perfil_foto_manu"); } catch (e) { return null; } });
   useEffect(() => { try { localStorage.setItem("rm_vista", vista); } catch (e) {} }, [vista]);
+  const refCab = useRef(null), [altoCab, setAltoCab] = useState(104);
+  useEffect(() => {
+    const el = refCab.current; if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setAltoCab(el.offsetHeight)); ro.observe(el); setAltoCab(el.offsetHeight);
+    return () => ro.disconnect();
+  }, [fase]);
   useEffect(() => { const t = document.title; document.title = "Manu · RandomStudio"; return () => { document.title = t; }; }, []);
   const toast = useCallback((t) => { setToastTxt(t); clearTimeout(toast._t); toast._t = setTimeout(() => setToastTxt(""), 3400); }, []);
 
@@ -136,7 +143,10 @@ export function ManuApp({ onSalir }) {
   const TABS = [["hoy", "Hoy"], ["calendario", "Calendario"], ["agenda", "Agenda"], ["checklists", "Checklists"], ["ajustes", "Ajustes"]];
   return (
     <div style={{ minHeight: "100dvh", background: "var(--bg)", color: "var(--text)" }}>
-      <header style={{ position: "sticky", top: 0, zIndex: 20, background: "rgba(10,10,10,.86)", backdropFilter: "blur(14px)", borderBottom: "1px solid var(--border)",
+      {/* (15-12) Él: «la barra de Manu, todo guardado y cifrado, que se quede arriba pegada». Con sticky se iba en el iPhone
+          (el overflow-x del body): ahora va fija y un hueco de su alto le hace sitio. */}
+      <div style={{ height: altoCab }} />
+      <header ref={refCab} style={{ position: "fixed", top: 0, left: 0, right: 0, zIndex: 50, background: "rgba(10,10,10,.86)", backdropFilter: "blur(14px)", borderBottom: "1px solid var(--border)",
         padding: "calc(10px + env(safe-area-inset-top, 0px)) 16px 0" }}>
         <div style={{ maxWidth: 980, margin: "0 auto", display: "flex", alignItems: "center", gap: 11 }}>
           <img src={foto || fotoBase()} alt="" style={{ width: 36, height: 36, borderRadius: 10, objectFit: "cover", flex: "none" }} />
@@ -154,7 +164,7 @@ export function ManuApp({ onSalir }) {
       </header>
       <main style={{ maxWidth: 980, margin: "0 auto", padding: "16px 14px calc(40px + env(safe-area-inset-bottom, 0px))", display: "flex", flexDirection: "column", gap: 14 }}>
         {vista === "hoy" && <Hoy est={est} irA={setVista} />}
-        {vista === "calendario" && <Calendario />}
+        {vista === "calendario" && <Calendario toast={toast} />}
         {vista === "agenda" && <Agenda est={est} cambiar={cambiar} />}
         {vista === "checklists" && <Checklists toast={toast} />}
         {vista === "ajustes" && <Ajustes cabecera={cabecera} clave={clave} guardarYa={guardarYa} toast={toast} setFoto={setFoto} est={est} />}
@@ -240,7 +250,9 @@ const K_CAL = "rm_cal";
 function useCalendarioTodo() {
   const [eventos, setEventos] = useState(() => { try { return JSON.parse(localStorage.getItem(K_CAL) || "null") || null; } catch (e) { return null; } });
   const [cargando, setCargando] = useState(false), [error, setError] = useState("");
-  const perfiles = useMemo(() => PERFILES.filter(p => p.activo && !p.local && p.tipo !== "empresa"), []);
+  // (15-12) Él: «si pulso en uno, se pulsan los 2». Carental y Telepizza venían dos veces en PERFILES (el del servidor y
+  // su copia dentro de la empresa) con el mismo id: uno por id.
+  const perfiles = useMemo(() => { const vistos = new Set(); return PERFILES.filter(p => p.activo && !p.local && p.tipo !== "empresa" && !vistos.has(p.id) && vistos.add(p.id)); }, []);
   const cargar = useCallback(async () => {
     setCargando(true); setError("");
     const out = []; let fallos = 0;
@@ -250,7 +262,8 @@ function useCalendarioTodo() {
         for (const v of (d && d.videos) || []) {
           if (!v || !v.date || v.deleted) continue;
           out.push({ id: p.id + ":" + v.id, perfil: p.id, nombre: p.nombre, color: COLORES_PERFIL[i % COLORES_PERFIL.length], fecha: String(v.date).slice(0, 10),
-            hora: v.time || "", titulo: v.title || "(sin título)", estado: v.status || "", formato: v.format || "", tipo: v.type || "" });
+            hora: v.time || "", titulo: v.title || "(sin título)", estado: v.status || "", formato: v.format || "", tipo: v.type || "",
+            vid: v.id, yt: v.youtubeStatus || "" });
         }
       } catch (e) { fallos++; }
     }));
@@ -261,21 +274,70 @@ function useCalendarioTodo() {
     setCargando(false);
   }, [perfiles]);
   useEffect(() => { if (!eventos || Date.now() - eventos.at > 10 * 60000) cargar(); }, []); // eslint-disable-line
-  return { eventos: eventos || { lista: [], perfiles: [] }, cargando, error, cargar };
+  const ev = eventos || { lista: [], perfiles: [] };
+  const unicos = (xs, k) => { const v = new Set(); return xs.filter(x => !v.has(k(x)) && v.add(k(x))); };
+  const cambiarUno = useCallback((id, campos) => setEventos(r => {
+    if (!r) return r;
+    const lista = r.lista.map(e => e.id === id ? { ...e, ...campos } : e).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+    const n = { ...r, lista }; try { localStorage.setItem(K_CAL, JSON.stringify(n)); } catch (e) {} return n;
+  }), []);
+  return { eventos: { ...ev, lista: unicos(ev.lista, e => e.id), perfiles: unicos(ev.perfiles, p => p.id) }, cargando, error, cargar, cambiarUno };
 }
-const ESTADOS = { idea: "Idea", guion: "Guion", grabado: "Grabado", grabando: "Grabando", editado: "Editado", editando: "Editando", programado: "Programado", publicado: "Publicado" };
-function FilaEvento({ e }) {
-  return <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderBottom: "1px solid var(--border)" }}>
+const ESTADOS = { idea: "Idea", guion: "Guion", grabado: "Grabado", grabando: "Grabando", editado: "Editado", editando: "Editando", programado: "Programado", publicado: "Publicado",
+  grabacion: "Grabado", edicion: "Editado" };
+function FilaEvento({ e, onTocar }) {
+  return <div onClick={onTocar} role="button" style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderBottom: "1px solid var(--border)", cursor: onTocar ? "pointer" : "default" }}>
     <span style={{ width: 44, fontSize: 13, fontWeight: 700, color: "var(--text-2)", flex: "none", fontVariantNumeric: "tabular-nums" }}>{e.hora || "—"}</span>
     <Punto c={e.color} s={9} />
     <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{e.titulo}</div>
       <div style={{ fontSize: 12, color: "var(--text-3)" }}>{e.nombre}{e.estado ? " · " + (ESTADOS[e.estado] || e.estado) : ""}</div>
     </div>
+    {onTocar && <span style={{ color: "var(--text-3)", fontSize: 18, flex: "none" }}>›</span>}
   </div>;
 }
-function Calendario() {
-  const { eventos, cargando, error, cargar } = useCalendarioTodo();
+
+/* (15-12) Él: «desde el perfil personal de Random Studio no puedo gestionar nada… quiero que esté todo sincronizado».
+ * Tocar un vídeo del calendario lo abre aquí: título, día, hora y estado. Se guarda en SU perfil (solo ese vídeo). */
+function EditarEvento({ e, onCerrar, onGuardado, toast }) {
+  const [x, setX] = useState({ titulo: e.titulo === "(sin título)" ? "" : e.titulo, fecha: e.fecha, hora: e.hora, estado: e.estado || "idea" });
+  const [guardando, setGuardando] = useState(false), [error, setError] = useState("");
+  const enYouTube = e.yt === "scheduled" || e.yt === "published";
+  const guardar = async () => {
+    const campos = {};
+    if (x.titulo.trim() && x.titulo.trim() !== e.titulo) campos.title = x.titulo.trim();
+    if (!enYouTube && x.fecha !== e.fecha) campos.date = x.fecha;
+    if (!enYouTube && x.hora !== e.hora) campos.time = x.hora;
+    if (x.estado !== e.estado) campos.status = x.estado;
+    if (!Object.keys(campos).length) return onCerrar();
+    setGuardando(true); setError("");
+    try {
+      await N.cambiarVideo(e.perfil, e.vid, campos);
+      onGuardado({ ...(campos.title ? { titulo: campos.title } : {}), ...(campos.date ? { fecha: campos.date } : {}), ...(campos.time !== undefined ? { hora: campos.time } : {}), ...(campos.status ? { estado: campos.status } : {}) });
+      toast("Guardado en " + e.nombre); onCerrar();
+    } catch (err) { setError(err.message); setGuardando(false); }
+  };
+  return <Ventana titulo={e.nombre} onCerrar={onCerrar}>
+    <Campo etiqueta="Título"><Entrada value={x.titulo} onChange={ev => setX({ ...x, titulo: ev.target.value })} placeholder="(sin título)" /></Campo>
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <Campo etiqueta="Día"><Entrada type="date" value={x.fecha} disabled={enYouTube} onChange={ev => setX({ ...x, fecha: ev.target.value })} /></Campo>
+      <Campo etiqueta="Hora"><Entrada type="time" value={x.hora} disabled={enYouTube} onChange={ev => setX({ ...x, hora: ev.target.value })} /></Campo>
+    </div>
+    {enYouTube && <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Ya está {e.yt === "published" ? "publicado" : "programado"} en YouTube: el día y la hora se cambian desde su perfil, para que YouTube cambie también.</span>}
+    <Campo etiqueta="Estado"><Selector value={x.estado} onChange={ev => setX({ ...x, estado: ev.target.value })}>
+      {Object.entries(STATUSES).map(([k, s]) => <option key={k} value={k}>{s.label === "Editados" ? "Editado" : s.label}</option>)}
+      {!STATUSES[x.estado] && <option value={x.estado}>{ESTADOS[x.estado] || x.estado}</option>}
+    </Selector></Campo>
+    {error && <span style={{ color: ROJO, fontSize: 13 }}>{error}</span>}
+    <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+      <Boton tipo="nada" onClick={onCerrar}>Cancelar</Boton>
+      <BotonOro onClick={guardar} disabled={guardando}>{guardando ? "Guardando…" : "Guardar"}</BotonOro>
+    </div>
+  </Ventana>;
+}
+function Calendario({ toast }) {
+  const { eventos, cargando, error, cargar, cambiarUno } = useCalendarioTodo();
+  const [editando, setEditando] = useState(null);
   const [mes, setMes] = useState(() => M.hoyISO().slice(0, 7) + "-01");
   const [dia, setDia] = useState(M.hoyISO());
   const [ocultos, setOcultos] = useState({});
@@ -286,12 +348,12 @@ function Calendario() {
   const hoy = M.hoyISO();
   return <>
     <Caja>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
         <Boton peque onClick={() => setMes(M.moverRango("mes", mes, -1))}>‹</Boton>
-        <b style={{ flex: 1, textAlign: "center", fontSize: 16 }}>{M.tituloRango("mes", mes)}</b>
+        <b style={{ flex: 1, minWidth: 0, textAlign: "center", fontSize: 15.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{M.tituloRango("mes", mes)}</b>
         <Boton peque onClick={() => setMes(M.moverRango("mes", mes, 1))}>›</Boton>
         <Boton peque onClick={() => { setMes(hoy.slice(0, 7) + "-01"); setDia(hoy); }}>Hoy</Boton>
-        <Boton peque onClick={cargar} disabled={cargando}>{cargando ? "…" : "Actualizar"}</Boton>
+        <Boton peque onClick={cargar} disabled={cargando} title="Actualizar">{cargando ? "…" : "↻"}</Boton>
       </div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         {eventos.perfiles.map(p => <button key={p.id} onClick={() => setOcultos(o => ({ ...o, [p.id]: !o[p.id] }))}
@@ -299,7 +361,7 @@ function Calendario() {
           <Punto c={p.color} />{p.nombre}</button>)}
       </div>
       {error && <span style={{ fontSize: 12.5, color: "#F59E0B" }}>{error}</span>}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 3 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 3 }}>
         {["L", "M", "X", "J", "V", "S", "D"].map(x => <div key={x} style={{ textAlign: "center", fontSize: 11.5, color: "var(--text-3)", fontWeight: 700 }}>{x}</div>)}
         {celdas.map(c => {
           const es = porDia[c] || [], fuera = M.deISO(c).getMonth() !== d0.getMonth();
@@ -313,10 +375,11 @@ function Calendario() {
     </Caja>
     <Caja>
       <b style={{ fontSize: 15 }}>{M.tituloRango("dia", dia)}</b>
-      {(porDia[dia] || []).length ? (porDia[dia] || []).map(e => <FilaEvento key={e.id} e={e} />)
+      {(porDia[dia] || []).length ? (porDia[dia] || []).map(e => <FilaEvento key={e.id} e={e} onTocar={() => setEditando({ ...e, vid: e.vid || e.id.slice(e.perfil.length + 1) })} />)
         : <span style={{ fontSize: 13.5, color: "var(--text-3)" }}>Nada en el calendario este día.</span>}
     </Caja>
-    <span style={{ fontSize: 12, color: "var(--text-3)", textAlign: "center" }}>Los calendarios de todos tus perfiles juntos. Se cambian desde cada perfil.</span>
+    <span style={{ fontSize: 12, color: "var(--text-3)", textAlign: "center" }}>Los calendarios de todos tus perfiles juntos. Toca un vídeo para cambiarlo.</span>
+    {editando && <EditarEvento e={editando} toast={toast} onCerrar={() => setEditando(null)} onGuardado={(c) => cambiarUno(editando.id, c)} />}
   </>;
 }
 

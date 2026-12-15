@@ -13,6 +13,7 @@ const { useState, useEffect, useCallback, useRef } = React;
 export const APARTADOS = {
   historias: "RandomHistorias", cash: "RandomCash", fit: "RandomFit", studio: "RandomStudio", editor: "RandomEditor",
   clon: "RandomClon", verso: "RandomVerso", carental: "Carental",
+  food: "RandomFood", rderandom: "RDeRandom", mdm: "MDM Studio",   // (15-12) él: «en vez de food, debe poner RandomFood»
 };
 const codigo = () => String(getSyncCode() || "").slice(0, 36) + "-checklists";
 const norm = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9ñ]+/g, " ").trim();
@@ -23,6 +24,7 @@ const vacio = () => ({ listas: Object.fromEntries(Object.entries(APARTADOS).map(
 function juntar(a, b) {
   const out = vacio();
   for (const x of [a, b]) if (x && x.listas) for (const [k, l] of Object.entries(x.listas)) out.listas[k] = { ...(out.listas[k] || {}), ...l };
+  for (const k of Object.keys(out.listas)) if (APARTADOS[k]) out.listas[k].nombre = APARTADOS[k];   // el nombre bueno manda sobre el que se guardó
   const porId = new Map();
   for (const x of [a, b]) for (const i of (x && x.items) || []) { const p = porId.get(i.id); if (!p || (Number(i.cambio) || 0) > (Number(p.cambio) || 0)) porId.set(i.id, i); }
   out.items = [...porId.values()];
