@@ -406,6 +406,14 @@ Se hacen en Blender 4.5, en `E:\A RdeRandom\RandomStudio\RandomFit\Animaciones` 
   - meterlos en la app: el maniquí según el sexo del usuario, las vistas que se pasan y el selector de agarre;
   - la elevación con tobillera (no hay modelo de tobillera).
 
+## Aviso de fin de descanso (15-12, 4.118.0)
+Él pidió la cuenta atrás en la isla dinámica o un aviso con +15 / −15 / Omitir. **Una web no puede hacer eso en el iPhone:** la isla dinámica (Live Activities) es solo para apps nativas, y los avisos de una web ni cuentan hacia atrás ni llevan botones en iOS. Se hizo lo que sí se puede:
+- Al marcar una serie, la app manda la hora del fin a `/api/fit` «descanso» (`src/fit/aviso_descanso.js`). +15 / −15 la mueven, Saltar, Terminar y Cancelar la anulan. El temporizador del cronómetro también avisa («Tiempo»).
+- En el servidor, `rderandom-backend/cloudflare/descanso_fit.mjs` es un Durable Object (uno por persona, binding `FIT_DESCANSO`) que pone una alarma a esa hora y manda el push. El aviso va **sin sonido** (`silencio` → `silent` en `sw.js`), con etiqueta `fit-descanso`, así que cada aviso sustituye al anterior. La suscripción viaja en cada llamada y no se guarda en ninguna tabla; usa las mismas claves VAPID que RandomFood.
+- El permiso se pide la primera vez que marca una serie: tiene que ser dentro del toque, por eso no hay nada que espere antes. En iPhone solo funciona con RandomFit en la pantalla de inicio y abierto desde ahí.
+- Al volver a la app, los avisos de descanso que se quedaron en pantalla se cierran.
+- Si algún día quiere la isla dinámica de verdad, hace falta una app nativa (Swift + ActivityKit, un Mac con Xcode y la cuenta de desarrollador de Apple).
+
 ## El entreno empieza como acabó el anterior (15-12, 4.117.0)
 Lo pidió él desde el gimnasio:
 - **La sugerencia del entrenador es solo una nota** (la línea con el icono del entrenador). La app ya no cambia los pesos ni las series por ella: quien quiera la sigue.
