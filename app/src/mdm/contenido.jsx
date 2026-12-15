@@ -682,7 +682,8 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
             {x.formato && <span>{x.formato}</span>}{x.a_camara && !/c[aá]mara/i.test(x.formato || "") && <span>{x.formato ? "· " : ""}a cámara</span>}
             {datos.negocios.map(n => { const k = us.filter(v => v.negocio === n.id).length; return k ? <span key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 4 }}>
               <span style={{ width: 7, height: 7, borderRadius: "50%", background: n.color || "#A1A1AA" }} />{n.nombre}{k > 1 ? " ×" + k : ""}</span> : null; })}
-            {!us.length && pest === "carrete" && <span style={{ color: VERDE }}>Sin usar</span>}
+            {x.studio_video && <span style={{ color: AMARILLO }}>En el calendario del Studio{x.studio_fecha ? " · " + fechaCorta(x.studio_fecha) : ""}</span>}
+            {!us.length && !x.studio_video && pest === "carrete" && <span style={{ color: VERDE }}>Sin usar</span>}
           </div>
           {pest === "revisar" && <div style={{ display: "flex", gap: 6, marginTop: 10 }} onClick={e => e.stopPropagation()}>
             <Boton peque tipo="amarillo" icono="check" onClick={async () => { try { const r = await api("idea_guardar", { id: x.id, estado: "aprobada" }); cont.ponIdea(r.idea); aviso("Al carrete"); } catch (e) { aviso(e.message); } }}>Aprobar</Boton>

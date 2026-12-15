@@ -11,7 +11,7 @@ Allí cualquiera del equipo las aprueba (van al carrete), las descarta o las cam
   python mandar_ideas.py --ver             lo que espera en el buzón y lo último enviado
 
 Cada idea:
-  nicho       id del nicho: "compraventa" (concesionarios, compraventas y talleres) o "restauracion"
+  nicho       id del nicho: "compraventa" (concesionarios, compraventas y talleres), "hosteleria" o "rivals" (RDeRandom)
   titulo      ≤ 80 caracteres (no entra si ya hay una idea con el mismo título)
   gancho      la primera frase del vídeo, literal
   guion       3-6 frases: qué se graba y qué se dice, en orden
@@ -26,7 +26,9 @@ import json, os, sys, time, random, string
 AQUI = os.path.dirname(os.path.abspath(__file__))
 ENTRADA = os.path.join(AQUI, "entrada")
 ENVIADAS = os.path.join(AQUI, "enviadas")
-NICHOS = {"compraventa", "restauracion"}
+# (15-12) los de mdm_nichos: «hosteleria» (antes se llamaba «restauracion», que vale igual) y «rivals» (RDeRandom, RIVALS de Roblox)
+NICHOS = {"compraventa", "hosteleria", "rivals"}
+ALIAS = {"restauracion": "hosteleria"}
 try: sys.stdout.reconfigure(encoding="utf-8"); sys.stderr.reconfigure(encoding="utf-8")
 except Exception: pass
 
@@ -37,6 +39,7 @@ def limpiar(i):
     if len(t) < 4: raise ValueError("idea sin título")
     if len(t) > 120: raise ValueError("título demasiado largo: " + t[:40] + "…")
     n = str(i.get("nicho") or "").strip()
+    n = ALIAS.get(n, n)
     if n and n not in NICHOS: raise ValueError("nicho desconocido «" + n + "» en «" + t + "» (vale: " + ", ".join(sorted(NICHOS)) + ")")
     et = i.get("etiquetas") or []
     if isinstance(et, str): et = [x.strip() for x in et.split(",")]
