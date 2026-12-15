@@ -4,11 +4,37 @@
 "lado",
 "frente"
 ],
+"dominada__neutro_hombre": [
+"lado",
+"frente",
+"tres_cuartos",
+"espalda"
+],
+"dominada__prono_hombre": [
+"lado",
+"frente",
+"tres_cuartos",
+"espalda"
+],
+"dominada__supino_hombre": [
+"lado",
+"frente",
+"tres_cuartos",
+"espalda"
+],
+"dominada_asistida__neutro_hombre": [
+"lado",
+"frente"
+],
 "dominada_asistida__prono_hombre": [
 "lado",
 "frente"
 ],
 "face_pull_hombre": [
+"lado",
+"detras"
+],
+"hiperextension_hombre": [
 "lado",
 "detras"
 ],
