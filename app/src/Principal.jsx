@@ -22,7 +22,7 @@ import { ChecklistsView } from "./checklists";
 import { EstadoHistoriasLateral } from "./cola";
 import { RandomChatView, useSesionChat } from "./randomchat";
 import { ConfigView, GlobalSearch } from "./ajustes";
-import { BarraLateral, PerfilMovil, ListaAgrupada } from "./navegacion";
+import { BarraLateral, PerfilMovil, ListaAgrupada, CabeceraPerfilMovil } from "./navegacion";
 import { abrirEnEditor } from "./random_editor";
 // (6-12, 4.48.0) en el móvil, el RandomEditor del móvil (revisar, cortar y exportar en el PC de casa)
 const EditorMovil = React.lazy(() => import("./editor_movil/EditorMovil").then(m => ({ default: m.EditorMovil })));
@@ -1247,9 +1247,10 @@ export function App() {
       <header className="app-header-wrap">
         <div className="app-header">
           <div className="app-titulo">
-            <button onClick={()=>setMenuOpen(true)} title="Abrir menú" className="menu-btn rs-icon-btn" style={{display:"none",border:"1px solid var(--border)",flexShrink:0}}>{Icons.menu}</button>
-            <span className="ico">{vistaActual.icon}</span>
-            <div style={{minWidth:0}}>
+            {/* (4.129.0) en el móvil, el perfil (como MDM Studio); en el PC, el apartado */}
+            <CabeceraPerfilMovil vista={vistaActual}/>
+            <span className="ico titulo-pc">{vistaActual.icon}</span>
+            <div className="titulo-pc" style={{minWidth:0}}>
               <h1>{vistaActual.label}</h1>
               {vistaActual.desc && <div className="sub">{vistaActual.desc}</div>}
             </div>
@@ -1268,6 +1269,8 @@ export function App() {
             </div>}
             {/* Buscador global: encuentra cualquier vídeo y abre su ventana */}
             <GlobalSearch videos={videos} formats={formats} onOpen={setEditing} secciones={tabs} onIr={setView}/>
+            {/* (4.129.0) el ☰ a la derecha (antes a la izquierda), solo en el móvil */}
+            <button onClick={()=>setMenuOpen(true)} title="Abrir menú" aria-label="Abrir menú" className="menu-btn rs-icon-btn" style={{display:"none",border:"1px solid var(--border)",flexShrink:0}}>{Icons.menu}</button>
           </div>
         </div>
       </header>
@@ -1535,6 +1538,8 @@ export function App() {
           /* En móvil: menú lateral (cajón) en vez de la barra lateral fija */
           .side-nav { display:none !important; }
           .menu-btn { display:flex !important; }
+          .titulo-pc { display:none !important; }
+          .cab-movil { display:flex !important; }
           .cal-month-grid > div { min-height: 62px !important; padding: 4px !important; }
           .tasks-grid { grid-template-columns: 1fr !important; }
           /* Estadísticas apiladas en móvil */

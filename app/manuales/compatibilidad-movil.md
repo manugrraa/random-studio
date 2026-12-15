@@ -94,3 +94,8 @@ En el iPhone, donde no cabe, el título quedaba bajo la hora, el logo tapaba el 
 Regla: en una pantalla que puede no caber, cabecera y pie van EN EL FLUJO y el bloque se centra con `margin: auto 0`
 (si no cabe, se hace scroll y nada se pisa). Y los efectos `:hover` que mueven cosas, solo dentro de
 `@media (hover: hover)`: en el móvil el último toque deja el hover puesto y la tarjeta se queda levantada.
+
+## Cabecera y menú (15-12, 4.128.0-4.129.0)
+- Cabecera: perfil a la izquierda (`CabeceraPerfilMovil`, toca = cambiar de perfil) y lupa + ☰ a la derecha. Lo que se
+  añada a la cabecera de una vista va en el portal `rs-acciones`, que en el móvil baja a su propia fila.
+- El ☰ usa `ListaAgrupada` (los mismos grupos desplegables que la barra del PC).

@@ -72,5 +72,12 @@ TikTok, que se puedan activar y desactivar». En todos los perfiles:
   Ranking de Shorts, RandomChat; solo PC) · **Asistente** (Agente, si se enciende). Configuración y Papelera, abajo.
 - El menú ☰ del móvil usa la misma lista. Con la barra plegada (solo iconos) no hay desplegables.
 
+## Cabecera del móvil como MDM Studio (15-12, 4.129.0, TODOS los perfiles)
+Le pregunté porque el 5-12 pidió Admin (no «Más») en la barra de abajo. Eligió **«Solo la cabecera»**:
+- `navegacion.jsx › CabeceraPerfilMovil`: arriba a la izquierda, la foto y el nombre del perfil (▾) con el apartado en
+  el que estás debajo, en dorado; al tocarlo, la lista de perfiles (`SelectorPerfil`) para cambiar.
+- La lupa y el ☰ (con los grupos desplegables) a la derecha. En el PC no cambia nada (clases `titulo-pc` / `cab-movil`).
+- La barra de abajo sigue: 4 primeros apartados + Admin (o Configuración).
+
 ## Pendiente
-- Optimizar el Studio en el móvil como MDM Studio (cabecera con el perfil, barra de abajo con «Más»).
+- Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.
