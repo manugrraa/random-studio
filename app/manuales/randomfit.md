@@ -412,6 +412,8 @@ Se hacen en Blender 4.5, en `E:\A RdeRandom\RandomStudio\RandomFit\Animaciones` 
 - En el servidor, `rderandom-backend/cloudflare/descanso_fit.mjs` es un Durable Object (uno por persona, binding `FIT_DESCANSO`) que pone una alarma a esa hora y manda el push. El aviso va **sin sonido** (`silencio` → `silent` en `sw.js`), con etiqueta `fit-descanso`, así que cada aviso sustituye al anterior. La suscripción viaja en cada llamada y no se guarda en ninguna tabla; usa las mismas claves VAPID que RandomFood.
 - El permiso se pide la primera vez que marca una serie: tiene que ser dentro del toque, por eso no hay nada que espere antes. En iPhone solo funciona con RandomFit en la pantalla de inicio y abierto desde ahí.
 - Al volver a la app, los avisos de descanso que se quedaron en pantalla se cierran.
+- (4.118.2) Ajustes › **Avisos**: dice si están activos, bloqueados o si falta poner la app en la pantalla de inicio; «Activar avisos» y «Probar (llega en 10 s)» para bloquear el móvil y ver que llega.
+- (4.118.1) La barra del entreno en marcha (`button.rf-marcha`) necesita el `button` en el selector: `.rf-app button` le quitaba el fondo.
 - Si algún día quiere la isla dinámica de verdad, hace falta una app nativa (Swift + ActivityKit, un Mac con Xcode y la cuenta de desarrollador de Apple).
 
 ## El entreno empieza como acabó el anterior (15-12, 4.117.0)
