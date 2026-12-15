@@ -11,8 +11,45 @@ export const GRUPOS = [
   ["plan", "Planificación"],
   ["canal", "Canal"],
   ["produccion", "Producción"],
+  ["directos", "Directos"],
   ["asistente", "Asistente"],
 ];
+
+/* (15-12, 4.128.0) él: «los apartados los dividiera dentro de apartados desplegables… porque es que, coño, yo veo eso a
+   la izquierda y me saturo… Inicio es el único que no va a estar dentro de un apartado». Cada grupo se abre y se cierra
+   (se recuerda por perfil); el del apartado en el que estás se abre solo. Inicio (grupo «suelto») va fuera, arriba.
+   La misma lista en la barra del PC y en el menú del móvil. Con la barra plegada (solo iconos) no hay desplegables. */
+const K_ABIERTOS = "rds_grupos_abiertos";
+const leerAbiertos = () => { try { const a = JSON.parse(localStorage.getItem(K_ABIERTOS) || "null"); return Array.isArray(a) ? a : null; } catch (e) { return null; } };
+export function ListaAgrupada({ tabs, view, boton, grande }) {
+  const grupoDe = (id) => (tabs.find(t => t.id === id) || {}).grupo;
+  const [abiertos, setAbiertos] = React.useState(() => new Set(leerAbiertos() || [grupoDe(view)].filter(g => g && g !== "suelto")));
+  const guardar = (s) => { setAbiertos(s); try { localStorage.setItem(K_ABIERTOS, JSON.stringify([...s])); } catch (e) {} };
+  // al entrar en un apartado (Ctrl+número, buscador, un enlace del Inicio…), su grupo se abre
+  React.useEffect(() => { const g = grupoDe(view); if (g && g !== "suelto" && !abiertos.has(g)) guardar(new Set([...abiertos, g])); }, [view]);
+  const sueltos = tabs.filter(t => t.grupo === "suelto");
+  return (
+    <div style={{display:"flex",flexDirection:"column",gap:grande?4:1}}>
+      {sueltos.map(boton)}
+      {GRUPOS.map(([g, nombre]) => {
+        const ts = tabs.filter(t => t.grupo === g);
+        if (!ts.length) return null;
+        const abierto = abiertos.has(g), dentro = ts.some(t => t.id === view);
+        const avisos = ts.reduce((a, t) => a + (t.badge > 0 ? t.badge : 0), 0);
+        return (
+          <div key={g} style={{display:"flex",flexDirection:"column",gap:grande?4:1}}>
+            <button onClick={() => { const s = new Set(abiertos); abierto ? s.delete(g) : s.add(g); guardar(s); }} aria-expanded={abierto}
+              className={"side-grupo-btn" + (grande ? " grande" : "")} title={abierto ? "Cerrar " + nombre : "Abrir " + nombre}>
+              <span className="nombre">{nombre}</span>
+              {!abierto && dentro && <span className="punto" title="Estás aquí"/>}
+              {!abierto && avisos > 0 && <span className="badge">{avisos}</span>}
+              <span className="flecha" style={{transform: abierto ? "none" : "rotate(-90deg)"}}>{Icons.chevron}</span>
+            </button>
+            {abierto && <div className="side-grupo-items" style={{display:"flex",flexDirection:"column",gap:grande?4:1}}>{ts.map(boton)}</div>}
+          </div>);
+      })}
+    </div>);
+}
 
 function Boton({ tb, activo, plegada, onClick, conPC }) {
   return (
@@ -88,7 +125,7 @@ export function PerfilMovil({ onCerrar }) {
     </div>);
 }
 
-export function BarraLateral({ plana, tabs, view, setView, plegada, setPlegada, estado, version, tema, onTema }) {
+export function BarraLateral({ tabs, view, setView, plegada, setPlegada, estado, version, tema, onTema }) {
   const [selector, setSelector] = React.useState(false);
   const abajo = tabs.filter(t => t.grupo === "abajo");
   const perfil = PERFILES.find(p => p.id === perfilActual()) || PERFILES[0] || { nombre: "Sin cuenta", avatar: "" };
@@ -118,11 +155,11 @@ export function BarraLateral({ plana, tabs, view, setView, plegada, setPlegada, 
       </div>
       {selector && <SelectorPerfil actual={perfil.id} cerrar={()=>setSelector(false)}/>}
       <nav>
-        {/* (15-12, 4.126.0) RDeRandom «como MDM Studio»: todos los apartados seguidos, sin los títulos de grupo */}
-        {plana && <div style={{display:"flex",flexDirection:"column",gap:1,paddingTop:6}}>
-          {tabs.filter(t => t.grupo !== "abajo").map(tb => <Boton key={tb.id} tb={tb} activo={view===tb.id} plegada={plegada} conPC={conPC} onClick={()=>setView(tb.id)}/>)}
-        </div>}
-        {!plana && GRUPOS.map(([g, nombre]) => {
+        {/* (4.128.0) grupos desplegables; plegada (solo iconos), todos seguidos con una raya entre grupos */}
+        {!plegada && <ListaAgrupada tabs={tabs.filter(t => t.grupo !== "abajo")} view={view}
+          boton={tb => <Boton key={tb.id} tb={tb} activo={view===tb.id} plegada={plegada} conPC={conPC} onClick={()=>setView(tb.id)}/>}/>}
+        {plegada && tabs.filter(t => t.grupo === "suelto").map(tb => <Boton key={tb.id} tb={tb} activo={view===tb.id} plegada={plegada} conPC={conPC} onClick={()=>setView(tb.id)}/>)}
+        {plegada && GRUPOS.map(([g, nombre]) => {
           const ts = tabs.filter(t => t.grupo === g);
           if (!ts.length) return null;
           return (

@@ -22,7 +22,7 @@ import { ChecklistsView } from "./checklists";
 import { EstadoHistoriasLateral } from "./cola";
 import { RandomChatView, useSesionChat } from "./randomchat";
 import { ConfigView, GlobalSearch } from "./ajustes";
-import { BarraLateral, PerfilMovil } from "./navegacion";
+import { BarraLateral, PerfilMovil, ListaAgrupada } from "./navegacion";
 import { abrirEnEditor } from "./random_editor";
 // (6-12, 4.48.0) en el móvil, el RandomEditor del móvil (revisar, cortar y exportar en el PC de casa)
 const EditorMovil = React.lazy(() => import("./editor_movil/EditorMovil").then(m => ({ default: m.EditorMovil })));
@@ -877,7 +877,7 @@ export function App() {
   const solicitudes = useSolicitudesPendientes(esAdmin(rolEquipo));
   const todasTabsBase = [
     // (15-12, 4.126.0) él eligió para RDeRandom «Como MDM Studio»: un Inicio con el resumen del canal y el menú plano
-    ...(perfilDeAhora() === "rderandom" ? [{id:"inicio", desc:"Lo de hoy y esta semana", label:"Inicio", icon:Icons.home, primary:true, grupo:"plan"}] : []),
+    ...(perfilDeAhora() === "rderandom" ? [{id:"inicio", desc:"Lo de hoy y esta semana", label:"Inicio", icon:Icons.home, primary:true, grupo:"suelto"}] : []),
     {id:"calendar", desc:"Qué sale y cuándo", label:"Calendario", icon:Icons.calendar, primary:true, grupo:"plan"},
     // (15-12) en RDeRandom, sus ideas (aceptar las de Claude, editarlas, añadir las suyas y meterlas en el calendario)
     ...(perfilDeAhora() === "rderandom" ? [{id:"ideasrdr", desc:"Aceptar, editar y meter en el calendario", label:"Ideas", icon:Icons.sparkles, primary:true, grupo:"plan"}] : []),
@@ -892,24 +892,24 @@ export function App() {
     },0)},
     {id:"scheduled", desc:"Subidos y programados en el canal", label:"YouTube", icon:Icons.youtube, primary:true, grupo:"canal"},
     {id:"stats", desc:"Rendimiento del canal", label:"Estadísticas", icon:Icons.chart, grupo:"canal"},
-    {id:"directos", soloPC:true, desc:"VODs para clipear", label:"Directos", icon:Icons.live, primary:true, grupo:"produccion", pc:true},
-    {id:"clips", soloPC:true, desc:"Cribar y montar los clips", label:"Clips", icon:Icons.scissors, primary:true, grupo:"produccion", pc:true},
+    {id:"directos", soloPC:true, desc:"VODs para clipear", label:"Directos", icon:Icons.live, primary:true, grupo:"directos", pc:true},
+    {id:"clips", soloPC:true, desc:"Cribar y montar los clips", label:"Clips", icon:Icons.scissors, primary:true, grupo:"directos", pc:true},
     // v3.40 (Carental): los brutos del perfil, para cribarlos, juntarlos en carpetas y que el clon los monte (perfiles locales)
     // 29-11: también en los negocios de una empresa (ReachIt)
     // (15-12) y en RDeRandom: sus brutos verticales EN LOCAL (Vídeos RDR\Sin Editar), montados con su máscara de cámara
     ...(esLocal(perfilDeAhora()) || tipoPerfil(perfilDeAhora()) === "negocio" || perfilDeAhora() === "rderandom" ? [{id:"brutos", desc:"Grabaciones en bruto", label:"Brutos", icon:Icons.camera, primary:true, grupo:"produccion", pc:!(tipoPerfil(perfilDeAhora()) === "negocio"), soloPC: perfilDeAhora() === "rderandom"}] : []),
     {id:"editor", desc: window.studioFS ? "Edición en su propia ventana" : "Revisar, cortar y exportar", label:"RandomEditor", icon:Icons.edit, grupo:"produccion"},
-    {id:"ranking", soloPC:true, desc:"Qué Short subir primero", label:"Ranking de Shorts", icon:Icons.chart, primary:true, grupo:"produccion", pc:true},
+    {id:"ranking", soloPC:true, desc:"Qué Short subir primero", label:"Ranking de Shorts", icon:Icons.chart, primary:true, grupo:"directos", pc:true},
     {id:"historias", desc:"De la idea al Short, con Claude", label:"RandomHistorias", icon:Icons.camera, primary:true, grupo:"produccion"},
     // (8-12, 4.58.0) en MDM › Telepizza Jaén el convertidor baja también Instagram y TikTok (convertidor_redes.jsx; solo ese perfil)
     // (8-12, 4.60.0) en Telepizza Jaén también en el móvil: lo pide ahí y lo baja el Ordenador (convertir_nube.js)
     {id:"convertidor", soloPC: perfilDeAhora() !== "reachit-telepizzajaen", desc: perfilDeAhora() === "reachit-telepizzajaen" ? "YouTube, Instagram y TikTok" : "YouTube a MP4 o MP3", label:"Convertidor", icon:Icons.download, primary:true, grupo:"produccion", pc:true},
-    {id:"randomchat", soloPC:true, desc:"El chat de los directos, en su propia ventana", label:"RandomChat", icon:Icons.chat, grupo:"produccion", pc:true},
+    {id:"randomchat", soloPC:true, desc:"El chat de los directos, en su propia ventana", label:"RandomChat", icon:Icons.chat, grupo:"directos", pc:true},
     // (10-12) MDM Studio: ideas, grabaciones y vídeos de MDM, solo en MDM y sus negocios (se abre aparte: mdm.html)
     ...(empresaDe(perfilDeAhora()) === "reachit" ? [{id:"mdm", desc:"Ideas, grabaciones y vídeos de MDM", label:"MDM Studio", icon:Icons.kanban, primary:true, grupo:"produccion"}] : []),
     {id:"agent", desc:"Plantillas para Claude", label:"Agente", icon:Icons.sparkles, grupo:"asistente"},
     // (30-11, 4.22.0) una checklist por apartado (RandomHistorias, RandomCash, RandomStudio…), la misma en todos los perfiles y el móvil
-    {id:"checklists", desc:"Lo pendiente de cada apartado", label:"Checklists", icon:Icons.tasks, grupo:"asistente"},
+    {id:"checklists", desc:"Lo pendiente de cada apartado", label:"Checklists", icon:Icons.tasks, grupo:"plan"},
     // (1-12, 4.31.0, él: «en ningún perfil tienen que salir los apartados de RandomCash ni RandomFit, no tienen nada que ver
     // con la creación de vídeo») ya no están en la barra: se abren solo con sus enlaces (cash.html y fit.html, src/entrada_app.jsx)
     ...(esAdmin(rolEquipo) ? [{id:"admin", desc:"Equipos, cuentas y accesos", label:"Administración", icon:Icons.shield, grupo:"abajo", badge:solicitudes}] : []),
@@ -1238,7 +1238,7 @@ export function App() {
   })();
   return (
     <div className="app-shell" style={{display:"flex",minHeight:"100vh",background:"var(--bg)"}}>
-      <BarraLateral plana={perfilDeAhora() === "rderandom"} tabs={tabs} view={view} setView={setView} plegada={plegada} setPlegada={setPlegada} version={APP_VERSION} estado={estadoEquipo}
+      <BarraLateral tabs={tabs} view={view} setView={setView} plegada={plegada} setPlegada={setPlegada} version={APP_VERSION} estado={estadoEquipo}
         tema={theme} onTema={()=>setTheme(t=>t==="dark"?"light":"dark")}/>
       <div className="app-col" style={{flex:1,minWidth:0,display:"flex",flexDirection:"column"}}>
       <AvisoActualizacion/>
@@ -1337,7 +1337,21 @@ export function App() {
             </div>
             <PerfilMovil onCerrar={()=>setMenuOpen(false)}/>
             <div style={{display:"flex",flexDirection:"column",gap:4,padding:"14px 12px",flex:1,overflowY:"auto"}}>
-              {tabs.map(tb=>(
+              {/* (4.128.0) los mismos grupos desplegables que la barra del PC; Configuración y Papelera, debajo */}
+              <ListaAgrupada grande tabs={tabs.filter(t=>t.grupo!=="abajo")} view={view} boton={tb=>(
+                <button key={tb.id} onClick={()=>{setView(tb.id); setMenuOpen(false);}} style={{
+                  display:"flex",alignItems:"center",gap:12,fontSize:14,fontWeight:600,padding:"12px 14px",borderRadius:11,transition:"all .15s",textAlign:"left",
+                  ...(view===tb.id
+                    ? {background:"linear-gradient(135deg,rgba(212,175,55,0.18),rgba(212,175,55,0.08))",color:"var(--gold)",boxShadow:"0 0 0 1px rgba(212,175,55,0.25)"}
+                    : {color:"var(--text-2)"})
+                }}>{tb.icon}<span style={{flex:1}}>{tb.label}</span>
+                  {tb.badge>0 && <span style={{
+                    fontSize:10,fontWeight:700,minWidth:18,height:18,padding:"0 5px",borderRadius:9,
+                    background:"var(--red)",color:"#fff",display:"flex",alignItems:"center",justifyContent:"center"
+                  }}>{tb.badge}</span>}
+                </button>)}/>
+              <div style={{height:1,background:"var(--border)",margin:"6px 4px"}}/>
+              {tabs.filter(t=>t.grupo==="abajo").map(tb=>(
                 <button key={tb.id} onClick={()=>{setView(tb.id); setMenuOpen(false);}} style={{
                   display:"flex",alignItems:"center",gap:12,fontSize:14,fontWeight:600,padding:"13px 14px",borderRadius:11,transition:"all .15s",textAlign:"left",
                   ...(view===tb.id
