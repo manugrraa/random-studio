@@ -20,6 +20,18 @@
 "lado",
 "frente"
 ],
+"bici_hombre": [
+"lado",
+"frente"
+],
+"caminar_hombre": [
+"lado",
+"frente"
+],
+"cinta_inclinada_hombre": [
+"lado",
+"frente"
+],
 "colgado_hombre": [
 "lado",
 "frente"
@@ -114,6 +126,10 @@
 "lado",
 "tres_cuartos"
 ],
+"eliptica_hombre": [
+"lado",
+"frente"
+],
 "ext_cuadriceps_hombre": [
 "lado",
 "frente"
@@ -123,6 +139,10 @@
 "frente"
 ],
 "ext_triceps_cabeza__cuerda_hombre": [
+"lado",
+"frente"
+],
+"ext_triceps_mancuerna_hombre": [
 "lado",
 "frente"
 ],
@@ -306,6 +326,10 @@
 "lado",
 "frente"
 ],
+"remo_erg_hombre": [
+"lado",
+"frente"
+],
 "remo_iso__neutro_hombre": [
 "lado",
 "detras"
@@ -347,6 +371,10 @@
 "frente"
 ],
 "sentadilla_hombre": [
+"lado",
+"frente"
+],
+"superman_hombre": [
 "lado",
 "frente"
 ],
