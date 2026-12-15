@@ -528,7 +528,11 @@ export function BrutosView({ toast }) {
     const base = raiz.replace(/[\\/]+$/, "");
     const archivos = c.clips.map(r => base + "\\" + String(r).replace(/\//g, "\\"));
     const nombre = c.editor || (perfil + " - " + (c.titulo || c.nombre || "Sin título")).replace(/[<>:"/\\|?*]/g, "").trim();
-    await window.studioFS.abrirEditor({ archivos, nombre });
+    // (15-12, 4.131.0) él: «no quiero que me exporte todos los clips en orden en el RandomEditor… que se cree una carpeta en
+    // Clips… la primera, la carpeta de montaje»: van a una carpeta de Clips (con su duración y miniatura, que Brutos ya
+    // tiene: el editor no mide nada) y la línea de tiempo empieza vacía; sin clips en ella, tampoco se hacen proxies
+    const clips = c.clips.map((r, i) => { const b = porRel[r] || {}; return { ruta: archivos[i], nombre: b.nombre || String(r).split("/").pop().replace(/\.[^.]+$/, ""), dur: b.dur, mini: b.mini }; });
+    await window.studioFS.abrirEditor({ archivos, nombre, clips, carpeta: undefined, carpetaClips: c.titulo || c.nombre || "Montaje" });
     if (c.editor !== nombre) cambiar({ tipo: "carpeta", carpeta: { id: c.id, editor: nombre } });
   };
   const montar = async (c) => {
@@ -961,7 +965,7 @@ function DetalleCarpeta({ c, mdm, negocio, salida, marcarRevisado, verMontaje, p
           title="Whisper + Claude: corrige los subtítulos, elige las tomas, corta, pone fichas, música y SFX, y lo exporta. Todo queda editable en el RandomEditor">
           {montando ? "Montando…" : preparando === c.id ? "Bajando los clips…" : r ? "Volver a montar con IA" : aCola ? "Montar aquí ya" : "Montar con IA"}</button>}
         {montarEnEditor && <button onClick={() => montarEnEditor(c)} disabled={!c.clips.length || preparando === c.id} style={{ ...boton(false), opacity: !c.clips.length ? .5 : 1 }}
-          title="Sin IA: sus clips, en este orden, en un proyecto del RandomEditor para montarlo tú (si ya lo empezaste, se abre el tuyo)">
+          title="Sin IA: sus clips, en una carpeta de Clips del RandomEditor (la primera), con la línea de tiempo vacía para montarlo tú en tu orden (si ya lo empezaste, se abre el tuyo)">
           {c.editor ? "Abrir en el RandomEditor" : "Montar en el RandomEditor"}</button>}
         {/* (4.114.0) «Revisado» = lo has visto y está bien: pasa a la carpeta de Drive de los terminados (Subido) y, en MDM, a «Revisado» */}
         {negocio && r && c.estado === "montado" && !c.revisado && <button onClick={() => marcarRevisado(c)} style={boton(true)} title="Lo has visto y está bien: pasa a la carpeta de Drive de los terminados">Revisado</button>}

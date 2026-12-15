@@ -115,7 +115,7 @@ const igualBiblio = (a, b) => Object.keys(b).every(k=>{
   return false;
 });
 export const Biblioteca = React.memo(BibliotecaBase, igualBiblio);
-function BibliotecaBase({ medios, biblio, presets, onMeter, onArchivos, onTexto, onMeterTodos, panelSubs, panelVoces, panelGuion, efectos, onEfecto, estilosTexto, onQuitarTexto }) {
+function BibliotecaBase({ carpetaProyecto, medios, biblio, presets, onMeter, onArchivos, onTexto, onMeterTodos, panelSubs, panelVoces, panelGuion, efectos, onEfecto, estilosTexto, onQuitarTexto }) {
   const [pestana, setPestana] = useState(()=>{ try { return localStorage.getItem("red_pestana") || "clips"; } catch(e){ return "clips"; } });
   const [cat, setCat] = useState("");
   const [busca, setBusca] = useState("");
@@ -148,7 +148,10 @@ function BibliotecaBase({ medios, biblio, presets, onMeter, onArchivos, onTexto,
   const cats = pestana==="sfx" ? (biblio ? biblio.categorias_sfx : []) : pestana==="musica" ? (biblio ? biblio.generos : []) : [];
   const q = busca.trim().toLowerCase();
   const filtrada = (lista||[]).filter(m=>(soloFavs ? favsAqui.includes(m.ruta) : (!cat || m.categoria===cat)) && (!q || m.nombre.toLowerCase().includes(q)));
-  const carpetas = pestana==="clips" && !recop && medios ? (medios.recopilaciones || []).filter(r=>(!soloFavs || favDe("recops").includes(r.carpeta))
+  // (15-12, 4.131.0) la carpeta de montaje que mandó Brutos va la PRIMERA (es la de este proyecto)
+  const delProyecto = carpetaProyecto && carpetaProyecto.clips && carpetaProyecto.clips.length
+    ? { carpeta: "\u0000proyecto", n: "Montaje", nombre: carpetaProyecto.nombre || "Montaje", clips: carpetaProyecto.clips, proyecto: true } : null;
+  const carpetas = pestana==="clips" && !recop && (medios || delProyecto) ? [...(delProyecto ? [delProyecto] : []), ...((medios && medios.recopilaciones) || [])].filter(r=>(!soloFavs || favDe("recops").includes(r.carpeta))
     && (!q || r.nombre.toLowerCase().includes(q) || r.clips.some(c=>c.nombre.toLowerCase().includes(q)))) : [];
   const vacio = (icono, txt) => <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:10,padding:"36px 12px",color:"#777",fontSize:12.5,textAlign:"center"}}>
     <div style={{transform:"scale(1.8)",opacity:0.6}}>{icono}</div>{txt}</div>;
@@ -184,7 +187,7 @@ function BibliotecaBase({ medios, biblio, presets, onMeter, onArchivos, onTexto,
         {pestana==="efectos" && <Efectos efectos={efectos} onEfecto={onEfecto}/>}
         {(pestana==="clips" || deAudio) && lista===null && <div style={{fontSize:12.5,color:"#888",padding:8}}>{pestana==="clips" ? "Cargando los clips…" : "Ordenando la biblioteca…"}</div>}
         {carpetas.length>0 && <>
-          <div style={{fontSize:10.5,fontWeight:700,color:"#888",letterSpacing:0.4,padding:"4px 2px 0"}}>RECOPILACIONES</div>
+          <div style={{fontSize:10.5,fontWeight:700,color:"#888",letterSpacing:0.4,padding:"4px 2px 0"}}>{carpetas[0].proyecto ? "CARPETAS" : "RECOPILACIONES"}</div>
           {carpetas.map(r=><Carpeta key={r.carpeta} r={r} fav={favDe("recops").includes(r.carpeta)} onFav={alternarFav} onAbrir={x=>{ setRecop(x); setBusca(""); setCat(""); }}/>)}
           <div style={{fontSize:10.5,fontWeight:700,color:"#888",letterSpacing:0.4,padding:"8px 2px 0"}}>CLIPS</div>
         </>}
