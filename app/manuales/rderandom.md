@@ -86,5 +86,10 @@ salía «Vlogs / Cumpleaños». Causa: `RandomClon/clon/brutos.py › listar` se
 (.git, $RECYCLE.BIN…). Probado: sale «.Brutos / Vertical» con «Mi PRIMERA PARTIDA de esta TEMPORADA» (4:26). Se nota al
 pulsar «Actualizar» en Brutos, sin reinstalar el Studio.
 
+## Brutos sin Drive (15-12, 4.130.0)
+Él: «los vídeos que haga RDeRandom no se van a subir a Drive para nada». En `brutos.jsx`, `sinDrive` (perfil
+`rderandom`): no hay subida automática al acabar de montar, ni botón «Subir a Drive» en la carpeta montada, ni el panel
+«Terminados», ni «Conectar Drive de los terminados» en ⋯. El vídeo se queda en Editados del PC. Los demás perfiles, igual.
+
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.
