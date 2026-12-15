@@ -102,6 +102,14 @@
 "frente",
 "detras"
 ],
+"elevacion_talones__dos_hombre": [
+"lado",
+"tres_cuartos"
+],
+"elevacion_talones__una_hombre": [
+"lado",
+"tres_cuartos"
+],
 "ext_cuadriceps_hombre": [
 "lado",
 "frente"
@@ -186,6 +194,10 @@
 "lado",
 "frente"
 ],
+"piernas_colgado_hombre": [
+"lado",
+"frente"
+],
 "prensa__altos_hombre": [
 "lado",
 "detras"
@@ -246,6 +258,10 @@
 "lado",
 "frente"
 ],
+"puente_gluteo_hombre": [
+"lado",
+"frente"
+],
 "pullover_polea__barra_hombre": [
 "lado",
 "detras"
@@ -297,6 +313,10 @@
 "remo_sentado__v_hombre": [
 "lado",
 "detras"
+],
+"rodillas_colgado_hombre": [
+"lado",
+"frente"
 ],
 "sentadilla_goblet_hombre": [
 "lado",
