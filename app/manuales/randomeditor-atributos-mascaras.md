@@ -101,6 +101,22 @@ fotograma no cuenta (también en `normalizar` al abrir) y `recolocar(p, antes)` 
 la pista del mismo tipo más cercana que tenga sitio; solo si no cabe en ninguna crea una. `quitarTramos` (editar por texto)
 usa lo mismo. Prueba de modelo: `t_recolocar.mjs` (scratchpad 15-12).
 
+## Exportar rápido (Editor 1.2.2 / Studio 4.133.2, 15-12)
+Él: «está tardando muchísimo más de lo normal» («Cumpleaños», 44,8 s, vídeos 4K HEVC del iPhone: 48 min). Causas y arreglos,
+todo en `clon/random_editor.py` (fuera del repo; vale al momento, sin actualizar la app):
+- **Flujo óptico** (minterpolate, ~0,5 s por fotograma a 1080×1920 y en UN hilo dentro del grafo): `_prerender_flujo` prepara
+  antes cada clip con flujo, en paralelo, ya recortado, a su velocidad y al tamaño del lienzo, en
+  `_trabajo/random_editor/camara_lenta/<md5>.mp4` (caché). El grafo usa esa imagen (`c["_pre"]`, `_imagen_de`) y el sonido
+  sale del original. Fuera del exportado normal (si no pasa por `_render`), `_escalar_fps` escala ANTES de interpolar.
+- **Decodificar desde el principio**: `_buscar` mete `-ss` antes de `-i` (un segundo antes del trozo) y el trim/atrim pasan a
+  ser relativos; con más de 8 vídeos, 2 hilos por entrada (150 decodificadores 4K llegaron a 8,6 GB de memoria).
+- **Opacidad**: fija → `colorchannelmixer=aa` (geq era píxel a píxel); solo con fotogramas clave se usa geq. Capas con
+  opacidad 0 fija: ni se decodifican ni se pintan.
+- **fps**: `_fps` usaba la media (los iPhone graban con fps variables: 46 de media a 60 nominal) → si la nominal es estándar
+  y la media cae por debajo, manda la nominal. Solo afecta a proyectos nuevos (el de «Cumpleaños» sigue a 46).
+- Prueba: el mismo proyecto en 2 min 53 s con la cámara lenta ya preparada (+~2 min la primera vez), SSIM 0,994 con su
+  exportación y el mismo volumen.
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,
