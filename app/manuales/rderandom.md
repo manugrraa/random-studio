@@ -29,5 +29,18 @@ TikTok, que se puedan activar y desactivar». En todos los perfiles:
 - «Programar en redes» del RandomEditor (onIrAProgramar) abre el cuadro de `ProgramarShort` con ese vídeo.
 - TikTok sigue sin claves (TIKTOK_CLIENT_KEY/SECRET) e Instagram depende de su token: eso lo activa él.
 
+## Inicio y menú «como MDM Studio» (15-12, 4.126.0)
+Él eligió, entre «Como MDM Studio», «Solo ordenar el menú» o pasarme una referencia: **Como MDM Studio**.
+- **Inicio** (`src/inicio_rdr.jsx`, primer apartado y donde se abre SIEMPRE el perfil RDeRandom, sin recordar el último):
+  «Hola, Manu» y la fecha; **Esta semana se sube** (lunes a domingo, hoy en dorado, un punto por vídeo con el color de
+  su estado; tocar un día = Calendario); **Lo próximo** (5 vídeos de hoy en adelante sin publicar; tocar = su ficha);
+  **Ideas por revisar** (las `propuesta` de MDM, con `N.leerIdeasMdm`; sin sesión de MDM sale un aviso y el enlace a
+  Ideas); **Cómo va cada vídeo** (cuántos hay en cada estado; tocar = Tablero); **Tus tareas** (vencidas o de hoy, y las
+  diarias sin hacer hoy); y en el PC **Producción** (Brutos, RandomEditor, Directos).
+- **Menú plano**: `BarraLateral plana` (navegacion.jsx) quita en RDeRandom los títulos de grupo (Planificación, Canal…);
+  los apartados van seguidos con su icono, como en MDM Studio. Icono nuevo `Icons.home`.
+- En el móvil, la barra de abajo queda Inicio · Calendario · Ideas · Tablero · Configuración.
+- Probado en vite a 1280 y a 393×852 (sin desbordar; «Lo próximo» abre la ficha).
+
 ## Pendiente
-- Rediseño del perfil al estilo nuevo (el de los negocios y MDM Studio) y limpieza de apartados.
+- Limpieza de apartados (qué sobra en RDeRandom) y optimizar el Studio en el móvil.

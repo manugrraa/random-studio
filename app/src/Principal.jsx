@@ -31,7 +31,8 @@ import { DEFAULT_TASK_LISTS, StatStrip, bumpIdFrom, clasificarFormato, clearStor
 import { ConfirmDialog, SyncModal } from "./dialogos";
 import { CalendarView, FormatsModal, KanbanView } from "./planificacion";
 const ProgramarShortPerezoso = React.lazy(() => import("./redes").then(m => ({ default: m.ProgramarShort })));
-const IdeasRdr = React.lazy(() => import("./ideas_rdr"));   // (15-12) las ideas de RDeRandom (las de MDM Studio, nicho RIVALS)
+const IdeasRdr = React.lazy(() => import("./ideas_rdr"));
+const InicioRdr = React.lazy(() => import("./inicio_rdr"));   // (15-12, 4.126.0) el Inicio de RDeRandom, como el de MDM Studio   // (15-12) las ideas de RDeRandom (las de MDM Studio, nicho RIVALS)
 import { TasksView, dailyDayKey, weekKey } from "./tareas";
 import { ExpandCtx, VideoModal, YouTubeUploadModal, inputStyle } from "./videos";
 import { ScheduledView, StatsView, TrashView } from "./youtube";
@@ -93,7 +94,8 @@ export function App() {
   const [goals, setGoals] = useState(()=> (_initial && _initial.goals && typeof _initial.goals==="object") ? _initial.goals : null);
   // v3.11: se abre donde lo dejaste
   const chatEnVentana = !!(window.studioFS && window.studioFS.chatVentana);
-  const [view, setView0] = useState(()=>{ try { const v = localStorage.getItem("rds_vista")||"calendar"; return v==="editor" ? "clips" : v==="randomchat" && chatEnVentana ? "calendar" : v; } catch(e){ return "calendar"; } });
+  const [view, setView0] = useState(()=>{ try { if (perfilDeAhora() === "rderandom") return "inicio";   // (4.126.0) RDeRandom abre siempre en su Inicio, como MDM Studio
+    const v = localStorage.getItem("rds_vista")||"calendar"; return v==="editor" ? "clips" : v==="randomchat" && chatEnVentana ? "calendar" : v; } catch(e){ return "calendar"; } });
   // v3.14: el RandomEditor es su propia ventana: «RandomEditor» la abre (o la trae delante) y no cambia de apartado
   // 2/11: el RandomChat igual (su ventana se mueve y se encoge donde él quiera)
   // (5-12, móvil) el RandomEditor solo existe en el PC: en el móvil antes no hacía nada al tocarlo
@@ -874,6 +876,8 @@ export function App() {
   const rolEquipo = useRolEquipo();
   const solicitudes = useSolicitudesPendientes(esAdmin(rolEquipo));
   const todasTabsBase = [
+    // (15-12, 4.126.0) él eligió para RDeRandom «Como MDM Studio»: un Inicio con el resumen del canal y el menú plano
+    ...(perfilDeAhora() === "rderandom" ? [{id:"inicio", desc:"Lo de hoy y esta semana", label:"Inicio", icon:Icons.home, primary:true, grupo:"plan"}] : []),
     {id:"calendar", desc:"Qué sale y cuándo", label:"Calendario", icon:Icons.calendar, primary:true, grupo:"plan"},
     // (15-12) en RDeRandom, sus ideas (aceptar las de Claude, editarlas, añadir las suyas y meterlas en el calendario)
     ...(perfilDeAhora() === "rderandom" ? [{id:"ideasrdr", desc:"Aceptar, editar y meter en el calendario", label:"Ideas", icon:Icons.sparkles, primary:true, grupo:"plan"}] : []),
@@ -1234,7 +1238,7 @@ export function App() {
   })();
   return (
     <div className="app-shell" style={{display:"flex",minHeight:"100vh",background:"var(--bg)"}}>
-      <BarraLateral tabs={tabs} view={view} setView={setView} plegada={plegada} setPlegada={setPlegada} version={APP_VERSION} estado={estadoEquipo}
+      <BarraLateral plana={perfilDeAhora() === "rderandom"} tabs={tabs} view={view} setView={setView} plegada={plegada} setPlegada={setPlegada} version={APP_VERSION} estado={estadoEquipo}
         tema={theme} onTema={()=>setTheme(t=>t==="dark"?"light":"dark")}/>
       <div className="app-col" style={{flex:1,minWidth:0,display:"flex",flexDirection:"column"}}>
       <AvisoActualizacion/>
@@ -1386,6 +1390,7 @@ export function App() {
         {/* (4.49.0) si un apartado falla al pintarse, solo ese enseña el fallo (antes la app entera en blanco) */}
         <ProtegerVista key={view} nombre={view}>
         {view==="calendar" && <CalendarView videos={videos} onOpen={setEditing} onDrop={dropOnDate} onDragStart={onDragStart} onDragEnd={onDragEnd} weekOffset={weekOffset} setWeekOffset={setWeekOffset} calView={calView} setCalView={setCalView} onQuickAdd={quickAdd} onUnassign={unassignVideo} formats={formats} toast={toast}/>}
+        {view==="inicio" && <React.Suspense fallback={null}><InicioRdr videos={videos} taskLists={taskLists} setView={setView} onOpen={setEditing}/></React.Suspense>}
         {view==="ideasrdr" && <React.Suspense fallback={null}><IdeasRdr toast={toast} alCalendario={(o)=>{ const v = makeVideo({ title:o.title, date:o.date, notes:o.notes, status:"idea" }, formats); setVideos(vs=>[...vs, v]); return v; }}/></React.Suspense>}
         {view==="kanban" && <KanbanView videos={videos} onOpen={setEditing} onDrop={dropOnStatus} onDragStart={onDragStart} onDragEnd={onDragEnd} onQuickAdd={quickAdd} formats={formats} search={search}/>}
         {view==="tasks" && <TasksView taskLists={taskLists} setTaskLists={setTaskLists} dailyArchive={dailyArchive} toast={toast} onTaskDeleted={(id)=>addTomb(id,"task")} onListDeleted={(id)=>addTomb(id,"list")} askConfirm={(cfg)=>setConfirm({...cfg, onConfirm:()=>{ cfg.onConfirm(); setConfirm(null); }})}/>}

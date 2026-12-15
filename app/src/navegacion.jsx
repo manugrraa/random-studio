@@ -88,7 +88,7 @@ export function PerfilMovil({ onCerrar }) {
     </div>);
 }
 
-export function BarraLateral({ tabs, view, setView, plegada, setPlegada, estado, version, tema, onTema }) {
+export function BarraLateral({ plana, tabs, view, setView, plegada, setPlegada, estado, version, tema, onTema }) {
   const [selector, setSelector] = React.useState(false);
   const abajo = tabs.filter(t => t.grupo === "abajo");
   const perfil = PERFILES.find(p => p.id === perfilActual()) || PERFILES[0] || { nombre: "Sin cuenta", avatar: "" };
@@ -118,7 +118,11 @@ export function BarraLateral({ tabs, view, setView, plegada, setPlegada, estado,
       </div>
       {selector && <SelectorPerfil actual={perfil.id} cerrar={()=>setSelector(false)}/>}
       <nav>
-        {GRUPOS.map(([g, nombre]) => {
+        {/* (15-12, 4.126.0) RDeRandom «como MDM Studio»: todos los apartados seguidos, sin los títulos de grupo */}
+        {plana && <div style={{display:"flex",flexDirection:"column",gap:1,paddingTop:6}}>
+          {tabs.filter(t => t.grupo !== "abajo").map(tb => <Boton key={tb.id} tb={tb} activo={view===tb.id} plegada={plegada} conPC={conPC} onClick={()=>setView(tb.id)}/>)}
+        </div>}
+        {!plana && GRUPOS.map(([g, nombre]) => {
           const ts = tabs.filter(t => t.grupo === g);
           if (!ts.length) return null;
           return (
