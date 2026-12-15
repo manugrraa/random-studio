@@ -66,9 +66,29 @@
 "lado",
 "frente"
 ],
+"elev_lat_mancuerna_hombre": [
+"lado",
+"frente"
+],
+"elev_lat_maq_hombre": [
+"lado",
+"frente"
+],
+"elev_lat_polea__delante_hombre": [
+"frente",
+"detras"
+],
+"elev_lat_polea__detras_hombre": [
+"frente",
+"detras"
+],
 "face_pull_hombre": [
 "lado",
 "detras"
+],
+"fondos_hombre": [
+"lado",
+"frente"
 ],
 "hiperextension_hombre": [
 "lado",
