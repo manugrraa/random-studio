@@ -28,6 +28,9 @@ const DEFS = [
   { grupo: "Directos, Clips y Ranking", clave: "listos", nombre: "Shorts listos", ayuda: "Los Shorts montados y exportados (los que ve el Ranking)", def: path.join(BASE, "Vídeos RDR", "Editados", "RDeRandom"), otro: (id) => path.join(BASE, "Vídeos RDR", "Editados", nombreSeguro((PERFILES[id] || {}).nombre || id)) },
   { grupo: "Directos, Clips y Ranking", clave: "resultados", nombre: "Resultados del clon", ayuda: "Transcripciones, guiones y timelines del montaje", def: path.join(BASE, "RandomClon", "Resultados"), otro: "Resultados" },
   { grupo: "Directos, Clips y Ranking", clave: "bruto", nombre: "Vídeos en bruto", ayuda: "Grabaciones sin editar", def: path.join(BASE, "RandomClon", "Vídeos en bruto"), otro: "Vídeos en bruto" },
+  // (15-12) Brutos de RDeRandom: sus grabaciones de siempre («Vídeos RDR\Sin Editar», con sus subcarpetas por temática).
+  // En los demás perfiles es la misma que «Vídeos en bruto» (ver resolver), así que Carental y compañía no cambian.
+  { grupo: "Vídeos editados", clave: "grabaciones", nombre: "Brutos (grabaciones)", ayuda: "Las grabaciones que ves, borras y mandas a montar desde Brutos", def: path.join(BASE, "Vídeos RDR", "Sin Editar"), otro: null },
   { grupo: "Directos, Clips y Ranking", clave: "biblioteca", nombre: "Biblioteca", ayuda: "Música, SFX y VFX del montaje (por defecto, la misma en todos los perfiles)", def: path.join(BASE, "RandomClon", "Biblioteca"), otro: null },
   { grupo: "Directos, Clips y Ranking", clave: "trabajo", nombre: "Temporales", ayuda: "Caché: proxies, voces, efectos y proyectos del editor", def: path.join(BASE, "RandomClon", "_trabajo"), otro: "_trabajo" },
   { grupo: "Convertidor", clave: "descargas", nombre: "Descargas", ayuda: "Destino por defecto de lo que descargas", def: path.join(BASE, "Convertidor YT", "Descargas"), otro: "Descargas" },
@@ -84,6 +87,7 @@ function archivoCarpetas(id = perfilActivo()) {
 function resolver(id, elegidas) {
   const out = {};
   for (const d of DEFS) out[d.clave] = (elegidas[d.clave] && String(elegidas[d.clave]).trim()) || defecto(d, id);
+  if (id !== "rderandom" && !(elegidas.grabaciones && String(elegidas.grabaciones).trim())) out.grabaciones = out.bruto;
   return out;
 }
 function escribir(id, elegidas) {

@@ -140,6 +140,41 @@ export async function cambiarVideo(perfilId, id, campos) {
   if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j.video;
 }
+/* (15-12) Lo de MDM Studio en el calendario de «Manu» (Carental, Telepizza…): con la firma de este equipo y la sesión de
+ * Google de MDM (la misma que usan Brutos y su cola). api/mdm.js › studio_calendario y studio_video_cambiar (MDM 0.9). */
+async function pedirMdm(accion, extra) {
+  const { tokenDeEmpresa } = await import("../cola_reachit");
+  const token = await tokenDeEmpresa("reachit");
+  if (!token) throw new Error("Falta la sesión de Google de MDM en este equipo");
+  const r = await fetch(YT_BACKEND + "/api/mdm", { method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo("POST", "/api/mdm")) },
+    body: JSON.stringify({ accion, ...extra }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.success) throw new Error(d.error || "MDM Studio no responde (" + r.status + ")");
+  return d;
+}
+export async function leerMdm(desde, hasta) {
+  if (falsa()) return falsa().mdm ? falsa().mdm(desde, hasta) : { videos: [], negocios: [] };
+  return await pedirMdm("studio_calendario", { desde, hasta });
+}
+export async function cambiarMdm(id, negocio, campos) {
+  if (falsa()) return { id, ...campos };
+  return (await pedirMdm("studio_video_cambiar", { id, negocio, ...campos })).video;
+}
+/** (15-12) El gestor de ideas de RDeRandom (las de MDM Studio del nicho «rivals»). */
+export async function leerIdeasMdm(negocio) {
+  if (falsa()) return falsa().ideas ? falsa().ideas(negocio) : { ideas: [], nicho: "rivals" };
+  return await pedirMdm("studio_ideas", { negocio });
+}
+export async function guardarIdeaMdm(idea) {
+  if (falsa()) return { ...idea, id: idea.id || "i" + Date.now() };
+  return (await pedirMdm("studio_idea_guardar", idea)).idea;
+}
+export async function borrarIdeaMdm(id) {
+  if (falsa()) return true;
+  await pedirMdm("studio_idea_borrar", { id }); return true;
+}
+
 /** Las checklists (una copia para todos los perfiles). */
 export const CHECKLISTS = MAIN_SYNC_CODE + "-checklists";
 export async function leerChecklists() { const r = await cLoad(CHECKLISTS); return r && r.data ? r.data : null; }

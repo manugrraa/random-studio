@@ -11,6 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
 const carpetas = require("./carpetas.cjs");
+const brutosDe = (c) => (c && (c.grabaciones || c.bruto)) || null;   // (15-12) la carpeta de Brutos (en RDeRandom, «Vídeos RDR\\Sin Editar»)
 
 // (5-12, 4.47.1) el clon ya no es solo del portátil: en los demás equipos llega como paquete (clonkit.cjs)
 const clonkit = require("./clonkit.cjs");
@@ -36,7 +37,7 @@ function apuntarBajado(perfil, destino) {
   try { const f = bajadosArchivo(perfil), reg = leerJson(f, {}) || {}; reg[destino] = new Date().toISOString(); escribirJson(f, reg); } catch (x) {}
 }
 function borrarBajados(perfil, items) {
-  const f = bajadosArchivo(perfil), reg = leerJson(f, {}) || {}, raiz = carpetas.carpetasDe(perfil).bruto;
+  const f = bajadosArchivo(perfil), reg = leerJson(f, {}) || {}, raiz = brutosDe(carpetas.carpetasDe(perfil));
   let n = 0, mb = 0;
   for (const it of items) {
     const destino = raiz && path.resolve(raiz, String(it.rel || ""));
@@ -49,7 +50,7 @@ function borrarBajados(perfil, items) {
   return { n, mb: Math.round(mb) };
 }
 async function bajar(perfil, token, items, alPaso) {
-  const raiz = carpetas.carpetasDe(perfil).bruto;
+  const raiz = brutosDe(carpetas.carpetasDe(perfil));
   if (!raiz) throw new Error("El perfil no tiene carpeta de brutos");
   let n = 0;
   for (const it of items) {
@@ -166,7 +167,7 @@ ipcMain.handle("cola-bajar-clips", async (e, perfil, token, items) => {
 
 /** Los clips de una carpeta en ESTE PC: cuántos faltan y cuántos bajó de Drive (y se pueden borrar con el visto bueno). */
 ipcMain.handle("cola-clips-pc", async (e, perfil, rels) => {
-  const raiz = carpetas.carpetasDe(perfil).bruto;
+  const raiz = brutosDe(carpetas.carpetasDe(perfil));
   if (!raiz) return { faltan: (rels || []).length, bajados: 0, mb: 0 };
   const reg = leerJson(bajadosArchivo(perfil), {}) || {};
   let faltan = 0, bajados = 0, mb = 0;

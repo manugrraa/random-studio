@@ -15,6 +15,7 @@ const { app, ipcMain } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const carpetas = require("./carpetas.cjs");
+const brutosDe = (c) => (c && (c.grabaciones || c.bruto)) || null;   // (15-12) la carpeta de Brutos (en RDeRandom, «Vídeos RDR\\Sin Editar»)
 const drive = require("./drive.cjs");
 
 const ARCHIVO = () => path.join(app.getPath("userData"), "perfiles_locales.json");
@@ -103,7 +104,7 @@ const estadoVacio = () => ({ descartados: [], carpetas: [], nombres: {} });
 
 ipcMain.handle("brutos-estado", async () => {
   const c = carpetas.carpetasDe();
-  return { ok: true, estado: { ...estadoVacio(), ...leerJson(estadoArchivo(), {}) }, raiz: c.bruto, editados: c.editados };
+  return { ok: true, estado: { ...estadoVacio(), ...leerJson(estadoArchivo(), {}) }, raiz: brutosDe(c), editados: c.editados };
 });
 
 // cambios por partes (el clon también escribe en él mientras monta): se aplica sobre lo que haya en el disco
@@ -129,6 +130,25 @@ ipcMain.handle("brutos-cambiar", async (e, cambio) => {
   else return { error: "cambio no válido" };
   escribirJson(f, est);
   return { ok: true, estado: est };
+});
+
+/* (15-12, RDeRandom) Él: «yo desde el Random Studio voy a poder eliminar brutos… habrá muchas carpetas que haya que
+ * borrar porque no tengan sentido que sigan ahí». Brutos EN LOCAL: a la Papelera de Windows (se recupera desde ella),
+ * nunca un borrado definitivo, y solo dentro de la carpeta de brutos del perfil. */
+ipcMain.handle("brutos-local-papelera", async (e, rels) => {
+  const { shell } = require("electron");
+  const raiz = brutosDe(carpetas.carpetasDe());
+  if (!raiz || !fs.existsSync(raiz)) return { error: "No encuentro la carpeta de brutos" };
+  const base = path.resolve(raiz);
+  let n = 0; const fallos = [];
+  for (const rel of [].concat(rels || [])) {
+    const r = path.resolve(base, String(rel || ""));
+    if (!rel || r === base || !r.startsWith(base + path.sep)) { fallos.push(String(rel) + ": fuera de la carpeta de brutos"); continue; }
+    if (!fs.existsSync(r)) continue;
+    try { await shell.trashItem(r); n++; } catch (x) { fallos.push(path.basename(r) + ": " + x.message); }
+  }
+  try { require("./registro.cjs").anotar("brutos", "a la papelera de Windows: " + n + " (" + [].concat(rels || []).slice(0, 5).join(", ") + ")"); } catch (x) {}
+  return { ok: true, n, fallos };
 });
 
 ipcMain.handle("brutos-drive-subir", async (e, id, token, perfilNombre) => {
@@ -339,7 +359,7 @@ ipcMain.handle("brutos-drive-carpeta", async (e, token, perfilNombre) => {
  * pesa lo mismo, no se vuelve a bajar. items: [{ id, rel, bytes }]. Progreso por «brutos-progreso» { id: "bajando", fraccion }. */
 ipcMain.handle("brutos-drive-bajar", async (e, token, items) => {
   const sender = e.sender;
-  const raiz = carpetas.carpetasDe().bruto;
+  const raiz = brutosDe(carpetas.carpetasDe());
   if (!raiz) return { error: "Este perfil no tiene carpeta de brutos (Configuración → Carpetas)" };
   const lista = (Array.isArray(items) ? items : []).filter(x => x && /^[\w-]{10,}$/.test(String(x.id)) && typeof x.rel === "string");
   const total = lista.reduce((a, x) => a + (Number(x.bytes) || 0), 0) || 1;
