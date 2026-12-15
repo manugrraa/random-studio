@@ -90,6 +90,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   igEstado: () => ipcRenderer.invoke("ig-estado"),
   igEntrar: () => ipcRenderer.invoke("ig-entrar"),
   igSalir: () => ipcRenderer.invoke("ig-salir"),
+  igVer: (url) => ipcRenderer.invoke("ig-ver", url),   // (4.125.0) vista previa de una publicación
   onIgEstado: (cb) => { const h = (_e, d) => cb(d); ipcRenderer.on("ig-estado", h); return () => ipcRenderer.removeListener("ig-estado", h); },
   onRedesRemotoProgreso: (cb) => {
     const h = (e, d) => cb(d);

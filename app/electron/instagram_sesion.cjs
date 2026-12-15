@@ -296,6 +296,28 @@ app.whenReady().then(() => { try { const d = path.join(app.getPath("userData"), 
 ipcMain.handle("ig-estado", async (e) => { _oyentes.add(e.sender); try { return await estado(); } catch (x) { return { dentro: false, error: x.message }; } });
 ipcMain.handle("ig-entrar", async () => entrar());
 ipcMain.handle("ig-salir", async () => salir());
+/* (15-12, 4.125.0) Él: «ver la vista previa de los vídeos y las fotos en grande antes de descargármelo… un vídeo, si no lo
+   veo, no sé de qué va». «Ver» en la rejilla abre la publicación de verdad en una ventana del Studio (vertical, como el
+   móvil): Instagram con su sesión (se ve el vídeo con sonido, el carrusel y el texto); TikTok y YouTube sin sesión. Una
+   sola ventana que se reutiliza. No pasa nada por el servidor del Studio. */
+let ventanaVer = null;
+ipcMain.handle("ig-ver", async (e, url) => {
+  url = String(url || "");
+  if (!/^https:\/\/(www\.)?(instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\//i.test(url)) return { error: "Eso no es una publicación" };
+  const ig = /instagram\.com/i.test(url);
+  if (ventanaVer && !ventanaVer.isDestroyed() && ventanaVer._ig !== ig) { try { ventanaVer.destroy(); } catch (x) {} ventanaVer = null; }
+  if (!ventanaVer || ventanaVer.isDestroyed()) {
+    if (ig) prepararSesion();
+    ventanaVer = new BrowserWindow({ width: 480, height: 900, title: "Vista previa", backgroundColor: "#000000", autoHideMenuBar: true,
+      webPreferences: { ...(ig ? { partition: PARTICION } : {}), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    ventanaVer._ig = ig;
+    ventanaVer.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    ventanaVer.on("closed", () => { ventanaVer = null; });
+  }
+  ventanaVer.loadURL(url).catch(() => {});
+  ventanaVer.show(); ventanaVer.focus();
+  return { ok: true };
+});
 ipcMain.handle("ig-listar", async (e, o) => { try { return { ok: true, ...(await listar(o && o.url, { mas: !!(o && o.mas) })) }; } catch (x) { return { error: x.message || String(x) }; } });
 
 module.exports = { estadoInstagram: estado, listarInstagram: listar, cookiesParaBajar, soltarCookies, esCuentaInstagram: (u) => !!usuarioDe(u) };

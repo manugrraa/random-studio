@@ -702,7 +702,7 @@ ipcMain.handle("redes-remoto-listar", async (e, perfil, o) => {
   if (!/^https?:\/\//i.test(url)) return { error: "Eso no es un enlace" };
   if (IG.esCuentaInstagram(url) && /instagram\.com|instagr\.am/i.test(url)) {   // (4.113.0) desde el móvil: 2 páginas (24), con la sesión de este PC
     try {
-      if (!(await IG.estadoInstagram()).dentro) return { error: "Este PC no tiene la sesión de Instagram: entra en Instagram en el convertidor del PC (Telepizza Jaén › Convertidor de redes › «Entrar en Instagram»)." };
+      if (!(await IG.estadoInstagram()).dentro) return { error: "El PC que lo lee («" + require("os").hostname() + "») no tiene la sesión de Instagram: en ESE PC, entra en RandomStudio › Telepizza Jaén › Convertidor › «Entrar en Instagram»." };
       const a = await IG.listarInstagram(url, { movil: true });
       const b = a.hayMas ? await IG.listarInstagram(url, { mas: true, movil: true }).catch(() => null) : null;
       return { ok: true, ...a, entradas: [...a.entradas, ...((b && b.entradas) || [])] };
