@@ -122,6 +122,24 @@ salgan todas las publicaciones para que yo seleccione la que quiera y se envíe 
   más viejo, 16 como mucho, con la red de color; tocar uno lo busca otra vez y ✕ lo quita. localStorage
   `rds_redes_perfiles_hist` (cada equipo el suyo). Él: «que salga telepizza, yo le doy y automáticamente ya se me busca».
 
+### Instagram cerró /api/v1 a la web: ahora se lee como la web, con GraphQL (15-12, 4.124.0)
+- El registro de la 4.123.0 lo dejó claro: `web_profile_info`, `feed/user/<usuario>/username` y `topsearch` contestan **404
+  «Page Not Found»** con su sesión buena (y sin sesión igual). La página del perfil sí carga, y la web lee las
+  publicaciones con GraphQL (`PolarisProfilePostsTabContentQuery_connection`, raíz
+  `xdt_api__v1__feed__user_timeline_graphql_connection`, nodos con la forma de siempre: code, media_type, caption…).
+- `instagram_sesion.cjs › listar` ahora: abre el perfil en una ventana oculta (1200×900, su sesión, sin sonido) con el
+  depurador mirando la red; baja la página para que la web pida la 2.ª página y **copia esa consulta** (dirección, cabeceras
+  y cuerpo con sus fichas); y pide cada página repitiéndola con `after` = el marcador (null = las 12 más nuevas) y
+  `username` = la cuenta, desde la propia página (`paginaGraphql`). Pausa de 4-7 s entre peticiones (`turno()`).
+  Cuenta que no existe: «Instagram no encuentra la cuenta @x…». Privada: «Esa cuenta es privada.»
+- Con pocas publicaciones (la web no pide 2.ª página) se usa la consulta copiada de otro perfil; si no hay ninguna, lo que
+  se ve en la página, sin descripción (`desdeLaPagina`).
+- Probado el 15-12 con una COPIA de su sesión (en el scratchpad, borrada después) y el módulo de verdad: @telepizza_es
+  «(Telepizza España)», 12 + 12 con descripción y miniatura; una cuenta inventada da el error bueno. Las descargas
+  sueltas por yt-dlp siguen funcionando (reel `DfXTYGlOgOb` a 1080×1920 sin cookies).
+- Si un día deja de ir: mirar `ig_registro.txt`; lo más probable es que la web cambie el nombre de la consulta
+  (`ProfilePostsTabContentQuery_connection`) o de la raíz.
+
 ## Límites conocidos
 - **Instagram no deja listar una cuenta entera** sin sesión (yt-dlp tiene ese extractor marcado como roto). Desde la 4.113.0 se
   puede con la sesión de Instagram del Studio (arriba). Sin sesión, se pega el enlace de cada reel. Los reels sueltos de cuentas públicas sí bajan sin sesión. Si Instagram corta por muchas
