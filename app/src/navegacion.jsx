@@ -125,6 +125,39 @@ export function PerfilMovil({ onCerrar }) {
     </div>);
 }
 
+/* (15-12, 4.129.0) CABECERA DEL MÓVIL «como MDM Studio». Él eligió «Solo la cabecera»: arriba a la izquierda el perfil
+   (foto, nombre ▾ y el apartado en el que estás debajo); al tocarlo, la lista de perfiles para cambiar. La lupa y el ☰
+   (con los grupos desplegables) van a la derecha; la barra de abajo se queda como la quiso el 5-12 (4 apartados + Admin). */
+export function CabeceraPerfilMovil({ vista }) {
+  const [abierto, setAbierto] = React.useState(false);
+  const perfil = PERFILES.find(p => p.id === perfilActual()) || PERFILES[0] || { nombre: "Sin cuenta", avatar: "" };
+  const padre = perfil.tipo === "negocio" && perfil.padre ? (PERFILES.find(p => p.id === perfil.padre) || {}).nombre : "";
+  const [sinFoto, setSinFoto] = React.useState(false);
+  const foto = perfil.id ? (fotoPerfil(perfil) || perfil.avatar) : "";
+  return (
+    <div className="cab-movil" style={{display:"none",minWidth:0,flex:1}}>
+      <button onClick={() => setAbierto(x => !x)} aria-expanded={abierto} title="Cambiar de perfil"
+        style={{display:"flex",alignItems:"center",gap:10,minWidth:0,padding:"2px 4px 2px 0",textAlign:"left"}}>
+        {foto && !sinFoto
+          ? <img src={foto} alt="" referrerPolicy="no-referrer" onError={() => setSinFoto(true)}
+              style={{width:36,height:36,borderRadius:10,objectFit:"cover",flexShrink:0,boxShadow:"0 0 0 1px var(--border-2)"}}/>
+          : <span className="grad-gold" style={{width:36,height:36,borderRadius:10,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",color:"#000",fontWeight:800,fontSize:16}}>{(perfil.nombre || "?").slice(0,1).toUpperCase()}</span>}
+        <span style={{minWidth:0,display:"flex",flexDirection:"column"}}>
+          <span style={{display:"flex",alignItems:"center",gap:4,fontFamily:"'Sora'",fontSize:15.5,fontWeight:700,color:"var(--text)",minWidth:0}}>
+            <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{padre ? padre + " › " : ""}{perfil.nombre}</span>
+            <span style={{display:"flex",flexShrink:0,color:"var(--text-3)",transform:abierto?"rotate(180deg)":"none",transition:"transform .15s"}}>{Icons.chevron}</span>
+          </span>
+          {vista && <span style={{fontSize:12,fontWeight:600,color:"var(--gold)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{vista.label}</span>}
+        </span>
+      </button>
+      {abierto && <>
+        <div onClick={() => setAbierto(false)} style={{position:"fixed",inset:0,zIndex:70}}/>
+        <div style={{position:"fixed",left:10,right:10,top:"calc(env(safe-area-inset-top, 0px) + 62px)",zIndex:71,boxShadow:"0 14px 40px rgba(0,0,0,.55)",borderRadius:12}}>
+          <SelectorPerfil grande actual={perfil.id} cerrar={() => setAbierto(false)}/>
+        </div></>}
+    </div>);
+}
+
 export function BarraLateral({ tabs, view, setView, plegada, setPlegada, estado, version, tema, onTema }) {
   const [selector, setSelector] = React.useState(false);
   const abajo = tabs.filter(t => t.grupo === "abajo");
