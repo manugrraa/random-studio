@@ -1,5 +1,13 @@
 {
 "videos": {
+"abduccion__erguido_hombre": [
+"lado",
+"frente"
+],
+"abduccion__inclinado_hombre": [
+"lado",
+"frente"
+],
 "aperturas_maq__neutro_hombre": [
 "lado",
 "frente"
@@ -117,6 +125,10 @@
 "gemelo_prensa_hombre": [
 "lado",
 "detras"
+],
+"gemelo_sentado_hombre": [
+"lado",
+"frente"
 ],
 "hack_hombre": [
 "lado",
