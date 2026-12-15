@@ -1,5 +1,9 @@
 {
 "videos": {
+"curl_inclinado_hombre": [
+"lado",
+"frente"
+],
 "jalon_neutro__paralelo_hombre": [
 "lado",
 "detras"
@@ -13,6 +17,30 @@
 "detras"
 ],
 "jalon_prono__supino_hombre": [
+"lado",
+"detras"
+],
+"remo_iso__neutro_hombre": [
+"lado",
+"detras"
+],
+"remo_iso__prono_hombre": [
+"lado",
+"detras"
+],
+"remo_iso__una_hombre": [
+"lado",
+"detras"
+],
+"remo_pecho_apoyado__neutro_hombre": [
+"lado",
+"tres_cuartos"
+],
+"remo_sentado__prono_hombre": [
+"lado",
+"detras"
+],
+"remo_sentado__v_hombre": [
 "lado",
 "detras"
 ]
