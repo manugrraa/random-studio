@@ -23,8 +23,25 @@ const perfilYEmpresa = () => {
   return e ? { p, e } : null;
 };
 const offEmpresa = (e) => new Set((e.apartados && e.apartados.off) || OFF_EMPRESA);
+/* (15-12, 4.127.0) LIMPIEZA. Él: «limpiar los apartados que sobran (por ejemplo Ideas y tablero)». Eligió quitar Tablero,
+ * Agente y RandomHistorias, y «en todos» sus perfiles de canal. Se apagan UNA vez por perfil y equipo (marca K_LIMPIEZA);
+ * si los vuelve a encender en Configuración › Apartados, se quedan encendidos. En el perfil de RandomHistorias su propio
+ * apartado no se toca (es lo suyo). Los locales y las empresas/negocios ya tienen sus propios apartados. */
+const K_LIMPIEZA = "rds_limpieza_4127";
+const esDeHistorias = () => { const id = String(perfilActual() || ""); const p = PERFILES.find(x => x.id === id); return /historias/i.test(id) || /historias/i.test((p && p.nombre) || ""); };
+function limpiezaUnaVez() {
+  try {
+    const id = String(perfilActual() || "");
+    if (!id || /^local-/.test(id) || localStorage.getItem(K_LIMPIEZA)) return;
+    const off = new Set(leer(K, []));
+    ["kanban", "agent", ...(esDeHistorias() ? [] : ["historias"])].forEach(x => off.add(x));
+    localStorage.setItem(K, JSON.stringify([...off]));
+    localStorage.setItem(K_LIMPIEZA, "1");
+  } catch (e) {}
+}
 export const modulosOff = () => {
   const pe = perfilYEmpresa();
+  if (!pe) limpiezaUnaVez();
   // (30-11, 4.22.3, RandomVerso) un perfil LOCAL sin nada guardado sale como un negocio: Brutos, RandomEditor y Convertidor
   if (!pe) return new Set(leer(K, /^local-/.test(String(perfilActual() || "")) ? OFF_EMPRESA : []));
   const off = offEmpresa(pe.e);

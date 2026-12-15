@@ -109,12 +109,11 @@ export default function InicioRdr({ videos = [], taskLists = [], setView, onOpen
         <section style={caja}>
           <h3 style={titulo}>Cómo va cada vídeo</h3>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 6 }}>
-            {Object.entries(STATUSES).map(([k, s]) => <button key={k} onClick={() => setView("kanban")} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "10px 2px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg)", minWidth: 0 }}>
+            {Object.entries(STATUSES).map(([k, s]) => <div key={k} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "10px 2px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg)", minWidth: 0 }}>
               <span style={{ fontSize: 20, fontWeight: 800, color: s.color }}>{cuenta(k)}</span>
               <span style={{ fontSize: 11, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{s.label}</span>
-            </button>)}
+            </div>)}
           </div>
-          <button onClick={() => setView("kanban")} style={enlace}>Ver el tablero</button>
         </section>
 
         <section style={caja}>
