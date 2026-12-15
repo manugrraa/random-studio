@@ -192,7 +192,7 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
     }
     for (const u of usuarios || []) {
       if (u.rol !== "admin" && !datos.negocios.some(n => (n.ven || []).includes(u.id))) pendientes.push({ t: u.nombre + " todavía no ve ningún negocio.", ir: "equipo" });
-      if (u.clave_debil) pendientes.push({ t: "La contraseña de " + u.nombre + " es corta o solo de números: con el bloqueo por intentos aguanta, pero mejor una de 8 o más caracteres con letras.", ir: "equipo" });
+      // (15-12, Manu: «Eso déjalo, olvídalo… ya tenemos sistemas de seguridad») ya no se avisa de la contraseña corta
       if (u.bloqueado_hasta) pendientes.push({ t: u.nombre + " está bloqueado por intentos fallidos hasta las " + new Date(u.bloqueado_hasta).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) + ".", ir: "equipo" });
     }
   }
@@ -627,8 +627,7 @@ function FichaUsuario({ u, yo, datos, setDatos, aviso, onCambio, onCerrar }) {
       {!esDueno && <Campo etiqueta="Correo de Google (opcional)" ayuda="Con él también puede entrar con Google."><Entrada type="email" value={f.email} onChange={e => pon("email", e.target.value)} autoCapitalize="none" /></Campo>}
 
       <Bloque t="Contraseña">
-        <div style={{ fontSize: 13, color: "var(--text-2)" }}>{u.tiene_clave ? "Puesta " + hace(u.clave_cambiada) + "." : esDueno ? "Entras con Google; si quieres, ponte también una." : "Todavía no tiene contraseña."}
-          {u.clave_debil && <span style={{ color: AMARILLO }}> Es corta o solo de números.</span>}</div>
+        <div style={{ fontSize: 13, color: "var(--text-2)" }}>{u.tiene_clave ? "Puesta " + hace(u.clave_cambiada) + "." : esDueno ? "Entras con Google; si quieres, ponte también una." : "Todavía no tiene contraseña."}</div>
         {u.bloqueado_hasta && <Aviso tipo="error">Bloqueado por intentos fallidos hasta las {new Date(u.bloqueado_hasta).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}.
           <div style={{ marginTop: 8 }}><Boton peque onClick={() => hacer("usuario_desbloquear", {}, "Desbloqueado")} disabled={ocupado}>Desbloquear ahora</Boton></div></Aviso>}
         {!ponerClave ? <div><Boton peque icono="candado" onClick={() => setPonerClave(true)}>{u.tiene_clave ? "Poner una contraseña nueva" : "Poner contraseña"}</Boton></div> : <>

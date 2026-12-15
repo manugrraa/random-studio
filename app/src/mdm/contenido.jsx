@@ -243,7 +243,7 @@ function Candidatos({ negocios, cont, admin, aviso, onAbrir }) {
       </div></Tarjeta>; };
   return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
     <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.45 }}>Lo que bajas con el Convertidor de redes{negocios.length === 1 ? " de " + negocios[0].nombre : ""}. «Programar» lo pone en el plan para un día (como «Montado»: lo siguiente es el visto bueno, «Revisado»). La descripción se cambia en su ficha.</div>
-    {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>Todavía no hay nada bajado. Baja vídeos o publicaciones con el Convertidor de redes (desde el móvil o el PC) y saldrán aquí.</div></Tarjeta>}
+    <Tarjeta pad={12}><ComoBajar plegado={lista.length > 0} /></Tarjeta>
     {libres.length > 0 && <div style={{ fontWeight: 800, fontSize: 14.5 }}>Por programar ({libres.length})</div>}
     {libres.map(tarjeta)}
     {puestos.length > 0 && <div style={{ fontWeight: 800, fontSize: 14.5, marginTop: 6 }}>Ya en el plan ({puestos.length})</div>}
@@ -257,6 +257,27 @@ function Candidatos({ negocios, cont, admin, aviso, onAbrir }) {
       <div style={{ fontSize: 14.5, color: "var(--text-2)", lineHeight: 1.5 }}>
         Se borra <b style={{ color: "var(--text)" }}>del todo</b>: de MDM Studio{vDe(borrar) ? " (también del plan)" : ""}, de la lista del convertidor, del disco del ordenador que lo bajó{borrar.por ? " (" + borrar.por + ")" : ""} y de su copia en Drive.
         <div style={{ marginTop: 8, color: ROJO, fontWeight: 700 }}>No se puede recuperar. Si luego lo quieres, tendrás que bajarlo otra vez.</div></div></Ventana>}
+  </div>;
+}
+/** (0.8.14) Él: «no sé dónde está la ventana… dame un tutorial». Los pasos para bajar de la cuenta de Instagram (con su sesión)
+ *  y que salga aquí. La sesión vive en un PC (manual convertidor-redes.md, «Instagram con sesión»). */
+export function ComoBajar({ plegado }) {
+  const [abierto, setAbierto] = useState(!plegado);
+  const paso = (n, t) => <div style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
+    <span style={{ width: 20, height: 20, borderRadius: 10, flex: "none", background: AMARILLO_SUAVE, color: AMARILLO, fontSize: 11.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", marginTop: 1 }}>{n}</span>
+    <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.45 }}>{t}</span></div>;
+  return <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+    <button type="button" onClick={() => setAbierto(!abierto)} style={{ display: "flex", alignItems: "center", gap: 8, background: "none", border: "none", padding: 0, color: "var(--text)", cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+      <span style={{ flex: 1, fontWeight: 800, fontSize: 14 }}>Cómo bajar publicaciones de Instagram</span>
+      <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{abierto ? "Ocultar" : "Ver los pasos"}</span></button>
+    {abierto && <>
+      {paso(1, <>En el <b style={{ color: "var(--text)" }}>PC</b>, abre RandomStudio y entra en el perfil <b style={{ color: "var(--text)" }}>Telepizza Jaén</b> (dentro de MDM).</>)}
+      {paso(2, <>Menú <b style={{ color: "var(--text)" }}>Producción › Convertidor</b>.</>)}
+      {paso(3, <>Arriba, en el recuadro de Instagram, toca <b style={{ color: "var(--text)" }}>Entrar en Instagram</b>. Se abre la ventana de Instagram: pon tu usuario y tu contraseña (el Studio no los ve). Se cierra sola al entrar. Solo hace falta una vez en ese PC.</>)}
+      {paso(4, <>Pega el enlace de la cuenta (<b style={{ color: "var(--text)" }}>instagram.com/usuario</b>) y toca <b style={{ color: "var(--text)" }}>Descargar</b>: salen sus 12 últimas publicaciones («Cargar 12 más» para ver más).</>)}
+      {paso(5, <>Marca las que quieras y toca <b style={{ color: "var(--text)" }}>Descargar</b>. Al acabar salen aquí, en <b style={{ color: "var(--text)" }}>Candidatos</b>, y al tocar un día libre de Telepizza en el plan.</>)}
+      <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Desde el móvil también vale (RandomStudio › Telepizza Jaén › Convertidor): la cuenta la lee el PC que tiene la sesión, si está encendido. Un reel suelto baja sin sesión pegando su enlace.</div>
+    </>}
   </div>;
 }
 /** La descripción tal cual (saltos de línea, emojis y hashtags), recortada si es larga, con «Copiar». */
@@ -429,16 +450,46 @@ function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) 
     catch (e) { aviso(e.message); }
   };
   const neg = datos.negocios.find(n => n.id === negocio);
-  return <Ventana titulo="Nueva publicación" onCerrar={onCerrar} ancho={540}>
+  // (0.8.14) Él: «Nueva publicación Telepizza Jaén… yo no sé dónde está». En un negocio con convertidor lo primero es lo
+  // bajado de Instagram/TikTok (los candidatos sin programar), y si no hay nada, cómo bajarlo.
+  const conConv = CONVERTIDORES.has(negocio);
+  const [bajados, setBajados] = useState(null);
+  useEffect(() => { setBajados(null); if (!conConv) return;
+    api("candidatos", { negocio }).then(r => setBajados((r.candidatos || []).filter(c => !(cont.videos || []).some(v => v.convertido === c.id)))).catch(() => setBajados([])); }, [negocio]);   // eslint-disable-line
+  const usarBajado = async (c) => {
+    setOcupado(true); setError("");
+    const tema = fecha && (neg && neg.temas || {})[deIso(fecha).getDay()];
+    const primera = String(c.texto || "").split("\n").map(x => x.trim()).find(Boolean) || "Publicación bajada";
+    try { const r = await api("video_guardar", { negocio, convertido: c.id, titulo: (tema ? tema + ": " : "") + primera.slice(0, 100), descripcion: c.texto || "", tipo: c.tipo, fase: "montado", fecha_subida: fecha || null });
+      cont.ponVideo(r.video); aviso("Programado para el " + (fecha ? fechaCorta(fecha) : "plan")); onCreado(r.video.id); }
+    catch (e) { setError(e.message); }
+    setOcupado(false);
+  };
+  return <Ventana titulo={"Nueva publicación" + (neg ? " · " + neg.nombre : "")} onCerrar={onCerrar} ancho={540}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <Pestanas valor={tipo} onCambio={setTipo} ops={[["video", "Vídeo"], ["foto", "Foto"]]} />
+      {!conConv && <Pestanas valor={tipo} onCambio={setTipo} ops={[["video", "Vídeo"], ["foto", "Foto"]]} />}
       {base.tema && <div style={{ fontSize: 13.5, color: "var(--text-2)" }}>Tema de ese día: <b style={{ color: AMARILLO }}>{base.tema}</b></div>}
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1.3fr) minmax(0,1fr)", gap: 10 }}>
         <Campo etiqueta="Negocio"><Selector value={negocio || ""} onChange={e => setNegocio(e.target.value)}>{datos.negocios.map(n => <option key={n.id} value={n.id}>{n.nombre}</option>)}</Selector></Campo>
         <Campo etiqueta="Día de subida"><Entrada type="date" value={fecha} onChange={e => setFecha(e.target.value)} /></Campo>
       </div>
+      {conConv && <div>
+        <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 4 }}>Lo bajado con el convertidor</div>
+        <div style={{ fontSize: 12.5, color: "var(--text-3)", marginBottom: 8, lineHeight: 1.4 }}>Elige qué se publica ese día. Entra como «Montado»: lo siguiente es el visto bueno.</div>
+        {!bajados ? <div style={{ color: "var(--text-3)", fontSize: 13 }}>Buscando…</div> : !bajados.length ? <ComoBajar /> :
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 320, overflowY: "auto" }}>
+            {bajados.map((c, i) => { const primera = String(c.texto || "").split("\n").map(x => x.trim()).find(Boolean) || "Sin descripción";
+              return <div key={c.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 10px", borderRadius: 11, border: "1px solid " + (i === 0 ? "rgba(250,204,21,.45)" : "var(--border)"), background: i === 0 ? "rgba(250,204,21,.06)" : "transparent" }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{primera}</div>
+                  <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 2 }}>{[c.tipo === "foto" ? (c.fotos > 1 ? c.fotos + " fotos" : "Foto") : "Vídeo", RED_N[c.red] || c.red, c.cuenta && "@" + String(c.cuenta).replace(/^@/, ""), c.publicado && "publicado el " + c.publicado].filter(Boolean).join(" · ")}</div></div>
+                {c.enlace && <a href={c.enlace} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque tipo="nada">Ver</Boton></a>}
+                <Boton peque tipo={i === 0 ? "amarillo" : "normal"} disabled={ocupado} onClick={() => usarBajado(c)}>Usar</Boton></div>; })}
+          </div>}
+      </div>}
+      {conConv && <Pestanas valor={tipo} onCambio={setTipo} ops={[["video", "Vídeo"], ["foto", "Foto"]]} />}
       <div>
-        <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 4 }}>Las que tocan del carrete</div>
+        <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 4 }}>{conConv ? "O una idea del carrete (para grabarla)" : "Las que tocan del carrete"}</div>
         <div style={{ fontSize: 12.5, color: "var(--text-3)", marginBottom: 8, lineHeight: 1.4 }}>Primero las que {neg ? neg.nombre : "este negocio"} no ha hecho nunca; la misma idea en otro negocio, a 30 días si se puede (y nunca a menos de 3).</div>
         {saltada && <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, fontSize: 13, color: "var(--text-2)" }}>
           <span style={{ flex: 1 }}>Has saltado «{((cont.ideas || []).find(x => x.id === saltada) || {}).titulo || "una idea"}».</span><Boton peque tipo="nada" onClick={deshacerSalto}>Deshacer</Boton></div>}
