@@ -91,5 +91,18 @@ pulsar «Actualizar» en Brutos, sin reinstalar el Studio.
 `rderandom`): no hay subida automática al acabar de montar, ni botón «Subir a Drive» en la carpeta montada, ni el panel
 «Terminados», ni «Conectar Drive de los terminados» en ⋯. El vídeo se queda en Editados del PC. Los demás perfiles, igual.
 
+## «Montar en el RandomEditor» = una carpeta en Clips (15-12, 4.131.0, todos los perfiles)
+Él: «no quiero que me exporte todos los clips en orden en el RandomEditor… que se cree una carpeta en Clips… la primera…
+está cargando una barbaridad… los proxies tardan mucho… y al final los voy a borrar todos».
+- `brutos.jsx › montarEnEditor` manda `clips` (ruta, nombre, duración y miniatura que Brutos ya tiene) y `carpetaClips`
+  (el título de la carpeta de montaje).
+- `RandomEditor.jsx › abrirArchivos`: con `carpetaClips`, el proyecto guarda `carpeta_clips: {nombre, clips}` y la línea
+  de tiempo empieza VACÍA (sin clips no se hacen proxies ni tiras). Si el proyecto ya existía, se abre el suyo y se le pone
+  la carpeta. Sin `carpetaClips` (otros que llamen), como antes.
+- `Biblioteca.jsx`: en Clips, «CARPETAS» con «Montaje · <título>» la primera, encima de las recopilaciones; se abre, se
+  mete clip a clip con ＋ o arrastrando, o «Meter todos en orden».
+- Probado en vite con un studioFS de mentira: 3 clips en la carpeta, línea de tiempo vacía, guardado con la carpeta, y ＋
+  mete el clip.
+
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.

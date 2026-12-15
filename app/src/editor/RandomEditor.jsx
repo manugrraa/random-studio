@@ -183,7 +183,7 @@ export function RandomEditor({ toast }) {
     consultar(["redsubsplant"]).then(ev=>setSubsInfo(ev.find(e=>e.evento==="hecho") || null)).catch(()=>{});
     consultar(["redfuentes"]).then(ev=>{ const h = ev.find(e=>e.evento==="hecho"); if(h){ setFuentes(h.fuentes); setPresets({titulo:h.titulo, normal:h.normal}); } }).catch(()=>{});
     window.studioFS.redLista().then(r=>setProyectos(r.lista||[]));
-    const quitar = window.studioFS.onEditorPeticion && window.studioFS.onEditorPeticion(req=>{ if(req && req.recopilacion) abrirRecopilacion(req.recopilacion); else if(req && req.carpeta) abrirClip(req.carpeta, req.archivo); else if(req && req.proyecto) abrir(req.proyecto); else if(req && req.archivos) abrirArchivos(req.archivos, req.nombre); });
+    const quitar = window.studioFS.onEditorPeticion && window.studioFS.onEditorPeticion(req=>{ if(req && req.recopilacion) abrirRecopilacion(req.recopilacion); else if(req && req.carpeta) abrirClip(req.carpeta, req.archivo); else if(req && req.proyecto) abrir(req.proyecto); else if(req && req.archivos) abrirArchivos(req.archivos, req.nombre, req.clips, req.carpetaClips); });
     window.studioFS.editorListo && window.studioFS.editorListo();
     return ()=>{ quitar && quitar(); };
   },[]);
@@ -660,9 +660,27 @@ export function RandomEditor({ toast }) {
   },[]);
   // (4.23.2, él: «dame la opción de montarlo sin IA… montar con IA o montar en RandomEditor») los clips de una carpeta de
   // Brutos, en su orden, en un proyecto nuevo con el nombre de la carpeta (y guardado). Si ya existe, se abre el suyo.
-  const abrirArchivos = async (rutas, nombre) => {
+  /* (15-12, 4.131.0) LA CARPETA DE MONTAJE DE BRUTOS, EN CLIPS. Él: «no quiero que me exporte todos los clips en orden…
+     quiero que en el RandomEditor se cree una carpeta en Clips… la primera… está cargando una barbaridad… hacerle los
+     proxies tarda mucho… y al final los voy a borrar todos porque no quiero que estén en ese orden». Los clips van a
+     `carpeta_clips` del proyecto (sale la primera en Clips) y la línea de tiempo empieza vacía. Si el proyecto ya existe,
+     se abre el suyo tal cual y, si no tenía la carpeta, se le pone. */
+  const abrirArchivos = async (rutas, nombre, clips, carpetaClips) => {
     if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Abrir la carpeta igualmente?")) return;
     nombre = String(nombre || "").trim();
+    if(carpetaClips){
+      const lista = (Array.isArray(clips) && clips.length ? clips : rutas.map(r=>({ ruta:r, nombre:r.split(/[\\/]/).pop().replace(/\.[^.]+$/, "") })))
+        .filter(m=>m && m.ruta).map(m=>({ ruta:m.ruta, nombre:m.nombre, ...(m.dur != null ? {dur:m.dur} : {}), ...(m.mini ? {mini:m.mini} : {}) }));
+      const carpeta = { nombre: String(carpetaClips), clips: lista };
+      let r = null; if(nombre){ r = await window.studioFS.redAbrir(nombre); }
+      const hay = r && !r.error && r.proyecto;
+      cargarProyecto(hay ? {...r.proyecto, carpeta_clips: carpeta} : {...M.nuevoProyecto(), nombre, carpeta_clips: carpeta});
+      try { localStorage.setItem("red_pestana", "clips"); } catch(e){}
+      setTimeout(async ()=>{ if(nombre) await guardar(true);
+        toast(hay ? "«" + nombre + "»: tu proyecto; sus " + lista.length + " clips, en la carpeta «" + carpeta.nombre + "» de Clips"
+                  : lista.length + " clips en la carpeta «" + carpeta.nombre + "» de Clips: mete los que quieras, en tu orden"); }, 120);
+      return;
+    }
     if(nombre){ const r = await window.studioFS.redAbrir(nombre); if(r && !r.error && r.proyecto){ cargarProyecto(r.proyecto); toast("«" + nombre + "»: tu proyecto de esta carpeta"); return; } }
     cargarProyecto({...M.nuevoProyecto(), nombre});
     let n = 0;
@@ -898,7 +916,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
       {tarea && <div style={{padding:"0 10px"}}><PanelTarea tarea={tarea} onCerrar={cerrarTarea}/></div>}
       {/* biblioteca · previsualización · propiedades */}
       <div className="rd-medio-fila">
-        <Biblioteca medios={medios} biblio={biblio} presets={presets} onMeter={meterFijo} onArchivos={estable("arch", meterArchivos)} onTexto={estable("tex", cual=>meterTexto(cual))}
+        <Biblioteca carpetaProyecto={p.carpeta_clips || null} medios={medios} biblio={biblio} presets={presets} onMeter={meterFijo} onArchivos={estable("arch", meterArchivos)} onTexto={estable("tex", cual=>meterTexto(cual))}
           efectos={efectos} onEfecto={estable("efe", (e, s)=>meterEfecto(e, s))} estilosTexto={estilosTexto}
           onQuitarTexto={estable("quitex", id=>setEstilosTexto(estilosTexto.filter(x=>x.id!==id)))}
           panelVoces={<PanelVoces info={voces} generar={estable("genvoz", generarVoz)} onMeter={estable("metvoz", meterVoz)}/>}
