@@ -214,9 +214,11 @@ export function FitApp({ cuenta = "dueno" }) {
   const terminar = () => {
     // solo se guardan las series marcadas (sin el objetivo ni el consejo del entrenador, que son de la pantalla)
     const final = { ...enCurso, fin: Date.now(), ejercicios: enCurso.ejercicios
-      .map(({ consejo, tono, ...x }) => ({ ...x, series: x.series.filter(s => s.hecha).map(({ objetivo, ...s }) => s) })).filter(x => x.series.length) };
+      .map(({ consejo, tono, ...x }) => ({ ...x, series: x.series.filter(s => s.hecha).map(({ objetivo, kgGuia, repsGuia, ...s }) => s) })).filter(x => x.series.length) };
     setResumen({ en: final, est: estRef.current });            // los récords se miran contra lo de antes
-    cambiar(e => M.poner(e, "entrenos", final));
+    // (15-12) y la rutina queda como la acabó (ejercicios y series), para empezar igual la próxima vez
+    const rut = enCurso.rutinaId && M.vivas(estRef.current.rutinas).find(r => r.id === enCurso.rutinaId);
+    cambiar(e => { const e2 = M.poner(e, "entrenos", final); return rut ? M.poner(e2, "rutinas", M.rutinaComoAcabo(rut, enCurso)) : e2; });
     ponEnCurso(null); setAbierto(false);
     setTimeout(publicarPendientes, 300);                          // a la comunidad, solo
   };

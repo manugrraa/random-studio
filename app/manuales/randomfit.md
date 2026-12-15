@@ -406,6 +406,12 @@ Se hacen en Blender 4.5, en `E:\A RdeRandom\RandomStudio\RandomFit\Animaciones` 
   - meterlos en la app: el maniquí según el sexo del usuario, las vistas que se pasan y el selector de agarre;
   - la elevación con tobillera (no hay modelo de tobillera).
 
+## El entreno empieza como acabó el anterior (15-12, 4.117.0)
+Lo pidió él desde el gimnasio:
+- **La sugerencia del entrenador es solo una nota** (la línea con el icono del entrenador). La app ya no cambia los pesos ni las series por ella: quien quiera la sigue.
+- **Las casillas salen vacías, con lo de la última vez en gris** (`kgGuia` / `repsGuia` en cada serie, de `ultimaSesion`; si no hay, el peso de la rutina y el mínimo del rango). Él escribe lo que quiera; si le da al check sin escribir, se rellena con lo gris.
+- **Al terminar, la rutina se guarda como acabó** (`M.rutinaComoAcabo`): los ejercicios añadidos, quitados, sustituidos y su orden, y el número de series. Cada ejercicio del entreno lleva `re`, el id de su ejercicio en la rutina. El peso que la rutina ya tenía en cada serie no se toca (son los «pesos de antes» de las fases); las series nuevas se guardan con el de hoy. Si cancela el entreno, la rutina no cambia.
+
 ## Demostraciones en la app (15-12, 4.116.0)
 - `src/fit/demo.jsx` (`DemoEjercicio`), en la ficha del ejercicio encima del maniquí: el vídeo de UNA repetición que se repite solo, con selector de agarre (si hay varios) y de vista (De lado / De frente / Detrás...).
 - Los vídeos están en el repo, en `fit-videos/` (se sirven desde Pages): `<ej>[__agarre]_<sexo>_<vista>.mp4`, 480×640, unos 30 KB cada uno, y `fit-videos/indice.json`. La app solo enseña lo que está en el índice; sin vídeo, no sale nada.

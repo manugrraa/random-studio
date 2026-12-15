@@ -312,18 +312,41 @@ export function propuesta(est, rEj, opc = {}) {
 export function nuevoEntreno(est, rutina, iso = hoyISO(), taquilla = "") {
   const f = fase(est, iso), t = ahora();
   const ejercicios = rutina ? (rutina.ejercicios || []).map(rEj => {
+    // (15-12) él, en el gimnasio: la propuesta del entrenador es SOLO una nota («quien quiera la sigue»). Las casillas
+    // salen vacías con lo de la última vez en gris (kgGuia/repsGuia) y el check las rellena con eso; nada de pesos
+    // cambiados ni series puestas por la app
     const p = propuesta(est, rEj, { fase: f, carpeta: rutina.carpeta });
+    const ult = ultimaSesion(est, rEj.ej), nu = ult ? ult.normales : [];
     let n = 0;
-    return { id: uid("ee"), ej: rEj.ej, rango: rEj.rango, descanso: rEj.descanso, nota: rEj.nota || "", consejo: p.texto, tono: p.tono,
-      series: (rEj.series || []).map((s, i) => { const r = s.t === "a" ? null : p.reps[n++]; return { t: s.t || "n", kg: p.kgs[i] != null ? p.kgs[i] : s.kg, reps: null, objetivo: s.t === "a" ? 10 : (r ? Math.min(rEj.rango ? rEj.rango[1] : r + 1, r + 1) : (rEj.rango ? rEj.rango[0] : null)), hecha: false }; }) };
+    const lleno = (v) => v != null && v !== "" && +v > 0;
+    return { id: uid("ee"), re: rEj.id, ej: rEj.ej, rango: rEj.rango, descanso: rEj.descanso, nota: rEj.nota || "", consejo: p.texto, tono: p.tono,
+      series: (rEj.series || []).map((s) => {
+        if (s.t === "a") return { t: "a", kg: null, reps: null, kgGuia: lleno(s.kg) ? s.kg : null, repsGuia: 10, hecha: false };
+        const u = nu[n] || nu[nu.length - 1] || null; n++;
+        return { t: s.t || "n", kg: null, reps: null, kgGuia: u && lleno(u.kg) ? +u.kg : lleno(s.kg) ? s.kg : null,
+          repsGuia: u && u.reps ? u.reps : (rEj.rango ? rEj.rango[0] : null), hecha: false };
+      }) };
   }) : [];
   return { id: uid("en"), nombre: rutina ? rutina.nombre : "Entreno libre", rutinaId: rutina ? rutina.id : null, inicio: t, fin: null, fecha: iso, ejercicios, nota: "", fase: f.id, taquilla: String(taquilla || "").trim() };
 }
 export function ejercicioParaEntreno(est, ejId) {
   const e = ejercicio(est, ejId), ult = ultimaSesion(est, ejId);
-  const base = ult ? ult.normales.map(s => ({ t: "n", kg: s.kg, reps: null, objetivo: s.reps, hecha: false })) : [];
-  const series = base.length ? base : e.tipo === "cardio" ? [{ t: "n", min: null, km: null, hecha: false }] : [1, 2, 3].map(() => ({ t: "n", kg: null, reps: null, objetivo: null, hecha: false }));
+  const base = ult ? ult.normales.map(s => ({ t: "n", kg: null, reps: null, kgGuia: s.kg != null && s.kg !== "" ? s.kg : null, repsGuia: s.reps || null, hecha: false })) : [];
+  const series = base.length ? base : e.tipo === "cardio" ? [{ t: "n", min: null, km: null, hecha: false }] : [1, 2, 3].map(() => ({ t: "n", kg: null, reps: null, hecha: false }));
   return { id: uid("ee"), ej: ejId, rango: e.tipo === "peso" ? [8, 12] : null, descanso: e.tipo === "cardio" ? 0 : 90, nota: "", series };
+}
+
+/** (15-12) él: «la rutina como la acabes es como tienes que empezarla al día siguiente». Al terminar, la rutina de la
+ * que salió el entreno queda con sus ejercicios (los añadidos, quitados, sustituidos y en su orden) y sus series. El
+ * peso de cada serie de la rutina se queda el que tenía (son «tus pesos de antes» de las fases); las nuevas, el de hoy. */
+export function rutinaComoAcabo(rutina, en) {
+  return { ...rutina, ejercicios: (en.ejercicios || []).map(x => {
+    const v = (rutina.ejercicios || []).find(y => y.id === x.re);
+    return { ...(v || {}), id: v ? v.id : uid("re"), ej: x.ej, rango: x.rango || null, descanso: x.descanso, nota: v ? v.nota || "" : x.nota || "",
+      series: x.series.map((s, i) => { const vs = v && v.ej === x.ej ? (v.series || [])[i] : null;
+        const kg = vs && vs.kg != null && vs.kg !== "" ? vs.kg : s.kg != null && s.kg !== "" ? s.kg : s.kgGuia != null ? s.kgGuia : null;
+        return { t: s.t || "n", kg }; }) };
+  }) };
 }
 
 /** Lo que se vio en el entreno al terminarlo: récords, caídas de reps y lo que hay que hacer la próxima vez. */

@@ -67,11 +67,12 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
     if (e.tipo === "cardio") { if (!s.min) c.min = prev && prev.min || 15; }
     else if (e.tipo === "tiempo") { if (!s.seg) c.seg = prev && prev.seg || 30; }
     else {
-      if ((s.reps == null || s.reps === "")) { const r = s.objetivo || (prev && prev.reps) || (x.rango ? x.rango[0] : null); if (!r) { toast("Escribe las repeticiones"); return; } c.reps = r; }
-      // sin peso: el de la serie de arriba (como en Hevy) o el de la última vez; si no hay ninguno, que lo escriba
+      // (15-12) él: «si le das a OK, que se rellene con el peso y las repeticiones que están puestas del día anterior»:
+      // lo que sale en gris en la casilla (kgGuia/repsGuia); si no hay, lo de la serie de arriba o la última vez
+      if ((s.reps == null || s.reps === "")) { const r = s.repsGuia || s.objetivo || (prev && prev.reps) || (x.rango ? x.rango[0] : null); if (!r) { toast("Escribe las repeticiones"); return; } c.reps = r; }
       if (e.tipo === "peso" && (s.kg == null || s.kg === "")) {
         const arriba = x.series.slice(0, k).reverse().find(y => y.kg != null && y.kg !== "" && y.t !== "a");
-        const kg = arriba ? arriba.kg : prev && prev.kg ? prev.kg : null;
+        const kg = s.kgGuia != null ? s.kgGuia : arriba ? arriba.kg : prev && prev.kg ? prev.kg : null;
         if (kg == null) { toast("Escribe el peso de esta serie"); return; }
         c.kg = kg;
       }
@@ -80,7 +81,8 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
     const seg = x.descanso || (est.ajustes && est.ajustes.descansoDefecto) || 90;
     if (seg > 0 && e.tipo !== "cardio") setDescanso({ fin: Date.now() + seg * 1000, total: seg, ej: e.nombre });
   };
-  const anadirSerie = (i) => ponEj(i, x => { const u = x.series[x.series.length - 1] || {}; return { ...x, series: [...x.series, { t: "n", kg: u.kg != null ? u.kg : null, reps: null, objetivo: u.objetivo || null, min: null, km: null, seg: null, hecha: false }] }; });
+  const anadirSerie = (i) => ponEj(i, x => { const u = x.series[x.series.length - 1] || {}; const ll = (v) => v != null && v !== "";
+    return { ...x, series: [...x.series, { t: "n", kg: null, reps: null, kgGuia: ll(u.kg) ? u.kg : ll(u.kgGuia) ? u.kgGuia : null, repsGuia: ll(u.reps) ? u.reps : u.repsGuia || null, min: null, km: null, seg: null, hecha: false }] }; });
   const quitarSerie = (i, k) => ponEj(i, x => ({ ...x, series: x.series.filter((_, j) => j !== k) }));
   const mover = (i, d) => cambiar(p => { const l = p.ejercicios.slice(); const j = i + d; if (j < 0 || j >= l.length) return p; [l[i], l[j]] = [l[j], l[i]]; return { ...p, ejercicios: l }; });
   const quitarEj = (i) => cambiar(p => ({ ...p, ejercicios: p.ejercicios.filter((_, j) => j !== i) }));
@@ -140,7 +142,7 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
                   const num = s.t === "a" ? null : ++n;
                   const prev = ult && s.t !== "a" ? ult.normales[num - 1] : null;
                   const prevTxt = !prev ? "—" : e.tipo === "cardio" ? (prev.min || 0) + " min" : e.tipo === "tiempo" ? (prev.seg || 0) + " s" : (prev.kg ? M.kgTxt(prev.kg) + " × " : "") + (prev.reps || 0);
-                  const ph = { kg: prev && prev.kg ? M.kgTxt(prev.kg) : "", reps: s.objetivo ? String(s.objetivo) : prev ? String(prev.reps || "") : "", min: prev && prev.min ? String(prev.min) : "", km: "", seg: prev && prev.seg ? String(prev.seg) : "" };
+                  const ph = { kg: s.kgGuia != null ? M.kgTxt(s.kgGuia) : prev && prev.kg ? M.kgTxt(prev.kg) : "", reps: s.repsGuia ? String(s.repsGuia) : s.objetivo ? String(s.objetivo) : prev ? String(prev.reps || "") : "", min: prev && prev.min ? String(prev.min) : "", km: "", seg: prev && prev.seg ? String(prev.seg) : "" };
                   return (
                     <div key={k} className={"rf-fila" + (s.hecha ? " hecha" : "")}>
                       <button onClick={() => ponSerie(i, k, { t: SIG[s.t || "n"] })} title="Tipo de serie: normal, aproximación (A), al fallo (F), drop (D)"
@@ -180,7 +182,7 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
       {elegir && <EligeEjercicio est={est} onCerrar={() => setElegir(null)} onElegir={(id) => {
         const nuevo = M.ejercicioParaEntreno(est, id);
         if (elegir === "nuevo") cambiar(p => ({ ...p, ejercicios: [...p.ejercicios, nuevo] }));
-        else cambiar(p => ({ ...p, ejercicios: p.ejercicios.map(x => x.id === elegir ? { ...nuevo, rango: x.rango || nuevo.rango, descanso: x.descanso, series: nuevo.series.length >= x.series.length ? nuevo.series : x.series.map(s => ({ ...s, kg: null, hecha: false })) } : x) }));
+        else cambiar(p => ({ ...p, ejercicios: p.ejercicios.map(x => x.id === elegir ? { ...nuevo, re: x.re, rango: x.rango || nuevo.rango, descanso: x.descanso, series: nuevo.series.length >= x.series.length ? nuevo.series : x.series.map(s => ({ ...s, kg: null, reps: null, kgGuia: null, repsGuia: null, hecha: false })) } : x) }));
         setElegir(null);
       }} />}
       {info && <InfoEjercicio est={est} id={info} onCerrar={() => setInfo(null)} cambiarEst={cambiarEst} />}
