@@ -118,6 +118,7 @@ export function ConvertidorRedesView({ toast }) {
     setCuenta({ cargando: true, url });
     const r = await window.studioFS.redesListar({ url, red: red === "auto" ? redDe(url) : red, max: 30 });
     if (r.error) { setCuenta({ error: r.error, url, instagram: redDe(url) === "instagram" }); return; }
+    guardarHistorial(redDe(url), url);
     setCuenta({ ...r, url, elegidos: new Set() });
   };
   // (4.113.0) Instagram va de 12 en 12 (y despacio): «Cargar más» pide la siguiente página
@@ -257,11 +258,26 @@ function SesionInstagram({ ig }) {
 }
 /** (15-12, 4.122.0) Él: «que yo simplemente ponga el nombre del perfil y ya el perfil me salga… y que salgan todas las
  *  publicaciones para que yo seleccione la que quiera y se envíe a la cola». Nombre (o @nombre, o el enlace) + red. */
+/* (15-12, 4.123.0) Él: «tiene que haber como un historial… en el historial que salga telepizza, yo le doy y automáticamente
+   ya se me busca». Los perfiles que se han leído bien (o pedido, en el móvil), del más reciente al más viejo, 16 como mucho. */
+const HIST = "rds_redes_perfiles_hist";
+const nombreDeCuenta = (url) => { const m = String(url || "").match(/(?:instagram\.com\/|tiktok\.com\/@|youtube\.com\/@)([\w.\-]+)/i); return m ? m[1] : null; };
+const leerHistorial = () => { try { const h = JSON.parse(localStorage.getItem(HIST) || "[]"); return Array.isArray(h) ? h.filter(x => x && x.red && x.nombre) : []; } catch (e) { return []; } };
+function guardarHistorial(red, url) {
+  const nombre = nombreDeCuenta(url); if (!red || !nombre) return;
+  const h = [{ red, nombre }, ...leerHistorial().filter(x => !(x.red === red && x.nombre.toLowerCase() === nombre.toLowerCase()))].slice(0, 16);
+  lsSet(HIST, JSON.stringify(h));
+  try { window.dispatchEvent(new Event("rds-hist-perfiles")); } catch (e) {}
+}
+
 function BuscarPerfil({ onVer, movil }) {
   const [red, setRed] = useState(() => { const r = ls("rds_redes_perfil_red", "instagram"); return ["instagram", "tiktok", "youtube"].includes(r) ? r : "instagram"; });
   const [nombre, setNombre] = useState("");
+  const [hist, setHist] = useState(leerHistorial);
   useEffect(() => { lsSet("rds_redes_perfil_red", red); }, [red]);
+  useEffect(() => { const f = () => setHist(leerHistorial()); window.addEventListener("rds-hist-perfiles", f); return () => window.removeEventListener("rds-hist-perfiles", f); }, []);
   const ver = async () => { if (await onVer(red, nombre)) setNombre(""); };
+  const quitar = (x) => { lsSet(HIST, JSON.stringify(leerHistorial().filter(y => !(y.red === x.red && y.nombre === x.nombre)))); setHist(leerHistorial()); };
   const ejemplo = red === "youtube" ? "nombre del canal" : "telepizza_es";
   return <div style={{ padding: "12px 14px", border: "1px solid var(--border)", borderRadius: 12, background: "var(--bg-2)", display: "flex", flexDirection: "column", gap: 10, maxWidth: 720 }}>
     <div style={{ fontSize: 13.5, fontWeight: 700 }}>Ver un perfil</div>
@@ -279,6 +295,17 @@ function BuscarPerfil({ onVer, movil }) {
       </div>
       <button onClick={ver} style={{ ...boton(true), flex: "none", padding: "8px 16px" }}>Ver perfil</button>
     </div>
+    {hist.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <span style={{ fontSize: 11.5, fontWeight: 700, color: "var(--text-3)" }}>BUSCADOS ANTES</span>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {hist.map(x => <span key={x.red + x.nombre} style={{ display: "inline-flex", alignItems: "center", border: "1px solid var(--border)", borderRadius: 999, background: "var(--bg)", overflow: "hidden" }}>
+          <button onClick={() => { setRed(x.red); onVer(x.red, x.nombre); }} title={"Ver @" + x.nombre + " en " + NOMBRE[x.red]}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: movil ? "7px 4px 7px 11px" : "5px 4px 5px 10px", fontSize: 12.5, color: "var(--text)" }}>
+            <span style={{ width: 7, height: 7, borderRadius: 4, background: COLOR[x.red], flex: "none" }} />@{x.nombre}</button>
+          <button onClick={() => quitar(x)} title="Quitar del historial" aria-label={"Quitar @" + x.nombre + " del historial"} style={{ padding: movil ? "7px 10px 7px 6px" : "5px 9px 5px 5px", fontSize: 12, color: "var(--text-3)" }}>✕</button>
+        </span>)}
+      </div>
+    </div>}
     <div style={{ fontSize: 11.5, color: "var(--text-3)", lineHeight: 1.4 }}>Salen sus publicaciones con su descripción: marca las que quieras y pulsa «Descargar». Van a la cola y se bajan de una en una, cada una con su descripción.{red === "instagram" ? " Instagram va despacio (unos segundos por cada 12) para que no limite tu cuenta." : ""}</div>
   </div>;
 }
@@ -575,7 +602,7 @@ function ConvertidorMovil({ toast }) {
       <p style={{ fontSize: 12.5, color: "var(--text-2)", margin: 0 }}>Pega el enlace de un vídeo o una publicación de TikTok, Instagram o YouTube (o el de una cuenta de TikTok, o de Instagram si el PC tiene la sesión de Instagram abierta). Si la publicación es de fotos, baja todas a tamaño completo. Lo baja el Ordenador, lo guarda en su disco y te llega aquí para guardarlo o compartirlo, con el texto de la publicación.</p>
       <EstadoPC vivo={nube.vivo} />
       <BuscarPerfil movil onVer={async (r, n) => { const url = urlDePerfil(r, n); if (!url) { toast && toast("Escribe el nombre del perfil, por ejemplo telepizza_es"); return false; }
-        const ok = await enviar([{ tipo: "cuenta", url, red: r }]); if (ok) toast && toast("Pedido: el PC lee el perfil y te enseña sus publicaciones abajo"); return ok; }} />
+        const ok = await enviar([{ tipo: "cuenta", url, red: r }]); if (ok) guardarHistorial(r, url); if (ok) toast && toast("Pedido: el PC lee el perfil y te enseña sus publicaciones abajo"); return ok; }} />
       <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", marginTop: 4 }}>O PEGA ENLACES SUELTOS</div>
       {grupo(REDES, red, setRed)}
       <textarea value={texto} onChange={e => setTexto(e.target.value)} rows={3} placeholder="https://www.tiktok.com/@cuenta/video/…"
