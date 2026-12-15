@@ -4,7 +4,7 @@
  * (yt-dlp «[instagram:user] Unable to extract data»; web_profile_info da 429).
  *  - Él entra en SU ventana (partición persistente «persist:instagram»): el Studio nunca ve, pide ni guarda la contraseña.
  *  - Para leer un perfil se hacen, desde esa sesión, las mismas peticiones que la web de Instagram (una ventana oculta en
- *    instagram.com), DESPACIO: como mínimo 4-7 s entre peticiones, 12 publicaciones por página y 5 páginas por perfil.
+ *    instagram.com), DESPACIO: como mínimo 4-7 s entre peticiones, 12 publicaciones por página y 25 páginas por perfil (300).
  *  - Para bajar, yt-dlp recibe las cookies de esa sesión en un archivo temporal que se borra al terminar; y entre dos
  *    descargas de Instagram con sesión pasan al menos 8-15 s (las ráfagas son lo que hace que Instagram limite la cuenta).
  * Ver manuales/convertidor-redes.md › «Instagram con sesión». */
@@ -14,7 +14,7 @@ const path = require("path");
 
 const PARTICION = "persist:instagram";
 const APP_ID = "936619743392459";        // (el x-ig-app-id de la web de Instagram)
-const POR_PAGINA = 12, MAX_PAGINAS = 5;
+const POR_PAGINA = 12, MAX_PAGINAS = 25;   // (4.122.0) 300 como mucho: él quiere ver «todas las publicaciones»; antes 5 (60)
 const ses = () => session.fromPartition(PARTICION);
 const espera = (ms) => new Promise(r => setTimeout(r, ms));
 const azar = (a, b) => a + Math.floor(Math.random() * (b - a));
@@ -126,7 +126,7 @@ async function listar(url, o = {}) {
     _perfiles.set(usuario.toLowerCase(), p);
   }
   if (p.fin) return { cuenta: "@" + p.usuario + (p.nombre && p.nombre !== p.usuario ? " (" + p.nombre + ")" : ""), red: "instagram", entradas: [], hayMas: false };
-  if (p.paginas >= MAX_PAGINAS) throw new Error("Ya van " + (MAX_PAGINAS * POR_PAGINA) + " publicaciones de esta cuenta: para no forzar la cuenta de Instagram, no se cargan más de una vez.");
+  if (p.paginas >= MAX_PAGINAS) throw new Error("Ya van " + (MAX_PAGINAS * POR_PAGINA) + " publicaciones de esta cuenta: para no forzar tu cuenta de Instagram, no se cargan más.");
   const j = await pedir("/api/v1/feed/user/" + encodeURIComponent(p.id) + "/?count=" + POR_PAGINA + (p.cursor ? "&max_id=" + encodeURIComponent(p.cursor) : ""));
   p.paginas++; p.cursor = j.next_max_id || null; p.fin = !j.more_available || !p.cursor;
   const ancho = o.movil ? 120 : 240, entradas = [];
