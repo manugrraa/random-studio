@@ -188,7 +188,7 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
   if (admin) {
     for (const n of datos.negocios) {
       if (!n.nicho) pendientes.push({ t: n.nombre + " no tiene nicho: sin él no le llegarán ideas del carrete.", ir: "negocios" });
-      if (!(n.dias_subida || []).length) pendientes.push({ t: n.nombre + " no tiene días de subida.", ir: "negocios" });
+      if (!(n.dias_subida || []).length && !n.canal) pendientes.push({ t: n.nombre + " no tiene días de subida.", ir: "negocios" });
     }
     for (const u of usuarios || []) {
       if (u.rol !== "admin" && !datos.negocios.some(n => (n.ven || []).includes(u.id))) pendientes.push({ t: u.nombre + " todavía no ve ningún negocio.", ir: "equipo" });
@@ -244,7 +244,7 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
         </div>}
       {negocios.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", marginTop: 12 }}>
         {negocios.map(n => <span key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--text-2)" }}>
-          <span style={{ width: 10, height: 10, borderRadius: "50%", border: "2px solid " + (n.color || "#A1A1AA"), boxSizing: "border-box" }} />{n.nombre} · {(n.dias_subida || []).length}/sem</span>)}</div>}
+          <span style={{ width: 10, height: 10, borderRadius: "50%", border: "2px solid " + (n.color || "#A1A1AA"), boxSizing: "border-box" }} />{n.nombre} · {n.canal && !(n.dias_subida || []).length ? "sin horario" : (n.dias_subida || []).length + "/sem"}</span>)}</div>}
       {negocios.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 10px", marginTop: 8, fontSize: 11.5, color: "var(--text-3)" }}>
         {FASES.map(f => <span key={f.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 7, height: 7, borderRadius: "50%", background: f.c }} />{f.n}</span>)}</div>}
       <div style={{ marginTop: 10 }}><button onClick={() => setSec("videos")} style={ENLACE_TXT}>Ver el plan de vídeos</button></div>
