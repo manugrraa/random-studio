@@ -95,6 +95,21 @@ riesgo; entrará con su cuenta personal y le da igual que se la limiten».
 - Si Instagram responde 429: parar 10-15 min. Si responde 401/403 o pide iniciar sesión: la sesión caducó y hay que volver
   a entrar.
 
+## Ver un perfil por su nombre (15-12, 4.122.0)
+Él: «¿dónde pongo el perfil?… que yo simplemente ponga el nombre del perfil y ya el perfil de Instagram me salga… y que
+salgan todas las publicaciones para que yo seleccione la que quiera y se envíe a la cola… con su descripción».
+- Recuadro **Ver un perfil**, debajo de la sesión de Instagram (PC) y arriba del todo en el móvil: Instagram / TikTok /
+  YouTube + el nombre (`telepizza_es`, `@telepizza_es` o el enlace) + **Ver perfil** (o Intro). `convertir_nube.js ›
+  urlDePerfil(red, nombre)` hace el enlace de la cuenta y va por el camino de siempre (`verCuenta` en el PC; pedido
+  `tipo: "cuenta"` en el móvil). Debajo, «O pega enlaces sueltos» con lo de antes.
+- La rejilla sale justo debajo del buscador. **Cargar todas** pide página tras página (las mismas pausas de 4-7 s del PC)
+  hasta el final o el tope, con **Parar**; «Cargar 12 más» sigue. El tope de Instagram pasa de 5 páginas (60) a **25
+  (300)** por perfil y sesión del Studio (`MAX_PAGINAS` en `instagram_sesion.cjs`).
+- «Descargar N» manda lo marcado a la cola (aviso «N a la cola: se bajan de una en una con su descripción»); al acabar,
+  cada una enseña su descripción con «Copiar descripción», como siempre.
+- Probado en vite con `studioFS` simulado (escribir `@telepizza_es` + Intro, Cargar todas hasta el final, marcar 2 y
+  Descargar → cola) y la versión del móvil a 393 px. Sin probar con la sesión de Instagram de verdad.
+
 ## Límites conocidos
 - **Instagram no deja listar una cuenta entera** sin sesión (yt-dlp tiene ese extractor marcado como roto). Desde la 4.113.0 se
   puede con la sesión de Instagram del Studio (arriba). Sin sesión, se pega el enlace de cada reel. Los reels sueltos de cuentas públicas sí bajan sin sesión. Si Instagram corta por muchas

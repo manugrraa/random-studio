@@ -23,6 +23,19 @@ export const redDe = (u) => Object.keys(RX).find(r => RX[r].test(u)) || null;
 export const esCuenta = (u) => (/tiktok\.com\/@[^/?#]+\/?(\?|#|$)/i.test(u)) || /youtube\.com\/(@[^/?#]+|channel\/|c\/|user\/|playlist\?)/i.test(u) && !/watch\?|shorts\//i.test(u)
   || /instagram\.com\/(?!(p|reel|reels|tv|stories)\/)[^/?#]+\/?(reels\/?)?(\?|#|$)/i.test(u);
 
+/** (15-12, 4.122.0) Él: «que yo simplemente ponga el nombre del perfil y ya el perfil me salga». Del nombre que escribe
+ *  («telepizza_es», «@telepizza_es» o el enlace entero) saca el enlace de la cuenta en esa red; null si no vale. */
+export const urlDePerfil = (red, nombre) => {
+  let t = String(nombre || "").trim();
+  if (!t) return null;
+  if (/^https?:\/\//i.test(t) || /^(www\.)?(instagram|tiktok|youtube)\.com\//i.test(t)) { const u = /^https?:/i.test(t) ? t : "https://" + t; return esCuenta(u) ? u : null; }
+  t = t.replace(/^@+/, "").replace(/\s+/g, "");
+  if (!/^[\w.\-]{1,60}$/.test(t)) return null;
+  if (red === "tiktok") return "https://www.tiktok.com/@" + t;
+  if (red === "youtube") return "https://www.youtube.com/@" + t;
+  return "https://www.instagram.com/" + t + "/";
+};
+
 export const PERFIL_CONVERTIR = "reachit-telepizzajaen";
 export const codigoConvertir = (perfil) => N.codigoProyecto(perfil, "convertidor");
 export const DIAS_DRIVE = 30;
