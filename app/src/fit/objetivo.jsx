@@ -80,7 +80,7 @@ function contextoDe(est) {
   const p = est.perfil || {}, ob = P.objetivoDe(est);
   const rutinas = M.vivas(est.rutinas).map(r => ({ id: r.id, nombre: r.nombre, carpeta: ((M.vivas(est.carpetas).find(c => c.id === r.carpeta) || {}).nombre) || "",
     ejercicios: (r.ejercicios || []).map(x => ({ ej: x.ej, nombre: M.ejercicio(est, x.ej).nombre, rango: x.rango || null, descanso: x.descanso, series: (x.series || []).map(s => ({ t: s.t || "n", kg: s.kg == null ? null : s.kg })), nota: x.nota || "" })) }));
-  return ["SEXO: " + (p.sexo || "hombre") + ". OBJETIVO: " + ob.nombre + (ob.perderGrasa ? " y perder grasa" : "") + ". FÍSICO: " + (p.fisico || "sin elegir") + ".",
+  return ["SEXO: " + (p.sexo || "hombre") + ". OBJETIVO: " + ob.nombre + (ob.perderGrasa ? " y perder grasa" : "") + ". FÍSICO: " + ((P.fisicoDe(p.fisico, p.sexo) || {}).texto || "sin elegir") + ".",
     M.datosParaClaude(est), "", "RUTINAS EN JSON (para proponer cambios, mismos id):", JSON.stringify(rutinas)].join("\n");
 }
 

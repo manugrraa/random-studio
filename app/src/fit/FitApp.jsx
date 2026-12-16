@@ -186,7 +186,7 @@ export function FitApp({ cuenta = "dueno" }) {
       const j = await api("perfil_guardar", { usuario, nombre, maniqui, cuestionario: cuest === "perfil" ? undefined : resto });
       setYo(j.usuario); try { localStorage.setItem(cuenta === "social" ? "rf_yo_s" : "rf_yo", JSON.stringify(j.usuario)); } catch (e) {}
       if (cuest === "completo" || !cuest) cambiar(e => aplicarCuestionario(e, resto), "Tu rutina está lista");
-      else cambiar(e => M.ponerObjeto(e, "perfil", { sexo: maniqui.sexo, ...(resto.altura ? { altura: Number(resto.altura) } : {}) }), "Perfil guardado");
+      else cambiar(e => M.ponerObjeto(e, "perfil", { sexo: maniqui.sexo, ...(resto.altura ? { altura: Number(resto.altura) } : {}), ...(resto.fisico ? { fisico: resto.fisico } : {}) }), "Perfil guardado");
       // al momento, sin esperar: justo después del cuestionario es cuando alguien cierra la app
       clearTimeout(tGuardar.current); await guardarYa();
       setCuest(null);
@@ -237,7 +237,7 @@ export function FitApp({ cuenta = "dueno" }) {
 
   // (2-12) alguien nuevo: primero el cuestionario; luego, hasta que Manu le acepte, la espera
   if (cuest || (cuenta === "social" && yo && !yo.usuario))
-    return <><style>{ESTILOS}</style><Cuestionario soloPerfil={cuest === "perfil"} inicial={cuest === "perfil" && yo ? { usuario: yo.usuario || "", nombre: yo.nombre || "", ...(yo.maniqui ? { avatar: yo.maniqui } : {}), sexo: (yo.maniqui || {}).sexo || (est.perfil || {}).sexo || "hombre", altura: (est.perfil || {}).altura || "" } : {}}
+    return <><style>{ESTILOS}</style><Cuestionario soloPerfil={cuest === "perfil"} inicial={cuest === "perfil" && yo ? { usuario: yo.usuario || "", nombre: yo.nombre || "", ...(yo.maniqui ? { avatar: yo.maniqui } : {}), sexo: (yo.maniqui || {}).sexo || (est.perfil || {}).sexo || "hombre", altura: (est.perfil || {}).altura || "", fisico: (est.perfil || {}).fisico || "" } : {}}
       onTerminar={terminarCuestionario} guardando={cuestGuardando} error={cuestError} /></>;
   if (cuenta === "social" && (!yo || yo.estado !== "aprobado")) return <><style>{ESTILOS}</style>
     <div className="rf-app" style={{ alignItems: "center", justifyContent: "center", padding: 24, flexDirection: "column", gap: 16, textAlign: "center" }}>
