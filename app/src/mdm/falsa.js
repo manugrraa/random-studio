@@ -105,7 +105,7 @@ export function instalar() {
         case "mi_clave": if (d.claves[yo.id] && yo.id !== "dueno" && b.actual !== d.claves[yo.id].clave) throw fallo("La contraseña actual no es esa");
           if (String(b.nueva || "").length < 4) throw fallo("La contraseña tiene que tener al menos 4 caracteres"); d.claves[yo.id] = { clave: b.nueva, fallos: 0, cambiado: new Date().toISOString(), debil: b.nueva.length < 8 }; return fin();
         case "negocio_guardar": { soloAdmin(); const n = d.negocios.find(x => x.id === b.id); if (!n) throw fallo("Ese negocio no es de MDM", 404);
-          for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "web", "instagram", "tiktok", "color", "dias_subida", "notas", "ven", "plan_modo", "temas", "hora_publicar"]) if (k in b) n[k] = b[k];
+          for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "web", "instagram", "tiktok", "redes", "color", "dias_subida", "notas", "ven", "plan_modo", "temas", "hora_publicar"]) if (k in b) n[k] = b[k];
           if (Array.isArray(b.direcciones)) { n.direcciones = b.direcciones.map(x => ({ nombre: x.nombre || "", direccion: x.direccion || "", ciudad: x.ciudad || "" })).filter(x => x.direccion || x.ciudad); n.direccion = n.direcciones[0] ? n.direcciones[0].direccion : ""; n.ciudad = n.direcciones[0] ? n.direcciones[0].ciudad : ""; }
           if (b.nombre && b.nombre.trim().length >= 2) n.nombre = b.nombre.trim(); return fin({ negocios: negocios() }); }
         case "negocios_ordenar": { soloAdmin(); const ids = b.ids || []; d.negocios.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id)); d.negocios.forEach((n, i) => { n.orden = i; }); return fin({ negocios: negocios() }); }
@@ -137,7 +137,7 @@ export function instalar() {
           if (!x) { x = { id: "p" + Math.random().toString(36).slice(2, 9), historial: [{ fecha: ahora, quien: yo.id, a: b.estado || "sin_contactar", nota: b.nota_cambio || null }], creado: ahora, creado_por: yo.id, fuente: b.osm ? "osm" : "manual", osm: b.osm || null, estado: "sin_contactar" }; d.prospectos.unshift(x); }
           else if (b.estado && b.estado !== x.estado) x.historial.push({ fecha: ahora, quien: yo.id, de: x.estado, a: b.estado, nota: b.nota_cambio || null });
           else if (b.nota_cambio) x.historial.push({ fecha: ahora, quien: yo.id, nota: b.nota_cambio });
-          for (const k of ["nombre", "tipo", "lat", "lon", "ubic", "zona", "cp", "direccion", "ciudad", "telefono", "web", "instagram", "tiktok", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
+          for (const k of ["nombre", "tipo", "lat", "lon", "ubic", "zona", "cp", "direccion", "ciudad", "telefono", "web", "instagram", "tiktok", "redes", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
           if ("lat" in b && !b.ubic) x.ubic = b.osm ? "osm" : "mapa";
           if ("direccion" in b && !("cp" in b)) { const c = String(b.direccion || "").match(/\b(\d{5})\b/); if (c) x.cp = c[1]; }
           if (b.zona_nombre !== undefined && x.cp) { d.zonas = d.zonas || {}; if (String(b.zona_nombre).trim()) d.zonas[x.cp] = String(b.zona_nombre).trim(); else delete d.zonas[x.cp]; }
@@ -255,7 +255,7 @@ export function instalar() {
         case "zona_nombre": { d.zonas = d.zonas || {}; if (String(b.nombre || "").trim()) d.zonas[b.cp] = String(b.nombre).trim(); else delete d.zonas[b.cp]; return fin({ prospectos: zf(d) }); }
         case "enlace_maps": { const m = String(b.url || "").match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || String(b.url || "").match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
           if (!m) { if (/goo\.gl|google\./.test(String(b.url))) return fin({ lat: 37.7801, lon: -3.7855, nombre: "", zona: "Los Olivares", ciudad: "Jaén", direccion: "Calle de prueba 1" }); throw fallo("Eso no es un enlace de Google Maps"); }
-          const n = String(b.url).match(/\/maps\/place\/([^/@?]+)/); return fin({ lat: +m[1], lon: +m[2], nombre: n ? decodeURIComponent(n[1]).replace(/\+/g, " ") : "", zona: "Los Olivares", ciudad: "Jaén", direccion: "" }); }
+          const n = String(b.url).match(/\/maps\/place\/([^/@?]+)/); return fin({ lat: +m[1], lon: +m[2], nombre: n ? decodeURIComponent(n[1]).replace(/\+/g, " ") : "", zona: "Los Olivares", ciudad: "Jaén", cp: "23009", direccion: "Avenida de Madrid 34", tipo: "restaurante", telefono: "+34 953 27 00 14", web: "" }); }
         case "prospectos_situar": { let hechos = 0; for (const x of d.prospectos || []) { if (x.lat == null && x.direccion) { x.lat = 37.78 + Math.random() * 0.01; x.lon = -3.79 + Math.random() * 0.01; x.ubic = "direccion"; hechos++; }
             if (x.lat != null && !x.zona) { x.zona = x.ciudad === "Jaén" ? "Los Olivares" : "Centro"; hechos++; }
             if (x.lat != null && !x.cp) { x.cp = (String(x.direccion || "").match(/\b(\d{5})\b/) || [])[1] || (x.ciudad === "Córdoba" ? "14013" : x.ciudad === "Jaén" ? "23009" : "23740"); if (x.cp === "14013") x.zona = "Polígono Industrial Torrecillas"; hechos++; } }

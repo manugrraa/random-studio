@@ -14,6 +14,7 @@ import { Captacion, CiudadBuscador, EstadoChip, urlRed, useProspectos, vencido }
 import { FASES, FichaVideo, Ideas, PreguntaPublicar, Videos, faseDe, fechaCorta, negociosDeVista, porConfirmar, tarde, useContenido, sumar } from "./contenido";
 import { Calendario, EnlaceCalendario, grabacionesDeVista, useGrabaciones, ESTADOS_GRAB } from "./calendario";
 import { HISTORIAL, VERSION_MDM } from "./version";
+import { RedesSociales, RedesLectura, redesIniciales, redesParaGuardar, columnasDeRedes, redDe } from "./redes";
 import { Reportes, Tareas, TareasInicio, useReportes, useTareas } from "./trabajo";
 import { direccionesNeg, textoDir, useBorradorDe, Recuperado, useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
   Selector, Tarjeta, Titulo, VERDE, Ventana, avisoClave, hace, Grupo } from "./ui";
@@ -392,7 +393,7 @@ function NuevoNegocio({ datos, setDatos, aviso, onCerrar, onCreado }) {
 }
 function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
   const [f, setF] = useState(() => ({ nombre: neg.nombre, nicho: neg.nicho || "", color: neg.color || "", dias_subida: neg.dias_subida || [], contacto: neg.contacto, telefono: neg.telefono,
-    direcciones: (direccionesNeg(neg).length ? direccionesNeg(neg) : [{ nombre: "", direccion: "", ciudad: "" }]).map(d => ({ ...d })), web: neg.web || "", instagram: neg.instagram || "", tiktok: neg.tiktok || "", notas: neg.notas, ven: neg.ven || [],
+    direcciones: (direccionesNeg(neg).length ? direccionesNeg(neg) : [{ nombre: "", direccion: "", ciudad: "" }]).map(d => ({ ...d })), web: neg.web || "", redes: redesIniciales(neg), notas: neg.notas, ven: neg.ven || [],
     plan_modo: neg.plan_modo === "manual" ? "manual" : "auto", temas: { ...(neg.temas || {}) }, hora_publicar: neg.hora_publicar || "13:00" }));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const borr = useBorradorDe("rmdm_borrador_ficha_negocio_" + neg.id, f, setF);   // (0.8.10)
@@ -405,17 +406,20 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
   const web = f.web ? (/^https?:\/\//.test(f.web) ? f.web : "https://" + f.web) : null;
   const guardar = async () => {
     setOcupado(true); setError("");
-    try { const r = await api("negocio_guardar", { id: neg.id, ...f, nicho: f.nicho || null, color: f.color || null }); borr.limpiar(); setDatos({ ...datos, negocios: r.negocios }); aviso("Guardado"); onCerrar(); }
+    try { const redes = redesParaGuardar(f.redes || [], neg.redes || []);   // (0.11.0) cada red con sus seguidores y su media
+      const r = await api("negocio_guardar", { id: neg.id, ...f, redes, ...columnasDeRedes(redes), nicho: f.nicho || null, color: f.color || null }); borr.limpiar(); setDatos({ ...datos, negocios: r.negocios }); aviso("Guardado"); onCerrar(); }
     catch (e) { setError(e.message); }
     setOcupado(false);
   };
-  const atajos = (tel || maps.length || web || f.instagram || f.tiktok) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+  const cols = columnasDeRedes(f.redes || []), otrasRedes = (f.redes || []).filter(r => !["instagram", "tiktok"].includes(r.red) && /^https?:\/\//i.test(r.enlace || ""));
+  const atajos = (tel || maps.length || web || cols.instagram || cols.tiktok || otrasRedes.length) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
     {tel && <a href={"tel:" + tel} style={{ textDecoration: "none" }}><Boton peque icono="telefono">Llamar</Boton></a>}
     {wa && <a href={"https://wa.me/" + wa} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="whatsapp">WhatsApp</Boton></a>}
     {maps.map(m => <a key={m.url} href={m.url} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="pin">{m.n}</Boton></a>)}
     {web && <a href={web} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="globo">Web</Boton></a>}
-    {f.instagram && <a href={urlRed("instagram", f.instagram)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="instagram">Instagram</Boton></a>}
-    {f.tiktok && <a href={urlRed("tiktok", f.tiktok)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="tiktok">TikTok</Boton></a>}</div>;
+    {cols.instagram && <a href={urlRed("instagram", cols.instagram)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="instagram">Instagram</Boton></a>}
+    {cols.tiktok && <a href={urlRed("tiktok", cols.tiktok)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="tiktok">TikTok</Boton></a>}
+    {otrasRedes.map((r, i) => <a key={i} href={r.enlace} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono={redDe(r.red).ic}>{r.red === "otra" ? (r.nombre || "Red") : redDe(r.red).n}</Boton></a>)}</div>;
   if (!admin) return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={460}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Fila t="Nicho">{(datos.nichos.find(x => x.id === neg.nicho) || {}).nombre || "Sin nicho"}</Fila>
@@ -423,6 +427,7 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
       {DIAS.filter(d => (neg.dias_subida || []).includes(d.d) && (neg.temas || {})[d.d]).map(d => <Fila key={d.d} t={d.n}>{neg.temas[d.d]}</Fila>)}
       {neg.contacto && <Fila t="Contacto">{neg.contacto}{neg.telefono ? " · " + neg.telefono : ""}</Fila>}
       {direccionesNeg(neg).map((d, i, ds) => <Fila key={i} t={ds.length > 1 ? (d.nombre || "Local " + (i + 1)) : "Dirección"}>{textoDir(d)}</Fila>)}
+      {!!(neg.redes || []).length && <Fila t="Redes sociales"><RedesLectura lista={neg.redes} /></Fila>}
       {atajos}
       {neg.notas && <Fila t="Notas"><div style={{ whiteSpace: "pre-wrap" }}>{neg.notas}</div></Fila>}
     </div></Ventana>;
@@ -444,11 +449,8 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
         <Campo etiqueta="Teléfono"><Entrada value={f.telefono} onChange={e => pon("telefono", e.target.value)} inputMode="tel" /></Campo>
       </div>
       <Direcciones lista={f.direcciones} onCambio={fn => setF(x => ({ ...x, direcciones: fn(x.direcciones || []) }))} />
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
-        <Campo etiqueta="Página web"><Entrada value={f.web || ""} onChange={e => pon("web", e.target.value)} autoCapitalize="none" autoCorrect="off" inputMode="url" placeholder="ejemplo.com" /></Campo>
-        <Campo etiqueta="Instagram"><Entrada value={f.instagram || ""} onChange={e => pon("instagram", e.target.value)} autoCapitalize="none" autoCorrect="off" placeholder="@usuario o su enlace" /></Campo>
-        <Campo etiqueta="TikTok"><Entrada value={f.tiktok || ""} onChange={e => pon("tiktok", e.target.value)} autoCapitalize="none" autoCorrect="off" placeholder="@usuario o su enlace" /></Campo>
-      </div>
+      <Campo etiqueta="Página web"><Entrada value={f.web || ""} onChange={e => pon("web", e.target.value)} autoCapitalize="none" autoCorrect="off" inputMode="url" placeholder="ejemplo.com" /></Campo>
+      <RedesSociales lista={f.redes || []} onCambio={fn => setF(x => ({ ...x, redes: fn(x.redes || []) }))} />
       {atajos}
       <Campo etiqueta="Notas"><textarea value={f.notas} onChange={e => pon("notas", e.target.value)} rows={3} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px",
         color: "var(--text)", fontSize: 16, width: "100%", boxSizing: "border-box", fontFamily: "inherit", resize: "vertical" }} /></Campo>
