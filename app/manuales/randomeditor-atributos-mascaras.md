@@ -117,6 +117,25 @@ todo en `clon/random_editor.py` (fuera del repo; vale al momento, sin actualizar
 - Prueba: el mismo proyecto en 2 min 53 s con la cámara lenta ya preparada (+~2 min la primera vez), SSIM 0,994 con su
   exportación y el mismo volumen.
 
+## Resolución, fps e igualar el volumen (Editor 1.3.0 / Studio 4.136.0, 16-12)
+Él: «ese vídeo no quiero que salga a 4K ni a 120 FPS; en cada línea temporal elegir resolución y FPS; por defecto vertical
+1080 a 60»; «aunque la voz se mejore, debe poder regularse el volumen»; «seleccionar varios clips y estabilizar el volumen al
+clip que yo seleccione, que suenen igual».
+- **Resolución y fps** (barra de arriba, junto a 9:16/16:9): `p.resolucion` (lado corto: 720/1080/1440/2160) y `p.fps`
+  (24/25/30/50/60; un valor raro de un proyecto viejo sale como «(raro)»). Se edita siempre en el lienzo de 1080 y
+  `comando_exportar` escala al final (`[vres]`, lanczos). `nuevoProyecto`: 60 fps y 1080. El primer vídeo ya NO fija los fps.
+  `clon/rdr_vertical.py` (el montaje de RDeRandom desde Brutos) ponía el lienzo del primer vídeo (2160×3840 con el iPhone en
+  4K) y sus fps: ahora 1080×1920, 60 fps y resolución 1080.
+- **Volumen**: hasta +12 dB (vol 4; `volumenEn` y `tope`), campo en dB exacto al lado de la barra; con varios elegidos, −/+
+  sube o baja cada uno 1 dB (`volRelativo`), ya no los pone todos iguales. Con la voz mejorada el volumen se aplica igual
+  (visor y exportación: `_volumen` va después de la voz).
+- **Igualar el volumen** (`src/editor/Volumen.jsx`, con 2+ clips con sonido elegidos): «Que suenen como» (el de referencia)
+  e «Igualar al de referencia» → `clon.py redsonoridad` mide los LUFS (EBU R128) del tramo de cada uno (su voz mejorada si la
+  tiene; los cortísimos, por su volumen medio) y vol = 10^((LUFS_ref + dB_ref − LUFS)/20), con tope +12 dB (avisa) y los
+  puntos de volumen escalados igual. «−1 dB / +1 dB»: todos a la vez. `redsonoridad` está en CONSULTAS de main.cjs.
+- Prueba: 3 clips de «Cumpleaños» (−13,2 / −15,9 / −17,7 LUFS) igualados al del medio → exportados a 720p y 60 fps, los
+  tres a −15,9 LUFS (`prueba_vol.mjs`, scratchpad 16-12).
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,

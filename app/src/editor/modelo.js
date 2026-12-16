@@ -48,7 +48,11 @@ export const transformado = c => !!(c.kf && Object.values(c.kf).some(x=>x && x.l
 export const fin = c => qf(c.en + largo(c));
 export const LIENZOS = { vertical:[1080,1920,"9:16"], horizontal:[1920,1080,"16:9"] };
 
-export const nuevoProyecto = () => ({ nombre:"", formato:"vertical", ancho:1080, alto:1920, fps:30, marcadores:[], pistas:[
+// (16-12, él: «que en cada línea temporal se pueda elegir la resolución y los FPS; por defecto vertical 1080 a 60») el lienzo
+// de edición es siempre el de 1080; `resolucion` (lado corto) solo cambia el tamaño del vídeo exportado
+export const RESOLUCIONES = [[720, "720p"], [1080, "1080p"], [1440, "1440p (2K)"], [2160, "2160p (4K)"]];
+export const FPS_OPCIONES = [24, 25, 30, 50, 60];
+export const nuevoProyecto = () => ({ nombre:"", formato:"vertical", ancho:1080, alto:1920, fps:60, resolucion:1080, marcadores:[], pistas:[
   { id:"v1", tipo:"video", nombre:"Principal", clips:[] },
   { id:"a1", tipo:"audio", nombre:"Audio 1", clips:[] },
 ]});
@@ -283,7 +287,7 @@ export function volumenEn(c, t, pistaMuda) {
   let v = volEn(c, d);
   if(c.fade_in > 0 && d < c.fade_in) v *= Math.max(0, d / c.fade_in);
   if(c.fade_out > 0 && L - d < c.fade_out) v *= Math.max(0, (L - d) / c.fade_out);
-  return Math.max(0, Math.min(2, v));       // (8/11: hasta +6 dB; el visor lo amplifica)
+  return Math.max(0, Math.min(4, v));       // (8/11: hasta +6 dB; 16-12: hasta +12 dB, para subir una voz mejorada o igualada)
 }
 
 // tiempos: m:ss:ff (fotogramas) y m:ss
