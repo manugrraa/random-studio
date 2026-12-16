@@ -25,6 +25,7 @@ import { ConfigView, GlobalSearch } from "./ajustes";
 import { BarraLateral, PerfilMovil, ListaAgrupada, CabeceraPerfilMovil } from "./navegacion";
 import { abrirEnEditor } from "./random_editor";
 import { recogerTerminados } from "./terminados_calendario";   // (16-12) los montados, solos al calendario
+import { detectar as detectarIdeas, guardarCache as guardarCacheIdeas, leerCache as leerCacheIdeas } from "./ideas_series";   // (4.143.0) vídeo montado ↔ idea
 // (6-12, 4.48.0) en el móvil, el RandomEditor del móvil (revisar, cortar y exportar en el PC de casa)
 const EditorMovil = React.lazy(() => import("./editor_movil/EditorMovil").then(m => ({ default: m.EditorMovil })));
 import { APP_VERSION, DEFAULT_FORMATS, Icons, SEED, STATUSES, clone, dnd, makeVideo, setIdBase, uid, useToast } from "./base";
@@ -825,6 +826,11 @@ export function App() {
     addTomb(id, "video"); // que no reaparezca desde el otro dispositivo
     toast("Vídeo movido a la papelera");
   };
+  // (4.143.0) lo mismo sin aviso: la tarjeta «Idea» que sobra cuando su vídeo montado ya está en el calendario (Ideas › «Sí, es este»)
+  const quitarVideoCallado = (id) => {
+    setVideos(vs=>{ const v = vs.find(x=>x.id===id); if(v) setTrash(t=>[{...v, deletedAt: Date.now()}, ...t]); return vs.filter(x=>x.id!==id); });
+    addTomb(id, "video");
+  };
   // Restaurar un vídeo desde la papelera
   const restoreVideo = (id) => {
     setTrash(t=>{
@@ -872,6 +878,11 @@ export function App() {
   };
 
   const modulosOff = useModulosOff();
+  // (16-12, 4.143.0) el puntito rojo de «Ideas» (RDeRandom): vídeos montados del calendario que parecen una idea aceptada.
+  // Las ideas, de la copia que deja Ideas en este equipo (ideas_series.js › guardarCache); se renuevan al entrar un montado.
+  const [ideasCacheV, setIdeasCacheV] = useState(0);
+  useEffect(()=>{ const f = ()=>setIdeasCacheV(n=>n+1); window.addEventListener("rds-ideas-cache", f); return ()=>window.removeEventListener("rds-ideas-cache", f); },[]);
+  const ideasDetectadas = useMemo(()=> perfilDeAhora()==="rderandom" ? detectarIdeas(leerCacheIdeas(), videos).length : 0, [videos, ideasCacheV]);   // eslint-disable-line react-hooks/exhaustive-deps
   const ordenMods = useOrdenModulos();
   // v3.30: el panel de administración solo sale en el portátil y en los equipos a los que dé ese poder
   const rolEquipo = useRolEquipo();
@@ -881,7 +892,7 @@ export function App() {
     ...(perfilDeAhora() === "rderandom" ? [{id:"inicio", desc:"Lo de hoy y esta semana", label:"Inicio", icon:Icons.home, primary:true, grupo:"suelto"}] : []),
     {id:"calendar", desc:"Qué sale y cuándo", label:"Calendario", icon:Icons.calendar, primary:true, grupo:"plan"},
     // (15-12) en RDeRandom, sus ideas (aceptar las de Claude, editarlas, añadir las suyas y meterlas en el calendario)
-    ...(perfilDeAhora() === "rderandom" ? [{id:"ideasrdr", desc:"Aceptar, editar y meter en el calendario", label:"Ideas", icon:Icons.sparkles, primary:true, grupo:"plan"}] : []),
+    ...(perfilDeAhora() === "rderandom" ? [{id:"ideasrdr", desc:"Aceptar, editar y meter en el calendario", label:"Ideas", icon:Icons.sparkles, primary:true, grupo:"plan", badge: ideasDetectadas}] : []),
     {id:"kanban", desc:"Ideas y etapas de producción", label: perfilDeAhora() === "rderandom" ? "Tablero" : "Ideas y tablero", icon:Icons.kanban, primary:true, grupo:"plan"},
     {id:"tasks", desc:"Listas y rutinas", label:"Tareas", icon:Icons.tasks, grupo:"plan", badge: taskLists.reduce((a,l)=>{
       if(l.fixed){
@@ -998,6 +1009,18 @@ export function App() {
           : "🎬 «"+v.title+"» está en «Sin asignar» del calendario");
       });
       if(!(r.altas||[]).length && r.casados) toast("📅 "+r.casados+" vídeo(s) montado(s) casado(s) con su programación de YouTube");
+      // (4.143.0) en RDeRandom, ¿alguno de los nuevos es una de sus ideas? Se piden las ideas una vez y sale el puntito rojo
+      if((r.altas||[]).length && perfil==="rderandom"){
+        try {
+          const N = await import("./manu/nube");
+          const d = await N.leerIdeasMdm("rderandom");
+          if(parado) return;
+          guardarCacheIdeas(d.ideas||[]);
+          const nuevos = new Set(r.altas.map(v=>v.id));
+          detectarIdeas(d.ideas||[], stateRef.current.videos).filter(x=>nuevos.has(x.video.id)).slice(0,2)
+            .forEach(x=>toast("Vídeo detectado: «"+x.video.title+"» parece la idea «"+x.idea.titulo+"». Confírmalo en Ideas"));
+        } catch(e) { /* sin sesión de MDM en este equipo: el puntito saldrá al abrir Ideas */ }
+      }
     };
     const t0 = setTimeout(()=>pasada(true), 6000);
     const iv = setInterval(()=>pasada(false), 2*60*1000);
@@ -1436,7 +1459,7 @@ export function App() {
         <ProtegerVista key={view} nombre={view}>
         {view==="calendar" && <CalendarView videos={videos} onOpen={setEditing} onDrop={dropOnDate} onDragStart={onDragStart} onDragEnd={onDragEnd} weekOffset={weekOffset} setWeekOffset={setWeekOffset} calView={calView} setCalView={setCalView} onQuickAdd={quickAdd} onUnassign={unassignVideo} formats={formats} toast={toast}/>}
         {view==="inicio" && <React.Suspense fallback={null}><InicioRdr videos={videos} taskLists={taskLists} setView={setView} onOpen={setEditing}/></React.Suspense>}
-        {view==="ideasrdr" && <React.Suspense fallback={null}><IdeasRdr toast={toast} alCalendario={(o)=>{ const v = makeVideo({ title:o.title, date:o.date, notes:o.notes, status:"idea" }, formats); setVideos(vs=>[...vs, v]); return v; }}/></React.Suspense>}
+        {view==="ideasrdr" && <React.Suspense fallback={null}><IdeasRdr toast={toast} videos={videos} setVideos={setVideos} quitarVideo={quitarVideoCallado} alCalendario={(o)=>{ const v = makeVideo({ title:o.title, date:o.date, notes:o.notes, status:"idea" }, formats); setVideos(vs=>[...vs, v]); return v; }}/></React.Suspense>}
         {view==="kanban" && <KanbanView videos={videos} onOpen={setEditing} onDrop={dropOnStatus} onDragStart={onDragStart} onDragEnd={onDragEnd} onQuickAdd={quickAdd} formats={formats} search={search}/>}
         {view==="tasks" && <TasksView taskLists={taskLists} setTaskLists={setTaskLists} dailyArchive={dailyArchive} toast={toast} onTaskDeleted={(id)=>addTomb(id,"task")} onListDeleted={(id)=>addTomb(id,"list")} askConfirm={(cfg)=>setConfirm({...cfg, onConfirm:()=>{ cfg.onConfirm(); setConfirm(null); }})}/>}
         {view==="stats" && <EstadisticasRedes videos={videos} goals={goals} onConnect={connectGoogle} toast={toast}/>}
