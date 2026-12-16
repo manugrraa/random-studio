@@ -582,6 +582,11 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
    * deja una copia de ≤48 MB en el almacén y el servidor la publica a su hora (/api/social, cada 5 min). */
   const [redes, setRedes] = useState(() => ({ youtube: !video.youtubeId, instagram: false, tiktok: false }));
   const [social, setSocial] = useState(null);   // { cuentas, apps } de /api/social o { error }
+  /* (16-12, él: «que en cada uno se pudiera programar a una hora… en Instagram y TikTok lo programaré antes que en
+   * YouTube»). Por defecto Instagram y TikTok van a la hora común («Programar publicación», la de YouTube); con
+   * «Otra hora» llevan la suya. null = la común. */
+  const [horaPropia, setHoraPropia] = useState({ instagram: null, tiktok: null });
+  const horaDe = (r) => (r !== "youtube" && horaPropia[r] != null) ? horaPropia[r] : scheduledAt;
   const leerSocial = () => socialApi("estado").then(setSocial).catch(e => setSocial({ error: e.message }));
   useEffect(() => { leerSocial(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const cuentaDe = (r) => social && (social.cuentas || []).find(x => x.red === r);
@@ -822,10 +827,16 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
       });
     }
   };
-  // (15-12) Instagram y TikTok: una copia del vídeo del PC y una publicación programada por red, a la misma hora
+  // (15-12) Instagram y TikTok: una copia del vídeo del PC y una publicación programada por red
+  // (16-12) cada red a su hora: la común o la suya («Otra hora»)
   const programarSociales = async (sociales) => {
-    const hora = scheduledAt ? new Date(scheduledAt) : new Date(Date.now() + 5 * 60000);
-    if (hora.getTime() < Date.now() + 2 * 60000) throw new Error("Pon una hora de dentro de unos minutos como poco");
+    const horas = {};
+    for (const r of sociales) {
+      const h = horaDe(r);
+      horas[r] = h ? new Date(h) : new Date(Date.now() + 5 * 60000);
+      if (isNaN(horas[r].getTime())) throw new Error("Falta la hora de " + RED[r].nombre);
+      if (horas[r].getTime() < Date.now() + 2 * 60000) throw new Error("La hora de " + RED[r].nombre + " tiene que ser de dentro de unos minutos como poco");
+    }
     setProgress("Preparando el vídeo para " + sociales.map(r => RED[r].nombre).join(" y ") + "…");
     const pr = await window.studioFS.redesPreparar(selectedLocal.path);
     if (pr.error) throw new Error(pr.error);
@@ -837,8 +848,8 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
     const out = {};
     for (const r of sociales) {
       setProgress("Programando en " + RED[r].nombre + "…");
-      const x = await socialApi("programar", { red: r, hora: hora.toISOString(), titulo: title.trim(), caption, archivo: sb.archivo, tam: pr.tam, video_ref: selectedLocal.path });
-      out[r] = { hora: hora.toISOString(), id: (x.programado && x.programado.id) || null, estado: "programado" };
+      const x = await socialApi("programar", { red: r, hora: horas[r].toISOString(), titulo: title.trim(), caption, archivo: sb.archivo, tam: pr.tam, video_ref: selectedLocal.path });
+      out[r] = { hora: horas[r].toISOString(), id: (x.programado && x.programado.id) || null, estado: "programado" };
     }
     return out;
   };
@@ -846,6 +857,13 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
     const sociales = ["instagram", "tiktok"].filter(r => redes[r]);
     if (!redes.youtube && !sociales.length) { toast("Activa al menos una red"); return; }
     if (sociales.length && !(esEscritorio && selectedLocal)) { toast("Instagram y TikTok se programan con el vídeo del PC: elígelo arriba"); return; }
+    // (16-12) las horas propias se comprueban antes de subir nada a YouTube
+    for (const r of sociales) {
+      if (horaPropia[r] == null) continue;
+      const h = new Date(horaPropia[r]);
+      if (!horaPropia[r] || isNaN(h.getTime())) { toast("Pon la hora de " + RED[r].nombre + " o vuelve a «Misma hora»"); return; }
+      if (h.getTime() < Date.now() + 2 * 60000) { toast("La hora de " + RED[r].nombre + " tiene que ser de dentro de unos minutos como poco"); return; }
+    }
     setUploading(true);
     let cambios = null;
     try {
@@ -854,7 +872,8 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
         try {
           const r = await programarSociales(sociales);
           cambios = { ...(cambios || {}), redes: { ...(video.redes || {}), ...r }, ...(cambios ? {} : { status: "programado" }) };
-          toast("📅 Programado en " + sociales.map(x => RED[x].nombre).join(" y "));
+          const aLas = (iso) => new Date(iso).toLocaleString("es-ES", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+          toast("📅 Programado en " + sociales.map(x => RED[x].nombre + " (" + aLas(r[x].hora) + ")").join(" y "));
         } catch (e) { toast("❌ " + sociales.map(x => RED[x].nombre).join(" y ") + ": " + e.message); if (!cambios) { setProgress(""); return; } }
       }
       onDone && onDone(cambios);
@@ -914,7 +933,7 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
               })}
             </div>
             {(redes.instagram||redes.tiktok) && <div style={{fontSize:11.5,color:"var(--text-3)",marginTop:-6,lineHeight:1.5}}>
-              Instagram y TikTok usan el vídeo del PC, el título y la descripción como texto, y la hora de «Programar publicación» (si no pones hora, en 5 minutos). Lo publica el servidor aunque el PC esté apagado.
+              Instagram y TikTok usan el vídeo del PC, el título y la descripción como texto, y la hora de «Programar publicación» o la suya propia (abajo; sin hora, en 5 minutos). Lo publica el servidor aunque el PC esté apagado.
               {redes.tiktok?" Mientras TikTok no apruebe la app, sale en privado.":""}</div>}
             {/* ——— Vídeo desde tu PC (app de escritorio): subida directa, sin Drive ——— */}
             {esEscritorio && (
@@ -1136,9 +1155,32 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
                 </Field>
               </div>
             </div>
-            {scheduledAt && (
+            {scheduledAt && redes.youtube && !video.youtubeId && (
               <div style={{fontSize:11.5,color:"var(--text-3)",marginTop:-6}}>
                 Para programar, YouTube sube el vídeo como privado y lo publica automáticamente a la hora indicada.
+              </div>
+            )}
+            {/* (16-12) cada red a su hora: «Misma hora» (la de arriba) u «Otra hora» */}
+            {["instagram","tiktok"].some(r=>redes[r]&&cuentaDe(r)) && (
+              <div data-horas-redes style={{display:"flex",flexDirection:"column",gap:8,marginTop:-4}}>
+                {["instagram","tiktok"].filter(r=>redes[r]&&cuentaDe(r)).map(r=>{
+                  const propia = horaPropia[r] != null;
+                  return <div key={r} data-hora-red={r} style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"8px 10px",borderRadius:10,border:"1px solid var(--border)",background:"var(--card)"}}>
+                    <b style={{color:RED[r].color,width:14}}>{RED[r].icono}</b>
+                    <span style={{fontSize:12.5,fontWeight:700,minWidth:70}}>{RED[r].nombre}</span>
+                    <div role="radiogroup" aria-label={"Hora de "+RED[r].nombre} style={{display:"flex",border:"1px solid var(--border)",borderRadius:8,overflow:"hidden",flex:"none"}}>
+                      {[[false,"Misma hora"],[true,"Otra hora"]].map(([v,t])=>(
+                        <button key={t} role="radio" aria-checked={propia===v}
+                          onClick={()=>setHoraPropia(x=>({...x,[r]: v ? (x[r]!=null ? x[r] : (scheduledAt||"")) : null}))}
+                          style={{fontSize:11.5,fontWeight:600,padding:"5px 9px",background:propia===v?"var(--gold)":"transparent",color:propia===v?"#000":"var(--text-2)"}}>{t}</button>
+                      ))}
+                    </div>
+                    {propia
+                      ? <input type="datetime-local" aria-label={"Hora de "+RED[r].nombre} value={horaPropia[r]} onChange={e=>setHoraPropia(x=>({...x,[r]:e.target.value}))}
+                          style={{...inputStyle,flex:"1 1 170px",minWidth:0,padding:"6px 9px",fontSize:12.5}}/>
+                      : <span style={{fontSize:11.5,color:"var(--text-3)",flex:"1 1 120px"}}>{scheduledAt ? new Date(scheduledAt).toLocaleString("es-ES",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "en 5 minutos"}</span>}
+                  </div>;
+                })}
               </div>
             )}
 

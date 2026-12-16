@@ -28,6 +28,13 @@ TikTok, que se puedan activar y desactivar». En todos los perfiles:
   la ficha lo enseña. Si el vídeo ya está en YouTube, el botón pasa a «Programar en Instagram o TikTok».
 - «Programar en redes» del RandomEditor (onIrAProgramar) abre el cuadro de `ProgramarShort` con ese vídeo.
 - TikTok sigue sin claves (TIKTOK_CLIENT_KEY/SECRET) e Instagram depende de su token: eso lo activa él.
+- **Cada red a su hora (16-12, sin versión aún).** Él: «que en cada uno se pudiera programar a una hora… en Instagram y
+  TikTok lo programaré antes que en YouTube». Debajo de «Programar publicación» (la hora común, que es la de YouTube),
+  cada red social activada y conectada tiene «Misma hora / Otra hora»; con «Otra hora» sale su propio fecha-hora
+  (empieza con la común). `horaPropia` en `YouTubeUploadModal` (null = la común) y `horaDe(r)`; `programarSociales`
+  manda a `socialApi("programar")` la hora de cada red. Las horas propias se comprueban ANTES de subir nada a YouTube
+  (vacía o a menos de 2 min → aviso y no se sube). El aviso final dice la hora de cada red. El backend no cambia: ya
+  guardaba una fila por red con su hora. `Programar` de `redes.jsx` (carriles/RandomHistorias) ya tenía hora por red.
 
 ## Inicio y menú «como MDM Studio» (15-12, 4.126.0)
 Él eligió, entre «Como MDM Studio», «Solo ordenar el menú» o pasarme una referencia: **Como MDM Studio**.
