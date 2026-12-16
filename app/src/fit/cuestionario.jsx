@@ -5,12 +5,14 @@
 import React from "react";
 import { generarRutinas, OBJETIVOS } from "./generador";
 import { EJ } from "./ejercicios";
+import { consejoObjetivo } from "./pautas";
 import { avatarAlAzar, EditorAvatar } from "./avatar";
 import { Boton, Entrada, Ic, Logo, NARANJA, NARANJA_SUAVE, ROJO } from "./ui";
 const { useState, useMemo } = React;
 
 const OPC = {
   objetivo: Object.entries(OBJETIVOS).map(([id, o]) => ({ id, nombre: o.nombre, desc: {
+    fuerza_musculo: "Básicos pesados a 5-8 reps y el resto a 8-12, con descansos largos. Subir el peso poco a poco.",
     musculo: "Más masa muscular: 8-12 repeticiones y descansos de 1,5-2,5 min.", fuerza: "Mover más peso: pocas repeticiones (4-6) y descansos largos.",
     grasa: "Pesas para no perder músculo + cardio suave al final, descansos cortos.", tonificar: "Ponerte en forma y marcar: 10-15 repeticiones, descansos de 1 min.",
     resistencia: "Aguantar más: muchas repeticiones, descansos cortos y cardio.", salud: "Moverte, sentirte bien y cuidar las articulaciones." }[id] })),
@@ -34,12 +36,12 @@ const Etiq = ({ children }) => <div style={{ fontSize: 13, fontWeight: 700, colo
 export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, error }) {
   const [c, setC] = useState(() => ({ sexo: "hombre", dias: 3, minutos: 60, lesiones: [], ...inicial, avatar: inicial.avatar || avatarAlAzar(inicial.sexo || "hombre") }));
   const pon = (k, v) => setC(x => ({ ...x, [k]: v }));
-  const pasos = soloPerfil ? ["usuario", "avatar", "cuerpo"] : ["hola", "usuario", "avatar", "cuerpo", "objetivo", "nivel", "dias", "lugar", "lesiones", "resumen"];
+  const pasos = soloPerfil ? ["usuario", "avatar", "cuerpo"] : ["hola", "usuario", "avatar", "cuerpo", "objetivo", "rutina", "nivel", "dias", ...(c.rutina === "propia" ? [] : ["lugar", "lesiones"]), "resumen"];
   const [i, setI] = useState(0);
   const paso = pasos[i];
   const usuarioOk = /^[a-z0-9_.]{3,20}$/.test(String(c.usuario || "").trim().toLowerCase());
-  const puede = { usuario: usuarioOk && String(c.nombre || "").trim().length >= 2, objetivo: !!c.objetivo, nivel: !!c.nivel, lugar: !!c.lugar }[paso] !== false;
-  const gen = useMemo(() => paso === "resumen" ? generarRutinas(c) : null, [paso]);
+  const puede = { usuario: usuarioOk && String(c.nombre || "").trim().length >= 2, objetivo: !!c.objetivo, rutina: !!c.rutina, nivel: !!c.nivel, lugar: !!c.lugar }[paso] !== false;
+  const gen = useMemo(() => paso === "resumen" ? (c.rutina === "propia" ? { propia: true, rutinas: [], resumen: [] } : generarRutinas(c)) : null, [paso]);
   const fin = () => { const { avatar, ...resto } = c; onTerminar({ ...resto, usuario: String(c.usuario || "").trim().toLowerCase(), nombre: String(c.nombre || "").trim(), maniqui: { ...avatar, sexo: c.sexo } }); };
   const ultimo = i === pasos.length - 1;
   return (
@@ -79,7 +81,14 @@ export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, 
             <div><Etiq>Peso (kg)</Etiq><Entrada inputMode="decimal" value={c.peso || ""} onChange={e => pon("peso", e.target.value.replace(",", ".").replace(/[^\d.]/g, ""))} placeholder="70" /></div>
           </div>
         </>}
-        {paso === "objetivo" && <><h1 style={{ fontSize: 23, margin: 0 }}>¿Para qué entrenas?</h1><Opciones lista={OPC.objetivo} valor={c.objetivo} onCambio={v => pon("objetivo", v)} /></>}
+        {paso === "objetivo" && <><h1 style={{ fontSize: 23, margin: 0 }}>¿Para qué entrenas?</h1><Opciones lista={OPC.objetivo} valor={c.objetivo} onCambio={v => pon("objetivo", v)} />
+          {/* (16-12) él: «mi objetivo es ganar masa y fuerza, y perder grasa» */}
+          {c.objetivo && c.objetivo !== "grasa" && <Opciones lista={[{ id: "si", nombre: "Y también perder grasa", desc: "Se suma cardio suave al final de cada día." }]} valor={c.perderGrasa ? ["si"] : []} multiple onCambio={v => pon("perderGrasa", v.includes("si"))} />}</>}
+        {/* (16-12) él: «habrá gente que no quiera que tú le pongas una rutina… que tenga su rutina hecha y se la hace manualmente» */}
+        {paso === "rutina" && <><h1 style={{ fontSize: 23, margin: 0 }}>¿Quién monta tu rutina?</h1>
+          <Opciones lista={[{ id: "auto", nombre: "Házmela tú", desc: "Te preparo la rutina con tu objetivo, tus días y dónde entrenas. Luego la cambias como quieras." },
+            { id: "propia", nombre: "Ya tengo mi rutina, la meto yo", desc: "Empiezas sin rutinas y las creas tú. Cada ejercicio que añadas llevará las repeticiones y el descanso de tu objetivo." }]} valor={c.rutina} onCambio={v => pon("rutina", v)} />
+          <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.5 }}>En los dos casos puedes pedir una asesoría de tu rutina cuando quieras (en Rutinas).</div></>}
         {paso === "nivel" && <>
           <h1 style={{ fontSize: 23, margin: 0 }}>¿Cuánta experiencia tienes?</h1><Opciones lista={OPC.nivel} valor={c.nivel} onCambio={v => pon("nivel", v)} />
           <Opciones lista={[{ id: "si", nombre: "Vuelvo después de un tiempo parado", desc: "La primera semana será de adaptación, con pesos suaves." }]} valor={c.vuelve ? ["si"] : []} multiple onCambio={v => pon("vuelve", v.includes("si"))} />
@@ -104,7 +113,12 @@ export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, 
           {!(c.lesiones || []).length && !c.sinBarra && <div style={{ display: "flex", gap: 10, alignItems: "center", padding: "11px 13px", borderRadius: 12, background: "rgba(34,197,94,.10)", border: "1px solid rgba(34,197,94,.3)", color: "#4ADE80", fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}>
             <Ic n="check" tam={18} grueso={2.6} /><span>Si no te pasa nada, no marques nada: dale a «Todo bien, seguir».</span></div>}
         </>}
-        {paso === "resumen" && gen && <>
+        {paso === "resumen" && gen && gen.propia && <>
+          <h1 style={{ fontSize: 23, margin: 0 }}>Todo listo</h1>
+          <div style={{ fontSize: 14.5, color: "var(--text-2)", lineHeight: 1.55 }}>Crea tus rutinas en la pestaña Rutinas. Con tu objetivo ({(OBJETIVOS[c.objetivo] || OBJETIVOS.musculo).nombre}{c.perderGrasa ? " y perder grasa" : ""}) tus ejercicios llevarán:</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{consejoObjetivo({ perfil: { objetivoId: c.objetivo, perderGrasa: c.perderGrasa } }).map((r, k) => <div key={k}>· {r}</div>)}</div>
+        </>}
+        {paso === "resumen" && gen && !gen.propia && <>
           <h1 style={{ fontSize: 23, margin: 0 }}>Tu rutina</h1>
           <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{gen.resumen.map((r, k) => <div key={k}>· {r}</div>)}</div>
           {gen.rutinas.map(r => <div key={r.id} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 12 }}>

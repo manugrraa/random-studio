@@ -5,6 +5,7 @@
  *  - t de una serie: "n" normal · "a" aproximación (no cuenta) · "f" al fallo · "d" drop set
  * Juntar dos copias (dos equipos): por id gana el «cambio» más nuevo; lo borrado va en «borrados» (id → cuándo). */
 import { EJ, EJERCICIOS, GRUPOS, MUSCULOS } from "./ejercicios.js";
+import { pautaDe } from "./pautas.js";
 
 export const uid = (p = "x") => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const ahora = () => Date.now();
@@ -333,7 +334,8 @@ export function ejercicioParaEntreno(est, ejId) {
   const e = ejercicio(est, ejId), ult = ultimaSesion(est, ejId);
   const base = ult ? ult.normales.map(s => ({ t: "n", kg: null, reps: null, kgGuia: s.kg != null && s.kg !== "" ? s.kg : null, repsGuia: s.reps || null, hecha: false })) : [];
   const series = base.length ? base : e.tipo === "cardio" ? [{ t: "n", min: null, km: null, hecha: false }] : [1, 2, 3].map(() => ({ t: "n", kg: null, reps: null, hecha: false }));
-  return { id: uid("ee"), ej: ejId, rango: e.tipo === "peso" ? [8, 12] : null, descanso: e.tipo === "cardio" ? 0 : 90, nota: "", series };
+  const pa = pautaDe(est, ejId);   // (16-12) reps y descanso según su objetivo
+  return { id: uid("ee"), ej: ejId, rango: e.tipo === "peso" || e.tipo === "asistido" ? pa.rango : null, descanso: pa.descanso, nota: "", series };
 }
 
 /** (15-12) él: «la rutina como la acabes es como tienes que empezarla al día siguiente». Al terminar, la rutina de la
