@@ -9,6 +9,7 @@
  *  - «Revisado» lo marca solo Manu (el servidor lo rechaza a los demás). */
 import React from "react";
 import { api, leerPdf } from "./api";
+import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoParaGuardar, libretoPendiente, libretoReciente, libretoTexto, libretoVacio } from "./guion";   // (0.12)
 import { useBorradorDe, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
@@ -78,6 +79,13 @@ export function useContenido() {
   const ponVideo = (v) => setC(x => ({ ...x, videos: x.videos.some(y => y.id === v.id) ? x.videos.map(y => y.id === v.id ? v : y) : [...x.videos, v] }));
   const quitaVideo = (id) => setC(x => ({ ...x, videos: x.videos.filter(y => y.id !== id) }));
   const ponVideos = (vs) => setC(x => ({ ...x, videos: vs }));
+  // (0.12) las ideas cuyo guion se está escribiendo ahora mismo: se recogen solas en cuanto está (cada 5 s, hasta 3 min)
+  const escribiendo = (c.ideas || []).filter(i => libretoReciente(i.libreto)).map(i => i.id).slice(0, 4).join(",");
+  useEffect(() => {
+    if (!escribiendo) return;
+    const t = setInterval(() => { for (const id of escribiendo.split(",")) api("idea_ver", { id }).then(r => { if (r.idea && !libretoReciente(r.idea.libreto)) ponIdea(r.idea); }).catch(() => {}); }, 5000);
+    return () => clearInterval(t);
+  }, [escribiendo]);
   return { ...c, error, cargar, ponIdea, quitaIdea, ponVideo, quitaVideo, ponVideos };
 }
 /** Los negocios de la vista elegida (General y Mío: todos los que ve). */
@@ -572,7 +580,8 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span style={{ color: AMARILLO }}><Ic n="idea" tam={16} /></span><b style={{ flex: 1, fontSize: 14 }}>{idea.titulo}</b>
           <Boton peque tipo="nada" onClick={abrirCambio}>Cambiar</Boton></div>
         {idea.gancho && <div style={{ fontSize: 13.5, color: "var(--text-2)" }}><b>Gancho:</b> {idea.gancho}</div>}
-        {idea.guion && <div style={{ fontSize: 13, color: "var(--text-2)", whiteSpace: "pre-wrap", lineHeight: 1.45 }}>{idea.guion}</div>}
+        {libretoListo(idea.libreto) ? <Libreto libreto={idea.libreto} tam={13} /> : idea.guion && <div style={{ fontSize: 13, color: "var(--text-2)", whiteSpace: "pre-wrap", lineHeight: 1.45 }}>{idea.guion}</div>}
+        <GuionEscribiendose libreto={idea.libreto} />
         {(idea.formato || idea.a_camara) && <div style={{ fontSize: 12, color: "var(--text-3)" }}>{[idea.formato, idea.a_camara && !/c[aá]mara/i.test(idea.formato || "") && "Alguien a cámara"].filter(Boolean).join(" · ")}</div>}
         {idea.referencia && <a href={/^https?:/.test(idea.referencia) ? idea.referencia : "https://" + idea.referencia} target="_blank" rel="noreferrer" style={{ fontSize: 12.5, color: AMARILLO }}>Ver la referencia</a>}
       </div> : <div><Boton peque icono="idea" onClick={abrirCambio}>Ponerle una idea del carrete</Boton></div>}
@@ -823,10 +832,20 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
   const borr = useBorradorDe("rmdm_borrador_idea_" + (nueva ? "nueva" : idea.id), f, setF);   // (0.8.10)
+  // (0.12) el guion por personajes: se ve; «Editar» lo cambia a mano (se manda al guardar); «Rehacer con IA» lo reescribe ya
+  const [lib, setLib] = useState(null), [escribiendo, setEscribiendo] = useState(false);   // lib = el que se está editando (null = sin tocar)
+  const escribirYa = async () => {
+    if (lib && !confirm("Vas a perder lo que has cambiado en el guion. ¿Reescribirlo con IA?")) return;
+    setEscribiendo(true); setError("");
+    try { const r = await api("idea_guion", { id: idea.id }); cont.ponIdea(r.idea); setLib(null); aviso("Guion escrito"); }
+    catch (e) { setError(e.message); }
+    setEscribiendo(false);
+  };
   const us = nueva ? [] : (cont.videos || []).filter(v => v.idea === idea.id);
   const guardar = async () => {
     setOcupado(true); setError("");
-    try { const r = await api("idea_guardar", { ...(nueva ? {} : { id: idea.id }), ...f, etiquetas: f.etiquetas.split(",").map(x => x.trim()).filter(Boolean) });
+    try { const r = await api("idea_guardar", { ...(nueva ? {} : { id: idea.id }), ...f, etiquetas: f.etiquetas.split(",").map(x => x.trim()).filter(Boolean),
+        ...(lib ? { libreto: libretoParaGuardar(lib) } : {}) });
       borr.limpiar(); cont.ponIdea(r.idea); aviso(nueva ? "Idea apuntada" : "Guardada"); onCerrar(); }
     catch (e) { setError(e.message); }
     setOcupado(false);
@@ -844,7 +863,20 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
           <option value="">Sin decir</option>{FORMATOS.map(x => <option key={x} value={x}>{x}</option>)}{f.formato && !FORMATOS.includes(f.formato) && <option value="__otro">{f.formato}</option>}</Selector></Campo>
       </div>
       <Campo etiqueta="Gancho (la primera frase)"><Entrada value={f.gancho} onChange={e => pon("gancho", e.target.value)} placeholder="¿Cuánto crees que cuesta este coche?" /></Campo>
-      <Campo etiqueta="Guion"><textarea rows={Math.min(14, Math.max(4, String(f.guion || "").split("\n").length + 1))} value={f.guion} onChange={e => pon("guion", e.target.value)} style={tarea} placeholder="Qué se graba, en qué orden y cómo acaba" /></Campo>
+      <Grupo etiqueta="Guion por personajes">
+        {nueva ? <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.45 }}>Al apuntarla se escribe solo, con 1, 2 o más personas según el vídeo, a partir del título, el gancho y los puntos de abajo. Luego lo puedes cambiar.</div>
+          : lib ? <><LibretoEditor valor={lib} onCambio={setLib} />
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Boton peque tipo="nada" onClick={() => setLib(null)}>Deshacer los cambios</Boton></div></>
+          : <>{libretoListo(idea.libreto) ? <Libreto libreto={idea.libreto} /> : !libretoPendiente(idea.libreto) && <div style={{ fontSize: 13, color: "var(--text-3)" }}>Esta idea aún no tiene guion por personajes.</div>}
+            <GuionEscribiendose libreto={idea.libreto} />
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {libretoListo(idea.libreto) && <Boton peque icono="lapiz" onClick={() => setLib(idea.libreto)}>Editar</Boton>}
+              <Boton peque tipo={libretoListo(idea.libreto) ? "nada" : "amarillo"} disabled={escribiendo} onClick={escribirYa}>{escribiendo ? "Escribiendo… (unos segundos)" : libretoListo(idea.libreto) ? "Rehacer con IA" : "Escribirlo con IA"}</Boton>
+              {!libretoListo(idea.libreto) && <Boton peque tipo="nada" onClick={() => setLib(libretoVacio())}>Escribirlo a mano</Boton>}
+              {libretoListo(idea.libreto) && <Boton peque tipo="nada" onClick={() => navigator.clipboard.writeText(libretoTexto(idea.libreto)).then(() => aviso("Guion copiado"), () => aviso("No se pudo copiar"))}>Copiar</Boton>}
+            </div></>}
+      </Grupo>
+      <Campo etiqueta="Puntos o guion en texto" ayuda="Lo que se graba, en qué orden y cómo acaba. El guion por personajes sale de aquí."><textarea rows={Math.min(14, Math.max(4, String(f.guion || "").split("\n").length + 1))} value={f.guion} onChange={e => pon("guion", e.target.value)} style={tarea} placeholder="Qué se graba, en qué orden y cómo acaba" /></Campo>
       <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14 }}><Interruptor si={f.a_camara} onCambio={v => pon("a_camara", v)} />Necesita a alguien a cámara</label>
       <Campo etiqueta="Vídeo que la inspiró (enlace)"><Entrada value={f.referencia} onChange={e => pon("referencia", e.target.value)} autoCapitalize="none" placeholder="https://www.tiktok.com/…" /></Campo>
       <Campo etiqueta="Etiquetas (separadas por comas)"><Entrada value={f.etiquetas} onChange={e => pon("etiquetas", e.target.value)} placeholder="precio, humor" /></Campo>

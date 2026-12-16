@@ -9,6 +9,7 @@ import React from "react";
 import { api } from "./api";
 import { YT_BACKEND } from "../datos";
 import { FASES, faseDe, fechaCorta, fechaLarga, iso, deIso, sumar, lunes } from "./contenido";
+import { Libreto, libretoListo } from "./guion";   // (0.12)
 import { direccionesNeg, textoDir, useBorradorDe, Recuperado, veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useCallback } = React;
 
@@ -247,7 +248,8 @@ function HojaRodaje({ g, datos, cont, grab, aviso, onCerrar }) {
           <div style={{ flex: 1, minWidth: 0, opacity: on ? .6 : 1 }}>
             <div style={{ fontWeight: 800, fontSize: 15.5, textDecoration: on ? "line-through" : "none" }}>{v.titulo}</div>
             {idea && idea.gancho && <div style={{ fontSize: 14, color: AMARILLO, marginTop: 5 }}>«{idea.gancho}»</div>}
-            {idea && idea.guion && <div style={{ fontSize: 13.5, color: "var(--text-2)", marginTop: 5, whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{idea.guion}</div>}
+            {idea && libretoListo(idea.libreto) ? <div style={{ marginTop: 7 }} onClick={e => e.stopPropagation()}><Libreto libreto={idea.libreto} /></div>
+              : idea && idea.guion && <div style={{ fontSize: 13.5, color: "var(--text-2)", marginTop: 5, whiteSpace: "pre-wrap", lineHeight: 1.5 }}>{idea.guion}</div>}
             <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 6 }}>{[idea && idea.formato, idea && idea.a_camara && "a cámara", v.fecha_subida && "sale el " + fechaCorta(v.fecha_subida)].filter(Boolean).join(" · ")}</div>
           </div></div>; })}
       {error && <Aviso tipo="error">{error}</Aviso>}

@@ -344,6 +344,9 @@ function Tablero({ lista, datos, onAbrir, pc, cuenta, setLista, aviso }) {
   const [vista, setVista] = useState(() => { try { return localStorage.getItem("rmdm_capt_vista") || "zonas"; } catch (e) { return "zonas"; } });
   const ponVista = (v) => { setVista(v); try { localStorage.setItem("rmdm_capt_vista", v); } catch (e) {} };
   const [abiertas, setAbiertas] = useState(() => { try { return JSON.parse(localStorage.getItem("rmdm_capt_abiertas") || "null"); } catch (e) { return null; } });
+  // (0.12, 16-12) él: «dentro de Córdoba… tiene que ser un desplegable cada uno. No que cuando se despliegue Córdoba salgan
+  // todos desplegados». Cada zona o pueblo, plegada (solo su nombre y cuántos hay) hasta que se toca; se recuerda en este dispositivo.
+  const [zonasAb, setZonasAb] = useState(() => { try { return JSON.parse(localStorage.getItem("rmdm_capt_zonas") || "[]"); } catch (e) { return []; } });
   const [renombrar, setRenombrar] = useState(null), [nombreZ, setNombreZ] = useState(""), [guardandoZ, setGuardandoZ] = useState(false);
   if (!lista) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>Cargando…</div>;
   const quien = (id) => datos.equipo.find(u => u.id === id);
@@ -389,24 +392,30 @@ function Tablero({ lista, datos, onAbrir, pc, cuenta, setLista, aviso }) {
   const orCiudades = [...ciudades.keys()].sort((a, b) => a === "Sin código postal" ? 1 : b === "Sin código postal" ? -1 : a.localeCompare(b, "es"));
   const abierta = (c) => abiertas ? abiertas.includes(c) : orCiudades.length <= 2 || !!q.trim();
   const alternar = (c) => { const ya = orCiudades.filter(abierta), n = ya.includes(c) ? ya.filter(x => x !== c) : [...ya, c]; setAbiertas(n); try { localStorage.setItem("rmdm_capt_abiertas", JSON.stringify(n)); } catch (e) {} };
+  const zonaAbierta = (c, cp, unica) => unica || !!q.trim() || zonasAb.includes(c + "|" + cp);
+  const alternarZona = (c, cp) => { const k = c + "|" + cp, n = zonasAb.includes(k) ? zonasAb.filter(x => x !== k) : [...zonasAb, k]; setZonasAb(n); try { localStorage.setItem("rmdm_capt_zonas", JSON.stringify(n)); } catch (e) {} };
   const guardarNombre = async (cp, nombre) => {
     setGuardandoZ(true);
     try { const r = await api("zona_nombre", { cp, nombre }); setLista(r.prospectos); setRenombrar(null); aviso(nombre.trim() ? "Zona renombrada" : "Vuelve a su nombre automático"); }
     catch (e) { aviso(e.message); }
     setGuardandoZ(false);
   };
-  const cabZona = (cp, ys) => { const x = ys[0], sinCp = cp === "-";
+  const cabZona = (cp, ys, c, abZ, unica) => { const x = ys[0], sinCp = cp === "-";
     if (renombrar === cp) return <form onSubmit={e => { e.preventDefault(); guardarNombre(cp, nombreZ); }} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "2px 0" }}>
       <Entrada autoFocus value={nombreZ} onChange={e => setNombreZ(e.target.value)} placeholder="Nombre de la zona" style={{ flex: "1 1 180px", minWidth: 0, fontSize: 16, padding: "8px 10px" }} />
       <Boton peque tipo="amarillo" type="submit" disabled={guardandoZ}>{guardandoZ ? "Guardando…" : "Guardar"}</Boton>
       {x.zona_puesta && <Boton peque disabled={guardandoZ} onClick={() => guardarNombre(cp, "")}>Automático</Boton>}
       <Boton peque onClick={() => setRenombrar(null)}>Cancelar</Boton></form>;
-    return <div style={{ display: "flex", alignItems: "center", gap: 7, padding: "2px 0" }}>
-      <Ic n="pin" tam={14} />
-      <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: 7, flexWrap: "wrap" }}>
-        <b style={{ fontSize: 14 }}>{sinCp ? "Sin código postal" : x.zona}</b>
-        <span style={{ fontSize: 12, color: "var(--text-3)" }}>{[sinCp ? "ponlo en su ficha o en la dirección" : (x.pueblo ? "pueblo · " : "") + cp, ys.length + (ys.length === 1 ? " negocio" : " negocios")].join(" · ")}</span></div>
-      {!sinCp && <Boton peque icono="lapiz" onClick={() => { setRenombrar(cp); setNombreZ(x.zona || ""); }} style={{ flex: "none" }}>{pc ? "Cambiar nombre" : "Nombre"}</Boton>}
+    return <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+      <button type="button" onClick={() => !unica && alternarZona(c, cp)} aria-expanded={abZ} disabled={unica}
+        style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, minHeight: 44, padding: "6px 4px", border: "none", background: "transparent", color: "var(--text)", cursor: unica ? "default" : "pointer", fontFamily: "inherit", textAlign: "left" }}>
+        {unica ? <Ic n="pin" tam={14} /> : <Ic n={abZ ? "abajo" : "der"} tam={14} />}
+        <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "baseline", gap: 7, flexWrap: "wrap" }}>
+          <b style={{ fontSize: 14 }}>{sinCp ? "Sin código postal" : x.zona}</b>
+          <span style={{ fontSize: 12, color: "var(--text-3)" }}>{sinCp ? "ponlo en su ficha o en la dirección" : (x.pueblo ? "pueblo · " : "") + cp}</span></span>
+        <span style={{ fontSize: 12, fontWeight: 800, padding: "2px 9px", borderRadius: 999, background: "rgba(255,255,255,.06)", color: "var(--text-2)", flex: "none" }}>{ys.length}</span>
+      </button>
+      {!sinCp && abZ && <Boton peque icono="lapiz" onClick={() => { setRenombrar(cp); setNombreZ(x.zona || ""); }} style={{ flex: "none" }}>{pc ? "Cambiar nombre" : "Nombre"}</Boton>}
     </div>; };
   return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
     {buscador}{chips}
@@ -420,11 +429,12 @@ function Tablero({ lista, datos, onAbrir, pc, cuenta, setLista, aviso }) {
             <span style={{ display: "block", fontSize: 12, color: "var(--text-3)", marginTop: 1 }}>{m.size === 1 ? "1 zona" : m.size + " zonas y pueblos"}</span></span>
           <span style={{ fontSize: 13, fontWeight: 800, padding: "3px 10px", borderRadius: 999, background: AMARILLO_SUAVE, color: AMARILLO }}>{n}</span>
         </button>
-        {ab && <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "4px 12px 14px" }}>
-          {zonasOrd.map(([cp, ys]) => <div key={cp} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {cabZona(cp, ys)}
-            <div style={pc ? { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: 8 } : { display: "flex", flexDirection: "column", gap: 8 }}>{ys.map(x => tarjeta(x, true))}</div>
-          </div>)}
+        {ab && <div style={{ display: "flex", flexDirection: "column", gap: 4, padding: "0 12px 10px" }}>
+          {zonasOrd.map(([cp, ys], k) => { const unica = zonasOrd.length === 1, abZ = zonaAbierta(c, cp, unica);
+            return <div key={cp} style={{ display: "flex", flexDirection: "column", gap: 8, paddingBottom: abZ ? 8 : 0, borderTop: k ? "1px solid var(--border)" : "none" }}>
+              {cabZona(cp, ys, c, abZ, unica)}
+              {abZ && <div style={pc ? { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: 8 } : { display: "flex", flexDirection: "column", gap: 8 }}>{ys.map(x => tarjeta(x, true))}</div>}
+            </div>; })}
         </div>}
       </div>; })}
   </div>;

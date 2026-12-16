@@ -6,6 +6,9 @@
  * la idea qué vídeo es y para qué día (studio_video, studio_fecha). */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import * as N from "./manu/nube";
+// (MDM Studio 0.12, 16-12) el guion por personajes de cada idea: se escribe solo al aceptarla o al añadirla (en el servidor,
+// después de responder); aquí se ve, se edita y se puede rehacer. Él: «un guion base que me guíe» (él solo, a cámara).
+import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoParaGuardar, libretoReciente, libretoTexto, libretoVacio } from "./mdm/guion";
 
 const NEGOCIO = "rderandom";
 const FILTROS = [["propuesta", "Por revisar"], ["aprobada", "Aceptadas"], ["calendario", "En el calendario"], ["descartada", "Descartadas"]];
@@ -18,11 +21,12 @@ const boton = (oro, peligro) => ({ padding: "7px 12px", borderRadius: 9, fontSiz
 
 function Editar({ idea, onCerrar, onGuardar }) {
   const [x, setX] = useState({ titulo: idea.titulo || "", gancho: idea.gancho || "", guion: idea.guion || "", formato: idea.formato || "", notas: idea.notas || "" });
+  const [lib, setLib] = useState(null);   // el guion por personajes que se está editando (null = sin tocar)
   const [guardando, setGuardando] = useState(false), [error, setError] = useState("");
-  const guardar = async () => {
+  const guardar = async (extra = {}) => {
     if (x.titulo.trim().length < 2) { setError("Ponle un título"); return; }
     setGuardando(true); setError("");
-    try { await onGuardar(x); onCerrar(); } catch (e) { setError(e.message); setGuardando(false); }
+    try { await onGuardar({ ...x, ...(lib && !extra.rehacer_guion ? { libreto: libretoParaGuardar(lib) } : {}), ...extra }); onCerrar(); } catch (e) { setError(e.message); setGuardando(false); }
   };
   const campo = (k, n, area) => <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "var(--text-3)", fontWeight: 600 }}>{n}
     {area ? <textarea rows={area} value={x[k]} onChange={e => setX({ ...x, [k]: e.target.value })} style={{ ...entrada, resize: "vertical" }} />
@@ -33,12 +37,20 @@ function Editar({ idea, onCerrar, onGuardar }) {
       {campo("titulo", "Título")}
       {campo("gancho", "Gancho (lo primero que se ve o se dice)")}
       {campo("formato", "Formato (Short, vídeo largo…)")}
-      {campo("guion", "Guion o puntos", 4)}
+      {idea.id && <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5, color: "var(--text-3)", fontWeight: 600 }}>Guion por personajes
+        {lib ? <LibretoEditor valor={lib} onCambio={setLib} />
+          : libretoListo(idea.libreto) ? <Libreto libreto={idea.libreto} /> : <GuionEscribiendose libreto={idea.libreto} />}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {!lib && <button onClick={() => setLib(libretoListo(idea.libreto) ? idea.libreto : libretoVacio())} style={boton(false)}>{libretoListo(idea.libreto) ? "Editar el guion" : "Escribirlo a mano"}</button>}
+          {lib && <button onClick={() => setLib(null)} style={boton(false)}>Deshacer los cambios</button>}
+          <button disabled={guardando} onClick={() => { if (!lib || window.confirm("Vas a perder lo que has cambiado en el guion. ¿Rehacerlo con IA?")) guardar({ rehacer_guion: true }); }} style={boton(false)}>{libretoListo(idea.libreto) ? "Rehacer con IA" : "Escribirlo con IA"}</button>
+        </div></div>}
+      {campo("guion", idea.id ? "Puntos o guion en texto (de aquí sale el de personajes)" : "Guion o puntos (al guardarla se escribe sola la versión por personajes)", 4)}
       {campo("notas", "Notas", 2)}
       {error && <span style={{ color: "#F87171", fontSize: 13 }}>{error}</span>}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         <button onClick={onCerrar} style={boton(false)}>Cancelar</button>
-        <button onClick={guardar} disabled={guardando} style={boton(true)}>{guardando ? "Guardando…" : "Guardar"}</button>
+        <button onClick={() => guardar()} disabled={guardando} style={boton(true)}>{guardando ? "Guardando…" : "Guardar"}</button>
       </div>
     </div>
   </div>;
@@ -46,7 +58,7 @@ function Editar({ idea, onCerrar, onGuardar }) {
 
 export default function IdeasRdr({ toast, alCalendario }) {
   const [ideas, setIdeas] = useState(null), [error, setError] = useState(""), [cargando, setCargando] = useState(false);
-  const [filtro, setFiltro] = useState("propuesta"), [editando, setEditando] = useState(null), [fechando, setFechando] = useState(null);
+  const [filtro, setFiltro] = useState("propuesta"), [editando, setEditando] = useState(null), [fechando, setFechando] = useState(null), [abiertas, setAbiertas] = useState([]);
   const cargar = useCallback(async () => {
     setCargando(true); setError("");
     try { const d = await N.leerIdeasMdm(NEGOCIO); setIdeas(d.ideas || []); }
@@ -54,6 +66,8 @@ export default function IdeasRdr({ toast, alCalendario }) {
     setCargando(false);
   }, []);
   useEffect(() => { cargar(); }, [cargar]);
+  const escribiendo = (ideas || []).some(i => libretoReciente(i.libreto));
+  useEffect(() => { if (!escribiendo) return; const t = setInterval(() => { N.leerIdeasMdm(NEGOCIO).then(d => setIdeas(d.ideas || [])).catch(() => {}); }, 6000); return () => clearInterval(t); }, [escribiendo]);
   const ponerUna = (i) => setIdeas(xs => { const ys = (xs || []).filter(y => y.id !== i.id); return [i, ...ys]; });
   const guardar = async (base, campos) => {
     const r = await N.guardarIdeaMdm({ ...(base.id ? { id: base.id } : { negocio: NEGOCIO }), ...campos });
@@ -72,7 +86,7 @@ export default function IdeasRdr({ toast, alCalendario }) {
   const pasar = async () => {
     const { idea, fecha } = fechando;
     try {
-      const v = alCalendario({ title: idea.titulo, date: fecha, notes: [idea.gancho && "Gancho: " + idea.gancho, idea.guion, idea.notas].filter(Boolean).join("\n\n") });
+      const v = alCalendario({ title: idea.titulo, date: fecha, notes: [idea.gancho && "Gancho: " + idea.gancho, libretoTexto(idea.libreto) || idea.guion, idea.notas].filter(Boolean).join("\n\n") });
       await guardar(idea, { estado: "aprobada", studio_video: v.id, studio_fecha: fecha });
       setFechando(null); toast("«" + idea.titulo + "» al calendario el " + fecha.split("-").reverse().join("/"));
     } catch (e) { toast(e.message); }
@@ -104,7 +118,10 @@ export default function IdeasRdr({ toast, alCalendario }) {
           </div>
         </div>
       </div>
-      {i.guion && <div style={{ fontSize: 13, color: "var(--text-2)", whiteSpace: "pre-wrap", borderLeft: "2px solid var(--border)", paddingLeft: 10 }}>{i.guion.slice(0, 400)}{i.guion.length > 400 ? "…" : ""}</div>}
+      {libretoListo(i.libreto) ? <Libreto libreto={i.libreto} max={abiertas.includes(i.id) ? 0 : 4} tam={13} />
+        : i.guion && <div style={{ fontSize: 13, color: "var(--text-2)", whiteSpace: "pre-wrap", borderLeft: "2px solid var(--border)", paddingLeft: 10 }}>{i.guion.slice(0, 400)}{i.guion.length > 400 ? "…" : ""}</div>}
+      <GuionEscribiendose libreto={i.libreto} />
+      {libretoListo(i.libreto) && i.libreto.partes.length > 4 && <div><button onClick={() => setAbiertas(a => a.includes(i.id) ? a.filter(y => y !== i.id) : [...a, i.id])} style={{ ...boton(false), padding: "4px 10px", fontSize: 12 }}>{abiertas.includes(i.id) ? "Ver menos" : "Ver el guion entero"}</button></div>}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {(i.estado === "propuesta") && <button onClick={() => aceptar(i)} style={boton(true)}>Aceptar</button>}
         {!enCal(i) && i.estado !== "descartada" && <button onClick={() => setFechando({ idea: i, fecha: hoyISO() })} style={boton(i.estado !== "propuesta")}>Al calendario</button>}
