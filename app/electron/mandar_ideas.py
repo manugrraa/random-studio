@@ -20,6 +20,10 @@ Cada idea:
   etiquetas   2-4 palabras clave
   por_que     una frase: por qué puede hacerse viral (la tendencia o el ejemplo con cifras)
   referencia  enlace a un vídeo de ejemplo (o vacío)
+  libreto     (MDM 0.12, opcional) el guion por interlocutores, listo para grabar:
+              {"voces": ["Vendedor", "Cliente"], "partes": [{"voz": "Vendedor", "dice": "lo que dice", "hace": "plano o lo que se ve"}]}
+              1 voz si habla una sola persona (RDeRandom: "Manu"), 2 o más si el vídeo lo pide. Una parte sin diálogo (solo plano,
+              acción o texto en pantalla) lleva "voz": "" y el texto en "hace". Si no se manda, MDM Studio lo escribe con IA al aprobarla.
 """
 import json, os, sys, time, random, string
 
@@ -46,7 +50,21 @@ def limpiar(i):
     return {"nicho": n or None, "titulo": t, "gancho": str(i.get("gancho") or "").strip(), "guion": str(i.get("guion") or "").strip(),
             "formato": str(i.get("formato") or "").strip(), "a_camara": bool(i.get("a_camara", True)),
             "etiquetas": [str(x).strip() for x in et if str(x).strip()][:8], "por_que": str(i.get("por_que") or "").strip(),
-            "referencia": str(i.get("referencia") or "").strip()}
+            "referencia": str(i.get("referencia") or "").strip(), **({"libreto": lib} if (lib := libreto(i.get("libreto"))) else {})}
+
+
+def libreto(x):
+    """(MDM 0.12) El guion por interlocutores, si viene y tiene forma: {voces: [..], partes: [{voz, dice, hace}]}. Si no, None."""
+    if not isinstance(x, dict): return None
+    voces = [str(v).strip()[:40] for v in (x.get("voces") or []) if str(v).strip()][:5]
+    partes = []
+    for p in (x.get("partes") or [])[:40]:
+        if not isinstance(p, dict): continue
+        dice, hace = str(p.get("dice") or "").strip(), str(p.get("hace") or "").strip()
+        if not dice and not hace: continue
+        voz = p.get("voz")
+        partes.append({"voz": voz if isinstance(voz, int) else str(voz or "").strip(), "dice": dice, "hace": hace})
+    return {"voces": voces or ["Voz"], "partes": partes} if partes else None
 
 
 def ver():

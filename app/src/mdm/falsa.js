@@ -53,6 +53,28 @@ function candidatasF(neg, fecha, ideas, videos) {   // la misma regla que el ser
 }
 
 const _audios = {};   // (0.7) los audios de mentira, solo en memoria
+/** (0.12) Un guion por personajes de prueba (en el servidor lo escribe Workers AI). */
+function libretoFalso(i) {
+  const solo = /rivals/i.test(i.nicho || "");
+  const voces = solo ? ["Manu"] : ["Vendedor", "Cliente"];
+  return { voces, origen: "ia", fecha: new Date().toISOString(), modelo: "prueba", partes: solo ? [
+    { voz: 0, dice: i.gancho || "Ey, mirad lo que vamos a hacer hoy en RIVALS.", hace: "Facecam en primer plano" },
+    { voz: 0, dice: "La regla es sencilla: " + (i.titulo || "el reto") + ".", hace: "Entra en partida" },
+    { voz: null, dice: "", hace: "Primera muerte: se ve con qué arma le han matado" },
+    { voz: 0, dice: "Vale, vale, esto se complica. Vamos con todo.", hace: "" },
+    { voz: 0, dice: "¿Lo intentáis vosotros? Contadme en comentarios.", hace: "Remate con la victoria o la derrota" } ] : [
+    { voz: 0, dice: i.gancho || "¿Cuánto crees que cuesta este coche?", hace: "Plano del coche en la exposición" },
+    { voz: 1, dice: "Pues yo diría que unos [precio].", hace: "Se ve la cara del cliente" },
+    { voz: 0, dice: "Fíjate bien: " + (i.titulo || "") + ".", hace: "Detalles del interior y del maletero" },
+    { voz: null, dice: "", hace: "Texto en pantalla con el precio real" },
+    { voz: 1, dice: "¿En serio? Me lo llevo.", hace: "" },
+    { voz: 0, dice: "Te esperamos en el concesionario.", hace: "Logo del negocio" } ] };
+}
+function guionFalso(id, ms) {
+  setTimeout(() => { const d = leer(), i = (d.ideas || []).find(x => x.id === id);
+    if (i && i.libreto && i.libreto.pendiente) { i.libreto = libretoFalso(i); i.actualizado = new Date().toISOString(); guardar(d); } }, ms);
+}
+
 export function instalar() {
   window.__mdmApiFalsa = {
     subirAudio: async (id, blob, seg) => { await espera(1500); _audios[id] = URL.createObjectURL(blob); const d = leer(); const r = (d.reportes || []).find(x => x.id === id);
@@ -153,16 +175,23 @@ export function instalar() {
           return { success: true, ideas: admin ? d.ideas : d.ideas.filter(i => !i.nicho || ns.has(i.nicho)), videos: d.videos.filter(v => ids.has(v.negocio)), hoy: hoyF() }; }
         case "idea_guardar": { const ahora = new Date().toISOString(); let i = b.id && d.ideas.find(x => x.id === b.id);
           if (!i) { if (String(b.titulo || "").trim().length < 2) throw fallo("Ponle un título a la idea"); i = { id: "i" + Math.random().toString(36).slice(2, 9), origen: "manual", creada_por: yo.id, creado: ahora, estado: "aprobada", etiquetas: [] }; d.ideas.push(i); }
-          for (const k of ["nicho", "titulo", "gancho", "guion", "formato", "a_camara", "referencia", "etiquetas", "notas", "estado"]) if (k in b) i[k] = b[k] === "" ? null : b[k];
+          const antes = i.estado;
+          for (const k of ["nicho", "titulo", "gancho", "guion", "formato", "a_camara", "referencia", "etiquetas", "notas", "estado", "libreto"]) if (k in b) i[k] = b[k] === "" ? null : b[k];
+          // (0.12) se apunta o se aprueba sin guion por personajes → «pendiente» y a los 3 s, uno de prueba
+          const listo = i.libreto && Array.isArray(i.libreto.partes) && i.libreto.partes.length;
+          if (b.rehacer_guion || (i.estado === "aprobada" && !listo && !(i.libreto && i.libreto.pendiente) && (!b.id || antes !== "aprobada"))) { i.libreto = { pendiente: true, desde: ahora, intentos: 0 }; guionFalso(i.id, 3000); }
           i.actualizado = ahora; return fin({ idea: i }); }
+        case "idea_ver": { const i = (d.ideas || []).find(x => x.id === b.id); if (!i) throw fallo("Esa idea ya no existe", 404); return { success: true, idea: i }; }
+        case "idea_guion": { const i = (d.ideas || []).find(x => x.id === b.id); if (!i) throw fallo("Esa idea ya no existe", 404);
+          await new Promise(r => setTimeout(r, 1500)); i.libreto = libretoFalso(i); i.actualizado = new Date().toISOString(); return fin({ idea: i }); }
         case "ideas_pdf_guardar": { if (!b.nicho) throw fallo("Elige el nicho de estas ideas"); const ahora = new Date().toISOString();
           const nt = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
           const ya = new Set(d.ideas.map(i => nt(i.titulo))), nuevas = [], repetidas = [];
           for (const x of b.ideas || []) { if (ya.has(nt(x.titulo))) { repetidas.push(x.titulo); continue; } ya.add(nt(x.titulo));
             nuevas.push({ id: "i" + Math.random().toString(36).slice(2, 10), nicho: b.nicho, titulo: x.titulo, gancho: x.gancho || null, guion: x.guion || null, formato: x.formato || null,
               a_camara: !!x.a_camara, referencia: null, etiquetas: ["pdf"], origen: "pdf", estado: "aprobada", creada_por: yo.id,
-              notas: [x.notas, b.pdf ? "Del PDF «" + b.pdf + "»." : ""].filter(Boolean).join("\n\n") || null, creado: ahora, actualizado: ahora }); }
-          d.ideas.push(...nuevas); return fin({ ideas: nuevas, repetidas }); }
+              notas: [x.notas, b.pdf ? "Del PDF «" + b.pdf + "»." : ""].filter(Boolean).join("\n\n") || null, creado: ahora, actualizado: ahora, libreto: { pendiente: true, desde: ahora, intentos: 0 } }); }
+          d.ideas.push(...nuevas); nuevas.forEach((x, k) => guionFalso(x.id, 3000 + k * 2000)); return fin({ ideas: nuevas, repetidas }); }
         case "idea_borrar": if (d.videos.some(v => v.idea === b.id)) throw fallo("Ya se ha usado en algún vídeo: archívala en vez de borrarla", 409); d.ideas = d.ideas.filter(x => x.id !== b.id); return fin();
         case "idea_saltar": { const n = d.negocios.find(x => x.id === b.negocio); n.saltadas = b.quitar ? (n.saltadas || []).filter(x => x !== b.idea) : [...new Set([...(n.saltadas || []), b.idea])]; return fin({ negocios: negocios() }); }
         case "siguiente_idea": { const n = d.negocios.find(x => x.id === b.negocio); return { success: true, candidatas: candidatasF(n, b.fecha, d.ideas, d.videos.filter(v => v.id !== b.excepto)).slice(0, 8).map(c => ({ idea: c.idea.id, usos: c.usos, dist: isFinite(c.dist) ? c.dist : null })) }; }
