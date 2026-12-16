@@ -386,6 +386,24 @@ Se hacen en Blender 4.5, en `E:\A RdeRandom\RandomStudio\RandomFit\Animaciones` 
 - **Vídeos:** salen en `renders/videos/<ejercicio>[__agarre]_hombre.mp4`, con las vistas lado a lado y también un mp4 por vista.
 - **Estado (3-12): SUSPENDIDOS los 81 vídeos del hombre.** Él vio fallos de técnica: gaviota en el jalón supino, codos a la altura del hombro en el prono, remo poco fluido y la mancuerna atravesando la cadera en el curl inclinado. El plan está en `Animaciones/tecnica/PLAN_REVISION.md`: ficha medible, revisor sin render, piloto en baja y después grupo a grupo. Nada se renderiza en calidad final sin su visto bueno.
 - **Avance (4-12):** grupo A aprobado por él (21 variantes); grupo B (pecho, hombro y tríceps, 32 variantes) en verde con 3 vaivenes y en vídeo en baja para su revisión. El B lo aprobó también. El grupo C (pierna y glúteo, 21 variantes) está en verde y pasa a vídeo en baja. Queda el D. Las lecciones de cada grupo están en `PLAN_REVISION.md`. La principal del B es que el inicio lo marca dónde está el mango o la barra, no un ángulo de codo de las guías. La del C es que la máquina sigue a la pierna y que el tronco gira sobre su apoyo de la espalda. El C también lo aprobó. El D (colgados, suelo, mancuernas y cardio: 15 ejercicios) está en verde y lo aprobó el 5-12: los cuatro grupos del hombre (96 vídeos para los 66 ejercicios) están aprobados. Decidió dejar el render final para una noche (`Animaciones/render_final_noche.sh`, unas 6 h) y hacer la mujer antes de meterlos en la app. Su lección principal: cerca de recto se interpola el ángulo del codo o de la rodilla, no la distancia, y el polo del codo de la IK es el mismo que el que fija la muñeca.
+- **La mujer (15/16-12).** Mismas fichas, mismo método: `cuerpos/mujer_hd.blend`, `c.mujer` (sale del nombre del .blend) y escala k = 0,832.
+  - Todo ajuste suyo va detrás de `c.mujer` (diccionarios `*_M` junto a los del hombre), así los 96 vídeos del hombre no cambian.
+  - Sus proporciones no son las del hombre por k:
+    - hombros un 14 % más estrechos;
+    - brazo más corto (antebrazo hasta la palma ×0,77, no ×0,83);
+    - muslo más corto;
+    - brazos más finos.
+  - De ahí salen casi todos los arreglos:
+    - máquinas algo más estrechas o menos profundas (`MAQ_ANCHO_MUJER`, `MAQ_FONDO_MUJER`);
+    - palancas acortadas a su antebrazo (predicador);
+    - el manillar de la bici subido;
+    - coger el puño ancho de la asistida más cerca de la base;
+    - mancuerna de 8 kg en el rumano;
+    - en los bancos, los pies detrás de la pata delantera.
+  - El revisor escala los radios de sus brazos (`ESC_RADIO` en `auditar.py`): con los del hombre salían choques falsos.
+  - Los cojines se hunden lo medido en cada uno (`ajustar_equipo`).
+  - Un cambio de la máquina en una pose se marca en el objeto de Blender (`o["rf_mujer"]`), no en `c.obj`: `_hundidos` deja `c.obj` y el contexto como estaban, porque las poses de prueba ensuciaban las cachés y daban tirones y empalmes de 87 cm.
+  - Ojo con los nombres repetidos en un módulo: el ajuste del remo sentado no se aplicaba porque otro `REMO_M` lo pisaba.
 - **Cómo se revisa ahora:**
   - `scripts/fichas_tecnica.py`: cada técnica en números con su margen (`LIMITES_EJ`: excepciones por ejercicio, solo tras mirarlo en imagen).
   - `scripts/auditar.py`: mide la repetición entera sin render (unos 30 s), con verde o rojo por punto, choques, palma en el mango, fluidez y empalme.
@@ -427,6 +445,8 @@ Lo pidió él desde el gimnasio:
 - Los vídeos están en el repo, en `fit-videos/` (se sirven desde Pages): `<ej>[__agarre]_<sexo>_<vista>.mp4`, 480×640, unos 30 KB cada uno, y `fit-videos/indice.json`. La app solo enseña lo que está en el índice; sin vídeo, no sale nada.
 - Los deja `RandomFit/Animaciones/scripts/exportar_app.py [hombre|mujer]` a partir del render final (`renders/videos` + `renders/fotogramas`); no rehace lo que ya está.
 - La mujer ve los vídeos del hombre hasta que estén los suyos (`_mujer`).
+- **Carga rápida (16-12, 4.134.1).** Él: «tardan muchísimo en cargar… algunas veces ni cargan». Ahora el índice se pide al abrir la app; cada vídeo se guarda en el móvil (Cache Storage `rf-demos-<v>`, con `v` del índice: un índice con otra `v` estrena caché y borra la vieja) y se enseña como blob, así que desde la segunda vez sale al instante y sin red. Los de la rutina de hoy se bajan solos al abrir (`precargarDemos`, en `FitApp`; nada con ahorro de datos o 2G). Al abrir una ficha se bajan detrás sus otras vistas y agarres. Mientras llega pone «Cargando…», reintenta dos veces si falla y, si el móvil no deja reproducir solo (ahorro de batería), sale un botón de play.
+- Se publicó compilando en una copia limpia del repo (`git worktree`, con `node_modules` enlazado) porque había cambios sin guardar de otras sesiones (MDM) en la carpeta: `npm run publicar` mete en la build todo lo que haya.
 
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
