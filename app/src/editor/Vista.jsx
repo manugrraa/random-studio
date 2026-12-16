@@ -3,6 +3,7 @@ import { fin, volumenEn, local, vel, valorEn } from "./modelo";
 import { Transformador, transformCss } from "./Transformar";
 import { svgFiltro, conColor, svgFx, conFxSvg } from "./color";
 import { mascaraCss, EditorMascara, espejoMascara } from "./Mascara";
+import { animEnClip, animCss } from "./Animacion";
 import { IMAGEN } from "./modelo";
 import { CapaTextos } from "./Textos";
 import { CapaSubtitulos } from "./Subtitulos";
@@ -62,8 +63,11 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
   const aplicar = (el, c, t) => {
     const fx = c.fx || {};
     // (15-12) voltear: el clip se da la vuelta; su máscara NO (se le da la vuelta antes para que, volteada, quede igual)
-    el.style.transform = transformCss(c, t - c.en, kRef.current) + (fx.voltear_h ? " scaleX(-1)" : "") + (fx.voltear_v ? " scaleY(-1)" : "");
-    el.style.opacity = valorEn(c, "opacidad", t - c.en);
+    // (16-12) + su animación de entrada/salida (deslizar desde fuera del lienzo, rebote, zoom, fundido)
+    const nat = (el.videoWidth || el.naturalWidth) ? [el.videoWidth || el.naturalWidth, el.videoHeight || el.naturalHeight] : null;
+    const an = c.anim ? animEnClip(c, t - c.en, pRef.current.ancho, pRef.current.alto, nat) : null;
+    el.style.transform = animCss(an, pRef.current.ancho, pRef.current.alto, kRef.current) + transformCss(c, t - c.en, kRef.current) + (fx.voltear_h ? " scaleX(-1)" : "") + (fx.voltear_v ? " scaleY(-1)" : "");
+    el.style.opacity = valorEn(c, "opacidad", t - c.en) * (an ? an.op : 1);
     // (7/11) + la entrada con desenfoque de Carental (su «Movimiento 1»): empieza borroso y queda nítido en `dur`
     // (8/11) como al exportar: solo en la principal, y también el «golpe» (su desenfoque de movimiento, aproximado)
     const e = c.entrada, v1p = pRef.current.pistas.find(x=>x.id==="v1"), enV1 = !!(v1p && v1p.clips.some(x=>x.id===c.id));
