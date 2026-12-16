@@ -98,8 +98,11 @@ function svgFiltroCalc(id, e) {
    (clon/random_editor.py › _fx: gblur, unsharp, noise, vignette, hflip/vflip). Aquí: el desenfoque es un blur() de CSS y la
    nitidez, la viñeta y el grano, un filtro SVG (aproximado: misma ley de la viñeta, cos⁴, que el vignette de ffmpeg). */
 export const FX0 = { desenfoque:0, nitidez:0, vineta:0, grano:0, voltear_h:false, voltear_v:false };
-export const conFx = c => { const f = c && c.fx; return !!(f && Object.keys(FX0).some(k=>f[k] && f[k] !== FX0[k])); };
-export const conFxSvg = c => { const f = (c && c.fx) || {}; return (f.nitidez || 0) > 0 || (f.vineta || 0) > 0 || (f.grano || 0) > 0; };
+export const conFx = c => { const f = c && c.fx; return !!(f && Object.keys(FX0).some(k=>f[k] && f[k] !== FX0[k])) || Object.keys((c && c.kf) || {}).some(k=>k.startsWith("fx_")); };
+export const conFxSvg = c => { const f = (c && c.fx) || {}, kf = (c && c.kf) || {};
+  return (f.nitidez || 0) > 0 || (f.vineta || 0) > 0 || (f.grano || 0) > 0 || ["fx_nitidez","fx_vineta","fx_grano"].some(k=>(kf[k] || []).length); };
+// (16-12) ¿lleva puntos (fotogramas clave) en alguno de los efectos del filtro SVG?
+export const fxSvgAnimado = c => { const kf = (c && c.kf) || {}; return ["fx_nitidez","fx_vineta","fx_grano"].some(k=>(kf[k] || []).length); };
 const CACHE_FX = new Map();
 export function svgFx(id, c, W, H) {
   const f = c.fx || {}, k = id + "|" + JSON.stringify([f.nitidez, f.vineta, f.grano, W, H]);

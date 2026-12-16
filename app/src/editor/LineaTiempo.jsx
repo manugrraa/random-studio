@@ -41,13 +41,15 @@ function pasoRegla(zoom, fps) {
   return opciones.find(s => s * zoom >= 80) || 600;
 }
 
-const Clip = memo(function Clip({ c, pista, zoom, elegido, cuchilla, onDown, onMenu, onDoble, alto, af }) {
+const Clip = memo(function Clip({ c, pista, zoom, elegido, cuchilla, onDown, onMenu, onDoble, alto, af, referencia, eligiendo }) {
   const w = Math.max(3, largo(c) * zoom), h = alto;
   return (
     <div onMouseDown={e=>onDown(e, c, pista, "mover")} onContextMenu={e=>onMenu(e, c, pista)} onDoubleClick={e=>onDoble && onDoble(e, c, pista)}
       style={{position:"absolute",left:PAD + c.en*zoom,top:0,width:w,height:h,borderRadius:5,boxSizing:"border-box",
         border:`2px solid ${elegido ? COL.sel : COL.borde}`, boxShadow: elegido ? "0 0 0 1px rgba(212,175,55,0.35), 0 0 12px rgba(212,175,55,0.25)" : "none",
-        cursor: cuchilla ? "crosshair" : "grab"}}>
+        cursor: cuchilla || eligiendo ? "crosshair" : "grab", outline: referencia ? "2px dashed #4ade80" : "none", outlineOffset: 1}}>
+      {/* (16-12) el clip de referencia de «Igualar el volumen» */}
+      {referencia && <div style={{position:"absolute",left:4,bottom:3,fontSize:9,fontWeight:800,padding:"1px 5px",borderRadius:4,background:"#4ade80",color:"#000",zIndex:3,pointerEvents:"none"}}>REFERENCIA</div>}
       {w > 30 && <div style={{position:"absolute",left:5,top:pista.tipo==="texto"||pista.tipo==="subtitulos"?Math.max(1, (h - 13) / 2):3,right:5,fontSize:10.5,fontWeight:700,color:"#fff",textShadow:"0 1px 3px #000",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",pointerEvents:"none"}}>
         {c.tipo === "texto" || c.tipo === "sub" ? (c.tipo === "texto" ? "T  " : "") + (c.texto || "").split("\n").join(" ") : (c.efecto ? "✦ " : c.imagen ? "▣ " : c.silencio ? "🔇 " : "") + c.nombre}</div>}
       {w > 60 && pista.tipo==="video" && <div style={{position:"absolute",right:6,top:af-15,fontSize:9.5,fontWeight:700,color:"#eee",textShadow:"0 1px 3px #000",pointerEvents:"none"}}>{corto(largo(c))}</div>}
@@ -118,7 +120,7 @@ function Barra({ ancho, zoom, scroll, dur, marcadores, puntos, reloj, onVista })
 }
 
 export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta, iman, reloj, jugando, tiras, ondas,
-                              onIr, onGesto, onDividirEn, onSoltarMedio, onMenu, onPista, onDoble, escalaAlto = 1, skim, onSkim }) {
+                              onIr, onGesto, onDividirEn, onSoltarMedio, onMenu, onPista, onDoble, escalaAlto = 1, skim, onSkim, elegirClip, refId }) {
   // 8/11 (DaVinci/Premiere: alto de pista ajustable): «compactas» para ver muchas pistas a la vez
   const kAlto = Math.max(0.3, Math.min(1.2, escalaAlto || 1));
   const AL = useMemo(()=>({ video: Math.round(ALTO.video * kAlto), audio: Math.max(16, Math.round(ALTO.audio * kAlto)), texto: Math.max(16, Math.round(ALTO.texto * kAlto)), subtitulos: Math.max(16, Math.round(ALTO.subtitulos * kAlto)) }),[kAlto]);
@@ -358,6 +360,8 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
   const onDown = (e, c, pista, modo) => {
     if(e.button !== 0) return;
     e.stopPropagation(); e.preventDefault(); soltarFoco();
+    // (16-12) eligiendo el clip de referencia (Igualar el volumen): el clic lo elige y no toca la selección
+    if(elegirClip){ elegirClip(c, pista); return; }
     if(pista.bloqueada) return;
     if(herramienta === "cuchilla"){ onDividirEn(c.id, cuantiza(encaje(tDeX(e.clientX), null), fps)); return; }
     if(e.shiftKey || e.ctrlKey){ setSel(s=>{ const n = new Set(s); n.has(c.id) ? n.delete(c.id) : n.add(c.id); return n; }); return; }
@@ -636,7 +640,8 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
                 <canvas ref={el=>{ lienzos.current[pi.id] = el; }} style={{position:"sticky",left:0,display:"block",width:ancho,height:AL[pi.tipo],pointerEvents:"none"}}/>
                 <div style={{position:"absolute",inset:0}}>
                   {pi.clips.filter(c=>fin(c) >= t0v && c.en <= t1v).map(c=>
-                    <Clip key={c.id} c={c} pista={pi} zoom={zoom} elegido={sel.has(c.id)} cuchilla={cuchilla} onDown={onDownFijo} onMenu={onMenuFijo} onDoble={onDobleFijo} alto={AL[pi.tipo]} af={AF}/>)}
+                    <Clip key={c.id} c={c} pista={pi} zoom={zoom} elegido={sel.has(c.id)} cuchilla={cuchilla} onDown={onDownFijo} onMenu={onMenuFijo} onDoble={onDobleFijo} alto={AL[pi.tipo]} af={AF}
+                      referencia={refId === c.id} eligiendo={!!elegirClip}/>)}
                 </div>
                 {pi.id==="v1" && !pi.clips.length && <div style={{position:"absolute",left:PAD+8,top:38,fontSize:12,color:"#777",pointerEvents:"none"}}>Arrastra aquí clips de la biblioteca (o pulsa ＋)</div>}
               </div>))}

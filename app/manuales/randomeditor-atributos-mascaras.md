@@ -155,6 +155,24 @@ la duración; en propiedades y que se copie con copiar atributos».
 - Prueba: cámara con máscara 0-738 entrando desde la izquierda (0,1 s = 40 % dentro, igual en visor y exportación), saliendo
   hacia abajo, y un clip a 0,5 con rebote (`prueba_anim.mjs`, scratchpad 16-12).
 
+## Efectos con puntos y la referencia del volumen en la línea de tiempo (Editor 1.5.0 / Studio 4.138.0, 16-12)
+Él: «que los efectos (desenfoque, nitidez, viñeta…) se puedan animar con sus puntos: un fotograma a 0 y otro a 60»; «en
+"que suenen como" sale un montón de clips y no sé cuál es la referencia; que le dé a un botón y el próximo clip que pulse
+sea la referencia».
+- **Efectos con ◆** (`Fx.jsx`): `c.kf.fx_desenfoque|fx_nitidez|fx_vineta|fx_grano` (mismo formato que los de transformar;
+  `valorEn` toma el valor fijo de `c.fx` para las `fx_*`). ◆ pone/quita el punto del cabezal; con puntos, la barra y el
+  número cambian el del cabezal; «Curva hasta aquí» como en Transformar. Visor: el blur con su valor del instante y el filtro
+  SVG (`rfx_`) se rehace cuando cambian nitidez/viñeta/grano. Exportar (`_fx(c, en0, fps, k)`): desenfoque `gblur@…` y
+  nitidez `cas@…` (con puntos, cas; fija sigue con unsharp) por `sendcmd` (un valor por fotograma, solo cuando cambia);
+  grano = copia con noise=40 mezclada con `blend@…` (opacidad por sendcmd); viñeta con `angle` = expresión del tiempo y
+  `eval=frame`. «Copiar atributos» › Efectos copia también sus puntos.
+- **Referencia del volumen** (`Volumen.jsx`): botón «Elegir la referencia en la línea de tiempo» → aviso verde encima de la
+  línea de tiempo y el siguiente clic en un clip (`LineaTiempo` prop `elegirClip`) la elige sin tocar la selección (Esc
+  cancela). Puede ser cualquier clip con sonido, elegido o no. Queda marcada en verde («REFERENCIA», prop `refId`) y en el
+  panel con su miniatura, «Ir» (cabezal ahí) y «Cambiar». «Igualar N clips a la referencia» iguala los elegidos (sin ella).
+- Prueba: `prueba_ref.mjs` / `prueba_ref2.mjs` (scratchpad 16-12) y exportación de 2,5 s con desenfoque 0→40→0, viñeta y
+  grano subiendo y nitidez en una capa.
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,

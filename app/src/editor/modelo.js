@@ -34,7 +34,8 @@ export const CURVAS = {
   ambas: u=>u < 0.5 ? 4*u*u*u : 1 - Math.pow(-2*u + 2, 3) / 2,           // las dos
 };
 export function valorEn(c, prop, tRel) {
-  const base = (c.transform || {})[prop] ?? TRANS0[prop];
+  // (16-12) también los EFECTOS con fotogramas clave: «fx_desenfoque», «fx_nitidez»… (su valor fijo, en c.fx)
+  const base = prop.startsWith("fx_") ? ((c.fx || {})[prop.slice(3)] ?? 0) : (c.transform || {})[prop] ?? TRANS0[prop];
   const kf = ((c.kf || {})[prop] || []).slice().sort((a,b)=>a[0]-b[0]);
   if(!kf.length) return base;
   if(tRel <= kf[0][0]) return kf[0][1];
