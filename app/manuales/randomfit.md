@@ -444,7 +444,11 @@ Se hacen en Blender 4.5, en `E:\A RdeRandom\RandomStudio\RandomFit\Animaciones` 
   - La contesta la **tarea programada de Claude «asesorias-randomfit»** (cada hora de 9 a 23 h, en el PC con la app de Claude abierta), con el conector de Supabase: deja `respuesta = { texto, rutinas }` y `estado = hecha`.
   - En la app sale «Tu asesoría está lista» en Rutinas. Cada rutina propuesta se aplica con un toque: la de antes queda como copia «(antes de la asesoría)».
 - Su objetivo (Manu) se puso en su copia el 16-12: `fuerza_musculo` y perder grasa (el texto de antes, en `perfil.objetivoAntes`).
-- **Falta:** los físicos del perfil (2 filas × 5 de delgado a gordo, con y sin gimnasio, en 3D). El 16-12 se le mandaron 4 estilos (`RandomFit/Animaciones/scripts/fisicos.py`, `renders/fisicos`) para que elija.
+- **Físicos (4.142.0):** él eligió el estilo A (el maniquí blanco de los vídeos). 2 filas × 5 («Con músculo» / «Sin músculo marcado», de 1 = muy delgado a 5 = con bastante grasa), hombre y mujer.
+  - Se renderizan con `RandomFit/Animaciones/scripts/fisicos.py rejilla <sexo> <carpeta> A` (MPFB: `weight` 0-1, `muscle` 1,0 o 0,2-0,25, barriga desde weight 0,45; vista girada 22°, luz `A_rej` lateral; brazos algo separados para que la mano no tape la entrepierna). Unos 2 min por sexo. Nunca a la vez que otro Blender.
+  - Están en `fit-fisicos/<sexo>_<gym|normal>_<n>.webp` (300×600, 122 KB las 20) y las sirve Pages.
+  - Paso «¿Cuál se parece más a ti?» detrás del avatar (donde se elige el sexo), también en «Cambiar» del perfil; y en Ajustes › Tu perfil › Tu físico. Se guarda `perfil.fisico` («gym4», «normal2»…). Datos y nombres en `pautas.js` (`fisicoDe`, `FILAS_FISICO`), selector en `src/fit/fisico.jsx`.
+  - Cuenta en la rutina generada (nivel 4-5: 10 min de cardio aunque no marque perder grasa), en `consejoObjetivo` (con grasa: que marque perder grasa; delgado: comer por encima; sin músculo y fuerza: técnica primero) y en la asesoría (el contexto lo describe en palabras).
 
 ## Aviso de fin de descanso (15-12, 4.118.0)
 Él pidió la cuenta atrás en la isla dinámica o un aviso con +15 / −15 / Omitir. **Una web no puede hacer eso en el iPhone:** la isla dinámica (Live Activities) es solo para apps nativas, y los avisos de una web ni cuentan hacia atrás ni llevan botones en iOS. Se hizo lo que sí se puede:

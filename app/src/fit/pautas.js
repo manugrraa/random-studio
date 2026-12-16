@@ -6,11 +6,31 @@
  *   pautaDe(est, ejId)         -> { rango, descanso, series, basico }      (lo que toca a ese ejercicio con ese objetivo)
  *   ajustarRutina(est, rutina) -> { rutina, cambios: [{ ej, nombre, antes, despues }] }
  *   alternativas(est, ejId, n) -> [{ id, nombre, parecido (0-100), por }]
- *   consejoObjetivo(est)       -> líneas de texto para explicar la pauta */
+ *   consejoObjetivo(est)       -> líneas de texto para explicar la pauta
+ *   fisicoDe(id, sexo)         -> { fila, nivel, nombre, img, texto }  (el físico del perfil: «gym3», «normal2»…) */
 import { EJ, EJERCICIOS, MUSCULOS } from "./ejercicios.js";
 import { OBJETIVOS, esBasico } from "./generador.js";
 
 const ejercicioDe = (est, id) => EJ[id] || ((est && est.propios) || []).find(p => p.id === id) || { id, nombre: id, m: "", s: [], tipo: "peso" };
+
+// ----------------------------------------------------------------- físicos (16-12)
+// Él: «dos filas de 5 físicos, de complexión delgada a gorda: una con formas de gimnasio y otra normal, sin músculos…
+// se quedará guardado en el perfil… influirá en la rutina y en la asesoría». Id: «gym3», «normal2»… (1 = el más delgado).
+export const FILAS_FISICO = [
+  { id: "gym", nombre: "Con músculo", desc: "Entrenas o has entrenado: se notan las formas." },
+  { id: "normal", nombre: "Sin músculo marcado", desc: "No entrenas o hace mucho que no." },
+];
+const NOM_FIS = {
+  gym: [["Fibrado", "Fibrada"], ["Atlético", "Atlética"], ["Musculado", "Musculada"], ["Fuerte con algo de grasa"], ["Fuerte y con grasa"]],
+  normal: [["Muy delgado", "Muy delgada"], ["Delgado", "Delgada"], ["Medio", "Media"], ["Con algo de grasa"], ["Con bastante grasa"]],
+};
+export const URL_FISICOS = "https://manugrraa.github.io/random-studio/fit-fisicos/";
+export function fisicoDe(id, sexo) {
+  const m = /^(gym|normal)([1-5])$/.exec(String(id || "")); if (!m) return null;
+  const fila = m[1], nivel = Number(m[2]), n = NOM_FIS[fila][nivel - 1], mujer = sexo === "mujer";
+  return { id, fila, nivel, nombre: (mujer && n[1]) || n[0], img: URL_FISICOS + (mujer ? "mujer" : "hombre") + "_" + fila + "_" + nivel + ".webp",
+    texto: (fila === "gym" ? "con músculo" : "sin músculo marcado") + ", complexión " + nivel + " de 5 (1 = muy delgado, 5 = con bastante grasa)" };
+}
 
 export function objetivoDe(est) {
   const p = (est && est.perfil) || {};
@@ -54,7 +74,7 @@ export function ajustarRutina(est, rutina) {
 const mmss = (s) => s >= 60 ? (Math.floor(s / 60) + (s % 60 ? ":" + String(s % 60).padStart(2, "0") : "") + " min") : s + " s";
 
 export function consejoObjetivo(est) {
-  const { id, o, perderGrasa } = objetivoDe(est);
+  const { id, o, perderGrasa, fisico } = objetivoDe(est);
   const l = [
     "Básicos (press, jalón, remo, prensa…): " + o.series + " series de " + o.basico.join("-") + " reps, descanso " + mmss(o.dBas) + ".",
     "El resto: " + Math.min(o.series, 3) + " series de " + o.resto.join("-") + " reps, descanso " + mmss(o.dRes) + ".",
@@ -62,6 +82,11 @@ export function consejoObjetivo(est) {
   if (id === "fuerza_musculo" || id === "fuerza") l.push("Sube el peso cuando llegues al tope del rango en todas las series. Deja 1-2 reps en la recámara; la última serie puede ir al límite, pero si la técnica se rompe, esa rep no cuenta.");
   else if (id === "musculo") l.push("Acércate al fallo (1-2 reps en la recámara) y sube el peso cuando completes el rango en todas las series.");
   if (perderGrasa || o.cardio) l.push("Para perder grasa manda la comida (un poco por debajo de lo que gastas y proteína alta); el cardio suave al final ayuda.");
+  // (16-12) el físico que eligió también cuenta
+  const f = fisicoDe(fisico, ((est && est.perfil) || {}).sexo);
+  if (f && f.nivel >= 4 && !perderGrasa && !o.cardio) l.push("Con tu físico, bajar algo de grasa hará que se note mucho más el músculo: plantéate marcar «Y perder grasa».");
+  else if (f && f.nivel <= 2 && (id === "musculo" || id === "fuerza_musculo")) l.push("Con tu físico, para ganar músculo come algo por encima de lo que gastas: sin ese extra no hay con qué construir.");
+  if (f && f.fila === "normal" && (id === "fuerza" || id === "fuerza_musculo")) l.push("Si llevas tiempo sin entrenar, las 2-3 primeras semanas quédate en el tope del rango con menos peso: la técnica primero.");
   return l;
 }
 

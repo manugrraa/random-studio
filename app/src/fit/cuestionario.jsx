@@ -5,6 +5,7 @@
 import React from "react";
 import { generarRutinas, OBJETIVOS } from "./generador";
 import { EJ } from "./ejercicios";
+import { ElegirFisico } from "./fisico";
 import { consejoObjetivo } from "./pautas";
 import { avatarAlAzar, EditorAvatar } from "./avatar";
 import { Boton, Entrada, Ic, Logo, NARANJA, NARANJA_SUAVE, ROJO } from "./ui";
@@ -36,7 +37,7 @@ const Etiq = ({ children }) => <div style={{ fontSize: 13, fontWeight: 700, colo
 export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, error }) {
   const [c, setC] = useState(() => ({ sexo: "hombre", dias: 3, minutos: 60, lesiones: [], ...inicial, avatar: inicial.avatar || avatarAlAzar(inicial.sexo || "hombre") }));
   const pon = (k, v) => setC(x => ({ ...x, [k]: v }));
-  const pasos = soloPerfil ? ["usuario", "avatar", "cuerpo"] : ["hola", "usuario", "avatar", "cuerpo", "objetivo", "rutina", "nivel", "dias", ...(c.rutina === "propia" ? [] : ["lugar", "lesiones"]), "resumen"];
+  const pasos = soloPerfil ? ["usuario", "avatar", "fisico", "cuerpo"] : ["hola", "usuario", "avatar", "fisico", "cuerpo", "objetivo", "rutina", "nivel", "dias", ...(c.rutina === "propia" ? [] : ["lugar", "lesiones"]), "resumen"];
   const [i, setI] = useState(0);
   const paso = pasos[i];
   const usuarioOk = /^[a-z0-9_.]{3,20}$/.test(String(c.usuario || "").trim().toLowerCase());
@@ -71,6 +72,12 @@ export function Cuestionario({ inicial = {}, soloPerfil, onTerminar, guardando, 
           <Etiq>Sexo</Etiq>
           <div style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: -4 }}>Para el maniquí de los ejercicios (el cuerpo en el que se marcan los músculos).</div>
           <Opciones lista={[{ id: "hombre", nombre: "Hombre" }, { id: "mujer", nombre: "Mujer" }]} valor={c.sexo} onCambio={v => pon("sexo", v)} />
+        </>}
+        {/* (16-12) él: «después de elegir si eres hombre o mujer… dos filas de 5 físicos» */}
+        {paso === "fisico" && <>
+          <h1 style={{ fontSize: 23, margin: 0 }}>¿Cuál se parece más a ti?</h1>
+          <div style={{ fontSize: 14, color: "var(--text-2)" }}>Elige el cuerpo más parecido al tuyo ahora. Sirve para ajustar tu rutina y la asesoría; solo lo ves tú y lo puedes cambiar cuando quieras.</div>
+          <ElegirFisico sexo={c.sexo} valor={c.fisico} onCambio={v => pon("fisico", v)} />
         </>}
         {paso === "cuerpo" && <>
           <h1 style={{ fontSize: 23, margin: 0 }}>Un poco sobre ti</h1>

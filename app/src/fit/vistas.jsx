@@ -9,6 +9,7 @@ import { DemoEjercicio } from "./demo";
 import { activarAvisos, estadoAvisos, probarAvisos } from "./aviso_descanso";
 import * as P from "./pautas";
 import { OBJETIVOS } from "./generador";
+import { FilaFisico } from "./fisico";
 import { TarjetaObjetivo } from "./objetivo";
 const { useState, useMemo, useEffect } = React;
 
@@ -568,6 +569,7 @@ export function Ajustes({ est, cambiar, sync, toast }) {
         <Campo etiqueta="Objetivo" ayuda="Marca las repeticiones y los descansos de tus rutinas (Rutinas › Ajustar reps y descansos)."><Selector value={P.objetivoDe(est).id} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { objetivoId: e.target.value, objetivo: OBJETIVOS[e.target.value].nombre }))}>
           {Object.entries(OBJETIVOS).map(([k, o]) => <option key={k} value={k}>{o.nombre}</option>)}</Selector></Campo>
         <Seg valor={p.perderGrasa ? "si" : "no"} onCambio={v => cambiar(x => M.ponerObjeto(x, "perfil", { perderGrasa: v === "si" }))} opciones={[{ id: "no", nombre: "Sin perder grasa" }, { id: "si", nombre: "Y perder grasa" }]} />
+        <FilaFisico est={est} cambiar={cambiar} />
       </Tarjeta>
       <Tarjeta titulo="Entrenos">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>

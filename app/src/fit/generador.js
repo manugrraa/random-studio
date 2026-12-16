@@ -94,7 +94,8 @@ export function generarRutinas(c = {}) {
   const nivel = c.nivel || "algo";
   const prohibidos = new Set([...(c.lesiones || []).flatMap(l => EVITAR[l] || []), ...(c.sinBarra ? Object.keys(EJ).filter(id => EJ[id].eq === "barra") : [])]);
   const minutos = Number(c.minutos) || 60;
-  const minCardio = obj.cardio || (c.perderGrasa ? 15 : 0);   // (16-12) «y perder grasa» con cualquier objetivo
+  const nivelFis = Number((/[1-5]$/.exec(c.fisico || "") || [0])[0]);   // (16-12) el físico elegido: 4-5 = con grasa
+  const minCardio = obj.cardio || (c.perderGrasa ? 15 : nivelFis >= 4 ? 10 : 0);   // (16-12) «y perder grasa» con cualquier objetivo
   const tope = Math.min(nivel === "cero" ? 5 : nivel === "anos" ? 7 : 6, minutos <= 30 ? 4 : minutos <= 45 ? 5 : minutos <= 60 ? 6 : 7) - (minCardio && minutos <= 45 ? 1 : 0);
   const menosSeries = nivel === "cero" ? 1 : 0;
   // sin material no hay con qué hacer días de «tirón» o de «empuje»: siempre cuerpo completo, rotando A/B/C;
