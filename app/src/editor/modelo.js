@@ -335,6 +335,10 @@ export function hacerPrincipal(p, id) {
 }
 
 export function normalizar(p, limpiarSubs = true) {
+  /* (16-12, él: «sigue pasando esto de que se mueven los canales») al ABRIR un proyecto esto iba antes que la rejilla, con
+     los fps del proyecto anterior (30 al arrancar): un proyecto a 60 redondeaba mal los largos, unos clips «pisaban» a sus
+     vecinos y se iban a una pista nueva («Vídeo 2 2»). Ahora, con los fps de ESTE proyecto. */
+  fijarFps(p.fps || 30);
   const out = [], usados = new Set((p.pistas || []).map(x=>x.id));
   for(const pi of p.pistas || []){
     const clips = (pi.clips || []).map(c=>{
@@ -429,6 +433,7 @@ export function conectar(antes, despues) {
    medio fotograma no cuenta, se mueve a otra pista SOLO el que se ha corrido (no el que estaba quieto), primero a una pista
    que ya existe y tenga sitio (la más cercana), y solo si no cabe en ninguna se crea una. */
 export function recolocar(p, antes) {
+  fijarFps(p.fps || 30);
   const tol = 0.5 / (p.fps || 30);
   const pisa = (a, b) => a.en < fin(b) - tol && fin(a) > b.en + tol;
   const enAntes = new Map((antes ? antes.pistas : []).flatMap(pi=>pi.clips.map(c=>[c.id, pi.id + "|" + c.en])));
