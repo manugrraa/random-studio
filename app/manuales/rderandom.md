@@ -126,5 +126,32 @@ está programado para YouTube ya» (el «Cumpleaños», programado desde YouTube
   borre la tarjeta. `terminados-lista` trae ahora `dur` (ffprobe una vez, caché en `terminados_duracion.json`).
 - Programar: Instagram y TikTok pueden tener su propia hora («Misma hora / Otra hora»), 4.140.0.
 
+## Series de ideas y «vídeo detectado» (16-12, 4.143.0, Ideas de RDeRandom)
+Él: «añadir una idea que sea una serie… Desbloqueando las Rankeds… dentro de la serie se puedan crear esas ideas,
+desbloqueando las ranked 1, 2, 3, 4. Y cuando se graben los vídeos, que yo les pondré el mismo nombre, automáticamente
+detectará la idea… un puntito rojo de vídeo detectado: ¿es este vídeo el de esta idea? Si es, se va al calendario, la idea
+se quita y queda solo el vídeo. Si no, la idea sigue y el vídeo va solo al calendario. Y la serie no se tiene que borrar».
+- **Series** (`src/ideas_series.js` + `src/ideas_rdr.jsx`): botón «+ Serie» (o «+ Idea» › «Una serie») con título y cuántos
+  capítulos crear ya. Filtro **Series**: cada serie con sus capítulos (Pendiente / En el calendario / Grabado), «+ Capítulo N»,
+  «+ Varios», Editar y Borrar (borra la serie y los capítulos sin grabar; los grabados se quedan).
+  En **Aceptadas** sale solo el capítulo siguiente de cada serie (y los que tengan un vídeo detectado).
+- Sin tocar el servidor de MDM: todo va en `etiquetas` de `mdm_ideas`. La serie = `["serie", "ultimo:N"]` y estado
+  **archivada** (que el planificador de MDM no la coja como idea de un vídeo); cada capítulo = `["serie:<id>", "cap:N"]`,
+  estado aprobada, título «<serie> N» y un guion mínimo a mano (el de la serie si lo tiene; así no se escribe uno con IA por
+  capítulo). El número siguiente = el mayor que haya existido + 1.
+- **Vídeo detectado**: cada vídeo montado que entra solo en el calendario (4.141.0) se compara con las ideas aceptadas sin
+  grabar: mismo título quitando tildes, mayúsculas, «la/las/de…», la «s» final y el «RDeRandom - » del principio; **los
+  números tienen que ser los mismos** (Rankeds 1 nunca es Rankeds 2); parecido ≥ 75 %. Si sí: aviso al entrar el vídeo,
+  número rojo en «Ideas» de la barra (de la copia `rds_ideas_rdr_cache` que deja Ideas en el equipo) y un punto rojo en la
+  idea y en su filtro con «¿Es este vídeo el de esta idea?».
+  - **Sí, es este**: la idea pasa a «En el calendario» como grabada (etiqueta `hecha`, `studio_video` = la tarjeta del
+    vídeo). No se borra de verdad para que la serie sepa qué capítulos lleva. Si la idea ya tenía su tarjeta «Idea» en el
+    calendario («Al calendario»), esa tarjeta va a la papelera y el vídeo se queda con su día si él no tenía.
+  - **No**: la idea sigue y el vídeo sigue en el calendario; el vídeo apunta `ideasNo` y no se vuelve a preguntar.
+  - **Buscar vídeo** (en cada idea aceptada y en cada capítulo): los montados libres del calendario, los más parecidos
+    primero; elegir uno = «Sí, es este».
+- El vídeo apunta `ideaId` (ya no se propone para otra idea).
+- Probado en el navegador con un PC y unas ideas de mentira (también a 393×852); sin probar con sus ideas de verdad.
+
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.
