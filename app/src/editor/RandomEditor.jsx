@@ -13,6 +13,7 @@ import { InspectorTexto } from "./Textos";
 import { PanelTransformar, PanelVelocidad } from "./Transformar";
 import { PanelColor } from "./PanelColor";
 import { PanelFx } from "./Fx";
+import { PanelAnim } from "./Animacion";
 import { IgualarVolumen } from "./Volumen";
 import { Num } from "./Mascara";
 import { PanelMascara, ChipsMascaras } from "./Mascara";
@@ -1020,8 +1021,8 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             estilos={estilosTexto} setEstilos={setEstilosTexto}/>}
           {/* 31/10 (v3.18): propiedades por pestañas, como CapCut: Básico · Transformar · Velocidad */}
           {uno && uno.ruta && <div style={{display:"flex",gap:3,flexWrap:"wrap"}}>
-            {[["basico","Básico"], ...(esVideo ? [["transformar","Transformar"],["color","Color"],["fx","Efectos"],["mascara","Máscara"]] : []), ...(uno.imagen ? [] : [["velocidad","Velocidad"]])].map(([k2, l])=>
-              <button key={k2} onClick={()=>setPestInsp(k2)} className={"rd-tab"+(pestInsp===k2 || (!["transformar","velocidad","color","fx","mascara"].includes(pestInsp) && k2==="basico") ? " on" : "")} style={{fontSize:11.5,padding:"5px 0"}}>{l}</button>)}
+            {[["basico","Básico"], ...(esVideo ? [["transformar","Transformar"],["anim","Animación"],["color","Color"],["fx","Efectos"],["mascara","Máscara"]] : []), ...(uno.imagen ? [] : [["velocidad","Velocidad"]])].map(([k2, l])=>
+              <button key={k2} onClick={()=>setPestInsp(k2)} className={"rd-tab"+(pestInsp===k2 || (!["transformar","anim","velocidad","color","fx","mascara"].includes(pestInsp) && k2==="basico") ? " on" : "")} style={{fontSize:11.5,padding:"5px 0"}}>{l}</button>)}
           </div>}
           {uno && uno.tomas && uno.tomas.length > 1 && <div style={{display:"flex",flexDirection:"column",gap:5,border:"1px solid rgba(212,175,55,0.35)",borderRadius:7,padding:7}}>
             <b style={{fontSize:12}}>Audición · {uno.tomas.length} tomas</b>
@@ -1037,10 +1038,13 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             onCara={uno.imagen ? null : o=>seguirCara(uno, o)} haciendoCara={haciendoCara}/>}
           {uno && uno.ruta && pestInsp==="velocidad" && <PanelVelocidad c={uno} alGesto={alGesto} cambiarClip={cambiarClip}/>}
           {uno && uno.ruta && pestInsp==="color" && esVideo && <PanelColor c={uno} alGesto={alGesto} cambiarClip={cambiarClip} reloj={reloj}/>}
+          {uno && uno.ruta && pestInsp==="anim" && esVideo && <PanelAnim c={uno} cambiarClip={cambiarClip}
+            onVer={(cual, d)=>{ setJugando(0); const t0 = cual === "entrada" ? uno.en : Math.max(uno.en, fin(uno) - d - 0.3); ir(t0); setTimeout(()=>setJugando(1), 60);
+              setTimeout(()=>{ if(jugandoRef.current) detener(); }, (d + 0.5) * 1000 + 60); }}/>}
           {uno && uno.ruta && pestInsp==="fx" && esVideo && <PanelFx c={uno} alGesto={alGesto} cambiarClip={cambiarClip}/>}
           {uno && uno.ruta && pestInsp==="mascara" && esVideo && <PanelMascara c={uno} W={p.ancho} H={p.alto} alGesto={alGesto} cambiarClip={cambiarClip}
             predef={predef.mascaras} onAplicarPredef={aplicarMascaraPredef} onQuitarPredef={quitarMascaraPredef} onGuardarPredef={(n, t)=>guardarMascaraPredef(uno, n, t)}/>}
-          {(!uno || !uno.ruta || !["transformar","velocidad","color","fx","mascara"].includes(pestInsp) || (["transformar","color","fx","mascara"].includes(pestInsp) && !esVideo) || (pestInsp==="velocidad" && uno.imagen)) && <>
+          {(!uno || !uno.ruta || !["transformar","anim","velocidad","color","fx","mascara"].includes(pestInsp) || (["transformar","anim","color","fx","mascara"].includes(pestInsp) && !esVideo) || (pestInsp==="velocidad" && uno.imagen)) && <>
           {uno && <div style={{color:"#aaa",lineHeight:1.7,fontFamily:"ui-monospace, Consolas, monospace",fontSize:11.5}}>
             {uno.ruta ? <div style={{display:"grid",gridTemplateColumns:"auto 1fr",gap:"4px 8px",alignItems:"center",fontFamily:"system-ui",fontSize:12,color:"#ccc"}}>
               {/* 31/10, él: "modificar los atributos de la música y los SFX, desde dónde empiezan y dónde acaban, o su volumen (como DaVinci)" */}

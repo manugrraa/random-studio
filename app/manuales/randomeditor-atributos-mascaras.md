@@ -136,6 +136,25 @@ clip que yo seleccione, que suenen igual».
 - Prueba: 3 clips de «Cumpleaños» (−13,2 / −15,9 / −17,7 LUFS) igualados al del medio → exportados a 720p y 60 fps, los
   tres a −15,9 LUFS (`prueba_vol.mjs`, scratchpad 16-12).
 
+## Animaciones de entrada y salida (Editor 1.4.0 / Studio 4.137.0, 16-12)
+Él: «animaciones de entrada y de salida, como en CapCut, para los clips y las fotos: deslizamiento desde la izquierda o desde
+arriba, que aparezca desde fuera, sin verse, hasta donde yo tenga el clip; un rebote fluido; lo mismo para la salida; ajustar
+la duración; en propiedades y que se copie con copiar atributos».
+- `c.anim = {entrada:{tipo,dur}, salida:{tipo,dur}}`; tipos: izquierda/derecha/arriba/abajo (deslizar), rebote, zoom, fundido
+  (0,5 s de serie, hasta lo que dure el clip). Pestaña **Animación** (`src/editor/Animacion.jsx`, `PanelAnim`) con «Ver la
+  entrada/salida» (pone el cabezal y lo reproduce). «Copiar atributos» › «Animaciones de entrada y salida».
+- La cuenta (`cajaVisible` en JS = `_caja_visible` en Python): la parte que se ve del clip = el vídeo encajado (tamaño real,
+  con el giro del móvil: `_tam_visible`) ∩ la caja de su máscara (si no está invertida), con su escala, posición y giro en
+  ese instante, y dentro del lienzo. Deslizar = correrlo hasta que su borde quede 2 px fuera del lienzo por ese lado
+  (entrada: 1 − (1−u)³, frena al llegar; salida: u³, arranca despacio). Rebote: escala con «back» (se pasa ~10 % y vuelve;
+  al salir coge impulso y desaparece), alfa en el primer/último cuarto. Zoom: 60 % → 100 % con fundido. Fundido: lineal.
+  Al escalar se queda quieto el centro de lo que se ve (no el del lienzo).
+- Visor: `Vista.aplicar` antepone `animCss` al transform y multiplica la opacidad. Exportar: `_anim_clip` en `_capa` suma
+  dX/dY (expresiones de T) a la posición del overlay, multiplica la escala animada y añade `fade` de alfa; un clip de la
+  principal con animación va por la vía de capa sobre negro.
+- Prueba: cámara con máscara 0-738 entrando desde la izquierda (0,1 s = 40 % dentro, igual en visor y exportación), saliendo
+  hacia abajo, y un clip a 0,5 con rebote (`prueba_anim.mjs`, scratchpad 16-12).
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,

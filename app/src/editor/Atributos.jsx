@@ -14,6 +14,7 @@ export const APARTADOS = {
     { id:"mascara", nombre:"Máscara", campos:["mascara"] },
     { id:"color", nombre:"Color y filtro", campos:["color","filtro"] },
     { id:"fx", nombre:"Efectos (desenfoque, nitidez, viñeta, grano, voltear)", campos:["fx"] },
+    { id:"anim", nombre:"Animaciones de entrada y salida", campos:["anim"] },
     { id:"entrada", nombre:"Efecto de entrada", campos:["entrada"] },
     { id:"audio", nombre:"Volumen, fundidos y silencio", campos:["vol","fade_in","fade_out","silencio"], kf:["vol"] },
     { id:"voz", nombre:"Mejora de voz", campos:["voz"] },
@@ -42,6 +43,7 @@ function tiene(c, ap, clase) {
     case "color": return !!(c.filtro || (c.color && Object.values(c.color).some(v=>v)));
     case "entrada": return !!(c.entrada && c.entrada.tipo);
     case "fx": return !!(c.fx && Object.values(c.fx).some(v=>v));
+    case "anim": return !!(c.anim && ((c.anim.entrada || {}).tipo || (c.anim.salida || {}).tipo));
     case "audio": return conKf || (c.vol != null && Math.abs(c.vol - 1) > 0.001 && !c.imagen && !c.efecto) || (c.fade_in || 0) > 0 || (c.fade_out || 0) > 0 || !!c.silencio;
     case "voz": return !!c.voz;
     case "velocidad": return (c.velocidad && Math.abs(c.velocidad - 1) > 0.001) || !!c.tono || !!c.flujo;
