@@ -1,7 +1,7 @@
 import React from "react";
 import { fin, volumenEn, local, vel, valorEn } from "./modelo";
 import { Transformador, transformCss } from "./Transformar";
-import { svgFiltro, conColor, svgFx, conFxSvg } from "./color";
+import { svgFiltro, conColor, svgFx, conFxSvg, fxSvgAnimado } from "./color";
 import { mascaraCss, EditorMascara, espejoMascara } from "./Mascara";
 import { animEnClip, animCss } from "./Animacion";
 import { IMAGEN } from "./modelo";
@@ -72,7 +72,13 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
     // (8/11) como al exportar: solo en la principal, y también el «golpe» (su desenfoque de movimiento, aproximado)
     const e = c.entrada, v1p = pRef.current.pistas.find(x=>x.id==="v1"), enV1 = !!(v1p && v1p.clips.some(x=>x.id===c.id));
     const u = enV1 && e && (e.tipo === "desenfoque" || e.tipo === "golpe") ? (t - c.en) / (e.dur || 0.3) : 1;
-    const fs = [conColor(c) ? `url(#rfc_${c.id})` : "", (fx.desenfoque || 0) > 0 ? `blur(${(fx.desenfoque * kRef.current).toFixed(2)}px)` : "", conFxSvg(c) ? `url(#rfx_${c.id})` : "",
+    // (16-12) los efectos con puntos (fotogramas clave) toman su valor en este instante
+    const kfx = c.kf || {}, fxv = k => (kfx["fx_" + k] || []).length ? valorEn(c, "fx_" + k, t - c.en) : (fx[k] || 0);
+    const desen = fxv("desenfoque");
+    if(fxSvgAnimado(c)){ const fe = document.getElementById("rfx_" + c.id);
+      if(fe){ const html = svgFx("rfx_" + c.id, {...c, fx:{...fx, nitidez: fxv("nitidez"), vineta: fxv("vineta"), grano: fxv("grano")}}, pRef.current.ancho, pRef.current.alto);
+        if(fe._html !== html){ fe._html = html; const d = document.createElement("div"); d.innerHTML = `<svg>${html}</svg>`; const nf = d.querySelector("filter"); if(nf) fe.innerHTML = nf.innerHTML; } } }
+    const fs = [conColor(c) ? `url(#rfc_${c.id})` : "", desen > 0 ? `blur(${(desen * kRef.current).toFixed(2)}px)` : "", conFxSvg(c) ? `url(#rfx_${c.id})` : "",
       u >= 0 && u < 1 ? `blur(${((e.tipo === "golpe" ? 7 : 14) * (1 - u)).toFixed(1)}px)` : ""].filter(Boolean);
     el.style.filter = fs.length ? fs.join(" ") : "none";
     const W0 = pRef.current.ancho, H0 = pRef.current.alto, mm = c.mascara;

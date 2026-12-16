@@ -500,6 +500,9 @@ export function RandomEditor({ toast }) {
      tiene debajo en la principal: se pone encima de la cosa al principio del clip y se pulsa «Seguir lo de debajo»; sus
      fotogramas clave de posición (x, y) salen del rastreo (clon/rastreo.py). */
   const [rastreando, setRastreando] = useState(false);
+  // (16-12) «Igualar el volumen»: el clip de referencia y si se está eligiendo en la línea de tiempo
+  const [refVol, setRefVol] = useState(null);
+  const [eligiendoRef, setEligiendoRef] = useState(false);
   const rastrear = async c => {
     const q = pRef.current, W = q.ancho || 1080, H = q.alto || 1920, v1p = q.pistas.find(x=>x.id==="v1");
     const cv = v1p && v1p.clips.find(x=>c.en >= x.en - 0.01 && c.en < fin(x) - 0.05);
@@ -832,7 +835,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
       else if(K==="k"){ ok(); }
       else if(K==="l"){ ok(); setJugando(j=>j>0 ? Math.min(4, j*2) : 1); }
       else if(K==="j"){ ok(); setJugando(j=>j<0 ? Math.max(-4, j*2) : -1); }
-      else if(k==="Escape"){ ok(); if(menu) setMenu(null); else if(completa) setCompleta(false); else { setSel(new Set()); setHerramienta("sel"); } }
+      else if(k==="Escape"){ ok(); if(eligiendoRef) setEligiendoRef(false); else if(menu) setMenu(null); else if(completa) setCompleta(false); else { setSel(new Set()); setHerramienta("sel"); } }
       else if(e.altKey && (k==="ArrowLeft" || k==="ArrowRight")){ ok(); empujar((k==="ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 1) / fps); }
       else if(k==="ArrowLeft"){ ok(); ir(M.cuantiza(t, fps) - (e.shiftKey ? 1 : 1/fps)); }
       else if(k==="ArrowRight"){ ok(); ir(M.cuantiza(t, fps) + (e.shiftKey ? 1 : 1/fps)); }
@@ -1041,7 +1044,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           {uno && uno.ruta && pestInsp==="anim" && esVideo && <PanelAnim c={uno} cambiarClip={cambiarClip}
             onVer={(cual, d)=>{ setJugando(0); const t0 = cual === "entrada" ? uno.en : Math.max(uno.en, fin(uno) - d - 0.3); ir(t0); setTimeout(()=>setJugando(1), 60);
               setTimeout(()=>{ if(jugandoRef.current) detener(); }, (d + 0.5) * 1000 + 60); }}/>}
-          {uno && uno.ruta && pestInsp==="fx" && esVideo && <PanelFx c={uno} alGesto={alGesto} cambiarClip={cambiarClip}/>}
+          {uno && uno.ruta && pestInsp==="fx" && esVideo && <PanelFx c={uno} alGesto={alGesto} cambiarClip={cambiarClip} reloj={reloj}/>}
           {uno && uno.ruta && pestInsp==="mascara" && esVideo && <PanelMascara c={uno} W={p.ancho} H={p.alto} alGesto={alGesto} cambiarClip={cambiarClip}
             predef={predef.mascaras} onAplicarPredef={aplicarMascaraPredef} onQuitarPredef={quitarMascaraPredef} onGuardarPredef={(n, t)=>guardarMascaraPredef(uno, n, t)}/>}
           {(!uno || !uno.ruta || !["transformar","anim","velocidad","color","fx","mascara"].includes(pestInsp) || (["transformar","anim","color","fx","mascara"].includes(pestInsp) && !esVideo) || (pestInsp==="velocidad" && uno.imagen)) && <>
@@ -1082,13 +1085,17 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
                 {campo==="vol" && conKf && <span style={{fontSize:11,color:"#9a8a4a"}}>◆ {uno.kf.vol.length} punto{uno.kf.vol.length > 1 ? "s" : ""}: la barra cambia el volumen en el cabezal</span>}
               </div>;
             })}
-            {elegidos.length > 1 && <IgualarVolumen elegidos={elegidos} nombreDe={c=>(c.nombre || "clip") + " · " + tc(c.en, fps)} toast={toast}
+            {/* (16-12) igualar el volumen: la referencia se elige en la línea de tiempo y queda marcada */}
+            <IgualarVolumen elegidos={elegidos} refClip={todos.find(c=>c.id===refVol) || null} eligiendo={eligiendoRef} toast={toast}
+              nombreDe={c=>(c.nombre || "clip") + " · " + tc(c.en, fps)}
+              onElegir={()=>{ setEligiendoRef(x=>!x); }} onQuitarRef={()=>{ setRefVol(null); setEligiendoRef(false); }}
+              onIrRef={()=>{ const r = todos.find(c=>c.id===refVol); if(r){ setJugando(0); ir(r.en); } }}
               medir={async cs=>{ const h = await deHecho(["redsonoridad", JSON.stringify(cs.map(c=>({ id:c.id, ruta:c.ruta, desde:c.desde, hasta:c.hasta, voz:c.voz || null })))]); return h.sonoridad || {}; }}
               aplicar={(vols, rel)=>{ let n = 0; cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.bloqueada ? pi : {...pi, clips: pi.clips.map(c=>{
                 if(vols[c.id] == null) return c; n++; const viejo = c.vol ?? 1, nuevo = vols[c.id];
                 // (con puntos de volumen, se escalan todos lo mismo)
                 const kv = (c.kf || {}).vol; const kf = kv && kv.length ? {...c.kf, vol: kv.map(k=>[k[0], +Math.min(4, k[1] * (viejo > 1e-4 ? nuevo / viejo : 1)).toFixed(4), ...k.slice(2)])} : c.kf;
-                return {...c, vol: nuevo, ...(kf ? {kf} : {})}; })})})); if(rel) toast("Volumen de todos cambiado (siguen igualados)"); return n; }}/>}
+                return {...c, vol: nuevo, ...(kf ? {kf} : {})}; })})})); if(rel) toast("Volumen de los elegidos cambiado (siguen igualados)"); return n; }}/>
             {uno && uno.ruta && !uno.imagen && (uno.pista !== "v1") && !(todos.find(x=>x.id===uno.id) || {}).efecto &&
               p.pistas.some(pi=>pi.tipo==="audio" && pi.clips.some(x=>x.id===uno.id)) &&
               <RecorteAudio c={uno} onda={ondas[uno.ruta]} fps={fps} alGesto={alGesto} cambiarClip={cambiarClip}/>}
@@ -1164,6 +1171,12 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           <button className="rd-btn" onClick={()=>{ const c = eligiendoMini; cambiar(q=>({...q, portada: null})); setEligiendoMini(null); exportarYa(c); }}>Sin miniatura</button>
           <button className="rd-btn" onClick={()=>setEligiendoMini(null)}>Cancelar</button>
         </div>)}
+      {eligiendoRef && (
+        <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",background:"rgba(74,222,128,0.12)",borderTop:"1px solid #4ade80",borderBottom:"1px solid #4ade80",fontSize:12.5}}>
+          <span><b>Igualar el volumen:</b> pulsa en la línea de tiempo el clip que suena bien (la referencia).</span>
+          <span style={{flex:1}}/>
+          <button className="rd-btn" onClick={()=>setEligiendoRef(false)}>Cancelar (Esc)</button>
+        </div>)}
       {yaExiste && (
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"8px 12px",background:"rgba(248,113,113,0.12)",borderTop:"1px solid #f87171",borderBottom:"1px solid #f87171",fontSize:12.5}}>
           <span>Ya hay un vídeo con ese nombre: <b>{yaExiste.salida.split(/[\\/]/).slice(-2).join(" / ")}</b></span>
@@ -1178,7 +1191,9 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           onIr={t=>{ setJugando(0); ir(t); }} onGesto={alGesto} onDividirEn={dividirEn}
           onSoltarMedio={(m, pi, t)=>m.efecto ? meterEfecto((efectos || []).find(x=>x.id===m.efecto) || {id:m.efecto, nombre:m.nombre}, false, t, pi.id) : m.texto ? meterTexto(m.texto, t, pi.tipo==="texto" ? pi.id : null) : meter(m, pi.tipo==="video" ? "video" : "audio", t, pi.id)}
           onMenu={(e, c, pi)=>{ e.preventDefault(); if(!sel.has(c.id)) setSel(new Set([c.id])); setMenu({x:e.clientX, y:e.clientY, pista:pi.id}); }}
-          escalaAlto={altoPistas} skim={skim} onSkim={verEn}
+          escalaAlto={altoPistas} skim={skim} onSkim={verEn} refId={refVol}
+          elegirClip={eligiendoRef ? (c=>{ if(!c.ruta || c.imagen || c.efecto){ toast("Ese clip no tiene sonido: elige otro"); return; }
+            setRefVol(c.id); setEligiendoRef(false); toast(`Referencia: «${c.nombre || "clip"}» (${tc(c.en, fps)}). Ahora elige los clips a igualar y pulsa «Igualar»`); }) : null}
           onDoble={(e, c, pi)=>{ setSel(new Set([c.id])); setJugando(0); if(pi.tipo==="texto" || pi.tipo==="subtitulos") setTimeout(()=>{ const ta = document.querySelector(".rd-insp textarea"); if(ta){ ta.focus(); ta.select(); } }, 60); else ir(Math.min(Math.max(reloj.t, c.en), fin(c) - 1/fps)); }}
           onPista={accionPista}/>
       </div>
