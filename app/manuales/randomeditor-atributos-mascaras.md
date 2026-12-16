@@ -173,6 +173,13 @@ sea la referencia».
 - Prueba: `prueba_ref.mjs` / `prueba_ref2.mjs` (scratchpad 16-12) y exportación de 2,5 s con desenfoque 0→40→0, viñeta y
   grano subiendo y nitidez en una capa.
 
+## Clips que se iban de pista al abrir (Editor 1.5.1 / Studio 4.138.1, 16-12)
+Él: «sigue pasando esto de que se mueven los canales» (en «Cumpleaños», 3 clips de V2 a «Vídeo 2 2», id `v8yvbdpei_1`: la
+firma de `normalizar`). Causa: `cargarProyecto` hace `normalizar` ANTES que `rejilla`, y `fin`/`largo` redondean con el FPS
+global, que aún era el del proyecto anterior (30 al arrancar). Con su proyecto a 60, tres clips «pisaban» medio fotograma a
+sus vecinos. Ahora `normalizar` y `recolocar` fijan los fps del proyecto al empezar. Comprobado con su copia de las 16:44
+(`registro/RDeRandom - Cumpleaños/…`): con FPS global 30 salía su V3 de 3 clips; ahora no se separa nada.
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,
