@@ -5,14 +5,13 @@
  * de este equipo y la sesión de Google de MDM. «Al calendario» crea el vídeo en el calendario de este perfil y apunta en
  * la idea qué vídeo es y para qué día (studio_video, studio_fecha). */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import * as N from "./manu/nube";
+import { fuenteIdeas } from "./ideas_fuente";   // (4.144.0) MDM (RDeRandom y los negocios) o la copia del perfil
 // (MDM Studio 0.12, 16-12) el guion por personajes de cada idea: se escribe solo al aceptarla o al añadirla (en el servidor,
 // después de responder); aquí se ve, se edita y se puede rehacer. Él: «un guion base que me guíe» (él solo, a cámara).
 import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoParaGuardar, libretoReciente, libretoTexto, libretoVacio } from "./mdm/guion";
 // (16-12, 4.143.0) series («Desbloqueando las Rankeds 1, 2, 3…») y el puntito rojo de «vídeo detectado»
 import { candidatos, capDe, capitulosDe, conEtiqueta, detectar, esSerie, guardarCache, hecha, serieDe, siguienteCap } from "./ideas_series";
 
-const NEGOCIO = "rderandom";
 const FILTROS = [["propuesta", "Por revisar"], ["aprobada", "Aceptadas"], ["series", "Series"], ["calendario", "En el calendario"], ["descartada", "Descartadas"]];
 const fechaCorta = (f) => f ? f.split("-").reverse().slice(0, 2).join("/") : "";
 const Punto = ({ t }) => <span title={t || "Vídeo detectado"} style={{ display: "inline-block", width: 9, height: 9, borderRadius: 9, background: "var(--red, #EF4444)", flex: "none", boxShadow: "0 0 0 2px rgba(239,68,68,.25)" }} />;
@@ -26,7 +25,7 @@ const boton = (oro, peligro) => ({ padding: "7px 12px", borderRadius: 9, fontSiz
   border: "1px solid " + (oro ? "var(--gold)" : "var(--border)"), background: oro ? "var(--gold)" : "transparent",
   color: oro ? "#1a1405" : peligro ? "#F87171" : "var(--text)" });
 
-function Editar({ idea, onCerrar, onGuardar }) {
+function Editar({ idea, onCerrar, onGuardar, conIA = true }) {
   const [x, setX] = useState({ titulo: idea.titulo || "", gancho: idea.gancho || "", guion: idea.guion || "", formato: idea.formato || "", notas: idea.notas || "" });
   const [lib, setLib] = useState(null);   // el guion por personajes que se está editando (null = sin tocar)
   const nueva = !idea.id, laSerie = esSerie(idea) || idea.__serie;
@@ -61,9 +60,9 @@ function Editar({ idea, onCerrar, onGuardar }) {
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {!lib && <button onClick={() => setLib(libretoListo(idea.libreto) ? idea.libreto : libretoVacio())} style={boton(false)}>{libretoListo(idea.libreto) ? "Editar el guion" : "Escribirlo a mano"}</button>}
           {lib && <button onClick={() => setLib(null)} style={boton(false)}>Deshacer los cambios</button>}
-          <button disabled={guardando} onClick={() => { if (!lib || window.confirm("Vas a perder lo que has cambiado en el guion. ¿Rehacerlo con IA?")) guardar({ rehacer_guion: true }); }} style={boton(false)}>{libretoListo(idea.libreto) ? "Rehacer con IA" : "Escribirlo con IA"}</button>
+          {conIA && <button disabled={guardando} onClick={() => { if (!lib || window.confirm("Vas a perder lo que has cambiado en el guion. ¿Rehacerlo con IA?")) guardar({ rehacer_guion: true }); }} style={boton(false)}>{libretoListo(idea.libreto) ? "Rehacer con IA" : "Escribirlo con IA"}</button>}
         </div></div>}
-      {campo("guion", idea.id ? "Puntos o guion en texto (de aquí sale el de personajes)" : "Guion o puntos (al guardarla se escribe sola la versión por personajes)", Math.min(18, Math.max(4, String(x.guion || "").split("\n").length + 2 + Math.floor(String(x.guion || "").length / 90))))}
+      {campo("guion", !conIA ? "Guion o puntos" : idea.id ? "Puntos o guion en texto (de aquí sale el de personajes)" : "Guion o puntos (al guardarla se escribe sola la versión por personajes)", Math.min(18, Math.max(4, String(x.guion || "").split("\n").length + 2 + Math.floor(String(x.guion || "").length / 90))))}
       {campo("notas", "Notas", 2)}
       {error && <span style={{ color: "#F87171", fontSize: 13 }}>{error}</span>}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
@@ -107,23 +106,24 @@ function Buscar({ idea, videos, onElegir, onCerrar, ocupado }) {
   </div>;
 }
 
-export default function IdeasRdr({ toast, alCalendario, videos = [], setVideos, quitarVideo }) {
+export default function IdeasRdr({ toast, alCalendario, videos = [], setVideos, quitarVideo, perfil = "rderandom", perfilNombre = "" }) {
+  const F = useMemo(() => fuenteIdeas(perfil), [perfil]);
   const [ideas, setIdeas] = useState(null), [error, setError] = useState(""), [cargando, setCargando] = useState(false);
   const [filtro, setFiltro] = useState("propuesta"), [editando, setEditando] = useState(null), [fechando, setFechando] = useState(null), [abiertas, setAbiertas] = useState([]), [textos, setTextos] = useState([]);
   const [buscando, setBuscando] = useState(null), [ocupado, setOcupado] = useState(""), [varios, setVarios] = useState(null);
   const cargar = useCallback(async () => {
     setCargando(true); setError("");
-    try { const d = await N.leerIdeasMdm(NEGOCIO); setIdeas(d.ideas || []); }
+    try { const d = await F.leer(); setIdeas(d.ideas || []); }
     catch (e) { setError(e.message); setIdeas(i => i || []); }
     setCargando(false);
-  }, []);
-  useEffect(() => { cargar(); }, [cargar]);
-  useEffect(() => { if (ideas) guardarCache(ideas); }, [ideas]);   // para el puntito rojo de «Ideas» en la barra
+  }, [F]);
+  useEffect(() => { setIdeas(null); cargar(); }, [cargar]);
+  useEffect(() => { if (ideas) guardarCache(ideas, perfil); }, [ideas]);   // eslint-disable-line react-hooks/exhaustive-deps   // para el puntito rojo de «Ideas» en la barra
   const escribiendo = (ideas || []).some(i => libretoReciente(i.libreto));
-  useEffect(() => { if (!escribiendo) return; const t = setInterval(() => { N.leerIdeasMdm(NEGOCIO).then(d => setIdeas(d.ideas || [])).catch(() => {}); }, 6000); return () => clearInterval(t); }, [escribiendo]);
+  useEffect(() => { if (!escribiendo) return; const t = setInterval(() => { F.leer().then(d => setIdeas(d.ideas || [])).catch(() => {}); }, 6000); return () => clearInterval(t); }, [escribiendo, F]);
   const ponerUna = (i) => setIdeas(xs => { const ys = (xs || []).filter(y => y.id !== i.id); return [i, ...ys]; });
   const guardar = async (base, campos) => {
-    const r = await N.guardarIdeaMdm({ ...(base.id ? { id: base.id } : { negocio: NEGOCIO }), ...campos });
+    const r = await F.guardar({ ...(base.id ? { id: base.id } : {}), ...campos });
     ponerUna({ ...base, ...campos, ...(r || {}) });
     return r;
   };
@@ -153,7 +153,7 @@ export default function IdeasRdr({ toast, alCalendario, videos = [], setVideos, 
   const descartar = async (i) => { try { await guardar(i, { estado: "descartada" }); toast("Descartada"); } catch (e) { toast(e.message); } };
   const borrar = async (i) => {
     if (!window.confirm("¿Borrar la idea «" + i.titulo + "»? No se puede deshacer.")) return;
-    try { await N.borrarIdeaMdm(i.id); setIdeas(xs => xs.filter(y => y.id !== i.id)); toast("Idea borrada"); } catch (e) { toast(e.message); }
+    try { await F.borrar(i.id); setIdeas(xs => xs.filter(y => y.id !== i.id)); toast("Idea borrada"); } catch (e) { toast(e.message); }
   };
   const pasar = async () => {
     const { idea, fecha } = fechando;
@@ -193,11 +193,11 @@ export default function IdeasRdr({ toast, alCalendario, videos = [], setVideos, 
     setOcupado(s.id);
     try {
       for (let k = 0; k < cuantos; k++, n++) {
-        const r = await N.guardarIdeaMdm({ negocio: NEGOCIO, titulo: s.titulo + " " + n, gancho: s.gancho || "", guion: s.guion || "", formato: s.formato || "",
+        const r = await F.guardar({ titulo: s.titulo + " " + n, gancho: s.gancho || "", guion: s.guion || "", formato: s.formato || "",
           estado: "aprobada", etiquetas: ["serie:" + s.id, "cap:" + n], libreto: libretoCap(s, n) });
         ponerUna({ etiquetas: ["serie:" + s.id, "cap:" + n], estado: "aprobada", titulo: s.titulo + " " + n, ...(r || {}) }); creados++;
       }
-      const sr = await N.guardarIdeaMdm({ id: s.id, etiquetas: conEtiqueta(s, e => /^ultimo:\d+$/.test(e), "ultimo:" + (n - 1)) });
+      const sr = await F.guardar({ id: s.id, etiquetas: conEtiqueta(s, e => /^ultimo:\d+$/.test(e), "ultimo:" + (n - 1)) });
       ponerUna({ ...s, ...(sr || {}), etiquetas: conEtiqueta(s, e => /^ultimo:\d+$/.test(e), "ultimo:" + (n - 1)) });
       toast(creados === 1 ? "Capítulo " + (n - 1) + " creado" : creados + " capítulos creados (hasta el " + (n - 1) + ")");
     } catch (e) { toast(e.message + (creados ? " (se crearon " + creados + ")" : "")); }
@@ -207,8 +207,8 @@ export default function IdeasRdr({ toast, alCalendario, videos = [], setVideos, 
     const pend = capitulosDe(s, ideas).filter(c => !hecha(c) && !c.studio_video);
     if (!window.confirm("¿Borrar la serie «" + s.titulo + "»" + (pend.length ? " y sus " + pend.length + " capítulos sin grabar" : "") + "? Los ya grabados o en el calendario se quedan. No se puede deshacer.")) return;
     try {
-      for (const c of pend) await N.borrarIdeaMdm(c.id);
-      await N.borrarIdeaMdm(s.id);
+      for (const c of pend) await F.borrar(c.id);
+      await F.borrar(s.id);
       const fuera = new Set([s.id, ...pend.map(c => c.id)]);
       setIdeas(xs => xs.filter(y => !fuera.has(y.id))); toast("Serie borrada");
     } catch (e) { toast(e.message); cargar(); }
@@ -253,8 +253,9 @@ export default function IdeasRdr({ toast, alCalendario, videos = [], setVideos, 
   return <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 860 }}>
     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       <div style={{ flex: 1, minWidth: 200 }}>
-        <b style={{ fontSize: 17 }}>Ideas de RDeRandom</b>
-        <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Las mismas que en MDM Studio. Claude deja 10 de RIVALS cada lunes y jueves en «Por revisar».</div>
+        <b style={{ fontSize: 17 }}>Ideas{perfilNombre ? " de " + perfilNombre : ""}</b>
+        <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{perfil === "rderandom" ? "Las mismas que en MDM Studio. Claude deja 10 de RIVALS cada lunes y jueves en «Por revisar»."
+          : F.mdm ? "Las mismas que en MDM Studio." : "Las de este perfil, en el PC y en el móvil. Ponle al vídeo montado el mismo nombre que la idea y se detecta solo."}</div>
       </div>
       <button onClick={cargar} disabled={cargando} style={boton(false)} title="Actualizar">{cargando ? "…" : "↻"}</button>
       <button onClick={() => setEditando({ __serie: true })} style={boton(false)}>+ Serie</button>
@@ -308,7 +309,7 @@ export default function IdeasRdr({ toast, alCalendario, videos = [], setVideos, 
       </div>}
     </div>; })}
     {buscando && <Buscar idea={buscando} videos={videos} ocupado={!!ocupado} onElegir={(v) => confirmar(buscando, v)} onCerrar={() => setBuscando(null)} />}
-    {editando && <Editar idea={editando} onCerrar={() => setEditando(null)} onGuardar={async (campos, comoSerie) => {
+    {editando && <Editar idea={editando} conIA={F.conIA} onCerrar={() => setEditando(null)} onGuardar={async (campos, comoSerie) => {
       if (comoSerie) {   // (4.143.0) una serie: archivada (que el planificador de MDM no la coja como idea de un vídeo) + sus capítulos
         const s = await guardar({}, { ...campos, estado: "archivada", etiquetas: ["serie", "ultimo:0"] });
         const serie = { ...campos, estado: "archivada", etiquetas: ["serie", "ultimo:0"], ...(s || {}) };
