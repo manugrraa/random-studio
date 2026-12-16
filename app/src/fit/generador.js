@@ -15,12 +15,12 @@ const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slic
 const POOL = {
   pecho_h:   { gym: ["press_isolateral", "press_pecho_maq", "press_mancuernas"], pequeno: ["press_mancuernas", "press_pecho_maq", "flexiones"], casa: ["press_mancuernas", "flexiones"], nada: ["flexiones"] },
   pecho_inc: { gym: ["press_inclinado_maq", "press_inclinado_mancuernas", "cruces_polea_bajo"], pequeno: ["press_inclinado_mancuernas", "flexiones"], casa: ["press_inclinado_mancuernas", "flexiones"], nada: ["flexiones"] },
-  apertura:  { gym: ["aperturas_maq", "cruces_polea_bajo"], pequeno: ["aperturas_maq"], casa: [], nada: [] },
+  apertura:  { gym: ["aperturas_maq", "cruces_polea_bajo"], pequeno: ["aperturas_maq", "aperturas_mancuernas"], casa: ["aperturas_mancuernas"], nada: [] },
   tiron_v:   { gym: ["jalon_prono", "jalon_neutro", "dominada_asistida"], pequeno: ["jalon_prono", "dominada"], casa: ["remo_mancuerna"], nada: [] },
   tiron_h:   { gym: ["remo_sentado", "remo_iso", "remo_pecho_apoyado", "remo_mancuerna"], pequeno: ["remo_mancuerna", "remo_sentado"], casa: ["remo_mancuerna"], nada: ["superman"] },
   hombro_p:  { gym: ["press_militar_maq", "press_hombro_mancuernas"], pequeno: ["press_hombro_mancuernas"], casa: ["press_hombro_mancuernas"], nada: [] },
   hombro_l:  { gym: ["elev_lat_maq", "elev_lat_polea", "elev_lat_mancuerna"], pequeno: ["elev_lat_mancuerna"], casa: ["elev_lat_mancuerna"], nada: [] },
-  hombro_post: { gym: ["face_pull", "pajaros_maq"], pequeno: ["face_pull"], casa: [], nada: [] },
+  hombro_post: { gym: ["face_pull", "pajaros_maq"], pequeno: ["face_pull", "pajaros_mancuerna"], casa: ["pajaros_mancuerna"], nada: [] },
   biceps:    { gym: ["curl_polea_una", "curl_bayesiano", "curl_predicador_maq", "curl_mancuerna"], pequeno: ["curl_mancuerna", "curl_inclinado"], casa: ["curl_mancuerna", "curl_inclinado"], nada: [] },
   triceps:   { gym: ["pushdown", "triceps_sentado", "ext_triceps_cabeza"], pequeno: ["pushdown", "ext_triceps_mancuerna"], casa: ["ext_triceps_mancuerna"], nada: ["flexiones"] },
   cuad:      { gym: ["prensa", "hack", "sentadilla_goblet"], pequeno: ["sentadilla_goblet", "prensa"], casa: ["sentadilla_goblet", "zancadas"], nada: ["sentadilla", "zancadas"] },
@@ -31,7 +31,10 @@ const POOL = {
   core:      { gym: ["rodillas_colgado", "plancha"], pequeno: ["plancha"], casa: ["plancha"], nada: ["plancha"] },
   lumbar:    { gym: ["hiperextension"], pequeno: ["superman"], casa: ["superman"], nada: ["superman"] },
 };
-const BASICOS = new Set(["pecho_h", "pecho_inc", "tiron_v", "tiron_h", "hombro_p", "cuad", "isquios"]);
+export const BASICOS = new Set(["pecho_h", "pecho_inc", "tiron_v", "tiron_h", "hombro_p", "cuad", "isquios"]);
+/** (16-12) Si un ejercicio es «básico» (multiarticular y pesado: press, jalón, remo, prensa…): los de los huecos básicos. */
+const _basicos = new Set(Object.entries(POOL).filter(([h]) => BASICOS.has(h)).flatMap(([, l]) => Object.values(l).flat()).filter(id => !["flexiones", "superman"].includes(id)));
+export const esBasico = (id) => _basicos.has(id);
 // lo que no conviene con cada lesión (mejor que lo vea un fisio; esto solo no lo pone de entrada)
 const EVITAR = {
   rodilla: ["zancadas", "hack", "ext_cuadriceps", "sentadilla"],
@@ -65,6 +68,9 @@ const REPARTO = {
 };
 // series × reps · descanso (s), para los básicos y para el resto
 export const OBJETIVOS = {
+  // (16-12) él: «ganar masa y fuerza… menos repeticiones con más peso para ir aumentándole cada vez más el peso». Básicos
+  // pesados a 5-8 con descansos largos (2,5-3 min: con menos se pierden reps en la serie siguiente) y accesorios a 8-12.
+  fuerza_musculo: { nombre: "Ganar músculo y fuerza", series: 4, basico: [5, 8], resto: [8, 12], dBas: 180, dRes: 105, cardio: 0 },
   musculo:     { nombre: "Ganar músculo", series: 3, basico: [8, 12], resto: [10, 15], dBas: 150, dRes: 90, cardio: 0 },
   fuerza:      { nombre: "Fuerza", series: 4, basico: [4, 6], resto: [6, 10], dBas: 180, dRes: 120, cardio: 0 },
   grasa:       { nombre: "Perder grasa", series: 3, basico: [10, 15], resto: [12, 15], dBas: 75, dRes: 45, cardio: 20 },
@@ -88,7 +94,8 @@ export function generarRutinas(c = {}) {
   const nivel = c.nivel || "algo";
   const prohibidos = new Set([...(c.lesiones || []).flatMap(l => EVITAR[l] || []), ...(c.sinBarra ? Object.keys(EJ).filter(id => EJ[id].eq === "barra") : [])]);
   const minutos = Number(c.minutos) || 60;
-  const tope = Math.min(nivel === "cero" ? 5 : nivel === "anos" ? 7 : 6, minutos <= 30 ? 4 : minutos <= 45 ? 5 : minutos <= 60 ? 6 : 7) - (obj.cardio && minutos <= 45 ? 1 : 0);
+  const minCardio = obj.cardio || (c.perderGrasa ? 15 : 0);   // (16-12) «y perder grasa» con cualquier objetivo
+  const tope = Math.min(nivel === "cero" ? 5 : nivel === "anos" ? 7 : 6, minutos <= 30 ? 4 : minutos <= 45 ? 5 : minutos <= 60 ? 6 : 7) - (minCardio && minutos <= 45 ? 1 : 0);
   const menosSeries = nivel === "cero" ? 1 : 0;
   // sin material no hay con qué hacer días de «tirón» o de «empuje»: siempre cuerpo completo, rotando A/B/C;
   // en casa con mancuernas, 5-6 días = torso/pierna + cuerpo completo
@@ -113,23 +120,25 @@ export function generarRutinas(c = {}) {
       ejercicios.push({ id: uid("re"), ej: id, rango, descanso: basico ? obj.dBas : obj.dRes, nota: "",
         series: [...(basico && i === 0 && ejercicios.length === 0 && e.tipo === "peso" ? [{ t: "a", kg: null }] : []), ...Array.from({ length: n }, () => ({ t: "n", kg: null }))] });
     }
-    if (obj.cardio) ejercicios.push({ id: uid("re"), ej: lugar === "nada" || lugar === "casa" ? "caminar" : "cinta_inclinada", rango: null, descanso: 0, nota: obj.cardio + " min a ritmo de poder hablar (zona 2). Si no tienes cinta: caminar rápido, bici o elíptica.", series: [{ t: "n", kg: null }] });
+    if (minCardio) ejercicios.push({ id: uid("re"), ej: lugar === "nada" || lugar === "casa" ? "caminar" : "cinta_inclinada", rango: null, descanso: 0, nota: minCardio + " min a ritmo de poder hablar (zona 2). Si no tienes cinta: caminar rápido, bici o elíptica.", series: [{ t: "n", kg: null }] });
     const letra = String.fromCharCode(65 + i);
     return { id: uid("r"), nombre: letra + " · " + nombre, carpeta: carpeta.id, orden: i, nota: "", ejercicios, cambio: t };
   });
   const plan = {}; REPARTO[dias].semana.forEach((d, i) => { plan[d] = rutinas[i].id; });
   const resumen = [nombreReparto, obj.nombre + ": " + obj.series + " series de " + obj.basico.join("-") + " en los básicos, descanso " + String(Math.round(obj.dBas / 60 * 10) / 10).replace(".", ",") + " min",
-    obj.cardio ? "+ " + obj.cardio + " min de cardio suave al final" : null, prohibidos.size && (c.lesiones || []).length ? "Sin los ejercicios que cargan " + (c.lesiones || []).join(", ") : null].filter(Boolean);
+    minCardio ? "+ " + minCardio + " min de cardio suave al final" : null, prohibidos.size && (c.lesiones || []).length ? "Sin los ejercicios que cargan " + (c.lesiones || []).join(", ") : null].filter(Boolean);
   return { carpetas: [carpeta], rutinas, plan, descansoDefecto: obj.dRes, modoFases: c.vuelve || nivel === "cero" ? "adaptacion" : "ninguna", resumen };
 }
 
 /** Pone la rutina generada en el estado de una persona nueva (lo que tuviera de antes queda borrado). */
 export function aplicarCuestionario(est, c, base) {
-  const g = generarRutinas(c), t = Date.now();
+  const t = Date.now();
+  // (16-12) él: «habrá gente que no quiera que tú le pongas una rutina… que tenga su rutina hecha y se la hacen manualmente»
+  const g = c.rutina === "propia" ? { rutinas: [], carpetas: [{ id: uid("c"), nombre: "Mis rutinas", orden: 0, cambio: t }], plan: {}, descansoDefecto: (OBJETIVOS[c.objetivo] || OBJETIVOS.musculo).dRes, modoFases: "ninguna" } : generarRutinas(c);
   const borrados = { ...(est.borrados || {}) };
   for (const x of [...(est.rutinas || []), ...(est.carpetas || [])]) borrados[x.id] = t;
   return { ...est, rutinas: g.rutinas, carpetas: g.carpetas, borrados,
-    perfil: { ...(est.perfil || {}), sexo: c.sexo === "mujer" ? "mujer" : "hombre", altura: Number(c.altura) || null, nacimiento: est.perfil && est.perfil.nacimiento || "", objetivo: (OBJETIVOS[c.objetivo] || OBJETIVOS.musculo).nombre, cambio: t },
+    perfil: { ...(est.perfil || {}), sexo: c.sexo === "mujer" ? "mujer" : "hombre", altura: Number(c.altura) || null, nacimiento: est.perfil && est.perfil.nacimiento || "", objetivo: (OBJETIVOS[c.objetivo] || OBJETIVOS.musculo).nombre, objetivoId: OBJETIVOS[c.objetivo] ? c.objetivo : "musculo", perderGrasa: !!c.perderGrasa, fisico: c.fisico || (est.perfil || {}).fisico || null, cambio: t },
     ajustes: { ...(est.ajustes || {}), inicio: base || new Date(t).toISOString().slice(0, 10), plan: g.plan, diasObjetivo: Number(c.dias) || 3, diasMinimo: Math.max(2, (Number(c.dias) || 3) - 1), descansoDefecto: g.descansoDefecto, modoFases: g.modoFases, cambio: t },
     medidas: c.peso ? [...(est.medidas || []), { id: uid("m"), fecha: (base || new Date(t).toISOString().slice(0, 10)), peso: Number(c.peso), cambio: t }] : (est.medidas || []) };
 }

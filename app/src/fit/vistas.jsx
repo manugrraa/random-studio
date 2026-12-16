@@ -7,6 +7,9 @@ import { AMARILLO, AZUL, Barras, BarraObjetivo, Boton, Campo, Cifra, Entrada, fe
 import { Maniqui } from "./musculos";
 import { DemoEjercicio } from "./demo";
 import { activarAvisos, estadoAvisos, probarAvisos } from "./aviso_descanso";
+import * as P from "./pautas";
+import { OBJETIVOS } from "./generador";
+import { TarjetaObjetivo } from "./objetivo";
 const { useState, useMemo, useEffect } = React;
 
 const resumenRutina = (est, r) => { const ms = new Set((r.ejercicios || []).map(x => MUSCULOS[M.ejercicio(est, x.ej).m]).filter(Boolean)); return [...ms].slice(0, 5).join(" · "); };
@@ -94,6 +97,7 @@ export function Rutinas({ est, cambiar, empezar, enCurso, toast }) {
   const nuevaCarpeta = () => setPregunta({ titulo: "Nueva carpeta", aceptar: "Crear", onAceptar: (n) => { if (n) cambiar(e => M.poner(e, "carpetas", { id: M.uid("c"), nombre: n, orden: carpetas.length }), "Carpeta creada"); setPregunta(null); } });
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      <TarjetaObjetivo est={est} cambiar={cambiar} toast={toast} />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <Boton tipo="naranja" icono="mas" onClick={() => setEditar({ id: M.uid("r"), nombre: "", carpeta: (carpetas[carpetas.length - 1] || {}).id || "", ejercicios: [], nota: "", nueva: true })}>Nueva rutina</Boton>
         <Boton icono="carpeta" onClick={nuevaCarpeta}>Nueva carpeta</Boton>
@@ -134,6 +138,7 @@ export function Rutinas({ est, cambiar, empezar, enCurso, toast }) {
 function EditarRutina({ est, rutina, onCerrar, onGuardar, onBorrar, onDuplicar }) {
   const [r, setR] = useState(() => JSON.parse(JSON.stringify(rutina)));
   const [elegir, setElegir] = useState(false);
+  const [alt, setAlt] = useState(null);   // (16-12) índice del ejercicio cuyas alternativas se miran
   const carpetas = M.vivas(est.carpetas);
   const ponEj = (i, c) => setR(x => ({ ...x, ejercicios: x.ejercicios.map((y, j) => j === i ? { ...y, ...c } : y) }));
   const mover = (i, d) => setR(x => { const l = x.ejercicios.slice(), j = i + d; if (j < 0 || j >= l.length) return x; [l[i], l[j]] = [l[j], l[i]]; return { ...x, ejercicios: l }; });
@@ -155,6 +160,7 @@ function EditarRutina({ est, rutina, onCerrar, onGuardar, onBorrar, onDuplicar }
         <div key={x.id} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <b style={{ flex: 1, minWidth: 0, color: NARANJA }}>{i + 1}. {e.nombre}</b>
+            <button onClick={() => setAlt(i)} style={{ color: "var(--text-3)", padding: 3 }} title="Alternativas (si no está la máquina)"><Ic n="copiar" tam={16} /></button>
             <button onClick={() => mover(i, -1)} style={{ color: "var(--text-3)", padding: 3 }} title="Subir"><Ic n="arriba" tam={16} /></button>
             <button onClick={() => mover(i, 1)} style={{ color: "var(--text-3)", padding: 3 }} title="Bajar"><Ic n="abajo" tam={16} /></button>
             <button onClick={() => setR(y => ({ ...y, ejercicios: y.ejercicios.filter((_, j) => j !== i) }))} style={{ color: ROJO, padding: 3 }} title="Quitar"><Ic n="x" tam={16} /></button>
@@ -179,22 +185,35 @@ function EditarRutina({ est, rutina, onCerrar, onGuardar, onBorrar, onDuplicar }
         </div>); })}
       <Boton icono="mas" onClick={() => setElegir(true)} style={{ background: NARANJA_SUAVE, color: NARANJA, border: "1px solid rgba(255,122,26,.35)" }}>Añadir ejercicio</Boton>
       {elegir && <EligeEjercicio est={est} onCerrar={() => setElegir(false)} onElegir={(id) => {
-        const e = M.ejercicio(est, id);
-        setR(x => ({ ...x, ejercicios: [...x.ejercicios, { id: M.uid("re"), ej: id, rango: e.tipo === "peso" || e.tipo === "asistido" ? [8, 12] : e.tipo === "corporal" ? [6, 15] : null, descanso: e.tipo === "cardio" ? 0 : 90, series: e.tipo === "cardio" ? [{ t: "n", kg: null }] : [1, 2, 3].map(() => ({ t: "n", kg: null })), nota: "" }] }));
+        // (16-12) reps, descanso y series según su objetivo (pautas.js)
+        const e = M.ejercicio(est, id), pa = P.pautaDe(est, id);
+        setR(x => ({ ...x, ejercicios: [...x.ejercicios, { id: M.uid("re"), ej: id, rango: pa.rango, descanso: pa.descanso, nota: "",
+          series: e.tipo === "cardio" ? [{ t: "n", kg: null }] : Array.from({ length: pa.series }, () => ({ t: "n", kg: null })) }] }));
         setElegir(false);
+      }} />}
+      {alt != null && r.ejercicios[alt] && <EligeEjercicio est={est} parecidoA={r.ejercicios[alt].ej} onCerrar={() => setAlt(null)} onElegir={(id) => {
+        ponEj(alt, { ej: id }); setAlt(null);
       }} />}
     </Ventana>);
 }
 
 // ================================================================== EJERCICIOS
-export function EligeEjercicio({ est, onElegir, onCerrar }) {
+export function EligeEjercicio({ est, onElegir, onCerrar, parecidoA }) {
   const [q, setQ] = useState(""), [m, setM] = useState("");
   const [crear, setCrear] = useState(false);
   const norm = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const lista = M.todosLosEjercicios(est).filter(e => (!m || e.m === m || (e.s || []).includes(m)) && (!q || norm(e.nombre).includes(norm(q)) || norm(MUSCULOS[e.m]).includes(norm(q))));
   return (
-    <Ventana titulo="Elegir ejercicio" onCerrar={onCerrar} ancho={560}>
-      <Entrada autoFocus={!("ontouchstart" in window)} value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar: jalón, prensa, bíceps…" />
+    <Ventana titulo={parecidoA ? "Alternativas a " + M.ejercicio(est, parecidoA).nombre : "Elegir ejercicio"} onCerrar={onCerrar} ancho={560}>
+      {/* (16-12) él: «no puedo hacerla porque no está la máquina… otra opción lo más parecida a esa» */}
+      {parecidoA && !q && !m && (() => { const al = P.alternativas(est, parecidoA, 6); return al.length ? <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <div style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".04em" }}>Las más parecidas</div>
+        {al.map(a => <button key={a.id} onClick={() => onElegir(a.id)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--border)", textAlign: "left" }}>
+          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 700, fontSize: 14.5 }}>{a.nombre}</div><div style={{ fontSize: 12, color: "var(--text-3)" }}>{a.por} · {EQUIPOS[a.eq] || ""}</div></div>
+          <span style={{ fontSize: 12.5, fontWeight: 800, color: a.parecido >= 85 ? NARANJA : "var(--text-3)" }}>{a.parecido} %</span></button>)}
+        <div style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".04em", marginTop: 10 }}>Todos los ejercicios</div>
+      </div> : null; })()}
+      <Entrada autoFocus={!("ontouchstart" in window) && !parecidoA} value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar: jalón, prensa, bíceps…" />
       <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2, flexShrink: 0 }}>
         {[["", "Todos"], ...Object.entries(MUSCULOS)].map(([k, v]) => <button key={k} onClick={() => setM(k)} style={{ flex: "none", borderRadius: 99, padding: "6px 11px", fontSize: 12.5, fontWeight: 700, border: "1px solid " + (m === k ? NARANJA : "var(--border)"), background: m === k ? NARANJA_SUAVE : "var(--card)", color: m === k ? NARANJA : "var(--text-2)" }}>{v}</button>)}
       </div>
@@ -260,6 +279,8 @@ export function InfoEjercicio({ est, id, onCerrar, cambiarEst }) {
           {cambiarEst && <Boton peque onClick={() => setNotas(true)}>{nt.asiento || nt.nota ? "Cambiar" : "Añadir"}</Boton>}
         </div>) : null; })()}
       {notas && <NotasEjercicio est={est} id={id} cambiarEst={cambiarEst} onCerrar={() => setNotas(false)} />}
+      {(() => { const al = P.alternativas(est, id, 4); return al.length ? <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>
+        <b style={{ color: "var(--text)" }}>Si no está la máquina: </b>{al.map(a => a.nombre + " (" + a.parecido + " %)").join(" · ")}</div> : null; })()}
       {ss.length > 0 ? <>
         {conPeso && <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
           <Cifra peque etiqueta="1RM estimado" valor={M.kgTxt(Math.round(rec.e1rm * 10) / 10) + " kg"} />
@@ -544,7 +565,9 @@ export function Ajustes({ est, cambiar, sync, toast }) {
         {/* (2-12) él: «se preguntará el sexo… las mujeres también se tienen que sentir representadas en el maniquí» */}
         <Campo etiqueta="Sexo" ayuda="El maniquí de cada ejercicio sale con tu cuerpo."><Seg valor={p.sexo === "mujer" ? "mujer" : "hombre"} onCambio={v => cambiar(x => M.ponerObjeto(x, "perfil", { sexo: v }))}
           opciones={[{ id: "hombre", nombre: "Hombre" }, { id: "mujer", nombre: "Mujer" }]} /></Campo>
-        <Campo etiqueta="Objetivo"><Entrada value={p.objetivo || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { objetivo: e.target.value }))} /></Campo>
+        <Campo etiqueta="Objetivo" ayuda="Marca las repeticiones y los descansos de tus rutinas (Rutinas › Ajustar reps y descansos)."><Selector value={P.objetivoDe(est).id} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { objetivoId: e.target.value, objetivo: OBJETIVOS[e.target.value].nombre }))}>
+          {Object.entries(OBJETIVOS).map(([k, o]) => <option key={k} value={k}>{o.nombre}</option>)}</Selector></Campo>
+        <Seg valor={p.perderGrasa ? "si" : "no"} onCambio={v => cambiar(x => M.ponerObjeto(x, "perfil", { perderGrasa: v === "si" }))} opciones={[{ id: "no", nombre: "Sin perder grasa" }, { id: "si", nombre: "Y perder grasa" }]} />
       </Tarjeta>
       <Tarjeta titulo="Entrenos">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>

@@ -428,6 +428,24 @@ Se hacen en Blender 4.5, en `E:\A RdeRandom\RandomStudio\RandomFit\Animaciones` 
   - meterlos en la app: el maniquí según el sexo del usuario, las vistas que se pasan y el selector de agarre;
   - la elevación con tobillera (no hay modelo de tobillera).
 
+## Objetivo, alternativas y asesoría (16-12, 4.139.0)
+Él, desde el gimnasio: «apertura de hombros en máquina no puedo hacerla porque no está la máquina… un botón… otra opción lo más parecida»; «un sistema para asesorar la rutina… un botón para solicitar una asesoría… te lo manda a ti directamente»; «dependiendo de tu objetivo, tiene que ser un tiempo de descanso u otro»; «habrá gente que tenga su rutina hecha y se la hace manualmente».
+- **`src/fit/pautas.js`** (sin React, se prueba con node):
+  - `objetivoDe(est)`: `perfil.objetivoId` (o el nombre viejo), `perderGrasa` y `fisico`.
+  - `pautaDe(est, ej)`: series, reps y descanso de ese ejercicio con su objetivo. Básico (`esBasico`, los de los huecos básicos del generador) o resto.
+  - `ajustarRutina`, `consejoObjetivo` y `alternativas(est, ej)`: coseno entre las cabezas que trabaja (`z`), más si es el mismo músculo y mucho más si es el mismo movimiento (`FAMILIAS`).
+- **Objetivo nuevo** `fuerza_musculo` («Ganar músculo y fuerza»): básicos 4 × 5-8 con 3 min, el resto 3 × 8-12 con 1:45. «Y también perder grasa» con cualquier objetivo suma 15 min de cardio suave al final.
+- **Rutinas** lleva arriba `TarjetaObjetivo` (`src/fit/objetivo.jsx`): el objetivo (Cambiar), la pauta, «Ajustar reps y descansos» (enseña antes y después por rutina; series y pesos no se tocan) y «Pedir asesoría».
+- Todo ejercicio que se añade (editor de rutina o en el entreno) sale con la pauta de su objetivo.
+- **Alternativas:** en el entreno (menú ⋯ › Alternativas, antes «Sustituir») y en el editor de rutina (icono de copiar), «Las más parecidas» con su %; en la ficha, «Si no está la máquina». Ejercicios nuevos para eso: cruces en polea de arriba abajo, aperturas con mancuernas, pájaros en polea y pájaros con mancuernas (aún sin vídeo).
+- **Tutorial:** «Y también perder grasa» en el objetivo y el paso «¿Quién monta tu rutina?» (Házmela tú / Ya tengo mi rutina, la meto yo). Con la propia no hay rutinas, se saltan lugar y lesiones y el final explica la pauta.
+- **Asesoría:**
+  - La app manda a `/api/fit` `asesoria_pedir` el objetivo, lo que cuenta, la rutina (o todas) y una foto de sus datos (`datosParaClaude` + rutinas en JSON). Tabla `fit_asesorias` (migración `randomfit_asesorias`). Una a la vez; `asesoria_mias` y `asesoria_cancelar`.
+  - La contesta la **tarea programada de Claude «asesorias-randomfit»** (cada hora de 9 a 23 h, en el PC con la app de Claude abierta), con el conector de Supabase: deja `respuesta = { texto, rutinas }` y `estado = hecha`.
+  - En la app sale «Tu asesoría está lista» en Rutinas. Cada rutina propuesta se aplica con un toque: la de antes queda como copia «(antes de la asesoría)».
+- Su objetivo (Manu) se puso en su copia el 16-12: `fuerza_musculo` y perder grasa (el texto de antes, en `perfil.objetivoAntes`).
+- **Falta:** los físicos del perfil (2 filas × 5 de delgado a gordo, con y sin gimnasio, en 3D). El 16-12 se le mandaron 4 estilos (`RandomFit/Animaciones/scripts/fisicos.py`, `renders/fisicos`) para que elija.
+
 ## Aviso de fin de descanso (15-12, 4.118.0)
 Él pidió la cuenta atrás en la isla dinámica o un aviso con +15 / −15 / Omitir. **Una web no puede hacer eso en el iPhone:** la isla dinámica (Live Activities) es solo para apps nativas, y los avisos de una web ni cuentan hacia atrás ni llevan botones en iOS. Se hizo lo que sí se puede:
 - Al marcar una serie, la app manda la hora del fin a `/api/fit` «descanso» (`src/fit/aviso_descanso.js`). +15 / −15 la mueven, Saltar, Terminar y Cancelar la anulan. El temporizador del cronómetro también avisa («Tiempo»).

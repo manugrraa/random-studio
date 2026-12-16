@@ -127,7 +127,7 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
               {menu === i && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "8px 4px 0" }}>
                 <Boton peque icono="arriba" onClick={() => { mover(i, -1); setMenu(null); }}>Subir</Boton>
                 <Boton peque icono="abajo" onClick={() => { mover(i, 1); setMenu(null); }}>Bajar</Boton>
-                <Boton peque icono="copiar" onClick={() => { setElegir(x.id); setMenu(null); }}>Sustituir</Boton>
+                <Boton peque icono="copiar" onClick={() => { setElegir(x.id); setMenu(null); }}>Alternativas</Boton>
                 <Boton peque icono="reloj" onClick={() => { setDescansoDe(i); setMenu(null); }}>Descanso</Boton>
                 <Boton peque icono="nota" onClick={() => { setNotas(x.ej); setMenu(null); }}>Notas</Boton>
                 <Boton peque tipo="rojo" icono="basura" onClick={() => { quitarEj(i); setMenu(null); }}>Quitar</Boton>
@@ -180,7 +180,7 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
           <Boton peque tipo="naranja" onClick={() => { setDescanso(null); avisarDescanso(null); }}>Saltar</Boton>
         </div>); })()}
 
-      {elegir && <EligeEjercicio est={est} onCerrar={() => setElegir(null)} onElegir={(id) => {
+      {elegir && <EligeEjercicio est={est} parecidoA={elegir !== "nuevo" ? ((en.ejercicios || []).find(y => y.id === elegir) || {}).ej : null} onCerrar={() => setElegir(null)} onElegir={(id) => {
         const nuevo = M.ejercicioParaEntreno(est, id);
         if (elegir === "nuevo") cambiar(p => ({ ...p, ejercicios: [...p.ejercicios, nuevo] }));
         else cambiar(p => ({ ...p, ejercicios: p.ejercicios.map(x => x.id === elegir ? { ...nuevo, re: x.re, rango: x.rango || nuevo.rango, descanso: x.descanso, series: nuevo.series.length >= x.series.length ? nuevo.series : x.series.map(s => ({ ...s, kg: null, reps: null, kgGuia: null, repsGuia: null, hecha: false })) } : x) }));
