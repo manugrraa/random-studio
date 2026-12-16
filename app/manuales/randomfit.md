@@ -284,6 +284,7 @@ Las dictó en el gimnasio:
 - **Pruebas** (375 px, `/api/fit` falso): responder con mención, responder a una respuesta (cuelga del de arriba), like al comentario; sin errores.
 
 ## Ventanas responsive en cualquier móvil (2-12, 4.35.2)
+- **(16-12, 4.135.4)** En «Elegir ejercicio» no se veían los botones de grupos: dentro de la `Ventana` (columna con scroll) una fila con `overflowX` se encoge hasta 2 px. Toda fila o `Seg` desplazable dentro de una ventana lleva `flexShrink: 0`.
 Él (captura del iPhone): la hoja de comentarios quedaba DEBAJO de la barra de abajo y la caja de escribir tapada. Y: «responsive para todo tipo de dispositivos… no todos los usuarios serán de iPhone».
 - **La causa:** en el iPhone, `.rf-cuerpo` (con `-webkit-overflow-scrolling`) crea su propia capa, y una `Ventana` dibujada dentro no podía pasar por encima de `.rf-abajo`.
 - **`ui.Ventana`**
@@ -404,6 +405,9 @@ Se hacen en Blender 4.5, en `E:\A RdeRandom\RandomStudio\RandomFit\Animaciones` 
   - Los cojines se hunden lo medido en cada uno (`ajustar_equipo`).
   - Un cambio de la máquina en una pose se marca en el objeto de Blender (`o["rf_mujer"]`), no en `c.obj`: `_hundidos` deja `c.obj` y el contexto como estaban, porque las poses de prueba ensuciaban las cachés y daban tirones y empalmes de 87 cm.
   - Ojo con los nombres repetidos en un módulo: el ajuste del remo sentado no se aplicaba porque otro `REMO_M` lo pisaba.
+  - Tirones de los últimos (16-12): casi siempre son un tope o una raíz que deja de existir, no el ritmo. La dominada supina pedía el codo a 40° arriba y su brazo no llega (el cuerpo saltaba 5 cm el último fotograma): a 45°. El remo iso neutro frenaba la palanca en seco a 70°: a 76°. El jalón supino giraba el codo de golpe a mitad: otro polo de arriba. Para encontrarlos: `RF_TRAY=<npz>` en `auditar.py` y comparar la velocidad de `pide_*` (lo que se pide) con la del hueso: si ya salta lo pedido, el fallo está en la trayectoria; si no, en la IK.
+  - `LIMITES_EJ` admite excepciones de un solo cuerpo con la clave `(ejercicio, agarre, sexo)`. La primera: el T-bar neutro de la mujer (abajo el brazo cuelga piel contra piel junto al costado; revisado en imagen).
+  - La pasada entera, auditoría y vídeo en baja de las 96: `Animaciones/videos_baja_mujer.sh` (salta lo que ya tiene vídeo en `renders/prueba_baja`).
 - **Cómo se revisa ahora:**
   - `scripts/fichas_tecnica.py`: cada técnica en números con su margen (`LIMITES_EJ`: excepciones por ejercicio, solo tras mirarlo en imagen).
   - `scripts/auditar.py`: mide la repetición entera sin render (unos 30 s), con verde o rojo por punto, choques, palma en el mango, fluidez y empalme.

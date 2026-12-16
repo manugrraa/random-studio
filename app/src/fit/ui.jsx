@@ -156,7 +156,8 @@ export const Selector = ({ children, ...p }) => <select {...p} style={{ ...estil
 
 /** envolver: en vez de desplazarse de lado, las opciones bajan de línea (para 4 o más opciones largas en el móvil). */
 export function Seg({ opciones, valor, onCambio, envolver }) {
-  return <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: 3, ...(envolver ? { flexWrap: "wrap" } : { overflowX: "auto" }) }}>
+  // (4.134.2) flexShrink 0: con overflowX, dentro de una columna con scroll (la Ventana) se encogía hasta no verse
+  return <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: 3, flexShrink: 0, ...(envolver ? { flexWrap: "wrap" } : { overflowX: "auto" }) }}>
     {opciones.map(o => { const on = o.id === valor; return <button key={o.id} type="button" onClick={() => onCambio(o.id)}
       style={{ flex: envolver ? "1 1 auto" : 1, borderRadius: 8, padding: opciones.length > 4 ? "7px 4px" : "7px 10px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", background: on ? NARANJA_SUAVE : "transparent", color: on ? NARANJA : "var(--text-2)" }}>{o.nombre}</button>; })}
   </div>;

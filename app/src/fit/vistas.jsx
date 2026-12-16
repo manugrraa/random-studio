@@ -195,7 +195,7 @@ export function EligeEjercicio({ est, onElegir, onCerrar }) {
   return (
     <Ventana titulo="Elegir ejercicio" onCerrar={onCerrar} ancho={560}>
       <Entrada autoFocus={!("ontouchstart" in window)} value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar: jalón, prensa, bíceps…" />
-      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2, flexShrink: 0 }}>
         {[["", "Todos"], ...Object.entries(MUSCULOS)].map(([k, v]) => <button key={k} onClick={() => setM(k)} style={{ flex: "none", borderRadius: 99, padding: "6px 11px", fontSize: 12.5, fontWeight: 700, border: "1px solid " + (m === k ? NARANJA : "var(--border)"), background: m === k ? NARANJA_SUAVE : "var(--card)", color: m === k ? NARANJA : "var(--text-2)" }}>{v}</button>)}
       </div>
       <div style={{ display: "flex", flexDirection: "column" }}>
@@ -286,7 +286,7 @@ export function Ejercicios({ est, cambiar }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar ejercicio" />
-      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2, flexShrink: 0 }}>
         {[["", "Todos"], ...Object.entries(MUSCULOS)].map(([k, v]) => <button key={k} onClick={() => setM(k)} style={{ flex: "none", borderRadius: 99, padding: "6px 11px", fontSize: 12.5, fontWeight: 700, border: "1px solid " + (m === k ? NARANJA : "var(--border)"), background: m === k ? NARANJA_SUAVE : "var(--card)", color: m === k ? NARANJA : "var(--text-2)" }}>{v}</button>)}
       </div>
       <Tarjeta pad={8}>
