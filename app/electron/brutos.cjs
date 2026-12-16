@@ -204,6 +204,24 @@ function terminadosLista() {
   };
   ver(base, 0);
   lista.sort((a, b) => b.fecha - a.fecha);
+  // (16-12) la duración de los de los últimos 30 días (para casarlos en el calendario con lo programado en YouTube);
+  // ffprobe una vez por archivo (se guarda por ruta+tamaño+fecha)
+  const cacheF = path.join(carpetas.dirDatos(), "terminados_duracion.json");
+  const cache = leerJson(cacheF, {}) || {};
+  let cambio = false;
+  for (const t of lista) {
+    if (t.fecha < Date.now() - 30 * 86400000) continue;
+    const k = t.video + "|" + t.tam + "|" + Math.round(t.fecha);
+    if (cache[k] == null) {
+      try {
+        const r = require("child_process").spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", t.video], { encoding: "utf8", windowsHide: true, timeout: 20000 });
+        const d = parseFloat(String(r.stdout || "").trim());
+        if (d > 0) { cache[k] = Math.round(d * 10) / 10; cambio = true; }
+      } catch (e) {}
+    }
+    if (cache[k] != null) t.dur = cache[k];
+  }
+  if (cambio) try { escribirJson(cacheF, cache); } catch (e) {}
   return { base, lista };
 }
 ipcMain.handle("terminados-lista", async () => { try { return { ok: true, ...terminadosLista() }; } catch (x) { return { error: x.message }; } });

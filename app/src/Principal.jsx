@@ -24,6 +24,7 @@ import { RandomChatView, useSesionChat } from "./randomchat";
 import { ConfigView, GlobalSearch } from "./ajustes";
 import { BarraLateral, PerfilMovil, ListaAgrupada, CabeceraPerfilMovil } from "./navegacion";
 import { abrirEnEditor } from "./random_editor";
+import { recogerTerminados } from "./terminados_calendario";   // (16-12) los montados, solos al calendario
 // (6-12, 4.48.0) en el móvil, el RandomEditor del móvil (revisar, cortar y exportar en el PC de casa)
 const EditorMovil = React.lazy(() => import("./editor_movil/EditorMovil").then(m => ({ default: m.EditorMovil })));
 import { APP_VERSION, DEFAULT_FORMATS, Icons, SEED, STATUSES, clone, dnd, makeVideo, setIdBase, uid, useToast } from "./base";
@@ -979,6 +980,33 @@ export function App() {
       return next.length > 500 ? next.slice(next.length-500) : next;
     });
   };
+
+  // (16-12, 4.141.0) los vídeos montados (Editados\<perfil>) entran solos en «Sin asignar», y si ya están
+  // en YouTube (programados desde YouTube Studio) con su día y su estado — ver terminados_calendario.js
+  useEffect(()=>{
+    if(!window.studioFS || !window.studioFS.terminadosLista) return;
+    let parado = false;
+    const pasada = async (forzarYt) => {
+      if(parado || document.visibilityState!=="visible") return;
+      const perfil = perfilDeAhora();
+      const perfilNombre = ((PERFILES_TODOS||[]).find(p=>p.id===perfil)||{}).nombre || "";
+      const r = await recogerTerminados({ leer: ()=>stateRef.current, setVideos, formats: stateRef.current.formats, perfil, perfilNombre, forzarYt });
+      if(parado || !r) return;
+      (r.altas||[]).slice(0,3).forEach(v=>{
+        toast(v.youtubeId
+          ? "📅 «"+v.title+"» ya estaba en YouTube"+(v.date?" ("+new Date(v.date+"T"+(v.time||"00:00")).toLocaleString("es-ES",{weekday:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})+")":"")+": puesto en su día del calendario"
+          : "🎬 «"+v.title+"» está en «Sin asignar» del calendario");
+      });
+      if(!(r.altas||[]).length && r.casados) toast("📅 "+r.casados+" vídeo(s) montado(s) casado(s) con su programación de YouTube");
+    };
+    const t0 = setTimeout(()=>pasada(true), 6000);
+    const iv = setInterval(()=>pasada(false), 2*60*1000);
+    const alVolver = ()=>{ if(document.visibilityState==="visible") pasada(false); };
+    window.addEventListener("focus", alVolver);
+    document.addEventListener("visibilitychange", alVolver);
+    return ()=>{ parado=true; clearTimeout(t0); clearInterval(iv); window.removeEventListener("focus", alVolver); document.removeEventListener("visibilitychange", alVolver); };
+  // eslint-disable-next-line
+  },[]);
 
   // Aviso de publicación: comprueba periódicamente si algún vídeo PROGRAMADO ya se publicó
   // y lanza una notificación. Solo con la app visible y la sesión de Google activa.

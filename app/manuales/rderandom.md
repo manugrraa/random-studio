@@ -111,5 +111,20 @@ está cargando una barbaridad… los proxies tardan mucho… y al final los voy 
 - Probado en vite con un studioFS de mentira: 3 clips en la carpeta, línea de tiempo vacía, guardado con la carpeta, y ＋
   mete el clip.
 
+## Los vídeos montados entran solos en el calendario (16-12, 4.141.0, TODOS los perfiles)
+Él: «cuando termine de montar un vídeo… en el calendario, en Sin asignar, se tiene que poner el vídeo editado… y detectar si
+está programado para YouTube ya» (el «Cumpleaños», programado desde YouTube Studio).
+- `src/terminados_calendario.js` (`recogerTerminados`), llamado desde `Principal.jsx` a los 6 s, cada 2 min y al volver a la
+  ventana. Lee la carpeta de salida del perfil (`terminados-lista`, la de «Terminados»: Editados\<perfil>).
+- Cada vídeo nuevo → tarjeta «Editados» sin fecha (Sin asignar) con `archivoLocal`, `miniaturaLocal`, `terminado`
+  («título|segundos», para no duplicar entre equipos) y `durationSec`. El cuadro Programar ya trae ese archivo elegido.
+- YouTube: se casa por DURACIÓN (±1,5 s, subida entre 7 días antes y 14 después del archivo), no por título (el de YouTube
+  suele ser otro). Si casa: estado y día/hora de YouTube (programado → en su día). Si el calendario ya tenía esa subida
+  importada, el archivo se pega a esa tarjeta y la suelta se quita. Las montadas sin YouTube se vuelven a mirar cada hora.
+- Sin `search` de YouTube (100 unidades): playlist de subidas (25) + detalles = 3 unidades por pasada.
+- Primera vez en cada perfil: solo los de los últimos 3 días (`rds_terminados_cal_<perfil>`); los vistos no vuelven aunque se
+  borre la tarjeta. `terminados-lista` trae ahora `dur` (ffprobe una vez, caché en `terminados_duracion.json`).
+- Programar: Instagram y TikTok pueden tener su propia hora («Misma hora / Otra hora»), 4.140.0.
+
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.

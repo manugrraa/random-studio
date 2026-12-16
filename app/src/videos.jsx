@@ -624,7 +624,10 @@ export function YouTubeUploadModal({ video, allVideos, tagTemplates, setTagTempl
     const p = await window.studioFS.pickVideo();
     if(p){ const nombre = p.split(/[\\/]/).pop(); setSelectedLocal({ path:p, name:nombre, size:0 }); }
   };
-  useEffect(()=>{ if(esEscritorio && carpetaLocal) buscarLocal(carpetaLocal, video.title); // eslint-disable-next-line
+  useEffect(()=>{
+    // (16-12) el vídeo montado que entró solo en el calendario ya trae su archivo (Editados\<perfil>)
+    if(esEscritorio && video.archivoLocal){ setSelectedLocal({ path: video.archivoLocal, name: String(video.archivoLocal).split(/[\\/]/).pop(), size: 0 }); return; }
+    if(esEscritorio && carpetaLocal) buscarLocal(carpetaLocal, video.title); // eslint-disable-next-line
   },[]);
 
   // Playlists y "copiar de otro vídeo"
