@@ -15,6 +15,7 @@ import { Cuestionario } from "./cuestionario";
 import { aplicarCuestionario } from "./generador";
 import { api, salirSocial, tarjetaDe } from "./social";
 import { olvidarAqui } from "./nube";
+import { precargarDemos } from "./demo";
 const { useState, useEffect, useRef, useCallback } = React;
 
 const ESTILOS = `
@@ -145,6 +146,11 @@ export function FitApp({ cuenta = "dueno" }) {
     } catch (e) { setYoError(e.message); if (e.sesion && cuenta === "social") { salirSocial(); location.reload(); } return null; }
   }, [cuenta]);
   useEffect(() => { if (fase === "abierto") mirarYo(); }, [fase, mirarYo]);
+  // (4.134.1) los vídeos de demostración de la rutina de hoy se bajan solos al abrir (al tocar un ejercicio ya están)
+  let rutinaHoy = null; try { rutinaHoy = est && fase === "abierto" ? M.rutinaDeHoy(est) : null; } catch (e) {}
+  const sexoDemo = ((est && est.perfil) || {}).sexo === "mujer" ? "mujer" : "hombre";
+  const idsHoy = rutinaHoy ? (rutinaHoy.ejercicios || []).map(x => x.ej).join(",") : "";
+  useEffect(() => { if (idsHoy) precargarDemos(idsHoy.split(","), sexoDemo); }, [idsHoy, sexoDemo]);
   // (2-12) el número rojo de «Admin»: cuántos esperan. Una consulta al abrir y al volver a la app o al panel (sin sondeos)
   const [pendientes, setPendientes] = useState(0);
   const mirarPendientes = useCallback(() => { api("admin_resumen").then(j => setPendientes(j.resumen.pendientes || 0)).catch(() => {}); }, []);
