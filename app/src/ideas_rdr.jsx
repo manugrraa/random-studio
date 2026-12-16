@@ -45,7 +45,7 @@ function Editar({ idea, onCerrar, onGuardar }) {
           {lib && <button onClick={() => setLib(null)} style={boton(false)}>Deshacer los cambios</button>}
           <button disabled={guardando} onClick={() => { if (!lib || window.confirm("Vas a perder lo que has cambiado en el guion. ¿Rehacerlo con IA?")) guardar({ rehacer_guion: true }); }} style={boton(false)}>{libretoListo(idea.libreto) ? "Rehacer con IA" : "Escribirlo con IA"}</button>
         </div></div>}
-      {campo("guion", idea.id ? "Puntos o guion en texto (de aquí sale el de personajes)" : "Guion o puntos (al guardarla se escribe sola la versión por personajes)", 4)}
+      {campo("guion", idea.id ? "Puntos o guion en texto (de aquí sale el de personajes)" : "Guion o puntos (al guardarla se escribe sola la versión por personajes)", Math.min(18, Math.max(4, String(x.guion || "").split("\n").length + 2 + Math.floor(String(x.guion || "").length / 90))))}
       {campo("notas", "Notas", 2)}
       {error && <span style={{ color: "#F87171", fontSize: 13 }}>{error}</span>}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
@@ -58,7 +58,7 @@ function Editar({ idea, onCerrar, onGuardar }) {
 
 export default function IdeasRdr({ toast, alCalendario }) {
   const [ideas, setIdeas] = useState(null), [error, setError] = useState(""), [cargando, setCargando] = useState(false);
-  const [filtro, setFiltro] = useState("propuesta"), [editando, setEditando] = useState(null), [fechando, setFechando] = useState(null), [abiertas, setAbiertas] = useState([]);
+  const [filtro, setFiltro] = useState("propuesta"), [editando, setEditando] = useState(null), [fechando, setFechando] = useState(null), [abiertas, setAbiertas] = useState([]), [textos, setTextos] = useState([]);
   const cargar = useCallback(async () => {
     setCargando(true); setError("");
     try { const d = await N.leerIdeasMdm(NEGOCIO); setIdeas(d.ideas || []); }
@@ -118,8 +118,11 @@ export default function IdeasRdr({ toast, alCalendario }) {
           </div>
         </div>
       </div>
-      {libretoListo(i.libreto) ? <Libreto libreto={i.libreto} max={abiertas.includes(i.id) ? 0 : 4} tam={13} />
-        : i.guion && <div style={{ fontSize: 13, color: "var(--text-2)", whiteSpace: "pre-wrap", borderLeft: "2px solid var(--border)", paddingLeft: 10 }}>{i.guion.slice(0, 400)}{i.guion.length > 400 ? "…" : ""}</div>}
+      {libretoListo(i.libreto) && <Libreto libreto={i.libreto} max={abiertas.includes(i.id) ? 0 : 4} tam={13} />}
+      {i.guion && (!libretoListo(i.libreto) || textos.includes(i.id)) && <div style={{ fontSize: 13, color: "var(--text-2)", whiteSpace: "pre-wrap", lineHeight: 1.5, borderLeft: "2px solid var(--border)", paddingLeft: 10 }}>
+        {textos.includes(i.id) || i.guion.length <= 260 ? i.guion : i.guion.slice(0, 260).replace(/\s+\S*$/, "") + "…"}</div>}
+      {i.guion && (libretoListo(i.libreto) || i.guion.length > 260) && <div><button onClick={() => setTextos(a => a.includes(i.id) ? a.filter(y => y !== i.id) : [...a, i.id])} style={{ ...boton(false), padding: "4px 10px", fontSize: 12 }}>
+        {textos.includes(i.id) ? (libretoListo(i.libreto) ? "Ocultar los puntos" : "Ver menos") : (libretoListo(i.libreto) ? "Ver los puntos en texto" : "Ver guion")}</button></div>}
       <GuionEscribiendose libreto={i.libreto} />
       {libretoListo(i.libreto) && i.libreto.partes.length > 4 && <div><button onClick={() => setAbiertas(a => a.includes(i.id) ? a.filter(y => y !== i.id) : [...a, i.id])} style={{ ...boton(false), padding: "4px 10px", fontSize: 12 }}>{abiertas.includes(i.id) ? "Ver menos" : "Ver el guion entero"}</button></div>}
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
