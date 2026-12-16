@@ -13,6 +13,8 @@ import { InspectorTexto } from "./Textos";
 import { PanelTransformar, PanelVelocidad } from "./Transformar";
 import { PanelColor } from "./PanelColor";
 import { PanelFx } from "./Fx";
+import { IgualarVolumen } from "./Volumen";
+import { Num } from "./Mascara";
 import { PanelMascara, ChipsMascaras } from "./Mascara";
 import { PanelAtributos, copiarDe, pegarEn, claseDe } from "./Atributos";
 import { VERSION_EDITOR, HISTORIAL as HISTORIAL_EDITOR } from "./version";
@@ -304,11 +306,8 @@ export function RandomEditor({ toast }) {
       });
       return;
     }
-    // el primer vídeo de la principal fija los fotogramas por segundo del proyecto (los de verdad)
-    let fpsNuevo = null;
-    if(tipo === "video" && !(pRef.current.pistas.find(x=>x.id==="v1")||{clips:[]}).clips.length){
-      try { const ev = await consultar(["redinfo", m.ruta]); const a = ((ev.find(e=>e.evento==="hecho")||{}).archivos||[])[0]; if(a && a.fps) fpsNuevo = a.fps; } catch(e){}
-    }
+    // (16-12) los fps ya no los fija el primer vídeo (los del iPhone dejaban el proyecto a 46 o 120): se eligen arriba, 60 de serie
+    const fpsNuevo = null;
     if(tipo === "video"){
       cambiar(prev=>({...prev, ...(fpsNuevo ? {fps: fpsNuevo} : {}), pistas: prev.pistas.map(pi=>pi.id!=="v1" ? pi : {...pi, clips:[...pi.clips, prev.magnetica ? {...c, en: en==null ? Math.max(0,...pi.clips.map(fin)) : en - 0.0005} : M.sinPisar(pi, {...c, en: en==null ? Math.max(0,...pi.clips.map(fin)) : Math.max(0, en)})]})}));
     } else {
@@ -630,6 +629,9 @@ export function RandomEditor({ toast }) {
     const n = ya ? kf.filter(x=>x !== ya) : [...kf, [t, M.volEn(c, t), "lineal"]].sort((a,b)=>a[0]-b[0]);
     cambiarClip({...c, kf:{...(c.kf || {}), vol:n}, ...(n.length ? {} : { vol: M.volEn(c, t) })});
   };
+  // (16-12) con varios elegidos, −/+ del volumen sube o baja CADA UNO 1 dB (no los pone a todos igual)
+  const volRelativo = d => { const s = est.current.sel; cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.bloqueada ? pi : {...pi, clips: pi.clips.map(c=>!s.has(c.id) || !c.ruta || c.imagen ? c
+    : {...c, vol: +Math.min(4, (c.vol ?? 1) * Math.pow(10, d / 20)).toFixed(4)})})})); };
   const ponerEnElegidos = (campo, v, enGesto) => { const s = est.current.sel;
     const f = q => ({...q, pistas: q.pistas.map(pi=>pi.bloqueada ? pi : ({...pi, clips: pi.clips.map(c=>s.has(c.id) ? {...c, [campo]:v} : c)}))});
     if(enGesto && gesto.current) alGesto("durante", f(pRef.current)); else cambiar(f); };
@@ -885,6 +887,13 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
         {!p.clip && <button onClick={()=>guardar()} className="rd-btn" title="Ctrl+S">Guardar</button>}
         <span className="rd-sep"/>
         {Object.entries(M.LIENZOS).map(([k,[w,h,et]])=><button key={k} onClick={()=>formato(k)} className={"rd-btn"+(p.formato===k?" on":"")}>{et}</button>)}
+        {/* 16-12: la resolución y los fps de ESTA línea de tiempo (1080p a 60 de serie) */}
+        <select value={p.resolucion || Math.min(p.ancho || 1080, p.alto || 1920)} onChange={e=>{ const v = Number(e.target.value); cambiar(q=>({...q, resolucion: v})); toast(`Se exportará a ${v}p (${p.formato === "horizontal" ? Math.round(v * 16 / 9) + "×" + v : v + "×" + Math.round(v * 16 / 9)})`); }}
+          className="rd-btn" title="Resolución del vídeo exportado (se edita siempre en 1080; las posiciones no cambian)">
+          {M.RESOLUCIONES.map(([v, n])=><option key={v} value={v}>{n}</option>)}</select>
+        <select value={fps} onChange={e=>{ const v = Number(e.target.value); cambiar(q=>({...q, fps: v})); toast(`Esta línea de tiempo va a ${v} fps (los cortes se ajustan a sus fotogramas)`); }}
+          className="rd-btn" title="Fotogramas por segundo de esta línea de tiempo y del vídeo exportado">
+          {[...new Set([...M.FPS_OPCIONES, fps])].sort((a, b)=>a - b).map(v=><option key={v} value={v}>{v} fps{M.FPS_OPCIONES.includes(v) ? "" : " (raro)"}</option>)}</select>
         <span style={{flex:1}}/>
         <button onClick={()=>setAjustesAb(x=>!x)} className={"rd-ico"+(ajustesAb?" on":"")} title="Rendimiento, proxies y contador de FPS">{I.ajustes}</button>
         <button onClick={()=>{ let n = 0; cambiar(q=>{ const [r, k] = M.zoomCortes(q); n = k; return r; });
@@ -1044,10 +1053,10 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             <div>Dura · {tc(largo(uno), fps)}</div></>}
           </div>}
           {elegidos.length>0 && !elegidos.every(c=>c.tipo==="texto" || c.tipo==="sub" || c.imagen || c.efecto) && <>
-            {[["Volumen","vol",0,2,0.01,v=>(v <= 0.001 ? "−∞" : (20*Math.log10(v) >= 0 ? "+" : "") + (20*Math.log10(v)).toFixed(1)) + " dB · " + Math.round(v*100)+"%"],["Fundido de entrada","fade_in",0,3,0.05,v=>v.toFixed(2)+" s"],["Fundido de salida","fade_out",0,3,0.05,v=>v.toFixed(2)+" s"]].map(([n,campo,a,b,st,fmt])=>{
+            {[["Volumen","vol",0,4,0.01,v=>(v <= 0.001 ? "−∞" : (20*Math.log10(v) >= 0 ? "+" : "") + (20*Math.log10(v)).toFixed(1)) + " dB · " + Math.round(v*100)+"%"],["Fundido de entrada","fade_in",0,3,0.05,v=>v.toFixed(2)+" s"],["Fundido de salida","fade_out",0,3,0.05,v=>v.toFixed(2)+" s"]].map(([n,campo,a,b,st,fmt])=>{
               const conKf = campo==="vol" && uno && ((uno.kf || {}).vol || []).length > 0;
               const v = campo==="vol" && uno ? M.volEn(uno, tRelDe(uno)) : (elegidos[0][campo] ?? (campo==="vol" ? 1 : 0));
-              const tope = x => Math.max(a, Math.min(x, campo==="vol" ? 2 : (uno ? largo(uno)/2 : 3)));
+              const tope = x => Math.max(a, Math.min(x, campo==="vol" ? 4 : (uno ? largo(uno)/2 : 3)));     // (16-12: hasta +12 dB)
               const poner = (x, gesto) => campo==="vol" && uno ? ponerVol(uno, tope(x), gesto) : ponerEnElegidos(campo, tope(x), gesto);
               // (5/11, él: "que en las propiedades haya botones para subir o bajar las características, a parte de la barra"):
               // el volumen de 1 dB en 1 dB, los fundidos de 0,1 s en 0,1 s
@@ -1059,14 +1068,23 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
                     {campo==="vol" && uno && <button onClick={()=>alternarKfVol(uno)} title={enKf ? "Quitar el punto del cabezal" : "Poner un punto de volumen en el cabezal (para que suba o baje en un trozo)"}
                       style={{...bt, height:20, lineHeight:"18px", padding:"0 6px", color: enKf ? "#D4AF37" : conKf ? "#b9a35a" : "#888", fontSize:12}}>◆</button>}</span></span>
                 <span style={{display:"flex",gap:6,alignItems:"center"}}>
-                  <button style={bt} onClick={()=>poner(paso(-1))} title={campo==="vol" ? "−1 dB" : "−0,1 s"}>−</button>
+                  <button style={bt} onClick={()=>campo==="vol" && !uno ? volRelativo(-1) : poner(paso(-1))} title={campo==="vol" ? (uno ? "−1 dB" : "−1 dB a cada uno (siguen igual de igualados)") : "−0,1 s"}>−</button>
                   <input type="range" min={a} max={b} step={st} value={v} style={{flex:1,minWidth:0}} onPointerDown={()=>alGesto("inicio")} onPointerUp={()=>alGesto("fin")}
                     onChange={e=>poner(Number(e.target.value), true)}/>
-                  <button style={bt} onClick={()=>poner(paso(+1))} title={campo==="vol" ? "+1 dB" : "+0,1 s"}>+</button>
+                  <button style={bt} onClick={()=>campo==="vol" && !uno ? volRelativo(1) : poner(paso(+1))} title={campo==="vol" ? (uno ? "+1 dB" : "+1 dB a cada uno (siguen igual de igualados)") : "+0,1 s"}>+</button>
+                  {campo==="vol" && uno && <Num v={v <= 0.0001 ? -60 : +(20 * Math.log10(v)).toFixed(1)} dec={1} paso={0.5} min={-60} max={12} ancho={56}
+                    title="Volumen en dB (escríbelo exacto; −60 = mudo, hasta +12)" onCambiar={x=>poner(x <= -59.9 ? 0 : Math.pow(10, x / 20))}/>}
                 </span>
                 {campo==="vol" && conKf && <span style={{fontSize:11,color:"#9a8a4a"}}>◆ {uno.kf.vol.length} punto{uno.kf.vol.length > 1 ? "s" : ""}: la barra cambia el volumen en el cabezal</span>}
               </div>;
             })}
+            {elegidos.length > 1 && <IgualarVolumen elegidos={elegidos} nombreDe={c=>(c.nombre || "clip") + " · " + tc(c.en, fps)} toast={toast}
+              medir={async cs=>{ const h = await deHecho(["redsonoridad", JSON.stringify(cs.map(c=>({ id:c.id, ruta:c.ruta, desde:c.desde, hasta:c.hasta, voz:c.voz || null })))]); return h.sonoridad || {}; }}
+              aplicar={(vols, rel)=>{ let n = 0; cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.bloqueada ? pi : {...pi, clips: pi.clips.map(c=>{
+                if(vols[c.id] == null) return c; n++; const viejo = c.vol ?? 1, nuevo = vols[c.id];
+                // (con puntos de volumen, se escalan todos lo mismo)
+                const kv = (c.kf || {}).vol; const kf = kv && kv.length ? {...c.kf, vol: kv.map(k=>[k[0], +Math.min(4, k[1] * (viejo > 1e-4 ? nuevo / viejo : 1)).toFixed(4), ...k.slice(2)])} : c.kf;
+                return {...c, vol: nuevo, ...(kf ? {kf} : {})}; })})})); if(rel) toast("Volumen de todos cambiado (siguen igualados)"); return n; }}/>}
             {uno && uno.ruta && !uno.imagen && (uno.pista !== "v1") && !(todos.find(x=>x.id===uno.id) || {}).efecto &&
               p.pistas.some(pi=>pi.tipo==="audio" && pi.clips.some(x=>x.id===uno.id)) &&
               <RecorteAudio c={uno} onda={ondas[uno.ruta]} fps={fps} alGesto={alGesto} cambiarClip={cambiarClip}/>}
