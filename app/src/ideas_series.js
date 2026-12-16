@@ -1,4 +1,5 @@
-/* (16-12-2026, 4.143.0) SERIES DE IDEAS Y VÍDEOS DETECTADOS (RDeRandom › Ideas).
+/* (16-12-2026, 4.143.0) SERIES DE IDEAS Y VÍDEOS DETECTADOS (RDeRandom › Ideas; desde la 4.144.0 en TODOS los perfiles,
+ * con las ideas de ideas_fuente.js).
  * Él: «dar la opción de añadir una idea que sea una serie… Desbloqueando las Rankeds… dentro de la serie se puedan crear
  * esas ideas, desbloqueando las ranked 1, 2, 3, 4. Y que luego, cuando se graben los vídeos, que yo les pondré el mismo
  * nombre, automáticamente detectará la idea… que salga un puntito rojo de vídeo detectado: ¿es este vídeo el de esta
@@ -86,11 +87,12 @@ export function candidatos(idea, videos, max = 20) {
 }
 
 /* Las ideas, guardadas en este equipo (lo justo para el puntito rojo de «Ideas» en la barra sin pedirlas al servidor). */
-const K_CACHE = "rds_ideas_rdr_cache";
-export function guardarCache(ideas) {
+// (4.144.0) una por perfil (la de RDeRandom conserva su nombre de antes)
+const K_CACHE = (perfil) => !perfil || perfil === "rderandom" ? "rds_ideas_rdr_cache" : "rds_ideas_cache_" + perfil;
+export function guardarCache(ideas, perfil) {
   try {
-    localStorage.setItem(K_CACHE, JSON.stringify((ideas || []).filter(esperaVideo).map((i) => ({ id: i.id, titulo: i.titulo, estado: i.estado, etiquetas: i.etiquetas || [], creado: i.creado || null }))));
+    localStorage.setItem(K_CACHE(perfil), JSON.stringify((ideas || []).filter(esperaVideo).map((i) => ({ id: i.id, titulo: i.titulo, estado: i.estado, etiquetas: i.etiquetas || [], creado: i.creado || null }))));
     window.dispatchEvent(new Event("rds-ideas-cache"));
   } catch (e) {}
 }
-export function leerCache() { try { return JSON.parse(localStorage.getItem(K_CACHE) || "[]") || []; } catch (e) { return []; } }
+export function leerCache(perfil) { try { return JSON.parse(localStorage.getItem(K_CACHE(perfil)) || "[]") || []; } catch (e) { return []; } }

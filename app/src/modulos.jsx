@@ -39,7 +39,10 @@ function limpiezaUnaVez() {
     localStorage.setItem(K_LIMPIEZA, "1");
   } catch (e) {}
 }
-export const modulosOff = () => {
+// (16-12, 4.144.0) Ideas (con series y «vídeo detectado») está en todos los perfiles, pero solo tiene sentido con Calendario:
+// donde el Calendario está apagado (empresas, locales sin tocar), Ideas también.
+export const modulosOff = () => { const off = modulosOffBase(); if (off.has("calendar")) off.add("ideasrdr"); return off; };
+const modulosOffBase = () => {
   const pe = perfilYEmpresa();
   if (!pe) limpiezaUnaVez();
   // (30-11, 4.22.3, RandomVerso) un perfil LOCAL sin nada guardado sale como un negocio: Brutos, RandomEditor y Convertidor
@@ -73,7 +76,7 @@ export function ponerModulo(id, encendido) {
     if (!encendido && !deEmpresa) off.add(id);
     return void guardarEnNube(pe.p, { ...a, on: [...on], off: [...off] });
   }
-  const off = modulosOff();
+  const off = modulosOffBase();   // (sin el «Ideas apagado» que se deduce del Calendario: eso no se guarda)
   encendido ? off.delete(id) : off.add(id);
   try { localStorage.setItem(K, JSON.stringify([...off])); } catch (e) {}
   avisar();

@@ -153,5 +153,20 @@ se quita y queda solo el vídeo. Si no, la idea sigue y el vídeo va solo al cal
 - El vídeo apunta `ideaId` (ya no se propone para otra idea).
 - Probado en el navegador con un PC y unas ideas de mentira (también a 393×852); sin probar con sus ideas de verdad.
 
+## Ideas, series y «vídeo detectado» en TODOS los perfiles (16-12, 4.144.0)
+Él: «Sí, en todos». Planificación › **Ideas** (el mismo `ideas_rdr.jsx`) sale ahora en cada perfil, y «Ideas y tablero» pasa
+a llamarse **Tablero** en todos. De dónde salen las ideas (`src/ideas_fuente.js`):
+- **RDeRandom y los negocios de MDM** (Carental, Telepizza Jaén; mismo id en `mdm_negocios`): las de MDM Studio, con su guion por IA.
+- **Los demás perfiles**: su copia en la nube `<código del perfil>-ideasplan` = `{ ideas, borradas, guardado }` (el servidor
+  la permite desde hoy: `lib/seguridad.js › codigoDelPerfil`, desplegado). Cada cambio lee la nube, junta por id (gana el
+  `actualizado` más nuevo; lo borrado no vuelve durante 90 días) y la sube; espejo en el equipo `rds_ideasplan_<perfil>`.
+  Sin conexión se guarda en el equipo y se sube en cuanto la nube responda. Los perfiles `local-…`, solo en el equipo.
+  Sin IA (no salen «Escribirlo con IA» ni «Rehacer con IA»; el guion por personajes se puede escribir a mano).
+- El puntito rojo de «Ideas» usa la copia de las ideas de cada perfil (`rds_ideas_cache_<perfil>`; la de RDeRandom sigue
+  siendo `rds_ideas_rdr_cache`), y cada vídeo montado que entra en el calendario de cualquier perfil se compara con sus ideas.
+- Donde el Calendario está apagado (empresas, perfiles locales sin tocar), Ideas también (`modulos.jsx › modulosOff`).
+- Probado en el navegador con un perfil de canal sin nube: serie de 3, vídeo «Desbloqueando las ranked 2» detectado como el
+  capítulo 2, «Sí» → Grabado y guardado en el equipo.
+
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.
