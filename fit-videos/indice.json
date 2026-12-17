@@ -4,7 +4,15 @@
 "lado",
 "frente"
 ],
+"abduccion__erguido_mujer": [
+"lado",
+"frente"
+],
 "abduccion__inclinado_hombre": [
+"lado",
+"frente"
+],
+"abduccion__inclinado_mujer": [
 "lado",
 "frente"
 ],
@@ -12,7 +20,15 @@
 "lado",
 "frente"
 ],
+"aduccion_mujer": [
+"lado",
+"frente"
+],
 "aperturas_maq__neutro_hombre": [
+"lado",
+"frente"
+],
+"aperturas_maq__neutro_mujer": [
 "lado",
 "frente"
 ],
@@ -20,7 +36,15 @@
 "lado",
 "frente"
 ],
+"aperturas_maq__prono_mujer": [
+"lado",
+"frente"
+],
 "bici_hombre": [
+"lado",
+"frente"
+],
+"bici_mujer": [
 "lado",
 "frente"
 ],
@@ -28,7 +52,15 @@
 "lado",
 "frente"
 ],
+"caminar_mujer": [
+"lado",
+"frente"
+],
 "cinta_inclinada_hombre": [
+"lado",
+"frente"
+],
+"cinta_inclinada_mujer": [
 "lado",
 "frente"
 ],
@@ -36,7 +68,15 @@
 "lado",
 "frente"
 ],
+"colgado_mujer": [
+"lado",
+"frente"
+],
 "cruces_polea_bajo_hombre": [
+"lado",
+"frente"
+],
+"cruces_polea_bajo_mujer": [
 "lado",
 "frente"
 ],
@@ -44,7 +84,15 @@
 "lado",
 "frente"
 ],
+"curl_bayesiano_mujer": [
+"lado",
+"frente"
+],
 "curl_femoral_sentado_hombre": [
+"lado",
+"frente"
+],
+"curl_femoral_sentado_mujer": [
 "lado",
 "frente"
 ],
@@ -52,7 +100,15 @@
 "lado",
 "detras"
 ],
+"curl_femoral_tumbado_mujer": [
+"lado",
+"detras"
+],
 "curl_inclinado_hombre": [
+"lado",
+"frente"
+],
+"curl_inclinado_mujer": [
 "lado",
 "frente"
 ],
@@ -60,7 +116,15 @@
 "lado",
 "frente"
 ],
+"curl_mancuerna__alterno_mujer": [
+"lado",
+"frente"
+],
 "curl_mancuerna__simultaneo_hombre": [
+"lado",
+"frente"
+],
+"curl_mancuerna__simultaneo_mujer": [
 "lado",
 "frente"
 ],
@@ -68,7 +132,15 @@
 "lado",
 "frente"
 ],
+"curl_martillo_polea_mujer": [
+"lado",
+"frente"
+],
 "curl_polea_una_hombre": [
+"lado",
+"detras"
+],
+"curl_polea_una_mujer": [
 "lado",
 "detras"
 ],
@@ -76,7 +148,17 @@
 "lado",
 "frente"
 ],
+"curl_predicador_maq_mujer": [
+"lado",
+"frente"
+],
 "dominada__neutro_hombre": [
+"lado",
+"frente",
+"tres_cuartos",
+"espalda"
+],
+"dominada__neutro_mujer": [
 "lado",
 "frente",
 "tres_cuartos",
@@ -88,7 +170,19 @@
 "tres_cuartos",
 "espalda"
 ],
+"dominada__prono_mujer": [
+"lado",
+"frente",
+"tres_cuartos",
+"espalda"
+],
 "dominada__supino_hombre": [
+"lado",
+"frente",
+"tres_cuartos",
+"espalda"
+],
+"dominada__supino_mujer": [
 "lado",
 "frente",
 "tres_cuartos",
@@ -98,7 +192,15 @@
 "lado",
 "frente"
 ],
+"dominada_asistida__neutro_mujer": [
+"lado",
+"frente"
+],
 "dominada_asistida__prono_hombre": [
+"lado",
+"frente"
+],
+"dominada_asistida__prono_mujer": [
 "lado",
 "frente"
 ],
@@ -106,7 +208,15 @@
 "lado",
 "frente"
 ],
+"elev_lat_mancuerna_mujer": [
+"lado",
+"frente"
+],
 "elev_lat_maq_hombre": [
+"lado",
+"frente"
+],
+"elev_lat_maq_mujer": [
 "lado",
 "frente"
 ],
@@ -114,7 +224,15 @@
 "frente",
 "detras"
 ],
+"elev_lat_polea__delante_mujer": [
+"frente",
+"detras"
+],
 "elev_lat_polea__detras_hombre": [
+"frente",
+"detras"
+],
+"elev_lat_polea__detras_mujer": [
 "frente",
 "detras"
 ],
@@ -122,7 +240,15 @@
 "lado",
 "tres_cuartos"
 ],
+"elevacion_talones__dos_mujer": [
+"lado",
+"tres_cuartos"
+],
 "elevacion_talones__una_hombre": [
+"lado",
+"tres_cuartos"
+],
+"elevacion_talones__una_mujer": [
 "lado",
 "tres_cuartos"
 ],
@@ -130,7 +256,15 @@
 "lado",
 "frente"
 ],
+"eliptica_mujer": [
+"lado",
+"frente"
+],
 "ext_cuadriceps_hombre": [
+"lado",
+"frente"
+],
+"ext_cuadriceps_mujer": [
 "lado",
 "frente"
 ],
@@ -138,7 +272,15 @@
 "lado",
 "frente"
 ],
+"ext_triceps_cabeza__barra_mujer": [
+"lado",
+"frente"
+],
 "ext_triceps_cabeza__cuerda_hombre": [
+"lado",
+"frente"
+],
+"ext_triceps_cabeza__cuerda_mujer": [
 "lado",
 "frente"
 ],
@@ -146,7 +288,15 @@
 "lado",
 "frente"
 ],
+"ext_triceps_mancuerna_mujer": [
+"lado",
+"frente"
+],
 "ext_triceps_una__neutro_hombre": [
+"lado",
+"frente"
+],
+"ext_triceps_una__neutro_mujer": [
 "lado",
 "frente"
 ],
@@ -154,7 +304,15 @@
 "lado",
 "frente"
 ],
+"ext_triceps_una__prono_mujer": [
+"lado",
+"frente"
+],
 "ext_triceps_una__supino_hombre": [
+"lado",
+"frente"
+],
+"ext_triceps_una__supino_mujer": [
 "lado",
 "frente"
 ],
@@ -162,7 +320,15 @@
 "lado",
 "detras"
 ],
+"face_pull_mujer": [
+"lado",
+"detras"
+],
 "flexiones_hombre": [
+"lado",
+"frente"
+],
+"flexiones_mujer": [
 "lado",
 "frente"
 ],
@@ -170,7 +336,15 @@
 "lado",
 "frente"
 ],
+"fondos_mujer": [
+"lado",
+"frente"
+],
 "gemelo_maq_hombre": [
+"lado",
+"frente"
+],
+"gemelo_maq_mujer": [
 "lado",
 "frente"
 ],
@@ -178,7 +352,15 @@
 "lado",
 "detras"
 ],
+"gemelo_prensa_mujer": [
+"lado",
+"detras"
+],
 "gemelo_sentado_hombre": [
+"lado",
+"frente"
+],
+"gemelo_sentado_mujer": [
 "lado",
 "frente"
 ],
@@ -186,7 +368,15 @@
 "lado",
 "frente"
 ],
+"hack_mujer": [
+"lado",
+"frente"
+],
 "hip_thrust_maq_hombre": [
+"lado",
+"frente"
+],
+"hip_thrust_maq_mujer": [
 "lado",
 "frente"
 ],
@@ -194,7 +384,15 @@
 "lado",
 "detras"
 ],
+"hiperextension_mujer": [
+"lado",
+"detras"
+],
 "jalon_neutro__paralelo_hombre": [
+"lado",
+"detras"
+],
+"jalon_neutro__paralelo_mujer": [
 "lado",
 "detras"
 ],
@@ -202,7 +400,15 @@
 "lado",
 "detras"
 ],
+"jalon_neutro__v_mujer": [
+"lado",
+"detras"
+],
 "jalon_prono__prono_hombre": [
+"lado",
+"detras"
+],
+"jalon_prono__prono_mujer": [
 "lado",
 "detras"
 ],
@@ -210,7 +416,15 @@
 "lado",
 "detras"
 ],
+"jalon_prono__supino_mujer": [
+"lado",
+"detras"
+],
 "pajaros_maq__neutro_hombre": [
+"lado",
+"detras"
+],
+"pajaros_maq__neutro_mujer": [
 "lado",
 "detras"
 ],
@@ -218,7 +432,15 @@
 "lado",
 "detras"
 ],
+"pajaros_maq__prono_mujer": [
+"lado",
+"detras"
+],
 "peso_muerto_rumano_mancuernas_hombre": [
+"lado",
+"frente"
+],
+"peso_muerto_rumano_mancuernas_mujer": [
 "lado",
 "frente"
 ],
@@ -226,7 +448,15 @@
 "lado",
 "frente"
 ],
+"piernas_colgado_mujer": [
+"lado",
+"frente"
+],
 "plancha_hombre": [
+"lado",
+"frente"
+],
+"plancha_mujer": [
 "lado",
 "frente"
 ],
@@ -234,7 +464,15 @@
 "lado",
 "detras"
 ],
+"prensa__altos_mujer": [
+"lado",
+"detras"
+],
 "prensa__normal_hombre": [
+"lado",
+"detras"
+],
+"prensa__normal_mujer": [
 "lado",
 "detras"
 ],
@@ -242,7 +480,15 @@
 "lado",
 "frente"
 ],
+"press_banca__estrecho_mujer": [
+"lado",
+"frente"
+],
 "press_banca__medio_hombre": [
+"lado",
+"frente"
+],
+"press_banca__medio_mujer": [
 "lado",
 "frente"
 ],
@@ -250,7 +496,15 @@
 "lado",
 "frente"
 ],
+"press_hombro_mancuernas_mujer": [
+"lado",
+"frente"
+],
 "press_inclinado_guiada_hombre": [
+"lado",
+"frente"
+],
+"press_inclinado_guiada_mujer": [
 "lado",
 "frente"
 ],
@@ -258,7 +512,15 @@
 "lado",
 "frente"
 ],
+"press_inclinado_mancuernas_mujer": [
+"lado",
+"frente"
+],
 "press_inclinado_maq__neutro_hombre": [
+"lado",
+"frente"
+],
+"press_inclinado_maq__neutro_mujer": [
 "lado",
 "frente"
 ],
@@ -266,7 +528,15 @@
 "lado",
 "frente"
 ],
+"press_inclinado_maq__prono_mujer": [
+"lado",
+"frente"
+],
 "press_isolateral__alterno_hombre": [
+"lado",
+"frente"
+],
+"press_isolateral__alterno_mujer": [
 "lado",
 "frente"
 ],
@@ -274,7 +544,15 @@
 "lado",
 "frente"
 ],
+"press_isolateral__neutro_mujer": [
+"lado",
+"frente"
+],
 "press_isolateral__prono_hombre": [
+"lado",
+"frente"
+],
+"press_isolateral__prono_mujer": [
 "lado",
 "frente"
 ],
@@ -282,7 +560,15 @@
 "lado",
 "frente"
 ],
+"press_isolateral__una_mujer": [
+"lado",
+"frente"
+],
 "press_mancuernas_hombre": [
+"lado",
+"frente"
+],
+"press_mancuernas_mujer": [
 "lado",
 "frente"
 ],
@@ -290,7 +576,15 @@
 "lado",
 "frente"
 ],
+"press_militar_maq__neutro_mujer": [
+"lado",
+"frente"
+],
 "press_militar_maq__prono_hombre": [
+"lado",
+"frente"
+],
+"press_militar_maq__prono_mujer": [
 "lado",
 "frente"
 ],
@@ -298,7 +592,15 @@
 "lado",
 "frente"
 ],
+"press_pecho_maq__neutro_mujer": [
+"lado",
+"frente"
+],
 "press_pecho_maq__prono_hombre": [
+"lado",
+"frente"
+],
+"press_pecho_maq__prono_mujer": [
 "lado",
 "frente"
 ],
@@ -306,7 +608,15 @@
 "lado",
 "frente"
 ],
+"puente_gluteo_mujer": [
+"lado",
+"frente"
+],
 "pullover_polea__barra_hombre": [
+"lado",
+"detras"
+],
+"pullover_polea__barra_mujer": [
 "lado",
 "detras"
 ],
@@ -314,7 +624,15 @@
 "lado",
 "detras"
 ],
+"pullover_polea__cuerda_mujer": [
+"lado",
+"detras"
+],
 "pushdown__barra_hombre": [
+"lado",
+"frente"
+],
+"pushdown__barra_mujer": [
 "lado",
 "frente"
 ],
@@ -322,7 +640,15 @@
 "lado",
 "frente"
 ],
+"pushdown__supino_mujer": [
+"lado",
+"frente"
+],
 "pushdown__v_hombre": [
+"lado",
+"frente"
+],
+"pushdown__v_mujer": [
 "lado",
 "frente"
 ],
@@ -330,7 +656,15 @@
 "lado",
 "frente"
 ],
+"remo_erg_mujer": [
+"lado",
+"frente"
+],
 "remo_iso__neutro_hombre": [
+"lado",
+"detras"
+],
+"remo_iso__neutro_mujer": [
 "lado",
 "detras"
 ],
@@ -338,7 +672,15 @@
 "lado",
 "detras"
 ],
+"remo_iso__prono_mujer": [
+"lado",
+"detras"
+],
 "remo_iso__una_hombre": [
+"lado",
+"detras"
+],
+"remo_iso__una_mujer": [
 "lado",
 "detras"
 ],
@@ -346,7 +688,15 @@
 "lado",
 "tres_cuartos"
 ],
+"remo_mancuerna_mujer": [
+"lado",
+"tres_cuartos"
+],
 "remo_pecho_apoyado__neutro_hombre": [
+"lado",
+"tres_cuartos"
+],
+"remo_pecho_apoyado__neutro_mujer": [
 "lado",
 "tres_cuartos"
 ],
@@ -354,7 +704,15 @@
 "lado",
 "tres_cuartos"
 ],
+"remo_pecho_apoyado__prono_mujer": [
+"lado",
+"tres_cuartos"
+],
 "remo_sentado__prono_hombre": [
+"lado",
+"detras"
+],
+"remo_sentado__prono_mujer": [
 "lado",
 "detras"
 ],
@@ -362,7 +720,15 @@
 "lado",
 "detras"
 ],
+"remo_sentado__v_mujer": [
+"lado",
+"detras"
+],
 "rodillas_colgado_hombre": [
+"lado",
+"frente"
+],
+"rodillas_colgado_mujer": [
 "lado",
 "frente"
 ],
@@ -370,7 +736,15 @@
 "lado",
 "frente"
 ],
+"sentadilla_goblet_mujer": [
+"lado",
+"frente"
+],
 "sentadilla_hombre": [
+"lado",
+"frente"
+],
+"sentadilla_mujer": [
 "lado",
 "frente"
 ],
@@ -378,7 +752,15 @@
 "lado",
 "frente"
 ],
+"superman_mujer": [
+"lado",
+"frente"
+],
 "triceps_sentado_hombre": [
+"lado",
+"frente"
+],
+"triceps_sentado_mujer": [
 "lado",
 "frente"
 ],
@@ -386,9 +768,18 @@
 "lado",
 "frente"
 ],
+"zancadas__alterna_mujer": [
+"lado",
+"frente"
+],
 "zancadas__en_el_sitio_hombre": [
 "lado",
 "frente"
+],
+"zancadas__en_el_sitio_mujer": [
+"lado",
+"frente"
 ]
-}
+},
+"v": 1797466769
 }
