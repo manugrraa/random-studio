@@ -41,8 +41,12 @@ function pasoRegla(zoom, fps) {
   return opciones.find(s => s * zoom >= 80) || 600;
 }
 
-const Clip = memo(function Clip({ c, pista, zoom, elegido, cuchilla, onDown, onMenu, onDoble, alto, af, referencia, eligiendo }) {
+/* 17-12 (él: «que se vieran los fotogramas clave en los clips, con un botón abajo a la derecha para verlos u ocultarlos, y
+   que el cabezal se pegue a ellos»): los instantes con ◆ del clip (de cualquier propiedad), relativos a su principio */
+export const kfsDe = c => [...new Set(Object.values(c.kf || {}).flatMap(l=>(l || []).map(x=>+(+x[0]).toFixed(3))))].filter(t=>t >= 0 && t <= largo(c) + 1e-6).sort((a, b)=>a - b);
+const Clip = memo(function Clip({ c, pista, zoom, elegido, cuchilla, onDown, onMenu, onDoble, alto, af, referencia, eligiendo, onVerKf, onIr }) {
   const w = Math.max(3, largo(c) * zoom), h = alto;
+  const kfs = kfsDe(c), verKf = c.verKf !== false;
   return (
     <div onMouseDown={e=>onDown(e, c, pista, "mover")} onContextMenu={e=>onMenu(e, c, pista)} onDoubleClick={e=>onDoble && onDoble(e, c, pista)}
       style={{position:"absolute",left:PAD + c.en*zoom,top:0,width:w,height:h,borderRadius:5,boxSizing:"border-box",
@@ -57,6 +61,15 @@ const Clip = memo(function Clip({ c, pista, zoom, elegido, cuchilla, onDown, onM
         style={{position:"absolute",left:5,bottom:3,filter:"drop-shadow(0 1px 2px #000)",pointerEvents:"none",opacity:0.9}}><title>Enlazado</title>
         <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>}
       {w > 60 && pista.tipo==="video" && <div style={{position:"absolute",right:6,top:af-15,fontSize:9.5,fontWeight:700,color:"#eee",textShadow:"0 1px 3px #000",pointerEvents:"none"}}>{corto(largo(c))}</div>}
+      {/* (17-12) sus fotogramas clave: rombos (clic = el cabezal va ahí) y el botón para verlos u ocultarlos */}
+      {kfs.length > 0 && verKf && kfs.map(t=><div key={t} onMouseDown={e=>{ e.stopPropagation(); e.preventDefault(); onIr && onIr(c.en + t); }}
+        title={`Fotograma clave · ${t.toFixed(2)} s del clip (clic: ir)`}
+        style={{position:"absolute",left:Math.min(w - 5, Math.max(-1, t * zoom - 4.5)),bottom:Math.max(2, h * 0.18),width:9,height:9,transform:"rotate(45deg)",
+          background:"var(--gold)",border:"1px solid #000",boxShadow:"0 0 3px rgba(0,0,0,0.9)",cursor:"pointer",zIndex:2}}/>)}
+      {kfs.length > 0 && w > 26 && <div onMouseDown={e=>{ e.stopPropagation(); e.preventDefault(); onVerKf && onVerKf(c); }}
+        title={verKf ? "Ocultar los fotogramas clave (y que el cabezal no se pegue a ellos)" : `Ver los ${kfs.length} fotogramas clave`}
+        style={{position:"absolute",right:12,bottom:3,width:14,height:14,borderRadius:3,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",zIndex:2,
+          background:verKf ? "rgba(212,175,55,0.9)" : "rgba(0,0,0,0.65)",color:verKf ? "#000" : "#ccc",fontSize:9,border:"1px solid rgba(0,0,0,0.6)"}}>◆</div>}
       {/* 8/11 (Vegas/CapCut): los fundidos se arrastran desde las bolitas de arriba del clip */}
       {!cuchilla && (pista.tipo==="audio" || pista.tipo==="video") && pista.id !== "v1" && w > 44 && <>
         <div onMouseDown={e=>onDown(e, c, pista, "fi")} title={"Arrastra: fundido de entrada (" + (c.fade_in || 0).toFixed(2) + " s)"}
@@ -124,11 +137,12 @@ function Barra({ ancho, zoom, scroll, dur, marcadores, puntos, reloj, onVista })
 }
 
 export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta, iman, reloj, jugando, tiras, ondas,
-                              onIr, onGesto, onDividirEn, onSoltarMedio, onMenu, onPista, onDoble, escalaAlto = 1, skim, onSkim, elegirClip, refId }) {
+                              onIr, onGesto, onDividirEn, onSoltarMedio, onMenu, onPista, onDoble, escalaAlto = 1, skim, onSkim, elegirClip, refId, onVerKf }) {
   // 8/11 (DaVinci/Premiere: alto de pista ajustable): «compactas» para ver muchas pistas a la vez
   const kAlto = Math.max(0.3, Math.min(1.2, escalaAlto || 1));
   const AL = useMemo(()=>({ video: Math.round(ALTO.video * kAlto), audio: Math.max(16, Math.round(ALTO.audio * kAlto)), texto: Math.max(16, Math.round(ALTO.texto * kAlto)), subtitulos: Math.max(16, Math.round(ALTO.subtitulos * kAlto)) }),[kAlto]);
   const AF = Math.round(ALTO_FOTO * kAlto);
+  const reglaFija = useRef(null), reglaHueco = useRef(null), cabezaFija = useRef(null);
   const caja = useRef(null), vertical = useRef(null), regla = useRef(null), cabezal = useRef(null), hover = useRef(null), hoverTxt = useRef(null), aviso = useRef(null), guia = useRef(null);
   const lienzos = useRef({});
   const [scroll, setScroll] = useState(0);
@@ -136,7 +150,10 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
   const fps = proyecto.fps || 30;
   const mag = !!proyecto.magnetica;
   const dur = useMemo(()=>Math.max(0, ...proyecto.pistas.flatMap(pi=>pi.clips.map(fin))),[proyecto]);
-  const puntos = useMemo(()=>puntosDeCorte(proyecto),[proyecto]);
+  // (17-12) + los fotogramas clave que se ven en los clips: el cabezal también se pega a ellos
+  const puntos = useMemo(()=>{ const ps = puntosDeCorte(proyecto);
+    const ks = proyecto.pistas.flatMap(pi=>pi.clips.filter(c=>c.kf && c.verKf !== false).flatMap(c=>kfsDe(c).map(t=>+(c.en + t).toFixed(4))));
+    return ks.length ? [...new Set([...ps, ...ks])].sort((a, b)=>a - b) : ps; },[proyecto]);
   const anchoTotal = Math.max(ancho, (dur + 20) * zoom + PAD * 2);
   const pRef = useRef(proyecto); pRef.current = proyecto;
   const zRef = useRef(zoom); zRef.current = zoom;
@@ -550,6 +567,9 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
   // los clips no se repintan al desplazar ni al reproducir: sus manejadores no cambian de identidad
   const downRef = useRef(onDown); downRef.current = onDown;
   const menuRef = useRef(onMenu); menuRef.current = onMenu;
+  const verKfRef = useRef(null); verKfRef.current = onVerKf; const irRef = useRef(null); irRef.current = onIr;
+  const onVerKfFijo = useCallback(c=>verKfRef.current && verKfRef.current(c),[]);
+  const onIrFijo = useCallback(t=>irRef.current && irRef.current(t),[]);
   const onDownFijo = useCallback((...a)=>downRef.current(...a),[]);
   const onMenuFijo = useCallback((...a)=>menuRef.current(...a),[]);
   const dobleRef = useRef(onDoble); dobleRef.current = onDoble;
@@ -609,10 +629,14 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
   const cuchilla = herramienta === "cuchilla";
   return (
     <div style={{position:"relative",display:"flex",flexDirection:"column",minHeight:0,minWidth:0,flex:1,userSelect:"none"}} onDragStart={e=>{ if(!e.target.closest || !e.target.closest("[data-medio]")) e.preventDefault(); }}>
-      <div ref={vertical} onMouseDown={mano} style={{display:"flex",flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden"}}>
+      {/* (17-12, él: «la línea de los segundos, que siempre aparezca: me desplazo clicando en ella y si se va para arriba
+          tengo que subir todo el rato») al bajar por las pistas, la regla (y la cabeza del cabezal) se quedan arriba */}
+      <div ref={vertical} onMouseDown={mano} onScroll={e=>{ const y = e.currentTarget.scrollTop, tr = `translateY(${y}px)`;
+          [reglaFija.current, reglaHueco.current, cabezaFija.current].forEach(el=>{ if(el) el.style.transform = tr; }); }}
+        style={{display:"flex",flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden"}}>
         {/* cabeceras de pista */}
         <div style={{width:CABECERA,flexShrink:0,borderRight:"1px solid #2a2a2a",background:"#141414",height:"fit-content",minHeight:"100%"}}>
-          <div style={{height:ALTO_REGLA,borderBottom:"1px solid #2a2a2a"}}/>
+          <div ref={reglaHueco} style={{height:ALTO_REGLA,borderBottom:"1px solid #2a2a2a",position:"relative",zIndex:3,background:"#141414"}}/>
           {proyecto.pistas.map(pi=>(
             <div key={pi.id} style={{height:AL[pi.tipo],marginTop:6,display:"flex",alignItems:"center",gap:4,padding:"0 6px"}}>
               {/* (4.27) la principal, en dorado; las demás de vídeo, con su botón para hacerla principal */}
@@ -632,7 +656,7 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
           style={{position:"relative",overflow:"hidden",flex:1,minWidth:0,background:"#101010",height:"fit-content",minHeight:"100%",paddingBottom:10}}>
           <div style={{position:"relative",width:anchoTotal,minHeight:"100%"}}>
             {/* regla */}
-            <div onMouseDown={arrastrarCabezal} style={{position:"relative",height:ALTO_REGLA,borderBottom:"1px solid #2a2a2a",cursor:"pointer",background:"#151515"}}>
+            <div ref={reglaFija} onMouseDown={arrastrarCabezal} style={{position:"relative",height:ALTO_REGLA,borderBottom:"1px solid #2a2a2a",cursor:"pointer",background:"#151515",zIndex:3}}>
               <canvas ref={regla} style={{position:"sticky",left:0,display:"block",width:ancho,height:ALTO_REGLA}}/>
             </div>
             {/* pistas */}
@@ -645,6 +669,7 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
                 <div style={{position:"absolute",inset:0}}>
                   {pi.clips.filter(c=>fin(c) >= t0v && c.en <= t1v).map(c=>
                     <Clip key={c.id} c={c} pista={pi} zoom={zoom} elegido={sel.has(c.id)} cuchilla={cuchilla} onDown={onDownFijo} onMenu={onMenuFijo} onDoble={onDobleFijo} alto={AL[pi.tipo]} af={AF}
+                      onVerKf={onVerKfFijo} onIr={onIrFijo}
                       referencia={refId === c.id} eligiendo={!!elegirClip}/>)}
                 </div>
                 {pi.id==="v1" && !pi.clips.length && <div style={{position:"absolute",left:PAD+8,top:38,fontSize:12,color:"#777",pointerEvents:"none"}}>Arrastra aquí clips de la biblioteca (o pulsa ＋)</div>}
@@ -656,7 +681,7 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
             </div>
             <div ref={cabezal} style={{position:"absolute",left:0,top:0,bottom:0,width:0,pointerEvents:"none",zIndex:4,transform:`translateX(${PAD}px)`}}>
               <div style={{position:"absolute",left:-1,top:0,bottom:0,width:2,background:"#fff",boxShadow:"0 0 4px rgba(0,0,0,0.8)"}}/>
-              <div style={{position:"absolute",left:-7,top:0,width:14,height:16,background:"#fff",clipPath:"polygon(0 0,100% 0,100% 60%,50% 100%,0 60%)"}}/>
+              <div ref={cabezaFija} style={{position:"absolute",left:-7,top:0,width:14,height:16,background:"#fff",clipPath:"polygon(0 0,100% 0,100% 60%,50% 100%,0 60%)"}}/>
             </div>
           </div>
         </div>
