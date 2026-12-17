@@ -318,3 +318,32 @@ y poder elegir el tipo de animación en cada tramo: progresivo, de golpe…».
   `clon/random_editor.py`. Comprobado con `scratchpad/curvas.mjs` + `curvas_cmp.py`, que evalúan las 10 en 41 puntos:
   JS = Python exacto, y ffmpeg (geq) = JS al redondeo de 16 bits. La lógica del ◆ general, con `scratchpad/kftodo.mjs`
   (9 casos OK).
+
+
+## Stickers (17-12, RandomEditor 1.10.0, Studio 4.150.0)
+Él: «habilita los stickers: la de memes del VFX del RandomClon… y el paquete de emojis de iPhone, el más actualizado, en PNG».
+- Pestaña **Stickers** de la biblioteca (`Stickers.jsx`, datos de `clon.py redstickers`), con dos apartados:
+  - **Memes:** `Biblioteca/VFX/Memes` con sus subcarpetas, cada una como categoría. «_Nuevos para revisar» sale como
+    «Nuevos (por revisar)»: ahí va lo que baja la investigación de memes (`_INVESTIGACION_MEMES.md`) para que él criba.
+    No salen los archivos que empiezan por «_».
+  - **Emojis:** `Biblioteca/VFX/Emojis iPhone`, 1860 emojis en 9 categorías. Vienen de la fuente Apple Color Emoji de
+    macOS 26 (julio de 2026, con los de iOS 26.4, del repositorio samuelngs/apple-emoji-ttf) y se sacan de su tabla CBDT.
+    Son de 96 px, el máximo que trae la fuente: no hay un paquete público más grande. Tienen el nombre y las palabras
+    clave en español (CLDR 49) en `_indice.json`. Sin dibujo propio en Apple quedan 46 (banderas raras y familias).
+- Buscador sin tildes (nombre y palabras clave, o pegando el propio emoji), ☆ favoritos (`stickers`, en este PC) y ↻ para
+  volver a leer las carpetas.
+- Un clic lo mete en el cabezal y arrastrarlo lo suelta donde caiga. Va a una pista propia «Stickers» encima (`c.sticker`):
+  nunca a la principal ni a la de la cámara, y si la de stickers está ocupada en ese instante, a otra nueva. Las fotos duran
+  2 s. El emoji entra a escala 0,28 (~300 px de ancho en vertical) y el meme a 0,6. Los memes en vídeo duran lo que duran,
+  con su sonido.
+
+## Valores a mano en Transformar (17-12, 1.10.0)
+Él: «que pueda meter a mano la escala, la posición, el giro y la opacidad, con una flechita y una ruedita como en DaVinci».
+- `CampoNum` (Transformar.jsx), al lado de cada deslizador:
+  - **Caja:** se escribe el valor (escala y opacidad en %, X/Y en px, giro en grados; vale coma o punto) y se aplica con
+    Intro o al salir; Esc lo deja como estaba. Dentro de la caja, ↑↓ y la rueda del ratón también cambian el valor.
+  - **Flechitas** ▲▼: un paso (1 %, 1 px, 0,5°).
+  - **Ruedita** (las rayitas): se arrastra a los lados, un paso cada 6 px.
+  - Con Mayús, ×10; con Alt, ×0,1.
+- Con el ◆ general puesto ya no sale «Curva hasta aquí» en cada propiedad, porque la de arriba («Animación hasta este ◆
+  (todo)») las cambia todas.

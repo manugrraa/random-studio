@@ -3,6 +3,7 @@ import { I } from "./iconos";
 import { fileUrl } from "./Vista";
 import { corto } from "./modelo";
 import { familiaCss } from "./Textos";
+import { Stickers } from "./Stickers";
 const { useState, useRef, useEffect, useCallback, memo } = React;
 
 /* RandomEditor · la biblioteca: sus Clips Recortados (las recopilaciones arriba, como carpetas),
@@ -115,7 +116,7 @@ const igualBiblio = (a, b) => Object.keys(b).every(k=>{
   return false;
 });
 export const Biblioteca = React.memo(BibliotecaBase, igualBiblio);
-function BibliotecaBase({ carpetaProyecto, medios, biblio, presets, onMeter, onArchivos, onTexto, onMeterTodos, panelSubs, panelVoces, panelGuion, efectos, onEfecto, estilosTexto, onQuitarTexto }) {
+function BibliotecaBase({ carpetaProyecto, medios, biblio, presets, onMeter, onArchivos, onTexto, onMeterTodos, panelSubs, panelVoces, panelGuion, efectos, onEfecto, estilosTexto, onQuitarTexto, stickers, onRecargarStickers }) {
   const [pestana, setPestana] = useState(()=>{ try { return localStorage.getItem("red_pestana") || "clips"; } catch(e){ return "clips"; } });
   const [cat, setCat] = useState("");
   const [busca, setBusca] = useState("");
@@ -183,7 +184,7 @@ function BibliotecaBase({ carpetaProyecto, medios, biblio, presets, onMeter, onA
         {pestana==="subtitulos" && panelSubs && React.cloneElement(panelSubs, { favs: favsAqui, onFav: id=>alternarFav("subtitulos", id), soloFavs, vacioFavs: sinFavs })}
         {pestana==="voces" && panelVoces}
         {pestana==="guion" && panelGuion}
-        {pestana==="stickers" && vacio(I.sticker, "Aquí irán los stickers. Próximamente.")}
+        {pestana==="stickers" && <Stickers stickers={stickers} onMeter={onMeter} favs={favDe("stickers")} onFav={r=>alternarFav("stickers", r)} onRecargar={onRecargarStickers}/>}
         {pestana==="efectos" && <Efectos efectos={efectos} onEfecto={onEfecto}/>}
         {(pestana==="clips" || deAudio) && lista===null && <div style={{fontSize:12.5,color:"#888",padding:8}}>{pestana==="clips" ? "Cargando los clips…" : "Ordenando la biblioteca…"}</div>}
         {carpetas.length>0 && <>
