@@ -123,6 +123,9 @@ export function RandomEditor({ toast }) {
   const [completa, setCompleta] = useState(false);
   const [medios, setMedios] = useState(null);
   const [biblio, setBiblio] = useState(null);
+  // (17-12) los stickers: sus memes y los emojis de iPhone (↻ en el panel los vuelve a leer)
+  const [stickers, setStickers] = useState(null);
+  const cargarStickers = () => consultar(["redstickers"]).then(ev=>{ const h = ev.find(e=>e.evento==="hecho"); if(h) setStickers({memes: h.memes || [], emojis: h.emojis || []}); }).catch(e=>toast(e.message));
   const [tiras, setTiras] = useState({});
   const [ondas, setOndas] = useState({});
   const ondasRef = useRef(ondas); ondasRef.current = ondas;
@@ -191,6 +194,7 @@ export function RandomEditor({ toast }) {
     consultar(["redbiblio"]).then(ev=>setBiblio(ev.find(e=>e.evento==="hecho"))).catch(e=>toast(e.message));
     consultar(["redvoces"]).then(ev=>setVoces(ev.find(e=>e.evento==="hecho") || null)).catch(()=>{});
     consultar(["redefectos"]).then(ev=>setEfectos((ev.find(e=>e.evento==="hecho") || {}).efectos || [])).catch(()=>{});
+    cargarStickers();
     consultar(["redsubsplant"]).then(ev=>setSubsInfo(ev.find(e=>e.evento==="hecho") || null)).catch(()=>{});
     consultar(["redfuentes"]).then(ev=>{ const h = ev.find(e=>e.evento==="hecho"); if(h){ setFuentes(h.fuentes); setPresets({titulo:h.titulo, normal:h.normal}); } }).catch(()=>{});
     window.studioFS.redLista().then(r=>setProyectos(r.lista||[]));
@@ -304,15 +308,23 @@ export function RandomEditor({ toast }) {
     let info; try { info = await durDe(m); } catch(e){ toast(e.message); return; }
     if(info.video === false) tipo = "audio";
     const imagen = M.IMAGEN.test(m.ruta || "");
-    if(imagen) tipo = "video";                    // (8/11, fallo: soltada en una pista de audio quedaba muerta)
-    const c = imagen ? { id:M.uid(), ruta:m.ruta, nombre:m.nombre, mini:m.ruta, desde:M.TEXTO0, hasta:M.TEXTO0 + 3, dur_src:1e9, en:0, vol:0, silencio:true, imagen:true }
+    if(imagen || m.sticker) tipo = "video";       // (8/11, fallo: soltada en una pista de audio quedaba muerta)
+    let c = imagen ? { id:M.uid(), ruta:m.ruta, nombre:m.nombre, mini:m.ruta, desde:M.TEXTO0, hasta:M.TEXTO0 + 3, dur_src:1e9, en:0, vol:0, silencio:true, imagen:true }
                      : { id:M.uid(), ruta:m.ruta, nombre:m.nombre, mini:m.mini, desde:0, hasta:info.dur, dur_src:info.dur, en:0, vol:1, silencio:false };
+    /* (17-12) un STICKER va a su propia pista encima (nunca a la principal ni a la de la cámara), más pequeño que la
+       pantalla: un emoji a ~300 px de ancho y 2 s; un meme a un 60 % y, si es foto, 2 s */
+    if(m.sticker){
+      const esEmoji = /Emojis iPhone/i.test(m.ruta);
+      c = {...c, sticker:true, ...(imagen ? {hasta: c.desde + 2} : {}), transform:{...M.TRANS0, escala: esEmoji ? 0.28 : 0.6}};
+    }
     // 31/10: las IMÁGENES y lo que se suelta en una pista de vídeo superpuesta van a una superpuesta (encima)
     const destino = pistaId && pistaId !== "v1" && (pRef.current.pistas.find(x=>x.id===pistaId) || {}).tipo === "video" ? pistaId : null;
-    if(tipo === "video" && (imagen || destino)){
+    if(tipo === "video" && (imagen || destino || m.sticker)){
       cambiar(prev=>{
         let ps = prev.pistas, id = destino;
-        if(!id){ const hay = ps.find(x=>x.tipo==="video" && x.id!=="v1" && x.nombre!=="Efectos" && !x.bloqueada && x.clips.every(y=>imagen ? y.imagen : !y.imagen)); if(hay) id = hay.id; else { const n = M.nuevaPistaVideo(ps); const i = ps.findIndex(x=>x.id==="v1"); ps = [...ps.slice(0, i), n, ...ps.slice(i)]; id = n.id; } }
+        const encaja = y => m.sticker ? y.sticker : imagen ? y.imagen && !y.sticker : !y.imagen && !y.sticker;
+        if(!id){ const hay = ps.find(x=>x.tipo==="video" && x.id!=="v1" && x.nombre!=="Efectos" && !x.bloqueada && x.clips.length && x.clips.every(encaja) && !(m.sticker && M.solapa(x, Math.max(0, en == null ? reloj.t : en), M.largo(c)))); if(hay) id = hay.id;
+          else { const n = M.nuevaPistaVideo(ps); const i = ps.findIndex(x=>x.id==="v1"); ps = [...ps.slice(0, i), {...n, ...(m.sticker ? {nombre: "Stickers"} : {})}, ...ps.slice(i)]; id = n.id; } }
         return {...prev, pistas: M.colocar(ps, {...c, en: Math.max(0, en == null ? reloj.t : en)}, id, "video")};
       });
       return;
@@ -988,7 +1000,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
       {tarea && <div style={{padding:"0 10px"}}><PanelTarea tarea={tarea} onCerrar={cerrarTarea}/></div>}
       {/* biblioteca · previsualización · propiedades */}
       <div className="rd-medio-fila">
-        <Biblioteca carpetaProyecto={p.carpeta_clips || null} medios={medios} biblio={biblio} presets={presets} onMeter={meterFijo} onArchivos={estable("arch", meterArchivos)} onTexto={estable("tex", cual=>meterTexto(cual))}
+        <Biblioteca carpetaProyecto={p.carpeta_clips || null} medios={medios} biblio={biblio} presets={presets} onMeter={meterFijo} stickers={stickers} onRecargarStickers={estable("stick", cargarStickers)} onArchivos={estable("arch", meterArchivos)} onTexto={estable("tex", cual=>meterTexto(cual))}
           efectos={efectos} onEfecto={estable("efe", (e, s)=>meterEfecto(e, s))} estilosTexto={estilosTexto}
           onQuitarTexto={estable("quitex", id=>setEstilosTexto(estilosTexto.filter(x=>x.id!==id)))}
           panelVoces={<PanelVoces info={voces} generar={estable("genvoz", generarVoz)} onMeter={estable("metvoz", meterVoz)}/>}

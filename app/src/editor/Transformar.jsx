@@ -127,6 +127,48 @@ export function Transformador({ c, tRel, W, H, k, natural, onGesto, cambiarClip 
   </>;
 }
 
+/* 17-12 (él: «que pueda meter a mano la escala, la posición, el giro y la opacidad, con una flechita al lado y una ruedita
+   como en DaVinci para moverlo con más precisión»). El valor se escribe (Intro o al salir), ▲▼ suben y bajan un paso
+   (Mayús: ×10, Alt: ×0,1), la rueda del ratón encima también, y la RUEDITA se arrastra a los lados: un paso cada 6 px. */
+const UNIDAD = { escala:[100,"%",0,1], x:[1,"px",0,1], y:[1,"px",0,1], rot:[1,"°",1,0.5], opacidad:[100,"%",0,1] };
+export function CampoNum({ pr, v, a, b, alGesto, poner }) {
+  const [mult, ud, dec, paso] = UNIDAD[pr] || [1, "", 2, 0.01];
+  const [txt, setTxt] = useState(null);
+  const vis = +(v * mult).toFixed(dec);
+  const fijar = x => { const n = Math.max(a, Math.min(b, x / mult)); poner(+n.toFixed(6)); };
+  const factor = e => e.shiftKey ? 10 : e.altKey ? 0.1 : 1;
+  const confirmar = () => { if(txt == null) return; const n = parseFloat(String(txt).replace(",", ".")); setTxt(null); if(isFinite(n)) fijar(n); };
+  const rueda = useRef(null);
+  const arrastrarRueda = e => {
+    if(e.button !== 0) return;
+    e.preventDefault();
+    const x0 = e.clientX, base = vis, el = rueda.current;
+    alGesto("inicio");
+    const mover = ev => { const d = ev.clientX - x0, k = ev.shiftKey ? 10 : ev.altKey ? 0.1 : 1;
+      if(el) el.style.backgroundPosition = d + "px 0";
+      fijar(+(base + Math.round(d / 6) * paso * k).toFixed(dec + 1)); };
+    const soltar = () => { window.removeEventListener("pointermove", mover); window.removeEventListener("pointerup", soltar); if(el) el.style.backgroundPosition = "0 0"; alGesto("fin"); };
+    window.addEventListener("pointermove", mover); window.addEventListener("pointerup", soltar);
+  };
+  const flecha = (dir, e) => fijar(+(vis + dir * paso * factor(e)).toFixed(dec + 1));
+  return (
+    <span style={{display:"flex",alignItems:"center",gap:3}}>
+      <span ref={rueda} onPointerDown={arrastrarRueda} title="Arrastra a los lados para afinar (Mayús: más rápido, Alt: más fino)"
+        style={{width:34,height:16,borderRadius:4,cursor:"ew-resize",border:"1px solid #333",touchAction:"none",
+          background:"repeating-linear-gradient(90deg, #555 0 1px, #1a1a1a 1px 5px)"}}/>
+      <input value={txt != null ? txt : String(vis).replace(".", ",")} onChange={e=>setTxt(e.target.value)} onFocus={e=>{ setTxt(String(vis).replace(".", ",")); e.target.select(); }}
+        onBlur={confirmar} onKeyDown={e=>{ e.stopPropagation(); if(e.key==="Enter"){ confirmar(); e.target.blur(); } else if(e.key==="Escape"){ setTxt(null); e.target.blur(); }
+          else if(e.key==="ArrowUp" || e.key==="ArrowDown"){ e.preventDefault(); setTxt(null); flecha(e.key==="ArrowUp" ? 1 : -1, e); } }}
+        onWheel={e=>{ if(document.activeElement !== e.currentTarget) return; e.preventDefault(); flecha(e.deltaY < 0 ? 1 : -1, e); }}
+        className="rd-input" style={{width:52,padding:"1px 4px",fontSize:11.5,textAlign:"right"}} title="Escríbelo y pulsa Intro (↑↓ para subir y bajar)"/>
+      <span style={{fontSize:10.5,color:"#888",width:14}}>{ud}</span>
+      <span style={{display:"flex",flexDirection:"column"}}>
+        <button onClick={e=>flecha(1, e)} className="rd-ico" style={{width:16,height:9,fontSize:7,lineHeight:1}} title="Subir (Mayús: ×10, Alt: ×0,1)">▲</button>
+        <button onClick={e=>flecha(-1, e)} className="rd-ico" style={{width:16,height:9,fontSize:7,lineHeight:1}} title="Bajar (Mayús: ×10, Alt: ×0,1)">▼</button>
+      </span>
+    </span>);
+}
+
 // ---- en propiedades: transformar (con fotogramas clave y curvas) y la velocidad
 export function PanelTransformar({ c, reloj, alGesto, cambiarClip, ir, onRastrear, rastreando, onCara, haciendoCara }) {
   const [t, setT] = useState(reloj.t);
@@ -165,11 +207,11 @@ export function PanelTransformar({ c, reloj, alGesto, cambiarClip, ir, onRastrea
                   title={k ? "Quitar el fotograma clave del cabezal" : "Fotograma clave en el cabezal (luego mueve el cabezal y cambia el valor: se anima)"}>{k ? "◆" : "◇"}</button>
                 {n}
               </span>
-              <span style={{color:"#999"}}>{fmt(v)}</span>
+              <CampoNum pr={pr} v={v} a={a} b={b} alGesto={alGesto} poner={x=>cambiarClip(ponerProp(c, pr, x, tRel))}/>
             </span>
             <input type="range" min={a} max={b} step={st} value={v} onPointerDown={()=>alGesto("inicio")} onPointerUp={()=>alGesto("fin")}
               onChange={e=>cambiarClip(ponerProp(c, pr, Number(e.target.value), tRel), true)} onDoubleClick={()=>cambiarClip(ponerProp(c, pr, TRANS0[pr], tRel))}/>
-            {k && (c.kf[pr] || []).indexOf(k) > 0 && <label style={{...fila,fontSize:11,color:"#aaa"}}>Curva hasta aquí
+            {k && !c.kfTodo && (c.kf[pr] || []).indexOf(k) > 0 && <label style={{...fila,fontSize:11,color:"#aaa"}}>Curva hasta aquí
               <select value={k[2] || "lineal"} onChange={e=>cambiarClip(c.kfTodo ? curvaKfTodo(c, tRel, e.target.value) : curvaKf(c, pr, tRel, e.target.value))} className="rd-input" style={{padding:"2px 6px",fontSize:11}}>
                 {Object.keys(CURVAS).map(x=><option key={x} value={x}>{NOMBRE_CURVA[x]}</option>)}</select></label>}
           </div>);
