@@ -168,6 +168,8 @@ function BibliotecaBase({ carpetaProyecto, medios, biblio, presets, onMeter, onA
       </div>
       {(pestana==="clips" || deAudio) && <div style={{display:"flex",gap:6,padding:"8px 8px 4px"}}>
         <input value={busca} onChange={e=>setBusca(e.target.value)} placeholder="Buscar…" className="rd-input" style={{flex:1,minWidth:0}}/>
+        {/* (17-12, él: «al lado de meter archivos, una X para borrar lo escrito») */}
+        <button onClick={()=>setBusca("")} disabled={!busca} className="rd-ico" title="Borrar la búsqueda" style={{opacity:busca ? 1 : 0.35,fontSize:15}}>✕</button>
         <button onClick={onArchivos} className="rd-ico" title="Meter archivos del disco (Ctrl+I)">{I.archivo}</button>
       </div>}
       {recop && <div style={{display:"flex",gap:6,margin:"4px 8px"}}>

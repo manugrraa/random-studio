@@ -354,7 +354,12 @@ export function RandomEditor({ toast }) {
            uno POR ENCIMA, no por debajo») la pista libre más alta en ese instante (nunca la principal, la de efectos ni una
            con clips enlazados, como la de la cámara); si no hay ninguna, una nueva ENCIMA de todas */
         const t0 = Math.max(0, en == null ? reloj.t : en);
-        if(!id){ const hay = ps.find(x=>x.tipo==="video" && x.id!=="v1" && x.nombre!=="Efectos" && !x.bloqueada && !x.clips.some(y=>y.enlace) && !M.solapa(x, t0, M.largo(c))); if(hay) id = hay.id;
+        /* (17-12, 2.º aviso, él: «cuanto más V, más por encima de todo: el emoji salía DETRÁS») solo valen las pistas que
+           están por ENCIMA de todo lo que se ve en ese tramo (la libre más cercana a lo de debajo); si no hay, una nueva arriba */
+        if(!id){ const vs = ps.filter(x=>x.tipo==="video"), L = M.largo(c);
+          const tope = vs.findIndex(x=>x.id==="v1" || (x.nombre!=="Efectos" && M.solapa(x, t0, L)));
+          const hay = vs.slice(0, tope < 0 ? vs.length : tope).reverse().find(x=>x.id!=="v1" && x.nombre!=="Efectos" && !x.bloqueada && !M.solapa(x, t0, L));
+          if(hay) id = hay.id;
           else { const n = M.nuevaPistaVideo(ps); const i = Math.max(0, ps.findIndex(x=>x.tipo==="video")); ps = [...ps.slice(0, i), {...n, ...(m.sticker ? {nombre: "Stickers"} : {})}, ...ps.slice(i)]; id = n.id; } }
         return {...prev, pistas: M.colocar(ps, {...c, en: Math.max(0, en == null ? reloj.t : en)}, id, "video")};
       });

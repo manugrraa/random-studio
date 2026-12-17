@@ -46,7 +46,8 @@ export function Stickers({ stickers, onMeter, favs, onFav, onRecargar }) {
           {l}{stickers ? " · " + (k === "memes" ? stickers.memes.length : stickers.emojis.length) : ""}</button>)}
         <button onClick={onRecargar} className="rd-ico" style={{width:26,height:26}} title="Volver a leer las carpetas (si has borrado o añadido memes)">↻</button>
       </div>
-      <input value={busca} onChange={e=>setBusca(e.target.value)} placeholder={apartado === "emojis" ? "Buscar emoji (risa, fuego, calavera…)" : "Buscar meme…"} className="rd-input"/>
+      <div style={{display:"flex",gap:6}}><input value={busca} onChange={e=>setBusca(e.target.value)} placeholder={apartado === "emojis" ? "Buscar emoji (risa, fuego, calavera…)" : "Buscar meme…"} className="rd-input" style={{flex:1,minWidth:0}}/>
+        <button onClick={()=>setBusca("")} disabled={!busca} className="rd-ico" title="Borrar la búsqueda" style={{opacity:busca ? 1 : 0.35,fontSize:15}}>✕</button></div>
       <div style={{display:"flex",gap:4,flexWrap:"wrap",maxHeight:74,overflowY:"auto"}}>
         <button onClick={()=>setCat(cat === FAV ? "" : FAV)} className={"rd-chip"+(cat===FAV?" on":"")}>{"\u2605"} Favoritos · {(lista || []).filter(m=>favs.includes(m.ruta)).length}</button>
         <button onClick={()=>setCat("")} className={"rd-chip"+(!cat?" on":"")}>Todo</button>
