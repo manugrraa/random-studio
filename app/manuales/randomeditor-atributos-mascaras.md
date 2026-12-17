@@ -411,3 +411,13 @@ medio… deslizando los bordes, como extiendes una ventana. Exportar ventanas to
     fuera de la vista, queda en el centro.
   - **Apagado (de serie):** como siempre, el punto bajo el ratón se queda quieto.
 - Los botones +/−, la barra de zoom y Ctrl+/Ctrl− ya acercaban alrededor del cabezal y siguen igual.
+
+
+## 1.13.1 (17-12): el sticker siempre por encima y la ✕ de la búsqueda
+- **El sticker salía detrás de la cámara.** Él: «cuanto más V, más por encima de todo». El orden de las capas ya estaba bien
+  (la primera pista de vídeo de la lista = el V más alto = encima); el fallo estaba en elegir la pista.
+  - Cogía la libre más alta saltándose las de clips enlazados, y esa podía estar DEBAJO de la de la cámara.
+  - Ahora solo valen las pistas que quedan por encima de la primera que tiene algo en ese tramo (sin contar la de
+    Efectos); de esas, la más cercana a lo de debajo. Si no hay ninguna, se crea una nueva arriba del todo.
+- **✕ para borrar la búsqueda**, junto a meter archivos (clips, sonidos y música) y en Stickers; gris cuando no hay nada
+  escrito.
