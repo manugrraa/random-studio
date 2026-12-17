@@ -393,7 +393,7 @@ ipcMain.handle("ranking-abrir", async (e, carpeta) => {
 // montaje sin CapCut. Las consultas rápidas devuelven sus eventos; las tareas
 // largas (preparar, clipear, montar) van de una en una y mandan su progreso.
 const CLON_PY = () => path.join(CLON_DIR, "clon.py");
-const CONSULTAS = new Set(["redsalida", "redrastreo", "estado", "brutos", "vods", "clips", "cribar", "renombrar", "nota", "excluir", "edit", "voces", "titulo", "orden", "anadir", "tira", "aire", "editar", "original", "nuevarecop", "redmedios", "redinfo", "redbiblio", "redonda", "redabrirclip", "redaire", "redtira", "redproxy", "redfuentes", "redrecop", "redsubsplant", "redsonoridad", "redefectos", "redefecto", "pesoclips", "borrarclips", "borrardescartados", "borrarshorts", "oficializar", "mover", "redvoces", "redtts", "redvozproc", "redsubsguardar", "redsubsborrar", "retencion", "aprender"]);
+const CONSULTAS = new Set(["redsalida", "redrastreo", "estado", "brutos", "vods", "clips", "cribar", "renombrar", "nota", "excluir", "edit", "voces", "titulo", "orden", "anadir", "tira", "aire", "editar", "original", "nuevarecop", "redmedios", "redinfo", "redbiblio", "redonda", "redabrirclip", "redaire", "redtira", "redproxy", "redfuentes", "redrecop", "redsubsplant", "redsonoridad", "redefectos", "redefecto", "pesoclips", "borrarclips", "borrardescartados", "borrarshorts", "oficializar", "mover", "redvoces", "redtts", "redvozproc", "redsubsguardar", "redsubsborrar", "retencion", "aprender", "reddictar"]);
 const TAREAS = new Set(["brutosmontar", "preparar", "clipear", "montar", "rehacer", "mejorar", "criba", "revoz", "retitular", "exportar", "guardarclip", "redsubs"]);
 let tarea = null;          // { proc, args, eventos: [] }
 
@@ -800,6 +800,16 @@ ipcMain.handle("red-abrir", async (e, nombre) => {
   catch (x) { return { error: x.message }; }
 });
 // el proyecto de un clip, a un temporal para «Guardar cambios» (no entra en la lista de proyectos)
+// 17-12 (RandomEditor › Dictar): lo que él dicta al micro, a un archivo para que el clon lo pase por Whisper (y lo borre)
+ipcMain.handle("red-dictado", async (e, bytes) => {
+  try {
+    const d = path.join(CLON_DIR, "_trabajo", "random_editor", "tmp");
+    fs.mkdirSync(d, { recursive: true });
+    const f = path.join(d, "dictado_" + Date.now() + ".webm");
+    fs.writeFileSync(f, Buffer.from(bytes));
+    return { ruta: f };
+  } catch (x) { return { error: x.message }; }
+});
 ipcMain.handle("red-guardar-tmp", async (e, proyecto) => {
   try {
     const d = path.join(CLON_DIR, "_trabajo", "random_editor", "tmp");

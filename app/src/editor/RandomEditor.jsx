@@ -22,6 +22,7 @@ import { VERSION_EDITOR, HISTORIAL as HISTORIAL_EDITOR } from "./version";
 import { usePredefinidos, idNuevo, copia as copiaP, ponerMascara, estiloTextoPara } from "./predefinidos";
 import { PanelVoces, SeccionVoz } from "./Voz";
 import { PanelSubtitulos, InspectorSub, plantillaDe } from "./Subtitulos";
+import { Dictar } from "./Dictar";
 import { RecorteAudio } from "./RecorteAudio";
 import { PanelGuion } from "./Guion";
 
@@ -466,6 +467,22 @@ export function RandomEditor({ toast }) {
   // de un clip con la voz mejorada y/o aislada (clon/locucion.py)
   const deHecho = async args => { try { return (await consultar(args)).find(e=>e.evento==="hecho") || {}; } catch(e){ toast(e.message); throw e; } };
   const generarVoz = (voz, texto) => deHecho(["redtts", voz, texto]);
+  /* 17-12 · DICTAR: lo grabado va a un archivo, el clon lo pasa por Whisper y Claude lo corrige con el contexto (como el
+     dictado de Claude). En subtítulos, el texto dictado manda y cada palabra conserva su momento (M.repartirDictado) */
+  const transcribir = async (bytes, ctx) => {
+    const g = await window.studioFS.redDictado(bytes); if(!g || g.error){ toast((g && g.error) || "No se pudo guardar lo grabado"); return null; }
+    toast("Escuchando lo que has dictado…");
+    try { const h = await deHecho(["reddictar", g.ruta, JSON.stringify(ctx)]);
+      if(!h.texto) toast("No he oído nada: prueba otra vez más cerca del micro"); return h.texto || null; } catch(e){ return null; }
+  };
+  const ctxDe = (cs, tipo) => { const antes = cs.map(c=>c.texto || "").join(" ").slice(-1500);
+    const oido = tipo === "texto" ? M.palabrasLinea(pRef.current).filter(w=>cs.some(c=>w.a >= c.en - 0.3 && w.a < fin(c) + 0.3)).map(w=>w.w).join(" ").slice(-1500) : "";
+    return { antes, oido, tipo, ia: true }; };
+  const dictarSubs = (ids, texto) => { const t = M.textoParaSubs(texto); let n = 0;
+    cambiar(q=>{ const [r, k] = M.repartirDictado(q, ids, t); n = k; return r; });
+    toast(`Dictado puesto: ${t.split(/\s+/).filter(Boolean).length} palabras, ${n} en su momento exacto y el resto repartidas entre ellas (Ctrl+Z para deshacer)`); };
+  const botonDictar = (cs, tipo, poner) => <Dictar transcribir={transcribir} contexto={ctxDe(cs, tipo)}
+    onTexto={(t, err)=>{ if(err){ toast(err); return; } if(t) poner(t); }}/>;
   const procesarVoz = (ruta, mejorar, aislar) => deHecho(["redvozproc", ruta, String(mejorar), aislar ? "si" : "no"]);
   const meterVoz = (m, velocidad, tono, aviso) => {
     const c = { id:M.uid(), ruta:m.ruta, nombre:m.nombre, desde:0, hasta:m.dur, dur_src:m.dur, en:reloj.t, vol:1, silencio:false,
@@ -1036,7 +1053,14 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
                 <button className="rd-ico peligro" style={{width:22,height:22}} title="Quitar" onClick={()=>cambiar(q=>({...q, marcadores:(q.marcadores||[]).filter((x, j)=>j!==k)}))}>×</button>
               </div>; })}
           </div>}
+          {/* 17-12: varios subtítulos elegidos: dictar el guion de todos de una vez */}
+          {elegidos.length > 1 && elegidos.every(c=>c.tipo === "sub") && <div style={{display:"flex",flexDirection:"column",gap:8}}>
+            <div style={{fontSize:12,fontWeight:700}}>{elegidos.length} subtítulos elegidos</div>
+            {botonDictar(elegidos.slice().sort((a, b)=>a.en - b.en), "sub", t=>dictarSubs(new Set(elegidos.map(c=>c.id)), t))}
+            <div style={{fontSize:11.5,color:"#888",lineHeight:1.5}}>Dicta todo lo que dices en estos subtítulos, claro y de corrido. Lo que dictes manda: las palabras que coinciden se quedan en su momento exacto y las nuevas se reparten entre ellas.</div>
+          </div>}
           {uno && uno.tipo === "sub" && <InspectorSub c={uno} alGesto={alGesto} cambiar={cambiarTarjeta}
+            dictar={botonDictar([uno], "sub", t=>dictarSubs(new Set([uno.id]), t))}
             base={(plantillaDe(subsInfo, pistaSubs) || {}).estilo}
             onPos={pos=>cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.tipo!=="subtitulos" ? pi : {...pi, clips: pi.clips.map(x=>{ if(x.id!==uno.id) return x;
               const { pos: _, ...r } = x; return pos ? {...r, pos} : r; })})}))}
@@ -1044,6 +1068,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             onColor={(k, col)=>cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.tipo!=="subtitulos" ? pi : {...pi, clips: pi.clips.map(x=>x.id!==uno.id ? x : {...x,
               palabras: x.palabras.map((pp, j)=>j!==k ? pp : (col ? [pp[0], pp[1], pp[2], col] : [pp[0], pp[1], pp[2]]))})})}))}/>}
           {uno && uno.tipo === "texto" && <InspectorTexto c={uno} fuentes={fuentes} presets={presets} alGesto={alGesto} cambiarEstilo={cambiarEstilo} cambiarTexto={cambiarTexto} W={p.ancho} H={p.alto}
+            dictar={botonDictar([uno], "texto", t=>{ cambiarTexto(t); alGesto("fin"); toast("Dictado puesto (Ctrl+Z para deshacer)"); })}
             estilos={estilosTexto} setEstilos={setEstilosTexto}/>}
           {/* 31/10 (v3.18): propiedades por pestañas, como CapCut: Básico · Transformar · Velocidad */}
           {uno && uno.ruta && <div style={{display:"flex",gap:3,flexWrap:"wrap"}}>

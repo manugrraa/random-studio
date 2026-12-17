@@ -62,3 +62,27 @@ una lista de ids o `"*"`; sin nada, la principal. RandomEditor: `pistasEscuchada
 clips con sonido) y `_palabras_montaje` los escucha JUNTOS, montados como suenan (los silenciados no cuentan), en una sola
 pasada; los cortes de las tarjetas son los de todas. Más de 10 min de línea de tiempo: archivo a archivo, como antes.
 Versión propia del editor: `src/editor/version.js` (se ve junto a «RandomEditor», arriba a la izquierda).
+
+
+## Dictar (17-12, RandomEditor 1.7.0, Studio 4.147.0)
+Él: «que haya una opción para dictarlo… en el vídeo digo el guión pero a lo mejor no articulo y la transcripción no lo
+entiende bien; lo repetiría articulando perfecto». Y: «que lo hicieras igual que el de Claude: por el contexto, al finalizar
+el dictado, se recolocan bien».
+- Botón **Dictar** (micro) en el inspector de un texto, de un subtítulo y de VARIOS subtítulos elegidos. Un clic graba y
+  otro para (`editor/Dictar.jsx`, MediaRecorder opus). Solo en el PC: `window.studioFS.redDictado` guarda lo grabado en
+  `_trabajo/random_editor/tmp/dictado_*.webm`.
+- `clon.py reddictar RUTA CTX_JSON` lo pasa por Whisper large-v3, sin VAD y sin `initial_prompt`: con el texto de antes
+  como pista se saltaba frases que sí dictó. Luego Claude (Sonnet) lo corrige con el contexto (lo que ponía antes y, en
+  textos, lo que se oye en el vídeo en ese tramo). Solo toca palabras mal oídas y la puntuación. Si cambia el largo más de
+  un 40 %, se queda lo de Whisper. Tarda unos 15 s. El audio se borra.
+- Subtítulos: `M.textoParaSubs` quita signos y la mayúscula de inicio de frase (los nombres se quedan). Después
+  `M.repartirDictado` hace que lo dictado mande: las palabras que coinciden (secuencia común más larga, sin tildes ni
+  signos) heredan su momento exacto. Las nuevas se reparten entre las fijas, cada una va a la tarjeta de su tramo y una
+  tarjeta vacía se quita. Textos: se cambia el texto entero (Ctrl+Z deshace).
+
+## Al cortar, los subtítulos no pierden palabras (17-12, 1.7.0)
+Él: «no quiero que borren nada: muchas veces al cortarlo se borran palabras que realmente sí se siguen diciendo»; y que se
+imanten al corte. `M.subsSiguen`: la palabra cuyo instante del archivo se ha cortado ya no se borra. Se pega al borde del
+trozo que queda más cerca, una detrás de otra, así que la tarjeta empieza justo donde el clip. Si dos tarjetas se pisan,
+la de delante se encoge apretando sus palabras (`sinPisarSubs`) o, si ya no cabe, la de detrás se corre. En su proyecto
+real, con Q, W, Ctrl+B, Supr y Shift+Supr: las 579 palabras siguen y no se pisa ninguna (`scratchpad/sim2.mjs`).

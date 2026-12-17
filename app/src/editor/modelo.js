@@ -698,60 +698,135 @@ export function desenlazar(p, ids) {
 }
 
 /* ===== 17-12 · LOS SUBTÍTULOS SIGUEN A LOS CORTES =====
-   Él (captura de dos subtítulos uno encima de otro): «los subtítulos se tienen también que cortar y organizar bien cuando
-   se corten y se ajusten». Antes, al recortar o borrar un trozo de la principal, sus subtítulos se quedaban y acababan
-   pisándose con los del trozo siguiente. Ahora cada PALABRA va pegada al instante del archivo en que se dice: si ese
-   instante sigue en la principal, la palabra va donde haya quedado; si se ha cortado, la palabra se va. Una tarjeta que
-   queda partida en dos sitios se parte en dos tarjetas, y nunca quedan dos tarjetas pisándose. Solo cuando el cambio
-   toca la principal y no ha tocado los subtítulos (si los editas tú, mandas tú). */
+   Él (captura de dos subtítulos uno encima de otro): «los subtítulos se tienen también que cortar y organizar bien
+   cuando se corten y se ajusten». Y luego (1.6.2): «no quiero que borren nada: muchas veces al cortarlo se borran palabras
+   que realmente sí se siguen diciendo», y que se imanten al corte. Así que cada PALABRA va pegada al instante del ARCHIVO
+   en que se dice: si ese instante sigue en la principal, va donde haya quedado; si se ha cortado, NO se borra: se pega al
+   borde del trozo que queda más cerca (así la tarjeta se imanta al corte). Una tarjeta que queda en dos sitios se parte
+   en dos, y nunca quedan dos pisándose: la de delante se encoge (sus palabras se aprietan) o, si ya no cabe, la de detrás
+   se corre. Solo cuando el cambio toca la principal y NO toca los subtítulos (si los editas tú, mandas tú). */
 const firmaSubs = p => p.pistas.filter(pi=>pi.tipo==="subtitulos").map(pi=>pi.id + ":" + pi.clips.map(c=>c.id + "@" + c.en + "/" + c.hasta + "/" + (c.texto || "")).join(",")).join("|");
 const firmaPrincipal = pi => pi.clips.map(c=>c.id + "@" + c.en + "/" + c.desde + "/" + c.hasta + "/" + vel(c) + "/" + c.ruta).sort().join(",");
+// una tarjeta en `dur` segundos: si sus palabras no caben, se aprietan (ninguna se pierde)
+const encoger = (c, dur) => { const ult = c.palabras && c.palabras.length ? c.palabras[c.palabras.length - 1][1] : dur, k = ult > dur ? dur / ult : 1;
+  return {...c, hasta: +(c.desde + dur).toFixed(4), ...(c.palabras ? { palabras: c.palabras.map(w=>[+(w[0] * k).toFixed(3), +(w[1] * k).toFixed(3), ...w.slice(2)]) } : {})}; };
+export function sinPisarSubs(clips, fps) {
+  const f1 = 1 / (fps || 30), out = [];
+  [...clips].sort((a, b)=>a.en - b.en).forEach(c=>{
+    const prev = out[out.length - 1];
+    if(prev && fin(prev) > c.en + 1e-6){
+      const minPrev = Math.max(f1, 0.08 * ((prev.palabras || []).length || 1));
+      if(c.en - prev.en >= minPrev) out[out.length - 1] = encoger(prev, qf(c.en - prev.en));
+      else c = {...c, en: fin(prev)};
+    }
+    out.push(c);
+  });
+  return out;
+}
 export function subsSiguen(antes, despues) {
   const pa = antes.pistas.find(x=>x.id==="v1"), pd = despues.pistas.find(x=>x.id==="v1");
   if(!pa || !pd || pa === pd || !antes.pistas.some(pi=>pi.tipo==="subtitulos" && pi.clips.length)) return despues;
   if(firmaPrincipal(pa) === firmaPrincipal(pd) || firmaSubs(antes) !== firmaSubs(despues)) return despues;
   const f1 = 1 / (despues.fps || 30);
-  // dónde queda ahora el instante `t` de antes: [t nuevo, fin del clip en que cae] · null = cortado · sin clip debajo: igual
+  // dónde queda ahora el instante `t` de antes · sin clip debajo: igual · cortado: en el borde más cercano de lo que queda
   const donde = t => {
     const c = pa.clips.find(x=>t >= x.en - 1e-6 && t < fin(x) - 1e-6);
-    if(!c || !c.ruta) return [t, 1e9];
+    if(!c || !c.ruta) return [t, false];
     const s = local(c, t);
     const cs = pd.clips.filter(x=>x.ruta === c.ruta && s >= x.desde - 1e-4 && s < x.hasta - 1e-4);
-    if(!cs.length) return null;
-    const m = cs.find(x=>x.id === c.id) || cs.sort((a, b)=>Math.abs(a.en - c.en) - Math.abs(b.en - c.en))[0];
-    return [m.en + (s - m.desde) / vel(m), fin(m)];
+    if(cs.length){ const m = cs.find(x=>x.id === c.id) || cs.sort((a, b)=>Math.abs(a.en - c.en) - Math.abs(b.en - c.en))[0]; return [m.en + (s - m.desde) / vel(m), false]; }
+    // (cortado) el trozo que queda más cerca en el archivo; si hay dos igual de cerca, el más cerca en la línea
+    const dist = x => s < x.desde ? x.desde - s : s - x.hasta;
+    const vivos = pd.clips.filter(x=>x.ruta === c.ruta);
+    if(!vivos.length) return [t, false];
+    const m = vivos.sort((a, b)=>dist(a) - dist(b) || Math.abs(a.en - c.en) - Math.abs(b.en - c.en))[0];
+    return [s < m.desde ? m.en : fin(m), true];
   };
   const r = {...despues, pistas: despues.pistas.map(pi=>{
     if(pi.tipo !== "subtitulos" || pi.bloqueada || !pi.clips.length) return pi;
     const salen = [];
     for(const c of pi.clips){
-      if(!c.palabras || !c.palabras.length){ const d = donde(c.en + 0.001); if(d) salen.push(Math.abs(d[0] - c.en) < 1e-6 ? c : {...c, en: qf(d[0])}); continue; }
-      const ws = [];
-      c.palabras.forEach(w=>{ const d = donde(c.en + (w[0] + w[1]) / 2); if(!d) return;
-        const a = Math.max(0, d[0] - (w[1] - w[0]) / 2); ws.push([a, Math.min(a + (w[1] - w[0]), d[1]), w]); });
-      if(!ws.length) continue;
-      // los trozos: se parte donde las palabras dejan de ir seguidas
+      if(!c.palabras || !c.palabras.length){ const [d, x] = donde(c.en + 0.001), e = x ? d : d - 0.001; salen.push(Math.abs(e - c.en) < 1e-6 ? c : {...c, en: qf(e)}); continue; }
+      // cada palabra a su sitio, en orden y sin solaparse (las que se pegan al corte se ponen una detrás de otra)
+      const ws = []; let prevB = -1;
+      c.palabras.forEach(w=>{ const L = Math.max(w[1] - w[0], 0.02), off = Math.min(0.01, L / 2), [d, cortada] = donde(c.en + w[0] + off);
+        const d0 = cortada ? d : d - off, a = Math.max(d0, prevB), b = a + (cortada || a - d0 > 1e-6 ? Math.min(L, 0.12) : L); ws.push([a, b, w]); prevB = b; });
       const trozos = [[ws[0]]];
-      for(const x of ws.slice(1)){ const u = trozos[trozos.length - 1], ant = u[u.length - 1]; if(x[0] < ant[0] - 1e-6 || x[0] - ant[1] > 0.4) trozos.push([x]); else u.push(x); }
+      for(const x of ws.slice(1)){ const u = trozos[trozos.length - 1], ant = u[u.length - 1]; if(x[0] - ant[1] > 0.4) trozos.push([x]); else u.push(x); }
       trozos.forEach((l, k)=>{
         const en = qf(l[0][0]);
         const pal = l.map(([a, b, w])=>{ const n = [+(a - en).toFixed(3), +(Math.max(a + 0.02, b) - en).toFixed(3), w[2]]; if(w.length > 3) n.push(...w.slice(3)); return n; });
-        const mismo = k === 0 && Math.abs(en - c.en) < 1e-6 && pal.length === c.palabras.length && pal.every((w, i)=>Math.abs(w[0] - c.palabras[i][0]) < 1e-3);
+        const mismo = k === 0 && trozos.length === 1 && Math.abs(en - c.en) < 1e-6 && pal.every((w, i)=>Math.abs(w[0] - c.palabras[i][0]) < 1e-3 && Math.abs(w[1] - c.palabras[i][1]) < 1e-3);
         if(mismo){ salen.push(c); return; }
-        // (si su última palabra sigue, conserva la cola que tenía tras ella)
         const ult = c.palabras[c.palabras.length - 1], cola = l[l.length - 1][2] === ult ? Math.max(0, (c.hasta - c.desde) - ult[1]) : 0;
         const dur = Math.max(f1, qf(pal[pal.length - 1][1] + cola));
         const texto = pal.map(w=>w[2]).join(" ");
         salen.push({...c, id: k === 0 ? c.id : uid(), en, palabras: pal, texto, ...(c.nombre != null ? { nombre: texto } : {}), hasta: +(c.desde + dur).toFixed(4)});
       });
     }
-    // nunca dos tarjetas pisándose: la de delante se acorta hasta donde empieza la siguiente
-    salen.sort((a, b)=>a.en - b.en);
-    const out = [];
-    salen.forEach((c, i)=>{ const sig = salen[i + 1];
-      if(sig && fin(c) > sig.en + 1e-6){ const dur = qf(sig.en - c.en); if(dur < f1) return; c = {...c, hasta: +(c.desde + dur).toFixed(4), palabras: c.palabras && c.palabras.map(w=>[w[0], Math.min(w[1], dur), ...w.slice(2)])}; }
-      out.push(c); });
-    return {...pi, clips: out};
+    return {...pi, clips: sinPisarSubs(salen, despues.fps)};
   })};
   return r;
+}
+
+/* ===== 17-12 · DICTAR (RandomEditor › Dictar) =====
+   Él: «que haya una opción para dictarlo… en el vídeo digo el guión pero a lo mejor no articulo y la transcripción no lo
+   entiende bien; lo repetiría articulando perfecto». El texto dictado MANDA y los tiempos se quedan: cada palabra dictada
+   que coincide con una de las tarjetas elegidas (en orden, la secuencia común más larga) hereda su momento exacto. Las
+   demás se reparten entre las palabras fijas de alrededor. Cada palabra va a la tarjeta en cuyo tramo cae, y una tarjeta
+   que se queda sin palabras se quita. */
+export function repartirDictado(p, ids, texto) {
+  const pi = p.pistas.find(x=>x.tipo==="subtitulos" && x.clips.some(c=>ids.has(c.id)));
+  const nuevas = String(texto || "").split(/\s+/).filter(Boolean);
+  if(!pi || !nuevas.length) return [p, 0];
+  const cs = pi.clips.filter(c=>ids.has(c.id)).sort((a, b)=>a.en - b.en);
+  // las palabras de antes, en tiempo de la línea: { a, b, w, k (tarjeta) }
+  const viejas = cs.flatMap((c, k)=>(c.palabras && c.palabras.length ? c.palabras : [[0, largo(c), c.texto || ""]]).map(w=>({ a: c.en + w[0], b: c.en + w[1], w: w[2], k, col: w[3] })));
+  const A = viejas.map(x=>limpiaPalabra(x.w)), B = nuevas.map(limpiaPalabra), n = A.length, m = B.length;
+  // la secuencia común más larga (tabla de n×m: unos cientos de palabras, de sobra)
+  const L = Array.from({length: n + 1}, ()=>new Int32Array(m + 1));
+  for(let i = n - 1; i >= 0; i--) for(let j = m - 1; j >= 0; j--) L[i][j] = A[i] && A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const par = new Array(m).fill(-1);
+  for(let i = 0, j = 0; i < n && j < m;){ if(A[i] && A[i] === B[j]){ par[j] = i; i++; j++; } else if(L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  const t0 = cs[0].en, t1 = Math.max(...cs.map(fin));
+  const sal = nuevas.map((w, j)=>par[j] >= 0 ? { ...viejas[par[j]], w } : null);
+  // las que no coinciden: repartidas a partes iguales en el hueco entre las fijas de alrededor
+  for(let j = 0; j < m;){
+    if(sal[j]){ j++; continue; }
+    let e = j; while(e < m && !sal[e]) e++;
+    const ini = j > 0 ? sal[j - 1].b : t0, finH = e < m ? sal[e].a : t1;
+    // (si no hay hueco, se le quita sitio a las de alrededor: el tramo entre la fija de antes y la de después)
+    const a0 = finH - ini >= 0.08 * (e - j) ? ini : (j > 0 ? sal[j - 1].a : t0), b0 = finH - ini >= 0.08 * (e - j) ? finH : (e < m ? sal[e].b : t1);
+    if(a0 !== ini && j > 0) sal[j - 1] = {...sal[j - 1], b: a0 + (b0 - a0) / (e - j + 2)};
+    const paso = (b0 - (a0 !== ini && j > 0 ? sal[j - 1].b : a0)) / (e - j + (e < m && b0 !== finH ? 1 : 0));
+    let t = a0 !== ini && j > 0 ? sal[j - 1].b : a0;
+    for(let x = j; x < e; x++){ sal[x] = { a: t, b: t + paso, w: nuevas[x], k: -1 }; t += paso; }
+    if(e < m && b0 !== finH) sal[e] = {...sal[e], a: t};
+    j = e;
+  }
+  // a qué tarjeta va cada una: la de su tramo (o la de la palabra fija de antes)
+  const tarjetaEn = t => { let k = cs.findIndex(c=>t >= c.en - 1e-6 && t < fin(c) - 1e-6); if(k < 0) k = cs.reduce((mj, c, i)=>c.en <= t ? i : mj, 0); return k; };
+  sal.forEach((x, j)=>{ if(x.k < 0) x.k = tarjetaEn((x.a + x.b) / 2); if(j > 0 && x.k < sal[j - 1].k) x.k = sal[j - 1].k; });
+  const quitar = new Set(), nuevasT = new Map();
+  cs.forEach((c, k)=>{
+    const ws = sal.filter(x=>x.k === k);
+    if(!ws.length){ quitar.add(c.id); return; }
+    const en = Math.min(c.en, qf(ws[0].a)), finT = Math.max(fin(c), ws[ws.length - 1].b);
+    const palabras = ws.map(x=>{ const r = [+(Math.max(0, x.a - en)).toFixed(3), +(Math.max(x.a + 0.02, x.b) - en).toFixed(3), x.w]; if(x.col) r.push(x.col); return r; });
+    const t = ws.map(x=>x.w).join(" ");
+    nuevasT.set(c.id, {...c, en, hasta: +(c.desde + qf(finT - en)).toFixed(4), palabras, texto: t, ...(c.nombre != null ? { nombre: t } : {})});
+  });
+  const r = {...p, pistas: p.pistas.map(x=>x !== pi ? x : {...x, clips: x.clips.filter(c=>!quitar.has(c.id)).map(c=>nuevasT.get(c.id) || c)})};
+  return [r, par.filter(x=>x >= 0).length];
+}
+// los subtítulos van como los quiere él: sin signos y en minúscula salvo los nombres (la mayúscula que pone Whisper por
+// empezar frase se quita; la de en medio de una frase es un nombre y se queda)
+export function textoParaSubs(t) {
+  const out = []; let inicio = true;
+  for(const tok of String(t || "").split(/\s+/).filter(Boolean)){
+    const w = tok.replace(/^[¡¿"'«(\-–—]+|[.,;:!?"'»)…\-–—]+$/g, "");
+    if(w){ out.push(inicio && /^\p{Lu}\p{Ll}/u.test(w) ? w[0].toLowerCase() + w.slice(1) : w); }
+    inicio = /[.!?…]["'»)]*$/.test(tok) || (!w && inicio);
+  }
+  return out.join(" ");
 }

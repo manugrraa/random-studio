@@ -232,7 +232,7 @@ export function PanelSubtitulos({ onPosTodas, info, pista, elegida, setElegida, 
 
 // ---- el inspector de una tarjeta
 const COLORES_PALABRA = [[null, "Normal"], ["#00ff1d", "Verde"], ["#ff0000", "Rojo"], ["#ffdd00", "Amarillo"]];
-export function InspectorSub({ c, alGesto, cambiar, onColor, base, onPos, onGuardarPlantilla }) {
+export function InspectorSub({ c, alGesto, cambiar, onColor, base, onPos, onGuardarPlantilla, dictar }) {
   const e = { ...(base || {}), ...(c.pos || {}) };
   const [nombrePl, setNombrePl] = useState(null);
   const desl = (n, k, mn, mx, st, f) => <label style={{display:"flex",flexDirection:"column",gap:2,fontSize:11.5,color:"#aaa"}}>
@@ -264,7 +264,8 @@ export function InspectorSub({ c, alGesto, cambiar, onColor, base, onPos, onGuar
       </div>}
       <textarea value={c.texto} rows={2} className="rd-input" style={{resize:"vertical",fontFamily:"inherit",lineHeight:1.4}}
         onFocus={()=>alGesto("inicio")} onBlur={()=>alGesto("fin")} onChange={ev=>cambiar(ev.target.value)}/>
-      <div style={{fontSize:11.5,color:"#888",lineHeight:1.5}}>Corrige lo que se oyó mal. Con las mismas palabras, cada una conserva su momento; si cambias cuántas son, se reparten por igual. El estilo de todas, en la pestaña Subtítulos.</div>
+      {dictar}
+      <div style={{fontSize:11.5,color:"#888",lineHeight:1.5}}>Corrige lo que se oyó mal (o díctalo). Con las mismas palabras, cada una conserva su momento; si cambias cuántas son, se reparten por igual. El estilo de todas, en la pestaña Subtítulos.</div>
       <div style={{fontFamily:"ui-monospace, Consolas, monospace",fontSize:11,color:"#999",lineHeight:1.6}}>
         {(c.palabras||[]).map((p, k)=><div key={k} style={{display:"flex",alignItems:"center",gap:6}}><span style={{flex:1,color:p[3] || undefined}}>{(c.en + p[0]).toFixed(2)} s · {p[2]}</span>
           {onColor && COLORES_PALABRA.map(([col, n])=><button key={n} onClick={()=>onColor(k, col)} title={"Esta palabra: " + n.toLowerCase()}

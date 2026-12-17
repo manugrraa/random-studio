@@ -160,7 +160,7 @@ function BotonFuente({ f, elegida, onElegir }) {
 }
 
 // ---- el inspector de un texto
-export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, cambiarTexto, W = 1080, H = 1920, estilos = [], setEstilos }) {
+export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, cambiarTexto, W = 1080, H = 1920, estilos = [], setEstilos, dictar }) {
   const e = c.estilo || {};
   const [busca, setBusca] = useState("");
   const [nomEst, setNomEst] = useState("");
@@ -185,6 +185,7 @@ export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, ca
     <div style={{display:"flex",flexDirection:"column",gap:10}}>
       <textarea value={c.texto} rows={3} className="rd-input" style={{resize:"vertical",fontFamily:"inherit",lineHeight:1.4}}
         onFocus={()=>alGesto("inicio")} onBlur={()=>alGesto("fin")} onChange={ev=>cambiarTexto(ev.target.value)} placeholder="Escribe el texto…"/>
+      {dictar}
       {/* 8/11 (fase 3, CapCut «Mis estilos»): guardar el estilo de este texto y ponerlo en otros con un clic.
           30-11 (4.23): TEXTOS PREDEFINIDOS, en un archivo (no en la ventana); guardan también el texto y lo que dura, y salen en
           la Biblioteca › Texto para meterlos con un clic o arrastrándolos */}
