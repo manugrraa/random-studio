@@ -402,3 +402,12 @@ medio… deslizando los bordes, como extiendes una ventana. Exportar ventanas to
   menos 220 px, para que siempre quede línea de tiempo.
 - Se guarda en este PC (`localStorage.red_paneles` = {izq, der, alto} en px).
 - La fila es una rejilla de 5 columnas (`panel · 6px · vista · 6px · panel`): los bordes ocupan el sitio del antiguo `gap`.
+
+
+## Zoom al cabezal o al ratón (17-12, RandomEditor 1.13.0, Studio 4.153.0)
+Él: «un botón como el del imán: activado, que el zoom se haga a la barra del timeline; desactivado, donde esté el ratón».
+- Botón de la lupa con la línea, junto al imán (`zoomCabezal`, guardado en `localStorage.red_zoom_cabezal`):
+  - **Encendido:** Ctrl/Alt + rueda acerca y aleja alrededor del cabezal, que se queda quieto en la pantalla. Si estaba
+    fuera de la vista, queda en el centro.
+  - **Apagado (de serie):** como siempre, el punto bajo el ratón se queda quieto.
+- Los botones +/−, la barra de zoom y Ctrl+/Ctrl− ya acercaban alrededor del cabezal y siguen igual.

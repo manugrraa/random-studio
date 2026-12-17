@@ -137,7 +137,7 @@ function Barra({ ancho, zoom, scroll, dur, marcadores, puntos, reloj, onVista })
 }
 
 export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta, iman, reloj, jugando, tiras, ondas,
-                              onIr, onGesto, onDividirEn, onSoltarMedio, onMenu, onPista, onDoble, escalaAlto = 1, skim, onSkim, elegirClip, refId, onVerKf }) {
+                              onIr, onGesto, onDividirEn, onSoltarMedio, onMenu, onPista, onDoble, escalaAlto = 1, skim, onSkim, elegirClip, refId, onVerKf, zoomCabezal }) {
   // 8/11 (DaVinci/Premiere: alto de pista ajustable): «compactas» para ver muchas pistas a la vez
   const kAlto = Math.max(0.3, Math.min(1.2, escalaAlto || 1));
   const AL = useMemo(()=>({ video: Math.round(ALTO.video * kAlto), audio: Math.max(16, Math.round(ALTO.audio * kAlto)), texto: Math.max(16, Math.round(ALTO.texto * kAlto)), subtitulos: Math.max(16, Math.round(ALTO.subtitulos * kAlto)) }),[kAlto]);
@@ -598,6 +598,7 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
   };
   // rueda: desplaza en horizontal · Shift: las pistas en vertical · Ctrl o Alt: acercar/alejar donde está el ratón
   const zoomRueda = useRef({ f: 1, mx: 0, raf: 0 });
+  const zoomCabezalRef = useRef(false); zoomCabezalRef.current = !!zoomCabezal;
   const rueda = e => {
     const el = caja.current; if(!el) return;
     e.preventDefault();
@@ -606,7 +607,11 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
       const r = el.getBoundingClientRect(), mx = e.clientX - r.left, d = e.deltaY || e.deltaX;
       const zr = zoomRueda.current; zr.f *= d < 0 ? 1.18 : 1/1.18; zr.mx = mx;
       if(!zr.raf) zr.raf = requestAnimationFrame(()=>{ zr.raf = 0; const f = zr.f; zr.f = 1; const ee = caja.current; if(!ee) return;
-        const t = (zr.mx + ee.scrollLeft - PAD) / zRef.current, nz = Math.max(ZMIN, Math.min(ZMAX, zRef.current * f));
+        const nz = Math.max(ZMIN, Math.min(ZMAX, zRef.current * f));
+        // (17-12) con «zoom al cabezal», el que no se mueve es el cabezal (si estaba fuera de la vista, queda en el centro)
+        if(zoomCabezalRef.current){ const xc = PAD + reloj.t * zRef.current - ee.scrollLeft, w = ee.clientWidth;
+          const mxc = xc >= 0 && xc <= w ? xc : w / 2; ponerVista(nz, reloj.t - mxc / nz); return; }
+        const t = (zr.mx + ee.scrollLeft - PAD) / zRef.current;
         ponerVista(nz, t - zr.mx / nz); });    // el punto bajo el ratón no se mueve
     } else if(e.shiftKey){
       vertical.current.scrollTop += e.deltaY || e.deltaX;
