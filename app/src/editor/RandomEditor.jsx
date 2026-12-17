@@ -124,6 +124,31 @@ export function RandomEditor({ toast }) {
   const [medios, setMedios] = useState(null);
   const [biblio, setBiblio] = useState(null);
   // (17-12) los stickers: sus memes y los emojis de iPhone (↻ en el panel los vuelve a leer)
+  /* 17-12 (él: «que se pueda mover cada parte del RandomEditor, como en DaVinci: propiedades más chico o más grande, el
+     panel del medio… deslizando los bordes»). Los anchos de la biblioteca y de propiedades y el alto de la fila de arriba,
+     en píxeles, se guardan en este PC; doble clic en un borde lo devuelve a como estaba. */
+  const [paneles, setPaneles] = useState(()=>{ try { return JSON.parse(localStorage.getItem("red_paneles")) || {}; } catch(e){ return {}; } });
+  useEffect(()=>{ try { localStorage.setItem("red_paneles", JSON.stringify(paneles)); } catch(e){} },[paneles]);
+  const filaRef = useRef(null);
+  const arrastrarBorde = (e, cual) => {
+    if(e.button !== 0) return;
+    e.preventDefault();
+    const fila = filaRef.current; if(!fila) return;
+    const r = fila.getBoundingClientRect(), hijos = fila.children;
+    const izq0 = hijos[0].getBoundingClientRect().width, der0 = hijos[hijos.length - 1].getBoundingClientRect().width, alto0 = r.height;
+    const x0 = e.clientX, y0 = e.clientY;
+    document.body.style.cursor = cual === "alto" ? "row-resize" : "col-resize";
+    const mover = ev => {
+      if(cual === "izq") setPaneles(p=>({...p, izq: Math.round(Math.max(200, Math.min(r.width * 0.5, izq0 + ev.clientX - x0)))}));
+      else if(cual === "der") setPaneles(p=>({...p, der: Math.round(Math.max(200, Math.min(r.width * 0.5, der0 - (ev.clientX - x0))))}));
+      else setPaneles(p=>({...p, alto: Math.round(Math.max(200, Math.min(window.innerHeight - 220, alto0 + ev.clientY - y0)))}));
+    };
+    const soltar = () => { document.body.style.cursor = ""; window.removeEventListener("pointermove", mover); window.removeEventListener("pointerup", soltar); };
+    window.addEventListener("pointermove", mover); window.addEventListener("pointerup", soltar);
+  };
+  const quitarBorde = cual => setPaneles(p=>{ const n = {...p}; delete n[cual]; return n; });
+  const borde = (cual, vertical) => <div className={"rd-borde" + (vertical ? " v" : " h")} onPointerDown={e=>arrastrarBorde(e, cual)} onDoubleClick={()=>quitarBorde(cual)}
+    title="Arrastra para cambiar el tamaño · doble clic: como estaba"/>;
   const [stickers, setStickers] = useState(null);
   const cargarStickers = () => consultar(["redstickers"]).then(ev=>{ const h = ev.find(e=>e.evento==="hecho"); if(h) setStickers({memes: h.memes || [], emojis: h.emojis || []}); }).catch(e=>toast(e.message));
   const [tiras, setTiras] = useState({});
@@ -1015,7 +1040,8 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
       </div>
       {tarea && <div style={{padding:"0 10px"}}><PanelTarea tarea={tarea} onCerrar={cerrarTarea}/></div>}
       {/* biblioteca · previsualización · propiedades */}
-      <div className="rd-medio-fila">
+      <div className="rd-medio-fila" ref={filaRef} style={{gridTemplateColumns:`${paneles.izq ? paneles.izq + "px" : "minmax(250px, 22%)"} 6px minmax(0,1fr) 6px ${paneles.der ? paneles.der + "px" : "minmax(220px, 18%)"}`,
+        ...(paneles.alto ? {height: paneles.alto, minHeight: 200} : {})}}>
         <Biblioteca carpetaProyecto={p.carpeta_clips || null} medios={medios} biblio={biblio} presets={presets} onMeter={meterFijo} stickers={stickers} onRecargarStickers={estable("stick", cargarStickers)} onArchivos={estable("arch", meterArchivos)} onTexto={estable("tex", cual=>meterTexto(cual))}
           efectos={efectos} onEfecto={estable("efe", (e, s)=>meterEfecto(e, s))} estilosTexto={estilosTexto}
           onQuitarTexto={estable("quitex", id=>setEstilosTexto(estilosTexto.filter(x=>x.id!==id)))}
@@ -1034,6 +1060,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             onGuardarPlantilla={estable("guardplant", nombre=>guardarPlantillaSubs(nombre))}
             onBorrarPlantilla={async id=>{ try { setSubsInfo(await deHecho(["redsubsborrar", id])); toast("Plantilla quitada"); } catch(e){} }}/>}
           onMeterTodos={estable("todos", async r=>{ for(const m of r.clips) await meter(m, "video"); toast(`${r.clips.length} momentos al final de la principal, en tu orden`); })}/>
+        {borde("izq", true)}
         <div className="rd-panel" style={{display:"flex",flexDirection:"column",minWidth:0,background:"#0b0b0b"}}>
           <div style={{position:"relative",flex:1,minHeight:0,display:"flex",alignItems:"stretch",justifyContent:"center",padding:10,gap:6}}>
             {verFps && <Fps vista={vista} jugando={jugando}/>}
@@ -1063,6 +1090,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             <button onClick={()=>setCompleta(true)} className="rd-ico" title="Pantalla completa (Ctrl+Shift+F)">{I.completa}</button>
           </div>
         </div>
+        {borde("der", true)}
         <div className="rd-panel rd-insp" style={{padding:12,display:"flex",flexDirection:"column",gap:10,fontSize:12.5,overflowY:"auto"}}>
           <div style={{display:"flex",alignItems:"center",gap:6}}>
             <b style={{fontSize:13,flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{elegidos.length ? (uno ? uno.nombre : `${elegidos.length} elegidos`) : "Propiedades"}</b>
@@ -1197,6 +1225,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           </>}
         </div>
       </div>
+      {borde("alto", false)}
       {/* barra de la línea de tiempo */}
       <div className="rd-herr">
         <button onClick={()=>setHerramienta("sel")} className={"rd-ico"+(herramienta==="sel"?" on":"")} title="Selección (V)">{I.seleccion}</button>
@@ -1303,7 +1332,14 @@ const CSS = `
 @media (max-width:1700px) { .rd-opc { display:none; } }
 @media (max-width:1450px) { .rd-logo { display:none !important; } .rd-opc2 { display:none; } .rd-herr .rd-alto { display:none !important; } .rd-herr .rd-zoom { width:90px !important; } }
 @media (max-width:1150px) { .rd-estado { display:none !important; } .rd-barra-izq .rd-nombre { flex-basis:170px; } }
-.rd-medio-fila { display:grid; grid-template-columns: minmax(250px, 22%) minmax(0,1fr) minmax(220px, 18%); gap:6px; padding:6px; height:52vh; min-height:300px; }
+.rd-medio-fila { display:grid; grid-template-columns: minmax(250px, 22%) 6px minmax(0,1fr) 6px minmax(220px, 18%); gap:0; padding:6px; height:52vh; min-height:300px; }
+.rd-borde { position:relative; z-index:5; }
+.rd-borde.v { cursor:col-resize; }
+.rd-borde.h { cursor:row-resize; height:6px; margin:-3px 6px -3px; flex-shrink:0; }
+.rd-borde::after { content:""; position:absolute; border-radius:2px; background:transparent; transition:background .12s; }
+.rd-borde.v::after { left:2px; width:2px; top:30%; bottom:30%; }
+.rd-borde.h::after { top:2px; height:2px; left:40%; right:40%; }
+.rd-borde:hover::after, .rd-borde:active::after { background:var(--gold); }
 .rd-panel { background:#151515; border:1px solid #232323; border-radius:8px; min-height:0; overflow:hidden; contain:layout paint; }
 .rd-herr { display:flex; align-items:center; gap:4px; padding:5px 10px; border-top:1px solid #222; border-bottom:1px solid #222; background:#141414; }
 .rd-linea { flex:1; min-height:0; display:flex; overflow:hidden; contain:layout paint; }

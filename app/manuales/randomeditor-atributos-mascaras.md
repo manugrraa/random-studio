@@ -388,3 +388,16 @@ menos a más, y el color también, para el típico efecto de Triggered: se va po
     una con clips enlazados, como la de la cámara.
   - Si no hay ninguna libre, a una nueva encima de todas las de vídeo. También van arriba la de `colocar` sin sitio y la
     de «añadir pista».
+
+
+## Paneles redimensionables (17-12, RandomEditor 1.12.0, Studio 4.152.0)
+Él: «que se pueda mover cada parte del RandomEditor, como en DaVinci: propiedades más chico o más grande, el panel del
+medio… deslizando los bordes, como extiendes una ventana. Exportar ventanas todavía no».
+- Tres bordes (`rd-borde`): entre la biblioteca y la vista, entre la vista y propiedades, y debajo de la fila de arriba
+  (cambia lo alta que es la fila y, con ello, la línea de tiempo).
+  - Al pasar el ratón por encima, el borde sale en dorado; se arrastra para cambiar el tamaño.
+  - Doble clic devuelve ese borde a como estaba (los tamaños de siempre: 22 % / 18 % y 52 % del alto).
+- **Límites:** cada lateral entre 200 px y la mitad del ancho; la fila de arriba entre 200 px y el alto de la ventana
+  menos 220 px, para que siempre quede línea de tiempo.
+- Se guarda en este PC (`localStorage.red_paneles` = {izq, der, alto} en px).
+- La fila es una rejilla de 5 columnas (`panel · 6px · vista · 6px · panel`): los bordes ocupan el sitio del antiguo `gap`.
