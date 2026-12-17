@@ -46,7 +46,7 @@ function pasoRegla(zoom, fps) {
 export const kfsDe = c => [...new Set(Object.values(c.kf || {}).flatMap(l=>(l || []).map(x=>+(+x[0]).toFixed(3))))].filter(t=>t >= 0 && t <= largo(c) + 1e-6).sort((a, b)=>a - b);
 const Clip = memo(function Clip({ c, pista, zoom, elegido, cuchilla, onDown, onMenu, onDoble, alto, af, referencia, eligiendo, onVerKf, onIr }) {
   const w = Math.max(3, largo(c) * zoom), h = alto;
-  const kfs = kfsDe(c), verKf = c.verKf !== false;
+  const kfs = kfsDe(c), verKf = c.verKf === true;      // (17-12, él: «que no salga pulsado solo: que lo pulse yo»)
   return (
     <div onMouseDown={e=>onDown(e, c, pista, "mover")} onContextMenu={e=>onMenu(e, c, pista)} onDoubleClick={e=>onDoble && onDoble(e, c, pista)}
       style={{position:"absolute",left:PAD + c.en*zoom,top:0,width:w,height:h,borderRadius:5,boxSizing:"border-box",
@@ -152,7 +152,7 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
   const dur = useMemo(()=>Math.max(0, ...proyecto.pistas.flatMap(pi=>pi.clips.map(fin))),[proyecto]);
   // (17-12) + los fotogramas clave que se ven en los clips: el cabezal también se pega a ellos
   const puntos = useMemo(()=>{ const ps = puntosDeCorte(proyecto);
-    const ks = proyecto.pistas.flatMap(pi=>pi.clips.filter(c=>c.kf && c.verKf !== false).flatMap(c=>kfsDe(c).map(t=>+(c.en + t).toFixed(4))));
+    const ks = proyecto.pistas.flatMap(pi=>pi.clips.filter(c=>c.kf && c.verKf === true).flatMap(c=>kfsDe(c).map(t=>+(c.en + t).toFixed(4))));
     return ks.length ? [...new Set([...ps, ...ks])].sort((a, b)=>a - b) : ps; },[proyecto]);
   const anchoTotal = Math.max(ancho, (dur + 20) * zoom + PAD * 2);
   const pRef = useRef(proyecto); pRef.current = proyecto;

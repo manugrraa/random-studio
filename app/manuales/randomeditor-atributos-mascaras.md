@@ -377,7 +377,8 @@ menos a más, y el color también, para el típico efecto de Triggered: se va po
 - **Fotogramas clave en los clips** (`kfsDe` de LineaTiempo.jsx). Él: «que se vieran en los clips, con un botón abajo a la
   derecha para verlos u ocultarlos, y que el cabezal se pegue a ellos».
   - Rombos dorados en cada instante con ◆ (de cualquier propiedad); clic en uno lleva el cabezal ahí.
-  - El botón ◆ de abajo a la derecha los oculta o los enseña (`c.verKf`; de serie, se ven).
+  - El botón ◆ de abajo a la derecha los oculta o los enseña (`c.verKf`). Desde la 1.12.1, de serie NO se ven (él: «que no
+    salga pulsado solo al animar, que lo pulse yo: molesta un poquillo»).
   - Si se ven, el imán del cabezal se pega a ellos (se suman a `puntos`).
 - **La regla de los segundos se queda fija arriba.** Él: «me desplazo clicando en ella». Al bajar por las pistas, la
   regla, su hueco de la izquierda y la cabeza del cabezal se desplazan con `translateY(scrollTop)`. Con `sticky` no se
