@@ -283,3 +283,24 @@ ser en un local». Solo en el PC (`soloPC`): Producción › Brutos aparece en R
      las de los últimos montajes de RDeRandom; volumen medido, 8 LU bajo lo que suena.
   5. Exporta a `Editados\RDeRandom\<Título>\<Título>.mp4` y el proyecto queda en el RandomEditor («RDeRandom - <Título>»).
   Prueba del 15-12 (dos Shorts ya hechos como brutos, 31 s): ~1 min de Whisper + Claude y ~4,5 min de exportación.
+- **Cortes con sentido (17-12, sin versión: es del clon).** Él: «tienes que editar el vídeo. Hacer los cortes, poner la
+  música… no quiero efectos de sonido ni nada. Cortes, música y subtítulos. Los cortes que tengan sentido». En
+  `rdr_vertical.py`, entre los subtítulos y la música, Claude lee lo que dice (por frases, con su tiempo), los silencios
+  de su voz y la energía por segundo, y devuelve los tramos a QUITAR: aire, tomas falsas y frases repetidas (se queda la
+  buena), ratos muertos y el arranque hasta lo que engancha. `validar_cortes`: nunca a mitad de palabra (respiro de hasta
+  0,1 s), nunca un tramo con más del 30 % de segundos por encima de -14 dB (acción: se queda), nada de menos de 0,35 s, y
+  si quedaran menos de 3 s, sin cortes. `recortar_pista` aplica los MISMOS cortes a la Cámara y a la Principal (siguen
+  siendo el mismo bruto, uno encima de otro); los subtítulos se recolocan palabra a palabra (`subs_recortados`) y la
+  energía también, y la música se elige ya sobre el vídeo cortado. Pista SFX vacía: sin efectos de sonido. El proyecto
+  guarda `rderandom.cortes` (quitados con su porqué y los que no se cortaron por acción) y las notas dicen cuántos.
+  Prueba (17-12, «Mi PRIMERA PARTIDA», 4:26, sin exportar): 16 cortes, 266 → 213 s, combates enteros; ~2 min de Whisper +
+  Claude (los cortes, 25 s y 0,5 $ en total con la música).
+- **Mi copia y sus correcciones (17-12).** Él: «que te quedes con una copia de lo que tú has montado… que pesen poquito…
+  cuando yo lo rectifique, que se guarde también… y luego yo te diga compara, para que aprendas». `clon/aprendizaje.py`:
+  al acabar el montaje, `_trabajo/aprendizaje/<perfil>/<proyecto>/maggi.json.gz` (solo el JSON del proyecto, ~13 KB).
+  Cada vez que él exporta ese proyecto desde el RandomEditor (`random_editor.exportar`, el proyecto tal como llega) y ha
+  cambiado, `suyo_<fecha>.json.gz`; también antes de que volver a montar la carpeta pise el proyecto. «Compara» =
+  `python clon.py aprender comparar "<proyecto>"` (sin nombre, el último; `aprender lista`): cortes (lo que él quitó de
+  más o devolvió, en segundos del bruto), aspecto de la Cámara y la Principal (escala, máscara…), subtítulos cambiados,
+  música y pistas nuevas (textos, SFX…). Lo deja también en `comparacion.md` de esa carpeta. Lo aprendido se pasa a
+  reglas del montaje.
