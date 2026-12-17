@@ -154,12 +154,13 @@ export function instalar() {
         case "usuario_borrar": { soloAdmin(); if (b.id === "dueno" || b.id === yo.id) throw fallo("Ese usuario no se puede borrar"); d.usuarios = d.usuarios.filter(x => x.id !== b.id); delete d.claves[b.id]; d.negocios.forEach(n => { n.ven = n.ven.filter(v => v !== b.id); }); return fin(); }
         case "prospectos": return { success: true, prospectos: zf(d) };
         case "prospecto_guardar": { d.prospectos = d.prospectos || []; const ahora = new Date().toISOString();
+          if (!b.id && b.place_id) { const ya = d.prospectos.find(x => x.place_id === b.place_id); if (ya) return { success: true, prospecto: ya, ya: true, prospectos: zf(d) }; }
           if (!b.id && b.osm) { const ya = d.prospectos.find(x => x.osm === b.osm); if (ya) return { success: true, prospecto: ya, ya: true, prospectos: zf(d) }; }
           let x = b.id && d.prospectos.find(y => y.id === b.id);
           if (!x) { x = { id: "p" + Math.random().toString(36).slice(2, 9), historial: [{ fecha: ahora, quien: yo.id, a: b.estado || "sin_contactar", nota: b.nota_cambio || null }], creado: ahora, creado_por: yo.id, fuente: b.osm ? "osm" : "manual", osm: b.osm || null, estado: "sin_contactar" }; d.prospectos.unshift(x); }
           else if (b.estado && b.estado !== x.estado) x.historial.push({ fecha: ahora, quien: yo.id, de: x.estado, a: b.estado, nota: b.nota_cambio || null });
           else if (b.nota_cambio) x.historial.push({ fecha: ahora, quien: yo.id, nota: b.nota_cambio });
-          for (const k of ["nombre", "tipo", "lat", "lon", "ubic", "zona", "cp", "direccion", "ciudad", "telefono", "web", "instagram", "tiktok", "redes", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
+          for (const k of ["nombre", "tipo", "lat", "lon", "ubic", "place_id", "zona", "cp", "direccion", "ciudad", "telefono", "web", "instagram", "tiktok", "redes", "estado", "lleva", "proximo_paso", "proximo_fecha", "contacto", "notas"]) if (k in b) x[k] = b[k] === "" ? null : b[k];
           if ("lat" in b && !b.ubic) x.ubic = b.osm ? "osm" : "mapa";
           if ("direccion" in b && !("cp" in b)) { const c = String(b.direccion || "").match(/\b(\d{5})\b/); if (c) x.cp = c[1]; }
           if (b.zona_nombre !== undefined && x.cp) { d.zonas = d.zonas || {}; if (String(b.zona_nombre).trim()) d.zonas[x.cp] = String(b.zona_nombre).trim(); else delete d.zonas[x.cp]; }
@@ -167,6 +168,9 @@ export function instalar() {
           if (x.lat != null && !x.zona) x.zona = "Polígono de prueba";
           if (x.lat != null && !x.cp) x.cp = x.ciudad === "Córdoba" ? "14013" : "23009";
           x.actualizado = ahora; return fin({ prospecto: x, prospectos: zf(d) }); }
+        case "maps_clave": { const c = localStorage.getItem("rmdm_falsa_gm") || ""; return { success: true, clave: c, puesta: !!c }; }
+        case "maps_clave_poner": { soloAdmin(); const c = String(b.clave || "").trim(); if (c && !/^AIza[0-9A-Za-z_-]{30,45}$/.test(c)) throw fallo("Eso no parece una clave de Google Maps (empieza por AIza)");
+          localStorage.setItem("rmdm_falsa_gm", c); return { success: true, clave: c, puesta: !!c }; }
         case "prospecto_borrar": d.prospectos = (d.prospectos || []).filter(x => x.id !== b.id); return fin({ prospectos: zf(d) });
         case "prospecto_cliente": { soloAdmin(); const x = d.prospectos.find(y => y.id === b.id); const id = "reachit-" + x.nombre.toLowerCase().replace(/[^a-z0-9]+/g, "");
           d.negocios.push({ id, nombre: x.nombre, orden: d.negocios.length, nicho: b.nicho || null, contacto: x.contacto || "", telefono: x.telefono || "", direccion: x.direccion || "", ciudad: x.ciudad || "", color: null, dias_subida: b.dias_subida || [], notas: x.notas || "", ven: [] });
