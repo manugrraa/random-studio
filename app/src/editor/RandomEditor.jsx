@@ -1305,7 +1305,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           onIr={t=>{ setJugando(0); ir(t); }} onGesto={alGesto} onDividirEn={dividirEn}
           onSoltarMedio={(m, pi, t)=>m.efecto ? meterEfecto((efectos || []).find(x=>x.id===m.efecto) || {id:m.efecto, nombre:m.nombre}, false, t, pi.id) : m.texto ? meterTexto(m.texto, t, pi.tipo==="texto" ? pi.id : null) : meter(m, pi.tipo==="video" ? "video" : "audio", t, pi.id)}
           onMenu={(e, c, pi)=>{ e.preventDefault(); if(!sel.has(c.id)) setSel(new Set([c.id])); setMenu({x:e.clientX, y:e.clientY, pista:pi.id}); }}
-          escalaAlto={altoPistas} skim={skim} onSkim={verEn} refId={refVol} onVerKf={c=>cambiarClip({...c, verKf: c.verKf === false})}
+          escalaAlto={altoPistas} skim={skim} onSkim={verEn} refId={refVol} onVerKf={c=>cambiarClip({...c, verKf: c.verKf !== true})}
           elegirClip={eligiendoRef ? (c=>{ if(!c.ruta || c.imagen || c.efecto){ toast("Ese clip no tiene sonido: elige otro"); return; }
             setRefVol(c.id); setEligiendoRef(false); toast(`Referencia: «${c.nombre || "clip"}» (${tc(c.en, fps)}). Ahora elige los clips a igualar y pulsa «Igualar»`); }) : null}
           onDoble={(e, c, pi)=>{ setSel(new Set([c.id])); setJugando(0); if(pi.tipo==="texto" || pi.tipo==="subtitulos") setTimeout(()=>{ const ta = document.querySelector(".rd-insp textarea"); if(ta){ ta.focus(); ta.select(); } }, 60); else ir(Math.min(Math.max(reloj.t, c.en), fin(c) - 1/fps)); }}
