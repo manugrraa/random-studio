@@ -11,6 +11,7 @@ import React from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { api } from "./api";
+import { MapaGoogle, ClaveMaps, useClaveMaps, claveMapsActual, BuscarEnGoogle, enlaceIr, enlaceVer } from "./mapa_google";
 import { RedesSociales, redesIniciales, redesParaGuardar, columnasDeRedes, ponRedSiFalta } from "./redes";
 import { useBorrador, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, Dias, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, Ventana, hace } from "./ui";
 const { useEffect, useMemo, useRef, useState, useCallback } = React;
@@ -108,6 +109,7 @@ export function useProspectos() {
 
 export function Captacion({ datos, setDatos, yo, admin, aviso, pc }) {
   const { lista, setLista, error, cargar } = useProspectos();
+  const gm = useClaveMaps();   // (0.13) con clave, el mapa es el de Google
   const [modo, setModo] = useState(() => { try { return localStorage.getItem("rmdm_capt_modo") || "mapa"; } catch (e) { return "mapa"; } });
   const [abierto, setAbierto] = useState(null), [nuevo, setNuevo] = useState(null);
   const ponModo = (m) => { setModo(m); try { localStorage.setItem("rmdm_capt_modo", m); } catch (e) {} };
@@ -130,13 +132,27 @@ export function Captacion({ datos, setDatos, yo, admin, aviso, pc }) {
         background: modo === id ? AMARILLO_SUAVE : "transparent", color: modo === id ? AMARILLO : "var(--text-2)" }}>{n}{id === "tablero" && lista ? " · " + lista.length : ""}</button>)}
     </div>
     {error && !lista && <ErrorCarga error={error} onReintentar={cargar} />}
-    {modo === "mapa" ? <Mapa yo={yo} lista={lista || []} onAbrir={setAbierto} onNuevo={setNuevo} pc={pc} aviso={aviso} setLista={setLista} />
+    {modo === "mapa" && gm.clave && gm.rechazada && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <Aviso tipo="error">Google ha rechazado la clave del mapa (revisa en Google Cloud que estén activadas «Maps JavaScript API» y «Places API (New)» y que tenga facturación). Mientras, va el mapa de siempre.</Aviso>
+      {admin && <ClaveMaps admin cambiar poner={gm.poner} aviso={aviso} />}</div>}
+    {modo === "mapa" && gm.clave === "" && <ClaveMaps admin={admin} poner={gm.poner} aviso={aviso} />}
+    {modo === "mapa" ? (gm.clave && !gm.rechazada ? <SiFallaGoogle otro={<Mapa yo={yo} lista={lista || []} onAbrir={setAbierto} onNuevo={setNuevo} pc={pc} aviso={aviso} setLista={setLista} />}>
+        <MapaGoogle clave={gm.clave} yo={yo} lista={lista || []} datos={datos} onAbrir={setAbierto} onNuevo={setNuevo} pc={pc} aviso={aviso} setLista={setLista} admin={admin} poner={gm.poner} /></SiFallaGoogle>
+      : gm.clave == null ? null : <Mapa yo={yo} lista={lista || []} onAbrir={setAbierto} onNuevo={setNuevo} pc={pc} aviso={aviso} setLista={setLista} />)
       : <Tablero lista={lista} datos={datos} onAbrir={setAbierto} pc={pc} cuenta={cuenta} setLista={setLista} aviso={aviso} />}
     {p && <FichaProspecto key={p.id} zonas={zonas} p={p} datos={datos} setDatos={setDatos} yo={yo} admin={admin} aviso={aviso} setLista={setLista} onCerrar={() => setAbierto(null)} />}
     {nuevo && <NuevoProspecto zonas={zonas} base={nuevo} datos={datos} yo={yo} aviso={aviso} setLista={setLista} onCerrar={() => setNuevo(null)} onCreado={(id) => { setNuevo(null); setAbierto(id); }} />}
   </div>;
 }
 
+/* (0.13) si el mapa de Google se rompe por lo que sea, no se queda la pantalla en blanco: vuelve el de OpenStreetMap */
+class SiFallaGoogle extends React.Component {
+  constructor(p) { super(p); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(e) { try { console.error("Mapa de Google:", e); } catch (x) {} }
+  render() { return this.state.error ? <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <Aviso tipo="error">El mapa de Google ha fallado ({String(this.state.error.message || this.state.error).slice(0, 120)}). Va el mapa de siempre.</Aviso>{this.props.otro}</div> : this.props.children; }
+}
 /* ---------------- Mapa */
 function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
   const caja = useRef(null), mapa = useRef(null), capa = useRef(null), capaRes = useRef(null), ponerRef = useRef(false);
@@ -287,7 +303,7 @@ export function InfoPublica({ lugar, compacto, onDetalle, onUsar, ficha }) {
     <div style={{ fontSize: 11.5, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".04em" }}>Buscarlo en</div>
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
       <Enlace href={"https://www.google.com/search?q=" + encodeURIComponent(q)} icono="buscar">Google</Enlace>
-      <Enlace href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([lugar.nombre, lugar.direccion, lugar.ciudad].filter(Boolean).join(", "))} icono="pin">Maps y reseñas</Enlace>
+      <Enlace href={enlaceVer(lugar)} icono="pin">Maps y reseñas</Enlace>
       <Enlace href={"https://www.google.com/search?q=" + encodeURIComponent("site:instagram.com " + q)} icono="instagram">Instagram</Enlace>
       <Enlace href={"https://www.tiktok.com/search?q=" + encodeURIComponent(q)} icono="tiktok">TikTok</Enlace>
     </div></div>;
@@ -321,7 +337,7 @@ export function InfoPublica({ lugar, compacto, onDetalle, onUsar, ficha }) {
   </div>;
 }
 
-function Hoja({ titulo, sub, color = AMARILLO, onCerrar, children }) {
+export function Hoja({ titulo, sub, color = AMARILLO, onCerrar, children }) {
   return <div style={{ position: "absolute", left: 8, right: 8, bottom: 8, zIndex: 650, padding: 12, borderRadius: 14, background: "rgba(14,14,17,.97)", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 9, maxHeight: "60%", overflowY: "auto" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <span style={{ color }}><Ic n="pin" /></span>
@@ -330,7 +346,7 @@ function Hoja({ titulo, sub, color = AMARILLO, onCerrar, children }) {
       <button type="button" onClick={onCerrar} aria-label="Cerrar" style={{ padding: 11, margin: -5, color: "var(--text-3)", background: "none", border: "none", cursor: "pointer" }}><Ic n="x" tam={18} /></button>
     </div>{children}</div>;
 }
-function FiltroChip({ on, c = AMARILLO, onClick, children }) {
+export function FiltroChip({ on, c = AMARILLO, onClick, children }) {
   return <button onClick={onClick} style={{ flex: "none", padding: "6px 12px", minHeight: 36, boxSizing: "border-box", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
     background: on ? c + "26" : "transparent", color: on ? c : "var(--text-2)", border: "1px solid " + (on ? c + "66" : "var(--border)") }}>{children}</button>;
 }
@@ -489,13 +505,13 @@ export function urlRed(red, v) {
   return red === "instagram" ? "https://www.instagram.com/" + u + "/" : "https://www.tiktok.com/@" + u;
 }
 /** (0.8.5) Dónde está: por su dirección (sale sola al guardar), por su enlace de Google Maps, o tocando el mapa. */
-const UBIC = { direccion: "En el mapa, por su dirección.", enlace: "En el mapa, por su enlace de Google Maps.", mapa: "En el mapa, donde se tocó.", osm: "En el mapa (salió al buscar)." };
+const UBIC = { direccion: "En el mapa, por su dirección.", enlace: "En el mapa, por su enlace de Google Maps.", mapa: "En el mapa, donde se tocó.", osm: "En el mapa (salió al buscar).", google: "En el mapa, en su sitio de Google Maps (exacto)." };
 function Ubicacion({ f, setF, aviso, nuevo }) {
   const [enlace, setEnlace] = useState(""), [leyendo, setLeyendo] = useState(false), [err, setErr] = useState(""), [relleno, setRelleno] = useState(null);
   const usar = async () => {
     setLeyendo(true); setErr("");
     try { const r = await api("enlace_maps", { url: enlace });
-      setF(x => ({ ...x, lat: r.lat, lon: r.lon, ubic: "enlace", _ubicNueva: true, nombre: x.nombre || r.nombre || "", zona: x.zona || r.zona || "", cp: x.cp || r.cp || "", ciudad: x.ciudad || r.ciudad || "", direccion: x.direccion || r.direccion || "",
+      setF(x => ({ ...x, lat: r.lat, lon: r.lon, ubic: "enlace", place_id: "", _ubicNueva: true, nombre: x.nombre || r.nombre || "", zona: x.zona || r.zona || "", cp: x.cp || r.cp || "", ciudad: x.ciudad || r.ciudad || "", direccion: x.direccion || r.direccion || "",
         tipo: x.tipo || r.tipo || "", telefono: x.telefono || r.telefono || "", web: x.web || r.web || "" }));   // (0.10.1) tipo, teléfono y web (de OpenStreetMap, si lo tiene)
       // (0.10.1) qué ha salido, para que se vea de un vistazo lo que falta
       const salio = [["nombre", r.nombre], ["dirección", r.direccion], ["código postal", r.cp], ["ciudad", r.ciudad], ["zona", r.zona], ["tipo", r.tipo], ["teléfono", r.telefono], ["web", r.web]];
@@ -507,8 +523,10 @@ function Ubicacion({ f, setF, aviso, nuevo }) {
   };
   const txt = f.lat == null ? (f.direccion ? "Al guardar se busca en el mapa por su dirección. Si no sale bien, pega su enlace de Google Maps." : "Sin ubicación: escribe su dirección completa o pega su enlace de Google Maps (en Google Maps: Compartir › Copiar enlace).")
     : UBIC[f.ubic] || "En el mapa.";
+  const clave = claveMapsActual();
   return <Grupo etiqueta="Ubicación">
     <div style={{ fontSize: 13, fontWeight: 400, lineHeight: 1.45, color: f.lat == null ? AMARILLO : "var(--text-2)" }}>{txt}</div>
+    {clave && <BuscarEnGoogle clave={clave} f={f} setF={setF} aviso={aviso} />}
     <div style={{ display: "flex", gap: 8 }}>
       <Entrada value={enlace} onChange={e => setEnlace(e.target.value)} placeholder={f.lat == null ? "Pega el enlace de Google Maps y se rellena solo" : "Cambiarla: pega otro enlace de Google Maps"} autoCapitalize="none" inputMode="url" style={{ flex: 1, minWidth: 0 }} />
       <Boton peque disabled={leyendo || enlace.trim().length < 8} onClick={usar} style={{ flex: "none" }}>{leyendo ? "Leyendo…" : "Usar"}</Boton></div>
@@ -593,13 +611,13 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
   const cambios = {};
   for (const k of [...TEXTOS_PROS, "tipo", "estado", "lleva"]) if (!igual(f[k], p[k])) cambios[k] = f[k];
   if (JSON.stringify(f.redes || []) !== redes0) cambios.redes = f.redes;
-  if (f._ubicNueva) Object.assign(cambios, { lat: f.lat, lon: f.lon, ubic: f.ubic, _ubicNueva: true });
+  if (f._ubicNueva) Object.assign(cambios, { lat: f.lat, lon: f.lon, ubic: f.ubic, place_id: f.place_id || "", _ubicNueva: true });
   if (f._zonaTocada) Object.assign(cambios, { zona: f.zona, _zonaTocada: true });
   if (nota.trim()) cambios._nota = nota;
   const borr = useBorrador("rmdm_borrador_negocio_" + p.id, cambios, (fn) => { const { _nota, ...d } = fn({}); setF(x => ({ ...x, ...d })); if (_nota) setNota(_nota); }, (x) => !Object.keys(x).length);
   const quien = (id) => (datos.equipo.find(u => u.id === id) || {}).nombre || "Alguien";
   const tel = String(f.telefono || "").replace(/[^\d+]/g, ""), wa = tel ? (tel.startsWith("+") ? tel.slice(1) : tel.length === 9 ? "34" + tel : tel) : "";
-  const maps = f.lat != null ? "https://www.google.com/maps/search/?api=1&query=" + f.lat + "," + f.lon : (f.direccion || f.ciudad) ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([f.nombre, f.direccion, f.ciudad].filter(Boolean).join(", ")) : null;
+  const maps = enlaceIr(f);   // (0.13) a su ficha de Google si la tiene; si no, al punto fiable o al nombre y la dirección
   const web = f.web ? (/^https?:\/\//.test(f.web) ? f.web : "https://" + f.web) : null;
   const cols = columnasDeRedes(f.redes || []);
   const guardar = async () => {
@@ -607,7 +625,7 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
     const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "cp", "web", "proximo_fecha", "proximo_paso", "notas"];
     const d = { id: p.id, nota_cambio: nota }; for (const k of campos) d[k] = f[k] == null ? "" : f[k];
     d.redes = redesParaGuardar(f.redes || [], p.redes || []); Object.assign(d, columnasDeRedes(d.redes));   // (0.11.0)
-    if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic }); if (f._zonaTocada) d.zona_nombre = f.zona;   // (0.8.5) solo si se ha cambiado
+    if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic, place_id: f.place_id || "" }); if (f._zonaTocada) d.zona_nombre = f.zona;   // (0.8.5) solo si se ha cambiado
     try { const r = await api("prospecto_guardar", d); borr.limpiar(); setLista(r.prospectos); aviso("Guardado"); onCerrar(); }
     catch (e) { setError(e.message); }
     setOcupado(false);
@@ -645,7 +663,7 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
               // (0.8.3) primero se guarda lo escrito en la ficha (teléfono, contacto…): el cliente se crea con ello
               const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "cp", "web", "instagram", "tiktok", "proximo_fecha", "proximo_paso", "notas"];
               const d = { id: p.id, nota_cambio: nota }; for (const k of campos) d[k] = f[k] == null ? "" : f[k];
-              if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic }); if (f._zonaTocada) d.zona_nombre = f.zona;
+              if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic, place_id: f.place_id || "" }); if (f._zonaTocada) d.zona_nombre = f.zona;
               await api("prospecto_guardar", d); borr.limpiar();
               const r = await api("prospecto_cliente", { id: p.id, nicho: cliente.nicho, dias_subida: cliente.dias }); setLista(r.prospectos); setDatos({ ...datos, negocios: r.negocios }); aviso(p.nombre + " ya es cliente de MDM"); onCerrar(); }
             catch (e) { setError(e.message); } setOcupado(false); }}>Crear cliente</Boton>
