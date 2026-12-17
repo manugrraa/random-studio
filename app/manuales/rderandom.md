@@ -168,5 +168,12 @@ a llamarse **Tablero** en todos. De dónde salen las ideas (`src/ideas_fuente.js
 - Probado en el navegador con un perfil de canal sin nube: serie de 3, vídeo «Desbloqueando las ranked 2» detectado como el
   capítulo 2, «Sí» → Grabado y guardado en el equipo.
 
+## El montaje de RDeRandom: cortes, música y subtítulos, y «compara» (17-12, del clon)
+Él: «poniendo las máscaras sobre mi cámara y por debajo otra vez el vídeo… que mi cámara la pueda hacer más grande…
+cortes, música y subtítulos, sin efectos de sonido… quédate con una copia de lo que has montado… y cuando yo lo rectifique,
+compara». Detalle en `brutos-negocios.md` › «Brutos de RDeRandom, en local» (cortes con sentido y mi copia). Pistas del
+proyecto: Subtítulos · Cámara (el bruto con «Cam 01», mudo: se escala para agrandarla) · Principal (el bruto entero debajo,
+con su sonido) · Música · SFX (vacía).
+
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.
