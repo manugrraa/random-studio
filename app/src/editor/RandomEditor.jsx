@@ -109,6 +109,9 @@ export function RandomEditor({ toast }) {
   const [porta, setPorta] = useState([]);
   const [zoom, setZoom] = useState(40);
   const [iman, setIman] = useState(true);
+  // (17-12, él: «un botón para que el zoom se haga a la barra del timeline (el cabezal); desactivado, donde esté el ratón»)
+  const [zoomCabezal, setZoomCabezal] = useState(()=>{ try { return localStorage.getItem("red_zoom_cabezal") === "1"; } catch(e){ return false; } });
+  useEffect(()=>{ try { localStorage.setItem("red_zoom_cabezal", zoomCabezal ? "1" : "0"); } catch(e){} },[zoomCabezal]);
   const [herramienta, setHerramienta] = useState("sel");
   const [skim, setSkim] = useAjuste("red_skim", false);
   // (8/11, él: «que se puedan hacer más chicos los clips y los audios en el timeline») el alto de las pistas, a medida
@@ -1260,6 +1263,9 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
         <span className="rd-sep"/>
         <button onClick={marcador} className="rd-ico" title="Marcador (M)">{I.marcador}</button>
         <button onClick={()=>setIman(x=>!x)} className={"rd-ico"+(iman?" on":"")} title="Imán: se pega a los bordes al arrastrar (N)">{I.iman}</button>
+        <button onClick={()=>setZoomCabezal(x=>!x)} className={"rd-ico"+(zoomCabezal?" on":"")}
+          title={zoomCabezal ? "Zoom al cabezal: Ctrl+rueda acerca y aleja alrededor del cabezal (pulsa para hacerlo donde esté el ratón)" : "Zoom donde está el ratón (pulsa para que el zoom sea alrededor del cabezal)"}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 20 20"/><path d="M10 2v16" strokeWidth="1.6"/><path d="M7.5 2h5l-2.5 3z" fill="currentColor" strokeWidth="1"/></svg></button>
         <button onClick={()=>cambiar(q=>({...q, magnetica: !q.magnetica}))} className={"rd-ico"+(p.magnetica?" on":"")}
           title={p.magnetica ? "Pista principal magnética: los clips se juntan solos (pulsa para moverlos libres)" : "Pista principal libre: cada clip donde lo sueltes (pulsa para que se junten solos)"}>{I.magnetica}</button>
         <button onClick={anadirPistaVideo} className="rd-ico" title="Pista de vídeo encima de la principal (superposición: vídeo dentro de vídeo, imágenes, máscaras)">{I.capa}</button>
@@ -1300,7 +1306,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           <button className="rd-btn" onClick={()=>setYaExiste(null)}>Cancelar</button>
         </div>)}
       <div className="rd-linea">
-        <LineaTiempo proyecto={p} zoom={zoom} setZoom={setZoom} sel={sel} setSel={setSel} herramienta={herramienta} iman={iman}
+        <LineaTiempo proyecto={p} zoom={zoom} setZoom={setZoom} sel={sel} setSel={setSel} herramienta={herramienta} iman={iman} zoomCabezal={zoomCabezal}
           reloj={reloj} jugando={jugandoRef} tiras={tiras} ondas={ondas}
           onIr={t=>{ setJugando(0); ir(t); }} onGesto={alGesto} onDividirEn={dividirEn}
           onSoltarMedio={(m, pi, t)=>m.efecto ? meterEfecto((efectos || []).find(x=>x.id===m.efecto) || {id:m.efecto, nombre:m.nombre}, false, t, pi.id) : m.texto ? meterTexto(m.texto, t, pi.tipo==="texto" ? pi.id : null) : meter(m, pi.tipo==="video" ? "video" : "audio", t, pi.id)}
