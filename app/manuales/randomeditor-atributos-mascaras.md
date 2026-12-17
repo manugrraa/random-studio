@@ -285,3 +285,15 @@ cuadraban los cortes: un frame más largo y no cabía… si no lo he movido, no 
 - Al cerrar la ventana del editor o al reiniciar el Studio para actualizar, `main.cjs` manda `editor-guardar-ya`. El
   editor guarda y contesta (`editor-guardado-ya`), y entonces se cierra (o sigue el reinicio con `app.quit()`). El aviso de
   «cerrar sin guardar» solo sale si no puede guardar (proyecto sin nombre o un clip abierto) o si no contesta en 5 s.
+
+
+## Borrar un clip se lleva lo que tiene encima (17-12, RandomEditor 1.8.0, Studio 4.148.0)
+Él: «cuando se borre un clip que tiene imantados unos subtítulos, que se borren también… y todos los efectos de sonido».
+- Con **Conectados** encendido, Supr y Shift+Supr (y Ctrl+X) sobre un clip de la principal, o sobre su pareja enlazada,
+  borran también (`M.conectadosDe`) las tarjetas de subtítulos cuyo punto medio cae dentro del clip y los clips de audio
+  que empiezan dentro, salvo en las pistas de música o voz (por el nombre: música, voz, locución). Los textos, las pistas
+  bloqueadas y lo demás no se tocan. Un aviso dice cuántos subtítulos y efectos se han ido. Ctrl+Z lo devuelve todo.
+- `subsSiguen` sigue colocando los subtítulos que quedan aunque el cambio haya quitado tarjetas (antes, si el cambio
+  tocaba los subtítulos, no hacía nada).
+- Prueba con su proyecto (`scratchpad/sim4.mjs`): al borrar el vídeo o la cámara se van sus 3 subtítulos y el SFX de
+  prueba, la música se queda, no queda nada pisado y no aparece ninguna pista nueva.

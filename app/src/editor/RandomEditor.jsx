@@ -429,9 +429,13 @@ export function RandomEditor({ toast }) {
     let n = 0; cambiar(q=>{ const [r, k] = M.enlazarElegidos(q, s); n = k; return r; });
     toast(n > 1 ? `${n} parejas enlazadas: cada trozo se corta, se recorta, se mueve y se borra con su pareja (Ctrl+Shift+L para desenlazar)` : n ? "Enlazados: se cortan, se recortan, se mueven y se borran juntos (Ctrl+Shift+L para desenlazar)" : "No hay nada que enlazar"); };
   const desenlazarSel = () => { const s = est.current.sel; let n = 0; cambiar(q=>{ const [r, k] = M.desenlazar(q, s); n = k; return r; }); toast(n ? "Desenlazados: ahora cada uno va por su cuenta" : "Lo elegido no estaba enlazado"); };
-  const eliminar = () => { const s = est.current.sel; if(!s.size) return; cambiar(q=>M.eliminar(q, s)); setSel(new Set()); };
+  // (17-12) con «Conectados» encendido, borrar un clip de la principal se lleva sus subtítulos y efectos de sonido
+  const conSusConectados = s => { if(!conectadosRef.current) return s; const c = M.conectadosDe(pRef.current, s);
+    if(c.size){ const nS = todos.filter(x=>c.has(x.id) && x.tipo==="sub").length; toast(`Borrados también ${nS ? nS + " subtítulo" + (nS > 1 ? "s" : "") : ""}${nS && c.size - nS ? " y " : ""}${c.size - nS ? (c.size - nS) + " efecto" + (c.size - nS > 1 ? "s" : "") + " de sonido" : ""} que tenía encima (Ctrl+Z para deshacer)`); }
+    return new Set([...s, ...c]); };
+  const eliminar = () => { const s = est.current.sel; if(!s.size) return; const s2 = conSusConectados(s); cambiar(q=>M.eliminar(q, s2)); setSel(new Set()); };
   // 8/11 (Premiere «Ripple Delete», CapCut): borrar y cerrar el hueco (Shift+Supr) · cerrar los huecos de una pista
-  const eliminarCerrando = () => { const s = est.current.sel; if(!s.size) return; cambiar(q=>M.borrarCerrando(q, s)); setSel(new Set()); };
+  const eliminarCerrando = () => { const s = est.current.sel; if(!s.size) return; const s2 = conSusConectados(s); cambiar(q=>M.borrarCerrando(q, s2)); setSel(new Set()); };
   const cerrarHuecos = ids => { cambiar(q=>M.cerrarHuecos(q, ids)); toast("Huecos cerrados (Ctrl+Z para deshacer)"); };
   // 8/11 (Premiere «Track Select Forward», A): todo lo que hay del cabezal a la derecha, para correrlo de golpe
   const elegirDesdeAqui = t => { const n = M.desdeAqui(pRef.current, t); setSel(n); toast(n.size + " elementos del cabezal en adelante: arrástralos" + (pRef.current.magnetica ? " (la principal magnética se queda)" : "")); };

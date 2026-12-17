@@ -760,7 +760,10 @@ export function sinPisarSubs(clips, fps) {
 export function subsSiguen(antes, despues) {
   const pa = antes.pistas.find(x=>x.id==="v1"), pd = despues.pistas.find(x=>x.id==="v1");
   if(!pa || !pd || pa === pd || !antes.pistas.some(pi=>pi.tipo==="subtitulos" && pi.clips.length)) return despues;
-  if(firmaPrincipal(pa) === firmaPrincipal(pd) || firmaSubs(antes) !== firmaSubs(despues)) return despues;
+  // (17-12: si el cambio solo ha QUITADO tarjetas, como al borrar un clip con los suyos, las que quedan siguen igual)
+  const quedan = new Set(despues.pistas.filter(pi=>pi.tipo==="subtitulos").flatMap(pi=>pi.clips.map(c=>c.id)));
+  const soloQuedan = q => ({...q, pistas: q.pistas.map(pi=>pi.tipo!=="subtitulos" ? pi : {...pi, clips: pi.clips.filter(c=>quedan.has(c.id))})});
+  if(firmaPrincipal(pa) === firmaPrincipal(pd) || firmaSubs(soloQuedan(antes)) !== firmaSubs(despues)) return despues;
   const f1 = 1 / (despues.fps || 30);
   // dónde queda ahora el instante `t` de antes · sin clip debajo: igual · cortado: en el borde más cercano de lo que queda
   const donde = t => {
@@ -863,4 +866,23 @@ export function textoParaSubs(t) {
     inicio = /[.!?…]["'»)]*$/.test(tok) || (!w && inicio);
   }
   return out.join(" ");
+}
+
+/* 17-12 (él: «cuando se borre un clip que tiene imantados unos subtítulos, que se borren también… y todos los efectos de
+   sonido imantados»). Al BORRAR clips de la principal (o su pareja enlazada) van con ellos lo que tienen conectado encima:
+   las tarjetas de subtítulos que caen dentro del clip (su punto medio) y los efectos de sonido que empiezan dentro. La
+   música, la voz, los textos y lo que está en pistas bloqueadas no se tocan. */
+const esMusicaOVoz = pi => /m[uú]sica|music|voz|locuci/i.test(pi.nombre || "") || /^m[uú]sica/i.test(pi.id || "");
+export function conectadosDe(p, ids) {
+  const v1 = p.pistas.find(x=>x.id==="v1"); if(!v1) return new Set();
+  const todosIds = conEnlazados(p, ids), principales = v1.clips.filter(c=>todosIds.has(c.id));
+  if(!principales.length) return new Set();
+  const dentro = t => principales.some(c=>t >= c.en - 1e-6 && t < fin(c) - 1e-6);
+  const out = new Set();
+  p.pistas.forEach(pi=>{
+    if(pi.id === "v1" || pi.bloqueada) return;
+    if(pi.tipo === "subtitulos") pi.clips.forEach(c=>{ if(dentro(c.en + largo(c) / 2)) out.add(c.id); });
+    else if(pi.tipo === "audio" && !esMusicaOVoz(pi)) pi.clips.forEach(c=>{ if(!todosIds.has(c.id) && dentro(c.en + 0.001)) out.add(c.id); });
+  });
+  return out;
 }
