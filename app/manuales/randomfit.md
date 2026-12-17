@@ -470,14 +470,14 @@ Lo pidió él desde el gimnasio:
 - `src/fit/demo.jsx` (`DemoEjercicio`), en la ficha del ejercicio encima del maniquí: el vídeo de UNA repetición que se repite solo, con selector de agarre (si hay varios) y de vista (De lado / De frente / Detrás...).
 - Los vídeos están en el repo, en `fit-videos/` (se sirven desde Pages): `<ej>[__agarre]_<sexo>_<vista>.mp4`, 480×640, unos 30 KB cada uno, y `fit-videos/indice.json`. La app solo enseña lo que está en el índice; sin vídeo, no sale nada.
 - Los deja `RandomFit/Animaciones/scripts/exportar_app.py [hombre|mujer]` a partir del render final (`renders/videos` + `renders/fotogramas`); no rehace lo que ya está.
-- La mujer ve los vídeos del hombre hasta que estén los suyos (`_mujer`).
+- La mujer tiene los suyos (`_mujer`) desde el 17-12: 96 variantes; si faltara alguno, ve el del hombre.
 - **Carga rápida (16-12, 4.134.1).** Él: «tardan muchísimo en cargar… algunas veces ni cargan». Ahora el índice se pide al abrir la app; cada vídeo se guarda en el móvil (Cache Storage `rf-demos-<v>`, con `v` del índice: un índice con otra `v` estrena caché y borra la vieja) y se enseña como blob, así que desde la segunda vez sale al instante y sin red. Los de la rutina de hoy se bajan solos al abrir (`precargarDemos`, en `FitApp`; nada con ahorro de datos o 2G). Al abrir una ficha se bajan detrás sus otras vistas y agarres. Mientras llega pone «Cargando…», reintenta dos veces si falla y, si el móvil no deja reproducir solo (ahorro de batería), sale un botón de play.
 - Se publicó compilando en una copia limpia del repo (`git worktree`, con `node_modules` enlazado) porque había cambios sin guardar de otras sesiones (MDM) en la carpeta: `npm run publicar` mete en la build todo lo que haya.
 
 ## Pendiente
 - Subir fotos de perfil (hace falta un almacén de archivos).
 - Poses del avatar.
-- Vídeos 3D: los del hombre se van subiendo según sale el render final (15-12); faltan los de la mujer.
+- Vídeos 3D: los del hombre (15-12) y los de la mujer (17-12) están subidos, 96 variantes cada uno.
 - Lo que él vaya pidiendo al usarla.
 - Revisar la rutina cuando haya 2-3 semanas de datos: con `datosParaClaude` o leyendo la copia `-fit`.
 - Su peso real: se apunta en la app.
