@@ -260,3 +260,28 @@ los subtítulos de lo quitado se quedaban y acababan debajo de los del trozo sig
   antes está en `_trabajo/random_editor/proyectos/_antes_reparar_subs/`.
 - Pruebas: `scratchpad/prueba_enl.mjs` (13 casos: recortar, estirar, borrar, dividir, borrar cerrando el hueco con un
   subtítulo dentro, mover, enlazar/desenlazar, y que mover un subtítulo a mano no se deshaga).
+
+
+## Nada se va a otra pista por un fotograma (17-12, RandomEditor 1.7.1, Studio 4.147.1)
+Él: «al quitar esto se solapa… y al montarse el vídeo muchos clips estaban por encima, en canales separados, porque no
+cuadraban los cortes: un frame más largo y no cabía… si no lo he movido, no se tiene que ir para arriba en ningún caso».
+- **Causa:** el clon cortaba en centésimas, no en fotogramas. Con la rejilla del editor, la cámara y el vídeo quedaban un
+  fotograma descuadrados. Al cerrar un hueco, el fotograma de más de la cámara pisaba al siguiente trozo y `recolocar` lo
+  subía a una pista nueva.
+- `M.quitarRoces` (en `normalizar` al abrir y en `recolocar` tras cada cambio): si dos clips de la misma pista se pisan
+  0,1 s o menos (`ROCE`), al de delante se le recorta lo que pisa y los dos se quedan en su pista. Solo un solape de verdad
+  manda algo a otra pista.
+- `M.alinearParejas`: las parejas enlazadas que se llevan 1 o 2 fotogramas (mismo archivo y misma velocidad) se igualan a
+  la de la principal. Se aplica al enlazar y al abrir los de RDeRandom una vez (`enlacesAuto: 3`).
+- `rdr_vertical.py`: los tramos que quedan van en fotogramas enteros del proyecto, con 6 decimales (con 3, 1/60 s se
+  volvía 0,017).
+- Prueba con su proyecto real (`scratchpad/sim3.mjs`): Supr y Shift+Supr de una pareja, de la pareja con sus subtítulos y
+  solo del vídeo. Antes, en 4 de los 6 casos un trozo de cámara se iba a una pista nueva; ahora en ninguno. Mi montaje al
+  abrirlo: ninguna pista de más.
+
+## Guardar solo (17-12, 1.7.1)
+Él: «que se guarde automáticamente el proyecto, porque antes casi me lo vuela» (al actualizar).
+- Autoguardado cada 10 s (antes 45), nunca a mitad de un arrastre.
+- Al cerrar la ventana del editor o al reiniciar el Studio para actualizar, `main.cjs` manda `editor-guardar-ya`. El
+  editor guarda y contesta (`editor-guardado-ya`), y entonces se cierra (o sigue el reinicio con `app.quit()`). El aviso de
+  «cerrar sin guardar» solo sale si no puede guardar (proyecto sin nombre o un clip abierto) o si no contesta en 5 s.

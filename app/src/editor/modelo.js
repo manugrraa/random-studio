@@ -346,6 +346,22 @@ export function hacerPrincipal(p, id) {
   return r;
 }
 
+/* 17-12 (él: «muchos clips estaban por encima, en canales separados, porque no cuadraban los cortes: un frame más largo y
+   no cabía… si no lo he movido, no se tiene que ir para arriba en ningún caso»). Un ROCE (dos clips de la misma pista que
+   se pisan 0,1 s o menos) no es un solape: el de delante se acorta lo que pisa y los dos se quedan en su pista. */
+export const ROCE = 0.1;
+export function quitarRoces(clips, fps) {
+  const tol = 0.5 / (fps || 30), f1 = 1 / (fps || 30);
+  const cs = [...clips].sort((a, b)=>a.en - b.en);
+  let algo = false;
+  for(let i = 0; i + 1 < cs.length; i++){
+    const a = cs[i], b = cs[i + 1], ov = fin(a) - b.en;
+    if(ov > tol && ov <= ROCE + 1e-6 && largo(a) - ov >= f1 && a.tipo !== "sub"){
+      cs[i] = {...a, hasta: +(a.hasta - ov * vel(a)).toFixed(4)}; algo = true;
+    }
+  }
+  return algo ? cs : clips;
+}
 export function normalizar(p, limpiarSubs = true) {
   /* (16-12, él: «sigue pasando esto de que se mueven los canales») al ABRIR un proyecto esto iba antes que la rejilla, con
      los fps del proyecto anterior (30 al arrancar): un proyecto a 60 redondeaba mal los largos, unos clips «pisaban» a sus
@@ -373,8 +389,8 @@ export function normalizar(p, limpiarSubs = true) {
       continue;
     }
     const carriles = [];
-    [...clips].sort((a,b)=>a.en-b.en).forEach(c=>{
-      const tol = 0.5 / (p.fps || 30);           // (15-12: un solape de milésimas no es un solape)
+    [...quitarRoces(clips, p.fps)].sort((a,b)=>a.en-b.en).forEach(c=>{
+      const tol = 0.5 / (p.fps || 30);           // (15-12: un solape de milésimas no es un solape; 17-12: ni un roce)
       let l = carriles.find(l=>l.every(x=>c.en >= fin(x) - tol || fin(c) <= x.en + tol));
       if(!l){ l = []; carriles.push(l); }
       l.push(c);
@@ -454,6 +470,7 @@ export function recolocar(p, antes) {
   const fuera = [];                                    // [clip, pista de donde sale]
   for(const pi of pistas){
     if(pi.id === "v1" || pi.tipo === "subtitulos" || pi.bloqueada) continue;
+    pi.clips = quitarRoces(pi.clips, p.fps);           // (17-12: un fotograma de más no manda nada a otra pista)
     const quedan = [];
     for(const c of [...pi.clips].sort((a, b)=>a.en - b.en)){
       const choca = quedan.find(x=>pisa(c, x));
@@ -688,8 +705,25 @@ export function enlazarElegidos(p, ids) {
   const grupoDe = new Map();
   if(parejas.length) parejas.forEach(g=>{ const e = uid(); g.forEach(c=>grupoDe.set(c.id, e)); });
   else if(cs.length > 1){ const e = uid(); cs.forEach(c=>grupoDe.set(c.id, e)); }
-  return [{...p, pistas: p.pistas.map(pi=>!pi.clips.some(c=>grupoDe.has(c.id)) ? pi : {...pi, clips: pi.clips.map(c=>grupoDe.has(c.id) ? {...c, enlace: grupoDe.get(c.id)} : c)})},
+  return [alinearParejas({...p, pistas: p.pistas.map(pi=>!pi.clips.some(c=>grupoDe.has(c.id)) ? pi : {...pi, clips: pi.clips.map(c=>grupoDe.has(c.id) ? {...c, enlace: grupoDe.get(c.id)} : c)})}),
           parejas.length || (grupoDe.size ? 1 : 0)];
+}
+/* 17-12: las parejas que se llevan un fotograma o dos (sus trozos de cámara retocados, o mis cortes de antes, que no iban en
+   fotogramas enteros) se igualan a la de la principal: mismo sitio y mismo trozo del archivo. Si no, el fotograma de más
+   se arrastraba en cada cambio y acababa pisando al de al lado. */
+export function alinearParejas(p) {
+  const f2 = 2.01 / (p.fps || 30), base = new Map();
+  (p.pistas.find(x=>x.id==="v1") || {clips: []}).clips.forEach(c=>{ if(c.enlace) base.set(c.enlace, c); });
+  if(!base.size) return p;
+  let algo = false;
+  const r = {...p, pistas: p.pistas.map(pi=>pi.id === "v1" ? pi : {...pi, clips: pi.clips.map(c=>{
+    const m = c.enlace && base.get(c.enlace);
+    if(!m || m.ruta !== c.ruta || vel(m) !== vel(c)) return c;
+    if(c.en === m.en && c.desde === m.desde && c.hasta === m.hasta) return c;
+    if(Math.abs(c.en - m.en) > f2 || Math.abs(fin(c) - fin(m)) > f2 || Math.abs(c.desde - m.desde) > f2 * vel(c)) return c;
+    algo = true; return {...c, en: m.en, desde: m.desde, hasta: m.hasta};
+  })})};
+  return algo ? r : p;
 }
 export function desenlazar(p, ids) {
   const es = new Set(todos(p).filter(c=>ids.has(c.id) && c.enlace).map(c=>c.enlace));

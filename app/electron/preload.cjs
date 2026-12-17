@@ -45,6 +45,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   rendimientoPoner: (modo) => ipcRenderer.invoke("rendimiento-poner", modo),
   reiniciar: () => ipcRenderer.invoke("app-reiniciar"),
   editorSucio: (si) => ipcRenderer.send("editor-sucio", !!si),
+  onEditorGuardarYa: (cb) => { const f = () => cb(); ipcRenderer.on("editor-guardar-ya", f); return () => ipcRenderer.removeListener("editor-guardar-ya", f); },
+  editorGuardadoYa: (ok) => ipcRenderer.send("editor-guardado-ya", !!ok),
   onEditorPeticion: (cb) => {
     const h = (e, d) => cb(d);
     ipcRenderer.on("editor-peticion", h);
