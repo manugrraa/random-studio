@@ -6,6 +6,8 @@ export const ATAJOS_EDITOR = [
   ["Y", "Deslizar: arrastrar un clip cambia qué trozo del archivo enseña, sin moverlo ni cambiar su largo (Premiere)"],
   ["R", "Rodillo: arrastrar el borde entre dos clips seguidos mueve el corte; uno crece y el otro encoge (Premiere/Avid)"],
   ["Ctrl+B", "Dividir en el cabezal (lo elegido, o la pista principal)"],
+  ["Ctrl+L", "Enlazar lo elegido (la cámara con su vídeo: se cortan, recortan, mueven y borran juntos)"],
+  ["Ctrl+Shift+L", "Desenlazar"],
   ["Q / W", "Borrar a la izquierda / derecha del cabezal"],
   ["Supr / Retroceso", "Eliminar lo elegido (la principal se cierra sola)"],
   ["Shift+Supr", "Eliminar lo elegido y cerrar el hueco que deja (como el «ripple delete» de Premiere)"],

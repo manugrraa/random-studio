@@ -52,6 +52,10 @@ const Clip = memo(function Clip({ c, pista, zoom, elegido, cuchilla, onDown, onM
       {referencia && <div style={{position:"absolute",left:4,bottom:3,fontSize:9,fontWeight:800,padding:"1px 5px",borderRadius:4,background:"#4ade80",color:"#000",zIndex:3,pointerEvents:"none"}}>REFERENCIA</div>}
       {w > 30 && <div style={{position:"absolute",left:5,top:pista.tipo==="texto"||pista.tipo==="subtitulos"?Math.max(1, (h - 13) / 2):3,right:5,fontSize:10.5,fontWeight:700,color:"#fff",textShadow:"0 1px 3px #000",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",pointerEvents:"none"}}>
         {c.tipo === "texto" || c.tipo === "sub" ? (c.tipo === "texto" ? "T  " : "") + (c.texto || "").split("\n").join(" ") : (c.efecto ? "✦ " : c.imagen ? "▣ " : c.silencio ? "🔇 " : "") + c.nombre}</div>}
+      {/* (17-12) enlazado con otro clip: una cadenita abajo a la izquierda */}
+      {c.enlace && w > 22 && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"
+        style={{position:"absolute",left:5,bottom:3,filter:"drop-shadow(0 1px 2px #000)",pointerEvents:"none",opacity:0.9}}><title>Enlazado</title>
+        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>}
       {w > 60 && pista.tipo==="video" && <div style={{position:"absolute",right:6,top:af-15,fontSize:9.5,fontWeight:700,color:"#eee",textShadow:"0 1px 3px #000",pointerEvents:"none"}}>{corto(largo(c))}</div>}
       {/* 8/11 (Vegas/CapCut): los fundidos se arrastran desde las bolitas de arriba del clip */}
       {!cuchilla && (pista.tipo==="audio" || pista.tipo==="video") && pista.id !== "v1" && w > 44 && <>

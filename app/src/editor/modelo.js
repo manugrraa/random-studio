@@ -199,14 +199,19 @@ export const palabrasDe = (c, desde, hasta) => !c.palabras ? {} : (()=>{
   return { palabras: ws, texto: ws.map(w=>w[2]).join(" ") || c.texto };
 })();
 
-// dividir en `t` los clips con esos ids
-export const dividir = (p, ids, t) => ({...p, pistas: p.pistas.map(pi=>({...pi, clips: pi.clips.flatMap(c=>{
+// dividir en `t` los clips con esos ids (17-12: y los que van ENLAZADOS con ellos; los trozos de la derecha quedan
+// enlazados entre sí con un enlace nuevo, como los de la izquierda con el de siempre)
+export const dividir = (p, ids, t) => { ids = conEnlazados(p, ids); const enl2 = new Map();
+  const nuevoEnl = e => e ? (enl2.get(e) || enl2.set(e, uid()).get(e)) : e;
+  return {...p, pistas: p.pistas.map(pi=>({...pi, clips: pi.clips.flatMap(c=>{
   if(!ids.has(c.id) || t <= c.en + 0.01 || t >= fin(c) - 0.01) return [c];
   const k = local(c, t), dt = t - c.en;
   // (los fotogramas clave se reparten: cada mitad se queda con los suyos, en su tiempo)
   const kfDe = (desde, hasta) => kfTramo(c, desde, hasta);
-  return [{...c, hasta:k, fade_out:0, kf: kfDe(0, dt), ...palabrasDe(c, 0, dt)}, {...c, id:uid(), desde:k, en:t, fade_in:0, kf: kfDe(dt, 1e9), ...palabrasDe(c, dt, 1e9)}];
-})}))});
+  const d = {...c, id:uid(), desde:k, en:t, fade_in:0, kf: kfDe(dt, 1e9), ...palabrasDe(c, dt, 1e9)};
+  if(c.enlace) d.enlace = nuevoEnl(c.enlace);
+  return [{...c, hasta:k, fade_out:0, kf: kfDe(0, dt), ...palabrasDe(c, 0, dt)}, d];
+})}))}; };
 
 // borrar a la izquierda (Q) o a la derecha (W) del cabezal
 export const borrarLado = (p, ids, t, izq) => ({...p, pistas: p.pistas.map(pi=>({...pi, clips: pi.clips.map(c=>{
@@ -223,8 +228,10 @@ export const eliminar = (p, ids) => ({...p, pistas: p.pistas.map(pi=> pi.bloquea
 export function pegar(p, cs, t, trasCadaUno) {
   let ps = p.pistas;
   const base = Math.min(...cs.map(c=>c.en)), nuevos = [];
+  const enl2 = new Map();                 // (17-12) las copias se enlazan entre ellas, nunca con los originales
   cs.forEach((c, k)=>{
     const n = {...c, id:uid()}; delete n.pista; nuevos.push(n.id);
+    if(n.enlace) n.enlace = enl2.get(c.enlace) || enl2.set(c.enlace, uid()).get(c.enlace);
     if(c.pista==="v1"){
       const pi = ps.find(x=>x.id==="v1");
       const cubre = pi.clips.find(x=>t > x.en && t < fin(x));
@@ -244,8 +251,9 @@ export function pegar(p, cs, t, trasCadaUno) {
 export function extraerAudio(p, ids) {
   let ps = p.pistas;
   todos(p).filter(c=>ids.has(c.id) && c.pista==="v1" && !c.silencio).forEach(c=>{
-    const a = {...c, id:uid(), mini:undefined}; delete a.pista;
-    ps = ps.map(x=>x.id!=="v1" ? x : {...x, clips: x.clips.map(y=>y.id===c.id ? {...y, silencio:true} : y)});
+    const e = c.enlace || uid();          // (17-12) el audio sacado va enlazado a su vídeo, como en Premiere
+    const a = {...c, id:uid(), mini:undefined, enlace: e}; delete a.pista;
+    ps = ps.map(x=>x.id!=="v1" ? x : {...x, clips: x.clips.map(y=>y.id===c.id ? {...y, silencio:true, enlace: e} : y)});
     ps = colocarAudio(ps, a, null);
   });
   return {...p, pistas: ps};
@@ -609,4 +617,121 @@ export function quitarToma(p, id, k) {
     if(tomas.length < 2){ const n = {...c}; delete n.tomas; delete n.toma; return n; }
     return {...c, tomas, toma};
   })}))};
+}
+
+/* ===== 17-12 · CLIPS ENLAZADOS (Premiere «Link») =====
+   Él: «el clip de la cámara tiene que ir enlazado con el clip entero: si yo corto uno o lo estiro, se tiene que estirar
+   con él». Los clips con el mismo `enlace` son uno: al moverlos, recortarlos (por delante o por detrás), rodarlos,
+   deslizarlos, dividirlos o borrarlos, los demás hacen lo mismo. Se compara el antes y el después de cada cambio (como
+   `conectar`): el primero que ha cambiado manda y los que se han quedado quietos le copian el cambio. */
+export const conEnlazados = (p, ids) => {
+  const es = new Set(todos(p).filter(c=>ids.has(c.id) && c.enlace).map(c=>c.enlace));
+  return es.size ? new Set([...ids, ...todos(p).filter(c=>es.has(c.enlace)).map(c=>c.id)]) : ids;
+};
+export function enlazar(antes, despues) {
+  const grupos = new Map();
+  antes.pistas.forEach(pi=>pi.clips.forEach(c=>{ if(c.enlace) (grupos.get(c.enlace) || grupos.set(c.enlace, []).get(c.enlace)).push(c); }));
+  if(!grupos.size) return despues;
+  const ahora = new Map(despues.pistas.flatMap(pi=>pi.clips.map(c=>[c.id, c])));
+  const f1 = 1 / (despues.fps || 30), cambios = new Map();
+  const distinto = (a, b) => Math.abs(a.en - b.en) > 1e-6 || Math.abs(a.desde - b.desde) > 1e-6 || Math.abs(a.hasta - b.hasta) > 1e-6;
+  for(const cs of grupos.values()){
+    if(cs.length < 2) continue;
+    const est = cs.map(c=>{ const d = ahora.get(c.id); return [c, !d ? "fuera" : distinto(c, d) ? d : null]; });
+    const lider = est.find(([, x])=>x), quietos = est.filter(([, x])=>!x);
+    if(!lider || !quietos.length) continue;
+    const [l0, l1] = lider;
+    if(l1 === "fuera"){ quietos.forEach(([c])=>cambios.set(c.id, null)); continue; }
+    if(l1.enlace !== l0.enlace) continue;                    // (lo han desenlazado en este mismo cambio)
+    const v0 = vel(l0), dEn = l1.en - l0.en, dIni = (l1.desde - l0.desde) / v0, dFin = (l1.hasta - l0.hasta) / v0;
+    quietos.forEach(([c])=>{
+      const v = vel(c);
+      const desde = Math.max(0, c.desde + dIni * v), hasta = Math.min(c.dur_src ?? 1e9, c.hasta + dFin * v);
+      if(hasta - desde < f1 * v) return;
+      const d = ahora.get(c.id);
+      cambios.set(c.id, {...d, en: Math.max(0, qf(c.en + dEn + (desde - (c.desde + dIni * v)) / v)), desde: +desde.toFixed(4), hasta: +hasta.toFixed(4)});
+    });
+  }
+  if(!cambios.size) return despues;
+  const r = {...despues, pistas: despues.pistas.map(pi=>!pi.clips.some(c=>cambios.has(c.id)) ? pi
+    : {...pi, clips: pi.clips.filter(c=>cambios.get(c.id) !== null).map(c=>cambios.get(c.id) || c)})};
+  return recolocar(r, antes);
+}
+/* Enlazar lo elegido: los que están ALINEADOS (mismo principio y mismo final en pistas distintas, como la cámara y el
+   vídeo de debajo) se enlazan de dos en dos (o de tres en tres…), cada trozo con su pareja; si no hay ninguno alineado,
+   todo lo elegido queda como un solo grupo. Los subtítulos no se enlazan: ya siguen solos a la principal. */
+export function enlazarElegidos(p, ids) {
+  const cs = todos(p).filter(c=>ids.has(c.id) && c.tipo !== "sub" && c.tipo !== "texto");
+  const sitio = new Map();
+  cs.forEach(c=>{ const k = Math.round(c.en * 1000) + "|" + Math.round(fin(c) * 1000); (sitio.get(k) || sitio.set(k, []).get(k)).push(c); });
+  const grupoDe = new Map();
+  const parejas = [...sitio.values()].filter(g=>g.length > 1 && new Set(g.map(c=>c.pista)).size === g.length);
+  if(parejas.length) parejas.forEach(g=>{ const e = uid(); g.forEach(c=>grupoDe.set(c.id, e)); });
+  else if(cs.length > 1){ const e = uid(); cs.forEach(c=>grupoDe.set(c.id, e)); }
+  return [{...p, pistas: p.pistas.map(pi=>!pi.clips.some(c=>grupoDe.has(c.id)) ? pi : {...pi, clips: pi.clips.map(c=>grupoDe.has(c.id) ? {...c, enlace: grupoDe.get(c.id)} : c)})},
+          parejas.length || (grupoDe.size ? 1 : 0)];
+}
+export function desenlazar(p, ids) {
+  const es = new Set(todos(p).filter(c=>ids.has(c.id) && c.enlace).map(c=>c.enlace));
+  if(!es.size) return [p, 0];
+  return [{...p, pistas: p.pistas.map(pi=>!pi.clips.some(c=>es.has(c.enlace)) ? pi : {...pi, clips: pi.clips.map(c=>{ if(!es.has(c.enlace)) return c; const { enlace, ...r } = c; return r; })})}, es.size];
+}
+
+/* ===== 17-12 · LOS SUBTÍTULOS SIGUEN A LOS CORTES =====
+   Él (captura de dos subtítulos uno encima de otro): «los subtítulos se tienen también que cortar y organizar bien cuando
+   se corten y se ajusten». Antes, al recortar o borrar un trozo de la principal, sus subtítulos se quedaban y acababan
+   pisándose con los del trozo siguiente. Ahora cada PALABRA va pegada al instante del archivo en que se dice: si ese
+   instante sigue en la principal, la palabra va donde haya quedado; si se ha cortado, la palabra se va. Una tarjeta que
+   queda partida en dos sitios se parte en dos tarjetas, y nunca quedan dos tarjetas pisándose. Solo cuando el cambio
+   toca la principal y no ha tocado los subtítulos (si los editas tú, mandas tú). */
+const firmaSubs = p => p.pistas.filter(pi=>pi.tipo==="subtitulos").map(pi=>pi.id + ":" + pi.clips.map(c=>c.id + "@" + c.en + "/" + c.hasta + "/" + (c.texto || "")).join(",")).join("|");
+const firmaPrincipal = pi => pi.clips.map(c=>c.id + "@" + c.en + "/" + c.desde + "/" + c.hasta + "/" + vel(c) + "/" + c.ruta).sort().join(",");
+export function subsSiguen(antes, despues) {
+  const pa = antes.pistas.find(x=>x.id==="v1"), pd = despues.pistas.find(x=>x.id==="v1");
+  if(!pa || !pd || pa === pd || !antes.pistas.some(pi=>pi.tipo==="subtitulos" && pi.clips.length)) return despues;
+  if(firmaPrincipal(pa) === firmaPrincipal(pd) || firmaSubs(antes) !== firmaSubs(despues)) return despues;
+  const f1 = 1 / (despues.fps || 30);
+  // dónde queda ahora el instante `t` de antes: [t nuevo, fin del clip en que cae] · null = cortado · sin clip debajo: igual
+  const donde = t => {
+    const c = pa.clips.find(x=>t >= x.en - 1e-6 && t < fin(x) - 1e-6);
+    if(!c || !c.ruta) return [t, 1e9];
+    const s = local(c, t);
+    const cs = pd.clips.filter(x=>x.ruta === c.ruta && s >= x.desde - 1e-4 && s < x.hasta - 1e-4);
+    if(!cs.length) return null;
+    const m = cs.find(x=>x.id === c.id) || cs.sort((a, b)=>Math.abs(a.en - c.en) - Math.abs(b.en - c.en))[0];
+    return [m.en + (s - m.desde) / vel(m), fin(m)];
+  };
+  const r = {...despues, pistas: despues.pistas.map(pi=>{
+    if(pi.tipo !== "subtitulos" || pi.bloqueada || !pi.clips.length) return pi;
+    const salen = [];
+    for(const c of pi.clips){
+      if(!c.palabras || !c.palabras.length){ const d = donde(c.en + 0.001); if(d) salen.push(Math.abs(d[0] - c.en) < 1e-6 ? c : {...c, en: qf(d[0])}); continue; }
+      const ws = [];
+      c.palabras.forEach(w=>{ const d = donde(c.en + (w[0] + w[1]) / 2); if(!d) return;
+        const a = Math.max(0, d[0] - (w[1] - w[0]) / 2); ws.push([a, Math.min(a + (w[1] - w[0]), d[1]), w]); });
+      if(!ws.length) continue;
+      // los trozos: se parte donde las palabras dejan de ir seguidas
+      const trozos = [[ws[0]]];
+      for(const x of ws.slice(1)){ const u = trozos[trozos.length - 1], ant = u[u.length - 1]; if(x[0] < ant[0] - 1e-6 || x[0] - ant[1] > 0.4) trozos.push([x]); else u.push(x); }
+      trozos.forEach((l, k)=>{
+        const en = qf(l[0][0]);
+        const pal = l.map(([a, b, w])=>{ const n = [+(a - en).toFixed(3), +(Math.max(a + 0.02, b) - en).toFixed(3), w[2]]; if(w.length > 3) n.push(...w.slice(3)); return n; });
+        const mismo = k === 0 && Math.abs(en - c.en) < 1e-6 && pal.length === c.palabras.length && pal.every((w, i)=>Math.abs(w[0] - c.palabras[i][0]) < 1e-3);
+        if(mismo){ salen.push(c); return; }
+        // (si su última palabra sigue, conserva la cola que tenía tras ella)
+        const ult = c.palabras[c.palabras.length - 1], cola = l[l.length - 1][2] === ult ? Math.max(0, (c.hasta - c.desde) - ult[1]) : 0;
+        const dur = Math.max(f1, qf(pal[pal.length - 1][1] + cola));
+        const texto = pal.map(w=>w[2]).join(" ");
+        salen.push({...c, id: k === 0 ? c.id : uid(), en, palabras: pal, texto, ...(c.nombre != null ? { nombre: texto } : {}), hasta: +(c.desde + dur).toFixed(4)});
+      });
+    }
+    // nunca dos tarjetas pisándose: la de delante se acorta hasta donde empieza la siguiente
+    salen.sort((a, b)=>a.en - b.en);
+    const out = [];
+    salen.forEach((c, i)=>{ const sig = salen[i + 1];
+      if(sig && fin(c) > sig.en + 1e-6){ const dur = qf(sig.en - c.en); if(dur < f1) return; c = {...c, hasta: +(c.desde + dur).toFixed(4), palabras: c.palabras && c.palabras.map(w=>[w[0], Math.min(w[1], dur), ...w.slice(2)])}; }
+      out.push(c); });
+    return {...pi, clips: out};
+  })};
+  return r;
 }
