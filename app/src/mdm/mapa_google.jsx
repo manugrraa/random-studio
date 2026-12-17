@@ -119,11 +119,21 @@ function lugarDe(pl) {
     telefono: pl.nationalPhoneNumber || pl.internationalPhoneNumber || "", web: pl.websiteURI || "", nota: pl.rating || null, resenas: pl.userRatingCount || 0,
     horario: (pl.regularOpeningHours && pl.regularOpeningHours.weekdayDescriptions) || null };
 }
+/* (0.13.1) cada ficha de Google se guarda 7 días en este dispositivo: tocar el mismo sitio otra vez no gasta cupo de Google */
+const DIAS_FICHA = 7 * 86400000;
+function fichaGuardada(id) { try { const t = JSON.parse(localStorage.getItem("rmdm_gm_fichas") || "{}"); const x = t[id]; return x && Date.now() - x.t < DIAS_FICHA ? x.g : null; } catch (e) { return null; } }
+function guardarFicha(id, g) { try { const t = JSON.parse(localStorage.getItem("rmdm_gm_fichas") || "{}"); t[id] = { t: Date.now(), g };
+  const ks = Object.keys(t); if (ks.length > 400) ks.sort((a, b) => t[a].t - t[b].t).slice(0, ks.length - 400).forEach(k => delete t[k]);
+  localStorage.setItem("rmdm_gm_fichas", JSON.stringify(t)); } catch (e) {} }
+const errorGoogle = (e) => /RESOURCE_EXHAUSTED|Quota exceeded|OVER_QUERY_LIMIT/i.test(String(e && e.message || e))
+  ? "Se ha gastado el cupo de hoy de Google (se renueva a las 9:00). Para subirlo: Google Cloud › APIs y servicios › Places API (New) › Cuotas."
+  : String(e && e.message || e || "error");
 async function fichaGoogle(id) {
+  const ya = fichaGuardada(id); if (ya) return ya;
   const { Place } = await window.google.maps.importLibrary("places");
   const pl = new Place({ id, requestedLanguage: "es" });
   await pl.fetchFields({ fields: CAMPOS_FICHA });
-  return lugarDe(pl);
+  const g = lugarDe(pl); guardarFicha(id, g); return g;
 }
 async function buscarGoogle(texto, { dentro, cerca, max = 20 } = {}) {
   const { Place } = await window.google.maps.importLibrary("places");
@@ -142,7 +152,9 @@ export async function candidatosGoogle(clave, p) {
 
 const sinTildes = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const palabras = (t) => new Set(sinTildes(t).split(/[^a-z0-9ñ]+/).filter(w => w.length > 2 && !["los", "las", "del", "sl", "s.l", "coches", "automoviles"].includes(w)));
-export function parecido(a, b) { const A = palabras(a), B = palabras(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); }
+const junto = (t) => sinTildes(t).replace(/[^a-z0-9ñ]+/g, "");
+export function parecido(a, b) { const ja = junto(a), jb = junto(b); if (ja.length >= 5 && jb.length >= 5 && (ja.includes(jb) || jb.includes(ja))) return 1;   // «RMwagens» = «RM Wagens»
+  const A = palabras(a), B = palabras(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return n / Math.min(A.size, B.size); }
 const distancia = (a, b) => { const R = 6371000, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 /** ¿Ese sitio de Google ya está en el tablero? Por su place_id o, si no lo tiene, por el nombre y estar a menos de 250 m. */
@@ -198,7 +210,7 @@ export function MapaGoogle({ clave, yo, lista, datos, onAbrir, onNuevo, pc, avis
 
   const abrirGoogle = async (id) => {
     setElegido({ google: id }); setFicha(null); setCargandoFicha(true);
-    try { const g = await fichaGoogle(id); setFicha(g); } catch (e) { setFicha({ error: "No se pudo leer ese sitio de Google: " + (e.message || "error") }); }
+    try { const g = await fichaGoogle(id); setFicha(g); } catch (e) { setFicha({ error: "No se pudo leer ese sitio de Google. " + errorGoogle(e) }); }
     setCargandoFicha(false);
   };
   // las chinchetas nuevas de Google (AdvancedMarker); si fallan, las clásicas con un dibujo igual
@@ -279,7 +291,7 @@ export function MapaGoogle({ clave, yo, lista, datos, onAbrir, onNuevo, pc, avis
       const ya = r.filter(g => yaGuardado(lista, g)).length;
       setMsg(!r.length ? "No sale nada aquí. Prueba con otro nombre o mueve el mapa." : r.length + " encontrados" + (ya ? " (" + ya + " ya en el tablero)" : "") + ". Toca uno para ver su ficha y añadirlo.");
       if (porNombre && r.length) { const bb = new window.google.maps.LatLngBounds(); r.forEach(g => bb.extend({ lat: g.lat, lng: g.lon })); m.fitBounds(bb, 60); if (r.length === 1) m.setZoom(17); }
-    } catch (e) { setMsg("Google no ha respondido: " + (e.message || "error") + ". Si dice que la API no está activada, falta activar «Places API (New)» en la clave."); }
+    } catch (e) { setMsg("Google no ha respondido. " + errorGoogle(e)); }
     setBuscando(false);
   };
   const guardar = async (g, estado) => {
@@ -432,7 +444,7 @@ export function BuscarEnGoogle({ clave, f, setF, aviso }) {
   const [cs, setCs] = useState(null), [buscando, setBuscando] = useState(false), [err, setErr] = useState("");
   const buscar = async () => { setBuscando(true); setErr("");
     try { const r = await candidatosGoogle(clave, f); setCs(r); if (!r.length) setErr("Google no encuentra nada con ese nombre. Revisa el nombre o la ciudad."); }
-    catch (e) { setErr("Google no ha respondido: " + (e.message || "error")); } setBuscando(false); };
+    catch (e) { setErr("Google no ha respondido. " + errorGoogle(e)); } setBuscando(false); };
   const elegir = (g) => {
     setF(x => ({ ...x, place_id: g.place_id, lat: g.lat, lon: g.lon, ubic: "google", _ubicNueva: true, nombre: x.nombre || g.nombre, cp: x.cp || g.cp || "", direccion: x.direccion || g.direccion || "",
       ciudad: x.ciudad || g.ciudad || "", tipo: x.tipo || g.tipo || "", telefono: x.telefono || g.telefono || "", web: x.web || g.web || "" }));
