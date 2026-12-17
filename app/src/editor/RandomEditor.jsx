@@ -322,9 +322,12 @@ export function RandomEditor({ toast }) {
     if(tipo === "video" && (imagen || destino || m.sticker)){
       cambiar(prev=>{
         let ps = prev.pistas, id = destino;
-        const encaja = y => m.sticker ? y.sticker : imagen ? y.imagen && !y.sticker : !y.imagen && !y.sticker;
-        if(!id){ const hay = ps.find(x=>x.tipo==="video" && x.id!=="v1" && x.nombre!=="Efectos" && !x.bloqueada && x.clips.length && x.clips.every(encaja) && !(m.sticker && M.solapa(x, Math.max(0, en == null ? reloj.t : en), M.largo(c)))); if(hay) id = hay.id;
-          else { const n = M.nuevaPistaVideo(ps); const i = ps.findIndex(x=>x.id==="v1"); ps = [...ps.slice(0, i), {...n, ...(m.sticker ? {nombre: "Stickers"} : {})}, ...ps.slice(i)]; id = n.id; } }
+        /* (17-12, él: «el sticker se ha puesto en el canal 2, debajo de la cámara; si hay un canal libre, en el libre, y si no,
+           uno POR ENCIMA, no por debajo») la pista libre más alta en ese instante (nunca la principal, la de efectos ni una
+           con clips enlazados, como la de la cámara); si no hay ninguna, una nueva ENCIMA de todas */
+        const t0 = Math.max(0, en == null ? reloj.t : en);
+        if(!id){ const hay = ps.find(x=>x.tipo==="video" && x.id!=="v1" && x.nombre!=="Efectos" && !x.bloqueada && !x.clips.some(y=>y.enlace) && !M.solapa(x, t0, M.largo(c))); if(hay) id = hay.id;
+          else { const n = M.nuevaPistaVideo(ps); const i = Math.max(0, ps.findIndex(x=>x.tipo==="video")); ps = [...ps.slice(0, i), {...n, ...(m.sticker ? {nombre: "Stickers"} : {})}, ...ps.slice(i)]; id = n.id; } }
         return {...prev, pistas: M.colocar(ps, {...c, en: Math.max(0, en == null ? reloj.t : en)}, id, "video")};
       });
       return;
@@ -525,7 +528,8 @@ export function RandomEditor({ toast }) {
     });
   };
   const anadirPista = () => cambiar(q=>({...q, pistas:[...q.pistas, M.nuevaPistaAudio(q.pistas)]}));
-  const anadirPistaVideo = () => cambiar(q=>{ const i = q.pistas.findIndex(x=>x.id==="v1"); return {...q, pistas:[...q.pistas.slice(0, i), M.nuevaPistaVideo(q.pistas), ...q.pistas.slice(i)]}; });
+  // (17-12) la pista nueva, encima de todas
+  const anadirPistaVideo = () => cambiar(q=>{ const i = Math.max(0, q.pistas.findIndex(x=>x.tipo==="video")); return {...q, pistas:[...q.pistas.slice(0, i), M.nuevaPistaVideo(q.pistas), ...q.pistas.slice(i)]}; });
   const quitarAire = async () => {
     const cs = v1 ? v1.clips : []; if(!cs.length) return;
     const aires = {};
@@ -539,6 +543,18 @@ export function RandomEditor({ toast }) {
   const cambiarTiempos = n => { const pi = pRef.current.pistas.find(x=>x.clips.some(c=>c.id===n.id));
     if(pi && !(pi.id==="v1" && pRef.current.magnetica) && M.solapa(pi, n.en, largo(n), n.id)){ toast("Ahí se monta encima de otro clip de su pista"); repintar(x=>x+1); return; }
     cambiarClip(n); };
+  /* 17-12: los EFECTOS de un clip enlazado van también en su pareja (él: «que tiemble la pantalla»: el juego y su cámara
+     a la vez, con el mismo temblor, que sale igual porque empiezan en el mismo sitio) */
+  const cambiarClipFx = (n, gesto) => {
+    const f = q => { const ids = new Set(n.enlace ? M.todos(q).filter(x=>x.enlace===n.enlace && x.id!==n.id && Math.abs(x.en - n.en) < 0.02).map(x=>x.id) : []);
+      const fxKf = Object.fromEntries(Object.entries(n.kf || {}).filter(([k])=>k.startsWith("fx_")));
+      return {...q, pistas: q.pistas.map(pi=>pi.bloqueada ? pi : {...pi, clips: pi.clips.map(c=>{
+        if(c.id === n.id){ const x = {...n}; delete x.pista; return x; }
+        if(!ids.has(c.id)) return c;
+        const kf = Object.fromEntries(Object.entries(c.kf || {}).filter(([k])=>!k.startsWith("fx_")));
+        const y = {...c, kf: {...kf, ...fxKf}}; if(n.fx) y.fx = {...n.fx}; else delete y.fx; return y; })})}; };
+    if(gesto) alGesto("durante", f(pRef.current)); else cambiar(f);
+  };
   const cambiarClip = (n, gesto) => {
     const f = q => ({...q, pistas: q.pistas.map(pi=>!pi.bloqueada && pi.clips.some(c=>c.id===n.id) ? {...pi, clips: pi.clips.map(c=>{ if(c.id!==n.id) return c; const x = {...n}; delete x.pista; return x; })} : pi)});
     if(gesto) alGesto("durante", f(pRef.current)); else cambiar(f);
@@ -1113,7 +1129,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           {uno && uno.ruta && pestInsp==="anim" && esVideo && <PanelAnim c={uno} cambiarClip={cambiarClip}
             onVer={(cual, d)=>{ setJugando(0); const t0 = cual === "entrada" ? uno.en : Math.max(uno.en, fin(uno) - d - 0.3); ir(t0); setTimeout(()=>setJugando(1), 60);
               setTimeout(()=>{ if(jugandoRef.current) detener(); }, (d + 0.5) * 1000 + 60); }}/>}
-          {uno && uno.ruta && pestInsp==="fx" && esVideo && <PanelFx c={uno} alGesto={alGesto} cambiarClip={cambiarClip} reloj={reloj}/>}
+          {uno && uno.ruta && pestInsp==="fx" && esVideo && <PanelFx c={uno} alGesto={alGesto} cambiarClip={cambiarClipFx} reloj={reloj}/>}
           {uno && uno.ruta && pestInsp==="mascara" && esVideo && <PanelMascara c={uno} W={p.ancho} H={p.alto} alGesto={alGesto} cambiarClip={cambiarClip}
             predef={predef.mascaras} onAplicarPredef={aplicarMascaraPredef} onQuitarPredef={quitarMascaraPredef} onGuardarPredef={(n, t)=>guardarMascaraPredef(uno, n, t)}/>}
           {(!uno || !uno.ruta || !["transformar","anim","velocidad","color","fx","mascara"].includes(pestInsp) || (["transformar","anim","color","fx","mascara"].includes(pestInsp) && !esVideo) || (pestInsp==="velocidad" && uno.imagen)) && <>
@@ -1260,7 +1276,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           onIr={t=>{ setJugando(0); ir(t); }} onGesto={alGesto} onDividirEn={dividirEn}
           onSoltarMedio={(m, pi, t)=>m.efecto ? meterEfecto((efectos || []).find(x=>x.id===m.efecto) || {id:m.efecto, nombre:m.nombre}, false, t, pi.id) : m.texto ? meterTexto(m.texto, t, pi.tipo==="texto" ? pi.id : null) : meter(m, pi.tipo==="video" ? "video" : "audio", t, pi.id)}
           onMenu={(e, c, pi)=>{ e.preventDefault(); if(!sel.has(c.id)) setSel(new Set([c.id])); setMenu({x:e.clientX, y:e.clientY, pista:pi.id}); }}
-          escalaAlto={altoPistas} skim={skim} onSkim={verEn} refId={refVol}
+          escalaAlto={altoPistas} skim={skim} onSkim={verEn} refId={refVol} onVerKf={c=>cambiarClip({...c, verKf: c.verKf === false})}
           elegirClip={eligiendoRef ? (c=>{ if(!c.ruta || c.imagen || c.efecto){ toast("Ese clip no tiene sonido: elige otro"); return; }
             setRefVol(c.id); setEligiendoRef(false); toast(`Referencia: «${c.nombre || "clip"}» (${tc(c.en, fps)}). Ahora elige los clips a igualar y pulsa «Igualar»`); }) : null}
           onDoble={(e, c, pi)=>{ setSel(new Set([c.id])); setJugando(0); if(pi.tipo==="texto" || pi.tipo==="subtitulos") setTimeout(()=>{ const ta = document.querySelector(".rd-insp textarea"); if(ta){ ta.focus(); ta.select(); } }, 60); else ir(Math.min(Math.max(reloj.t, c.en), fin(c) - 1/fps)); }}

@@ -42,9 +42,23 @@ export const CURVAS = {
   elastico: u=>u <= 0 ? 0 : u >= 1 ? 1 : Math.pow(2, -10*u) * Math.sin((u*10 - 0.75) * 2 * Math.PI / 3) + 1,   // muelle
   golpe: u=>u < 1 ? 0 : 1,                                               // de golpe: quieto y cambia al llegar al ◆
 };
+// (17-12) los efectos que no empiezan en 0 (la velocidad del temblor); los mismos en clon/random_editor.py (FX_DEF)
+export const FX_DEF = { temblor_vel: 12 };
+/* 17-12 (él: «un efecto de que tiembla la pantalla y que sea gradual… más velocidad, menos velocidad»). El TEMBLOR del clip:
+   intensidad 0-100 (100 = un 5 % del lado corto del lienzo, ~54 px en 1080) y velocidad en Hz, los dos con ◆. Tres senos
+   que no se repiten a la vista por eje; crece un poco (1 + 2·A/lado) para que no se vean bordes. La MISMA fórmula en
+   clon/random_editor.py (_temblor_xy): si cambias una, cambia la otra. */
+export function temblorEn(c, tRel, W, H) {
+  const A = valorEn(c, "fx_temblor", tRel) / 100 * 0.05 * Math.min(W, H);
+  if(!(A > 1e-6)) return null;
+  const w = 2 * Math.PI * valorEn(c, "fx_temblor_vel", tRel) * tRel;
+  const nx = (Math.sin(w) + 0.6 * Math.sin(1.73 * w + 1.3) + 0.35 * Math.sin(2.91 * w + 2.1)) / 1.95;
+  const ny = (Math.sin(1.13 * w + 0.7) + 0.6 * Math.sin(2.07 * w + 2.4) + 0.35 * Math.sin(3.31 * w + 4.0)) / 1.95;
+  return { dx: A * nx, dy: A * ny, s: 1 + 2 * A / Math.min(W, H) };
+}
 export function valorEn(c, prop, tRel) {
   // (16-12) también los EFECTOS con fotogramas clave: «fx_desenfoque», «fx_nitidez»… (su valor fijo, en c.fx)
-  const base = prop.startsWith("fx_") ? ((c.fx || {})[prop.slice(3)] ?? 0) : (c.transform || {})[prop] ?? TRANS0[prop];
+  const base = prop.startsWith("fx_") ? ((c.fx || {})[prop.slice(3)] ?? FX_DEF[prop.slice(3)] ?? 0) : (c.transform || {})[prop] ?? TRANS0[prop];
   const kf = ((c.kf || {})[prop] || []).slice().sort((a,b)=>a[0]-b[0]);
   if(!kf.length) return base;
   if(tRel <= kf[0][0]) return kf[0][1];
@@ -157,7 +171,8 @@ export function colocar(ps, c, preferida, tipo="audio") {
     const i = ps.findIndex(x=>x.tipo==="subtitulos"); return i < 0 ? [n, ...ps] : [...ps.slice(0, i), n, ...ps.slice(i)];
   }
   // (8/11, fallo: un clip de una pista SUPERPUESTA pegado sin sitio caía en la principal) → una superpuesta nueva encima
-  if(tipo === "video" && preferida && preferida !== "v1"){ const n = nuevaPistaVideo(ps), i = Math.max(0, ps.findIndex(x=>x.id===preferida)); return [...ps.slice(0, i), {...n, clips:[c]}, ...ps.slice(i)]; }
+  // (17-12, él: «si no está libre, uno por ENCIMA, no por debajo») encima de todas las de vídeo
+  if(tipo === "video" && preferida && preferida !== "v1"){ const n = nuevaPistaVideo(ps), i = Math.max(0, ps.findIndex(x=>x.tipo==="video")); return [...ps.slice(0, i), {...n, clips:[c]}, ...ps.slice(i)]; }
   if(tipo === "video") return ps.map(x=>x.id!=="v1" ? x : {...x, clips:[...x.clips, sinPisar(x, c)]});
   return [...ps, {...nuevaPistaAudio(ps), clips:[c]}];
 }

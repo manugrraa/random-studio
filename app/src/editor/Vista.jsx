@@ -1,7 +1,7 @@
 import React from "react";
-import { fin, volumenEn, local, vel, valorEn } from "./modelo";
+import { fin, volumenEn, local, vel, valorEn, temblorEn } from "./modelo";
 import { Transformador, transformCss } from "./Transformar";
-import { svgFiltro, conColor, svgFx, conFxSvg, fxSvgAnimado } from "./color";
+import { svgFiltro, conColor, svgFx, conFxSvg, fxSvgAnimado, FX_ANIMABLES } from "./color";
 import { mascaraCss, EditorMascara, espejoMascara } from "./Mascara";
 import { animEnClip, animCss } from "./Animacion";
 import { IMAGEN } from "./modelo";
@@ -66,7 +66,10 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
     // (16-12) + su animación de entrada/salida (deslizar desde fuera del lienzo, rebote, zoom, fundido)
     const nat = (el.videoWidth || el.naturalWidth) ? [el.videoWidth || el.naturalWidth, el.videoHeight || el.naturalHeight] : null;
     const an = c.anim ? animEnClip(c, t - c.en, pRef.current.ancho, pRef.current.alto, nat) : null;
-    el.style.transform = animCss(an, pRef.current.ancho, pRef.current.alto, kRef.current) + transformCss(c, t - c.en, kRef.current) + (fx.voltear_h ? " scaleX(-1)" : "") + (fx.voltear_v ? " scaleY(-1)" : "");
+    // (17-12) + el temblor (efecto animable): se corre en el lienzo y crece un poco para no enseñar bordes
+    const tb = temblorEn(c, t - c.en, pRef.current.ancho, pRef.current.alto);
+    el.style.transform = (tb ? `translate(${(tb.dx * kRef.current).toFixed(2)}px, ${(tb.dy * kRef.current).toFixed(2)}px) ` : "")
+      + animCss(an, pRef.current.ancho, pRef.current.alto, kRef.current) + transformCss(c, t - c.en, kRef.current) + (tb ? ` scale(${tb.s.toFixed(4)})` : "") + (fx.voltear_h ? " scaleX(-1)" : "") + (fx.voltear_v ? " scaleY(-1)" : "");
     el.style.opacity = valorEn(c, "opacidad", t - c.en) * (an ? an.op : 1);
     // (7/11) + la entrada con desenfoque de Carental (su «Movimiento 1»): empieza borroso y queda nítido en `dur`
     // (8/11) como al exportar: solo en la principal, y también el «golpe» (su desenfoque de movimiento, aproximado)
@@ -76,7 +79,7 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
     const kfx = c.kf || {}, fxv = k => (kfx["fx_" + k] || []).length ? valorEn(c, "fx_" + k, t - c.en) : (fx[k] || 0);
     const desen = fxv("desenfoque");
     if(fxSvgAnimado(c)){ const fe = document.getElementById("rfx_" + c.id);
-      if(fe){ const html = svgFx("rfx_" + c.id, {...c, fx:{...fx, nitidez: fxv("nitidez"), vineta: fxv("vineta"), grano: fxv("grano")}}, pRef.current.ancho, pRef.current.alto);
+      if(fe){ const html = svgFx("rfx_" + c.id, {...c, fx:{...fx, ...Object.fromEntries(FX_ANIMABLES.map(k=>[k, fxv(k)]))}}, pRef.current.ancho, pRef.current.alto);
         if(fe._html !== html){ fe._html = html; const d = document.createElement("div"); d.innerHTML = `<svg>${html}</svg>`; const nf = d.querySelector("filter"); if(nf) fe.innerHTML = nf.innerHTML; } } }
     const fs = [conColor(c) ? `url(#rfc_${c.id})` : "", desen > 0 ? `blur(${(desen * kRef.current).toFixed(2)}px)` : "", conFxSvg(c) ? `url(#rfx_${c.id})` : "",
       u >= 0 && u < 1 ? `blur(${((e.tipo === "golpe" ? 7 : 14) * (1 - u)).toFixed(1)}px)` : ""].filter(Boolean);

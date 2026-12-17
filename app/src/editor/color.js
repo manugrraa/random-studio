@@ -97,18 +97,43 @@ function svgFiltroCalc(id, e) {
    los EFECTOS del clip (`c.fx`): desenfoque (px del lienzo), nitidez, viñeta y grano (0-100) y voltear. Lo mismo al exportar
    (clon/random_editor.py › _fx: gblur, unsharp, noise, vignette, hflip/vflip). Aquí: el desenfoque es un blur() de CSS y la
    nitidez, la viñeta y el grano, un filtro SVG (aproximado: misma ley de la viñeta, cos⁴, que el vignette de ffmpeg). */
-export const FX0 = { desenfoque:0, nitidez:0, vineta:0, grano:0, voltear_h:false, voltear_v:false };
+export const FX0 = { desenfoque:0, nitidez:0, vineta:0, grano:0, voltear_h:false, voltear_v:false,
+  // 17-12: temblor (ver modelo.js › temblorEn) y COLOR animable (él: «que el color también se pueda animar, para el típico
+  // efecto de Triggered: se va poniendo más roja la pantalla y va temblando más»)
+  temblor:0, temblor_vel:12, brillo:0, contraste:0, saturacion:0, tinte:0, tinte_color:"#ff1e1e" };
+// los que se animan con ◆ y van en el filtro SVG
+const FX_SVG = ["nitidez","vineta","grano","brillo","contraste","saturacion","tinte"];
+/* 17-12: el COLOR de los efectos, igual que ffmpeg al exportar (clon/random_editor.py › _fx):
+   brillo, contraste y saturación = el filtro «eq» (Y' = k·(Y−0,5)+0,5+b, U/V × s; Y con los pesos 0,299/0,587/0,114):
+   en RGB, R' = s·R + (k−s)·Y + 0,5·(1−k) + b. Brillo ±100 → b ±0,5; contraste ±100 → k 0…2; saturación −100…+200 → s 0…3.
+   El TINTE (0-100 y su color) = colorchannelmixer: R' = (1−a)·R + a·rojo·Y (lo mismo en G y B): a 100, la imagen en ese color. */
+const PESOS = [0.299, 0.587, 0.114];
+export function matrizEq(br, co, sa) {
+  const b = br / 200, k = 1 + co / 100, s2 = Math.max(0, 1 + sa / 100), d = k - s2, o = 0.5 * (1 - k) + b;
+  return [0,1,2].map(i=>[0,1,2].map(j=>(i === j ? s2 : 0) + d * PESOS[j]).concat([0, o]));
+}
+export const rgbDe = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); const n = m ? parseInt(m[1], 16) : 0xff1e1e; return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
+export function matrizTinte(cant, hex) {
+  const a = Math.max(0, Math.min(1, cant / 100)), col = rgbDe(hex);
+  return [0,1,2].map(i=>[0,1,2].map(j=>(i === j ? 1 - a : 0) + a * col[i] * PESOS[j]).concat([0, 0]));
+}
+const filaM = m => m.map(r=>r.map(x=>x.toFixed(5)).join(" ")).join(" ") + " 0 0 0 1 0";
 export const conFx = c => { const f = c && c.fx; return !!(f && Object.keys(FX0).some(k=>f[k] && f[k] !== FX0[k])) || Object.keys((c && c.kf) || {}).some(k=>k.startsWith("fx_")); };
 export const conFxSvg = c => { const f = (c && c.fx) || {}, kf = (c && c.kf) || {};
-  return (f.nitidez || 0) > 0 || (f.vineta || 0) > 0 || (f.grano || 0) > 0 || ["fx_nitidez","fx_vineta","fx_grano"].some(k=>(kf[k] || []).length); };
+  return FX_SVG.some(k=>Math.abs(f[k] || 0) > 1e-9 || (kf["fx_" + k] || []).length); };
 // (16-12) ¿lleva puntos (fotogramas clave) en alguno de los efectos del filtro SVG?
-export const fxSvgAnimado = c => { const kf = (c && c.kf) || {}; return ["fx_nitidez","fx_vineta","fx_grano"].some(k=>(kf[k] || []).length); };
+export const fxSvgAnimado = c => { const kf = (c && c.kf) || {}; return FX_SVG.some(k=>(kf["fx_" + k] || []).length); };
+export const FX_ANIMABLES = FX_SVG;
 const CACHE_FX = new Map();
 export function svgFx(id, c, W, H) {
-  const f = c.fx || {}, k = id + "|" + JSON.stringify([f.nitidez, f.vineta, f.grano, W, H]);
+  const f = c.fx || {}, k = id + "|" + JSON.stringify([f.nitidez, f.vineta, f.grano, f.brillo, f.contraste, f.saturacion, f.tinte, f.tinte_color, W, H]);
   const ya = CACHE_FX.get(k); if(ya) return ya;
   if(CACHE_FX.size > 500) CACHE_FX.clear();
   let s = `<filter id="${id}" color-interpolation-filters="sRGB" primitiveUnits="objectBoundingBox" x="0" y="0" width="1" height="1">`, ult = "SourceGraphic";
+  // (17-12) el color de los efectos, primero (como al exportar: eq y luego el tinte)
+  if(Math.abs(f.brillo || 0) > 1e-9 || Math.abs(f.contraste || 0) > 1e-9 || Math.abs(f.saturacion || 0) > 1e-9){
+    s += `<feColorMatrix in="${ult}" type="matrix" values="${filaM(matrizEq(f.brillo || 0, f.contraste || 0, f.saturacion || 0))}" result="eq"/>`; ult = "eq"; }
+  if((f.tinte || 0) > 1e-9){ s += `<feColorMatrix in="${ult}" type="matrix" values="${filaM(matrizTinte(f.tinte, f.tinte_color))}" result="ti"/>`; ult = "ti"; }
   const n = (f.nitidez || 0) / 100;
   if(n > 0){ const a = (n * 1.5 / 4).toFixed(4), c0 = (1 + 4 * a).toFixed(4);
     s += `<feConvolveMatrix in="${ult}" order="3" kernelMatrix="0 -${a} 0 -${a} ${c0} -${a} 0 -${a} 0" preserveAlpha="true" result="ni"/>`; ult = "ni"; }

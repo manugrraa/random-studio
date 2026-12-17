@@ -347,3 +347,44 @@ y poder elegir el tipo de animación en cada tramo: progresivo, de golpe…».
   - Con Mayús, ×10; con Alt, ×0,1.
 - Con el ◆ general puesto ya no sale «Curva hasta aquí» en cada propiedad, porque la de arriba («Animación hasta este ◆
   (todo)») las cambia todas.
+
+
+## Efectos animables: temblor y color (17-12, RandomEditor 1.11.0, Studio 4.151.0)
+Él: «los efectos también hay que poder animarlos: más ruido, menos ruido, más velocidad… un temblor de pantalla que vaya de
+menos a más, y el color también, para el típico efecto de Triggered: se va poniendo más roja y va temblando más».
+- **Pestaña Efectos**, en tres grupos, y todo con ◆ (`c.kf.fx_<clave>`, con sus curvas):
+  - **TEMBLOR:** Intensidad 0-100 (100 = un 5 % del lado corto, ~54 px en 1080) y Velocidad en Hz (de serie 12;
+    `FX_DEF`). La fórmula está en `temblorEn` (modelo.js) y en `_temblor_xy` (random_editor.py): tres senos por eje.
+    El clip crece 1 + 2·A/lado para no enseñar bordes. Al exportar, el clip pasa por `_capa` (`_tiembla` →
+    `_transformado`) y el temblor se suma a X/Y y a la escala.
+  - **COLOR:** Brillo y Contraste ±100, Saturación −100…+200 y Tinte 0-100 con su color.
+    - Exportación: brillo, contraste y saturación van en `eq` con `eval=frame` (expresiones del tiempo); el tinte, en
+      `colorchannelmixer` (con puntos, por `sendcmd`).
+    - Visor: dos `feColorMatrix` con las mismas cuentas (`matrizEq`, `matrizTinte` de color.js).
+  - **IMAGEN:** los de antes (desenfoque, nitidez, viñeta y grano).
+- **EFECTOS HECHOS** (`HECHOS` de Fx.jsx), que ponen sus puntos encima de lo que hubiera de esas mismas cosas:
+  - **Triggered:** cada vez más rojo, con más contraste y temblando más (8→80, curva de aceleración).
+  - **Impacto:** sacudida en el cabezal que se calma en 0,4 s.
+  - **Temblor suave**, **Terremoto**, **Flash** (destello en el cabezal), **Rabia roja**, **A blanco y negro** y **Pelea**.
+- **En un clip enlazado** (`cambiarClipFx`), los efectos van también en su pareja si empieza en el mismo sitio. Así tiembla
+  la pantalla entera: el juego y su cámara.
+- **Comprobado:**
+  - Temblor: JS y Python dan los mismos dx, dy y escala en 5 instantes.
+  - Color: el render de prueba (Triggered en un testsrc2 de 3 s) frente a las matrices del visor, error ≤ 0,6 % por canal.
+  - El render salió bien con el emoji temblando encima.
+
+## Fotogramas clave en los clips, regla fija y pistas nuevas arriba (17-12, 1.11.0)
+- **Fotogramas clave en los clips** (`kfsDe` de LineaTiempo.jsx). Él: «que se vieran en los clips, con un botón abajo a la
+  derecha para verlos u ocultarlos, y que el cabezal se pegue a ellos».
+  - Rombos dorados en cada instante con ◆ (de cualquier propiedad); clic en uno lleva el cabezal ahí.
+  - El botón ◆ de abajo a la derecha los oculta o los enseña (`c.verKf`; de serie, se ven).
+  - Si se ven, el imán del cabezal se pega a ellos (se suman a `puntos`).
+- **La regla de los segundos se queda fija arriba.** Él: «me desplazo clicando en ella». Al bajar por las pistas, la
+  regla, su hueco de la izquierda y la cabeza del cabezal se desplazan con `translateY(scrollTop)`. Con `sticky` no se
+  podía: la caja de las pistas tiene `overflow: hidden`.
+- **Lo nuevo va arriba.** Él: «se ha puesto en el canal 2, debajo de la cámara; si hay uno libre en el libre, y si no, uno
+  POR ENCIMA».
+  - Las imágenes y los stickers van a la pista libre MÁS ALTA en ese instante. Nunca a la principal, a la de Efectos ni a
+    una con clips enlazados, como la de la cámara.
+  - Si no hay ninguna libre, a una nueva encima de todas las de vídeo. También van arriba la de `colocar` sin sitio y la
+    de «añadir pista».
