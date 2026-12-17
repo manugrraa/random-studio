@@ -180,6 +180,28 @@ global, que aún era el del proyecto anterior (30 al arrancar). Con su proyecto 
 sus vecinos. Ahora `normalizar` y `recolocar` fijan los fps del proyecto al empezar. Comprobado con su copia de las 16:44
 (`registro/RDeRandom - Cumpleaños/…`): con FPS global 30 salía su V3 de 3 clips; ahora no se separa nada.
 
+## Exportar vídeos largos con muchos trozos y subtítulos (17-12, del clon, sin versión)
+Él, con el primer montaje de RDeRandom con cortes («Mi PRIMERA PARTIDA», 3:24, 18 trozos de cámara con máscara y 18 del
+juego, 900 palabras de subtítulos): «[WinError 206] El nombre del archivo o la extensión es demasiado largo… esto no puede
+pasar, no debe poder pasar». Tres arreglos en `clon/random_editor.py`, que valen al momento y para todos los perfiles:
+- **La orden de ffmpeg nunca pasa del límite de Windows** (32 767 letras). Cada palabra era una entrada
+  «-loop 1 … -i <ruta>.png» y la orden llegó a 98 642 letras. `comando_exportar` arma la normal y, si pasa de 30 000,
+  la rehace en **modo corto**: los PNG de subtítulos y textos se leen dentro del gráfico (que ya iba en un archivo) con
+  `movie=`, y los vídeos y sonidos entran por un nombre corto. Son enlaces duros, o copias si van a otro disco, en
+  `_trabajo/random_editor/tmp/x<pid>_…`, la carpeta desde la que se lanza ffmpeg (`_Orden.cwd`); al acabar se borra.
+  Aquí se quedó en 2 616 letras. Si aun así no cupiera, sale un error claro en vez del de Windows.
+- **Subtítulos en una sola capa** cuando hay más de 40 palabras. Antes iba un overlay por palabra: 900 overlays encadenados
+  por los que pasaba cada fotograma, más de 25 s por segundo de vídeo y 8 GB de memoria. Ahora se encadenan con `concat` en
+  una capa transparente del lienzo, cada palabra en su tramo exacto de fotogramas (sin deriva) y con su animación, y esa
+  capa se pone encima una vez. Con 40 o menos, como siempre.
+- **La máscara de un clip superpuesto empieza con el clip.** Antes se generaba desde el segundo 0 de la línea de tiempo:
+  un trozo en el minuto 3 fabricaba 3 min de máscaras a 60 fps para tirarlas. Con 18 trozos de cámara no acababa nunca.
+- Resultado: los 3:24 se exportan en 8 min. Subtítulos sincronizados al principio, en el segundo 100 y en el 196.
+- Si el montaje de Brutos de RDeRandom falla al exportar, el aviso dice que el montaje está hecho y guardado en el
+  RandomEditor (`rdr_vertical.py`).
+- `probar_clon_studio`: la prueba «voz: al exportar, el clip suena con su audio limpio» ya fallaba antes (espera
+  `atrim=0.500:2.500` y desde el 15-12 el recorte va relativo al `-ss`). No tiene que ver con esto.
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,
