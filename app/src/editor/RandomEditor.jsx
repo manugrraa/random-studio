@@ -77,7 +77,9 @@ export function RandomEditor({ toast }) {
   const poner = nuevo => { if(nuevo === pRef.current) return; cerrarGesto(); nuevo = M.quitarVaciadas(pRef.current, nuevo); horas.current.set(nuevo, Date.now()); pasado.current = [...pasado.current.slice(-150), pRef.current]; futuro.current = []; pRef.current = nuevo; sucio.current = true; repintar(x=>x+1); };
   // (8/11, fase 2: clips CONECTADOS, Final Cut) lo que hay encima de un clip de la principal se mueve con él
   const conectadosRef = useRef(true);
-  const conectados = (antes, despues) => conectadosRef.current ? M.conectar(antes, despues) : despues;
+  // (17-12) antes de los conectados: los ENLAZADOS hacen lo mismo que su pareja y los SUBTÍTULOS siguen a los cortes de
+  // la principal (las dos cosas siempre, con «Conectados» o sin él)
+  const conectados = (antes, despues) => { const n = M.subsSiguen(antes, M.enlazar(antes, despues)); return conectadosRef.current ? M.conectar(antes, n) : n; };
   // (16/11, fase 2) todo cambio pasa por la REJILLA de fotogramas (y la principal se encadena en fotogramas enteros)
   const cambiar = f => poner(M.rejilla(conectados(pRef.current, M.ordenar(M.rejilla(f(pRef.current))))));
   const deshacer = () => { cerrarGesto(); if(!pasado.current.length) return; futuro.current = [pRef.current, ...futuro.current]; pRef.current = pasado.current.pop(); sucio.current = true; repintar(x=>x+1); };
@@ -414,6 +416,11 @@ export function RandomEditor({ toast }) {
     cambiar(q=>M.borrarLado(q, ids, M.cuantiza(reloj.t, fps), izq));
     if(izq && c0 && pRef.current.magnetica) setTimeout(()=>ir(c0.en), 0);
   };
+  // 17-12 (él: «el clip de la cámara tiene que ir enlazado con el clip entero»): Ctrl+L enlaza, Ctrl+Shift+L desenlaza
+  const enlazarSel = () => { const s = est.current.sel; if(s.size < 2){ toast("Elige los clips que quieres enlazar (la cámara y el vídeo de debajo, o todos con Ctrl+A)"); return; }
+    let n = 0; cambiar(q=>{ const [r, k] = M.enlazarElegidos(q, s); n = k; return r; });
+    toast(n > 1 ? `${n} parejas enlazadas: cada trozo se corta, se recorta, se mueve y se borra con su pareja (Ctrl+Shift+L para desenlazar)` : n ? "Enlazados: se cortan, se recortan, se mueven y se borran juntos (Ctrl+Shift+L para desenlazar)" : "No hay nada que enlazar"); };
+  const desenlazarSel = () => { const s = est.current.sel; let n = 0; cambiar(q=>{ const [r, k] = M.desenlazar(q, s); n = k; return r; }); toast(n ? "Desenlazados: ahora cada uno va por su cuenta" : "Lo elegido no estaba enlazado"); };
   const eliminar = () => { const s = est.current.sel; if(!s.size) return; cambiar(q=>M.eliminar(q, s)); setSel(new Set()); };
   // 8/11 (Premiere «Ripple Delete», CapCut): borrar y cerrar el hueco (Shift+Supr) · cerrar los huecos de una pista
   const eliminarCerrando = () => { const s = est.current.sel; if(!s.size) return; cambiar(q=>M.borrarCerrando(q, s)); setSel(new Set()); };
@@ -651,7 +658,14 @@ export function RandomEditor({ toast }) {
     if(!callado) toast("Proyecto guardado");
     return r.ruta;
   };
-  const cargarProyecto = pr => { pRef.current = M.subsArriba(M.quitarVaciadas(null, M.ordenar(M.rejilla(M.normalizar({...M.nuevoProyecto(), ...pr}))), true)); pasado.current = []; futuro.current = []; sucio.current = false; setSel(new Set()); repintar(x=>x+1); setTimeout(()=>{ ir(0); ajustar(); }, 60); };
+  /* 17-12: los montajes de RDeRandom (cámara con máscara encima del mismo vídeo) se abren con cada trozo de cámara
+     ENLAZADO a su trozo de vídeo, una sola vez (si luego los desenlazas, se quedan así) */
+  const enlazarRdr = q => {
+    if(!q.rderandom || q.enlacesAuto || !q.pistas.some(pi=>pi.id==="vcam")) return q;
+    if(q.pistas.some(pi=>pi.clips.some(c=>c.enlace))) return {...q, enlacesAuto: true};
+    return {...M.enlazarElegidos(q, new Set(q.pistas.filter(pi=>pi.id==="vcam" || pi.id==="v1").flatMap(pi=>pi.clips.map(c=>c.id))))[0], enlacesAuto: true};
+  };
+  const cargarProyecto = pr => { pRef.current = enlazarRdr(M.subsArriba(M.quitarVaciadas(null, M.ordenar(M.rejilla(M.normalizar({...M.nuevoProyecto(), ...pr}))), true))); pasado.current = []; futuro.current = []; sucio.current = false; setSel(new Set()); repintar(x=>x+1); setTimeout(()=>{ ir(0); ajustar(); }, 60); };
   const abrir = async nombre => {
     if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Abrir otro proyecto igualmente?")) return;
     const r = await window.studioFS.redAbrir(nombre); if(r.error){ toast(r.error); return; } cargarProyecto(r.proyecto);
@@ -798,6 +812,8 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
       else if(ctrl && e.shiftKey && K==="s"){ ok(); extraer(); }
       else if(ctrl && e.shiftKey && K==="f"){ ok(); setCompleta(x=>!x); }
       else if(ctrl && K==="b"){ ok(); dividir(); }
+      else if(ctrl && e.shiftKey && K==="l"){ ok(); desenlazarSel(); }
+      else if(ctrl && K==="l"){ ok(); enlazarSel(); }
       else if(ctrl && e.altKey && K==="c"){ ok(); copiarAtributos(); }
       else if(ctrl && e.altKey && e.shiftKey && K==="v"){ ok(); pegarAtributos(true); }
       else if(ctrl && e.altKey && K==="v"){ ok(); pegarAtributos(); }
@@ -861,7 +877,9 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
         {[["Dividir en el cabezal","Ctrl+B",dividir],["Copiar","Ctrl+C",()=>copiar(false)],["Cortar","Ctrl+X",()=>copiar(true)],["Duplicar","Ctrl+D",duplicar],
           ...(elegidos.some(c=>c.pista==="v1") ? [["Extraer audio","Ctrl+Shift+S",extraer]] : []),
           [elegidos.every(c=>c.silencio) ? "Devolver el sonido" : "Silenciar","Shift+M",silenciar],["Eliminar","Supr",eliminar],
-          ["Eliminar y cerrar el hueco","Shift+Supr",eliminarCerrando],["Cerrar los huecos de esta pista","",()=>cerrarHuecos(new Set([menu.pista]))],
+          ["Eliminar y cerrar el hueco","Shift+Supr",eliminarCerrando],
+          ...(elegidos.some(c=>c.enlace) ? [["Desenlazar","Ctrl+Shift+L",desenlazarSel]] : []),
+          ...(elegidos.length > 1 ? [["Enlazar","Ctrl+L",enlazarSel]] : []),["Cerrar los huecos de esta pista","",()=>cerrarHuecos(new Set([menu.pista]))],
           ["Elegir todo del cabezal en adelante","A",()=>elegirDesdeAqui(reloj.t)],
           ["Copiar atributos","Ctrl+Alt+C",copiarAtributos],
           ...(portaAtrib.current ? [["Pegar atributos de «" + portaAtrib.current.de + "»","Ctrl+Alt+V",()=>pegarAtributos()],["Pegar atributos en toda su pista","",()=>pegarAtributos(false, true)],["Pegar solo tamaño y posición","Ctrl+Alt+Shift+V",()=>pegarAtributos(true)]] : []),

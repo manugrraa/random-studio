@@ -219,3 +219,32 @@ En la ventana de pruebas (sin foco) `blur()` no dispara: probar los campos con E
 - 4.27.0 (30-11): «Hacer principal» en cada pista de vídeo.
 - 4.26.0 (30-11): pistas vacías fuera solas; subtítulos escuchando el montaje.
 - 4.24.0 (30-11): capas en el orden de la línea de tiempo (visor y exportación), grupos entre pistas, visor-lienzo.
+
+## Clips enlazados (17-12, RandomEditor 1.6.0, Studio 4.146.0)
+Él: «el clip de la cámara tiene que ir enlazado con el clip entero: si yo corto uno o lo estiro, se tiene que estirar con él».
+- Los clips con el mismo `enlace` funcionan como uno solo. Al mover, recortar por delante o por detrás, rodar, deslizar,
+  dividir (cuchilla, Ctrl+B, Q/W) o borrar uno, los demás hacen lo mismo (`M.enlazar(antes, despues)`, en `conectados` de
+  RandomEditor.jsx, antes de los conectados). `M.dividir` parte también los enlazados, y los trozos de la derecha llevan
+  un enlace nuevo entre sí. Al copiar o duplicar, las copias se enlazan entre ellas, nunca con los originales. «Extraer
+  audio» deja el audio enlazado a su vídeo.
+- **Ctrl+L** (o botón derecho › Enlazar): las parejas ALINEADAS (mismo principio y mismo final en pistas distintas) se
+  enlazan cada una con la suya, así que Ctrl+A y Ctrl+L enlazan cada trozo de cámara con su trozo de vídeo. Si no hay
+  nada alineado, lo elegido queda como un solo grupo. Los subtítulos y los textos no se enlazan.
+  **Ctrl+Shift+L** desenlaza el grupo entero.
+- Una cadenita abajo a la izquierda marca el clip enlazado.
+- Los montajes de RDeRandom salen ya enlazados (`rdr_vertical.py` pone `enlace` a cada pareja cámara/vídeo y
+  `enlacesAuto: true`). Los de antes se enlazan solos al abrirlos, una sola vez (`enlazarRdr`).
+
+## Los subtítulos siguen a los cortes (17-12, mismo cambio)
+Él, con una captura de dos subtítulos uno encima de otro: «los subtítulos se tienen también que cortar y organizar bien
+cuando se corten y se ajusten». En su versión de «Mi PRIMERA PARTIDA» había 23 tarjetas pisándose. Al recortar los clips,
+los subtítulos de lo quitado se quedaban y acababan debajo de los del trozo siguiente.
+- `M.subsSiguen(antes, despues)` se aplica siempre que un cambio toca la principal y NO toca los subtítulos (si los
+  editas tú, mandas tú). Cada palabra va pegada al instante del ARCHIVO en que se dice. Si ese instante sigue en la
+  principal, la palabra va donde haya quedado; si se ha cortado, se va. Una tarjeta que queda en dos sitios se parte en
+  dos, y al final ninguna tarjeta pisa a la siguiente.
+- Su proyecto «… contra una RATA 🐀» se reparó a mano el 17-12. Las 19 zonas con tarjetas pisándose se cambiaron por mis
+  subtítulos de ese tramo, llevados a sus cortes con la misma cuenta. Lo demás se quedó como él lo dejó. La copia de
+  antes está en `_trabajo/random_editor/proyectos/_antes_reparar_subs/`.
+- Pruebas: `scratchpad/prueba_enl.mjs` (13 casos: recortar, estirar, borrar, dividir, borrar cerrando el hueco con un
+  subtítulo dentro, mover, enlazar/desenlazar, y que mover un subtítulo a mano no se deshaga).
