@@ -249,6 +249,9 @@ export function RandomEditor({ toast }) {
       if(!c.ruta || pedidos.current.has(c.ruta)) return;
       pedidos.current.add(c.ruta);
       consultar(["redonda", c.ruta]).then(ev=>{ const h = ev.find(e=>e.evento==="hecho"); setOndas(o=>({...o, [c.ruta]: h ? { p: h.picos || [], dt: h.dt, inicio: h.inicio || 0 } : { p: [] } })); }).catch(()=>{});
+      // (17-12) una imagen (sticker, foto) se ve en su clip tal cual: su «tira» es ella misma, un solo fotograma
+      if(pi.tipo==="video" && M.IMAGEN.test(c.ruta)){ const img = new Image();
+        img.onload = () => setTiras(t=>({...t, [c.ruta]:{ img, fw: img.naturalWidth, fh: img.naturalHeight, n: 1, dur: 1 }})); img.src = fileUrl(c.ruta); return; }
       if(pi.tipo==="video" && !c.efecto) consultar(["redtira", c.ruta]).then(ev=>{
         const h = (ev.find(e=>e.evento==="hecho")||{}).tira; if(!h) return;
         const img = new Image(); img.onload = () => setTiras(t=>({...t, [c.ruta]:{...h, img}})); img.src = fileUrl(h.jpg);

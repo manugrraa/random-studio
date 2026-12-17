@@ -3,6 +3,7 @@
  * Z = retocar o arreglar. La del paquete (`package.json`) sigue siendo la del Studio, que es quien lo publica. Cada vez
  * que se publique algo del RandomEditor se suma aquí (la más nueva arriba); `studio` = la versión del Studio con la que salió. */
 export const HISTORIAL = [
+  { v: "1.13.2", studio: "4.153.2", fecha: "17-12", que: "Arreglado: un sticker o una imagen no se veía en el visor si en su misma pista había también algún vídeo (un efecto como «Reluciente»): cada pista tiene ya un reproductor de imagen y otro de vídeo. Y las imágenes se ven en su clip de la línea de tiempo (antes, en negro)" },
   { v: "1.13.1", studio: "4.153.1", fecha: "17-12", que: "Arreglado: un sticker o una imagen ya no puede caer en una pista libre que esté debajo de la cámara (salía detrás); va a una pista por ENCIMA de todo lo que se ve en ese momento o a una nueva arriba del todo. Y una ✕ junto a meter archivos (y en Stickers) para borrar la búsqueda" },
   { v: "1.13.0", studio: "4.153.0", fecha: "17-12", que: "Botón de zoom al cabezal (junto al imán): encendido, Ctrl+rueda acerca y aleja alrededor del cabezal; apagado, donde está el ratón, como siempre. Se queda guardado" },
   { v: "1.12.1", studio: "4.152.1", fecha: "17-12", que: "Los fotogramas clave de los clips ya no salen solos al animar: se ven (y el cabezal se pega a ellos) solo si pulsas el ◆ de abajo a la derecha del clip" },

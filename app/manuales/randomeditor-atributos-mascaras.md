@@ -421,3 +421,15 @@ medio… deslizando los bordes, como extiendes una ventana. Exportar ventanas to
     Efectos); de esas, la más cercana a lo de debajo. Si no hay ninguna, se crea una nueva arriba del todo.
 - **✕ para borrar la búsqueda**, junto a meter archivos (clips, sonidos y música) y en Stickers; gris cuando no hay nada
   escrito.
+
+
+## 1.13.2 (17-12): el sticker invisible en una pista mezclada
+- **Él:** «está en el V3, opacidad al máximo, escala 40, y no se ve».
+- **Causa:** en su V3 estaban el emoji y el efecto «Reluciente» (un .webm). El visor ponía UN reproductor por pista: un
+  `<img>` solo si TODOS sus clips eran imágenes y, si no, un `<video>`, que no pinta un PNG.
+  - El problema venía de antes. Salió ahora porque los stickers caen en pistas que ya tienen otras cosas.
+- **Arreglo:** cada pista superpuesta tiene los dos (`capas` = vídeo, `capasImg` = imagen; `capaDe(id, clip)` da el que
+  toca) y el que no se usa se esconde y se pausa. El recuadro de transformar usa el mismo, para el tamaño natural.
+- **La exportación no cambia:** ya iba clip a clip.
+- **Las imágenes en la línea de tiempo:** su «tira» es la propia imagen (un fotograma). Antes se pedía `redtira` y el clip
+  salía en negro.

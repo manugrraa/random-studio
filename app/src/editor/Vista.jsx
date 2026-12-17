@@ -60,6 +60,10 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
   const [natural, setNatural] = useState(null);
   // 31/10: las capas de las pistas de vídeo superpuestas (un reproductor o imagen por pista)
   const capas = useRef({});
+  /* (17-12, él: «el emoji en el V3 no se ve»): una pista con imágenes Y vídeos (el sticker y el efecto «Reluciente») tenía
+     un solo reproductor <video>, que no pinta un PNG. Ahora cada pista tiene los dos y se usa el que pide su clip */
+  const capasImg = useRef({});
+  const capaDe = (id, c) => c && IMAGEN.test(c.ruta) ? capasImg.current[id] : capas.current[id];
   const aplicar = (el, c, t) => {
     const fx = c.fx || {};
     // (15-12) voltear: el clip se da la vuelta; su máscara NO (se le da la vuelta antes para que, volteada, quede igual)
@@ -211,8 +215,10 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
     }
     // las superpuestas: su clip del instante, en su capa (con su sonido)
     pr.pistas.filter(pi=>pi.tipo==="video" && pi.id!=="v1").forEach(pi=>{
-      const el = capas.current[pi.id]; if(!el) return;
       const c2 = pi.muda ? null : clipEn(pi.clips, t);
+      const el = capaDe(pi.id, c2), otro = el === capas.current[pi.id] ? capasImg.current[pi.id] : capas.current[pi.id];
+      if(otro && otro.style.visibility !== "hidden"){ otro.style.visibility = "hidden"; if(otro.pause && !otro.paused) otro.pause(); }
+      if(!el) return;
       if(!c2){ el.style.visibility = "hidden"; if(el.pause && !el.paused) el.pause(); return; }
       const f = IMAGEN.test(c2.ruta) ? c2.ruta : fuente(c2);
       if(el.dataset.src !== f){ el.src = urlMedio(f); el.dataset.src = f; }
@@ -278,7 +284,7 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
     const t = reloj.t, v1 = proyecto.pistas.find(x=>x.id==="v1"), c = v1 && v1.clips.find(x=>t >= x.en && t < fin(x));
     const v = visible.current;
     if(c && v && v.dataset.clip === c.id) aplicar(v, c, t);
-    proyecto.pistas.filter(pi=>pi.tipo==="video" && pi.id!=="v1").forEach(pi=>{ const el = capas.current[pi.id], c2 = clipEn(pi.clips, t); if(el && c2 && el.dataset.src) aplicar(el, c2, t); });
+    proyecto.pistas.filter(pi=>pi.tipo==="video" && pi.id!=="v1").forEach(pi=>{ const c2 = clipEn(pi.clips, t), el = capaDe(pi.id, c2); if(el && c2 && el.dataset.src) aplicar(el, c2, t); });
   },[proyecto, k]);
   useImperativeHandle(ref, ()=>({ sincronizar, soltar, activoV, mostrado }));
   useEffect(()=>()=>{ Object.values(auds.current).forEach(a=>{ try { a.pause(); a.src=""; } catch(e){} }); },[]);
@@ -304,10 +310,11 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
       <div ref={contV} style={{position:"absolute",inset:0,zIndex:zDe("v1")}}/>
       {/* las pistas superpuestas (la primera de la lista es la de más arriba) */}
       {[...proyecto.pistas].reverse().filter(pi=>pi.tipo==="video" && pi.id!=="v1").map(pi=>{
-        const img = pi.clips.length > 0 && pi.clips.every(c=>IMAGEN.test(c.ruta));
         const est = {...estiloV, visibility:"hidden", opacity:1, zIndex:zDe(pi.id)};
-        return img ? <img key={pi.id + "i"} ref={el=>{ capas.current[pi.id] = el; }} alt="" style={est}/>
-                   : <video key={pi.id} ref={el=>{ capas.current[pi.id] = el; }} playsInline preload="auto" style={est}/>;
+        return <React.Fragment key={pi.id}>
+          {pi.clips.some(c=>IMAGEN.test(c.ruta)) && <img ref={el=>{ capasImg.current[pi.id] = el; }} alt="" style={est}/>}
+          {pi.clips.some(c=>!IMAGEN.test(c.ruta)) && <video ref={el=>{ capas.current[pi.id] = el; }} playsInline preload="auto" style={est}/>}
+        </React.Fragment>;
       })}
       </div>
       {reloj && <CapaSubtitulos proyecto={proyecto} reloj={reloj} info={subs} sel={sel} onElegir={onElegirTexto} onGesto={onGesto}/>}
@@ -317,7 +324,7 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
         // el clip ELEGIDO de la principal que se ve ahora: su recuadro para moverlo/escalarlo/girarlo
         const pv = proyecto.pistas.filter(x=>x.tipo==="video"), pc = pv.find(pi=>pi.clips.some(x=>sel && sel.has(x.id) && tv >= x.en && tv < fin(x)));
         const c = pc && pc.clips.find(x=>sel.has(x.id) && tv >= x.en && tv < fin(x));
-        const va = pc && pc.id !== "v1" ? capas.current[pc.id] : visible.current;
+        const va = pc && pc.id !== "v1" ? capaDe(pc.id, pc.clips.find(x=>sel.has(x.id) && tv >= x.en && tv < fin(x))) : visible.current;
         const nat = va && (va.videoWidth || va.naturalWidth) ? [va.videoWidth || va.naturalWidth, va.videoHeight || va.naturalHeight] : natural;
         if(c && editarMascara && c.mascara) return <EditorMascara c={c} tRel={tv - c.en} W={W} H={H} k={k} natural={nat} onGesto={onGesto} cambiarClip={cambiarClip}/>;
         return c ? <Transformador c={c} tRel={tv - c.en} W={W} H={H} k={k} natural={nat} onGesto={onGesto} cambiarClip={cambiarClip}/> : null;
