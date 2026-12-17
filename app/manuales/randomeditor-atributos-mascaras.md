@@ -232,6 +232,18 @@ En la ventana de pruebas (sin foco) `blur()` no dispara: probar los campos con E
   nada alineado, lo elegido queda como un solo grupo. Los subtítulos y los textos no se enlazan.
   **Ctrl+Shift+L** desenlaza el grupo entero.
 - Una cadenita abajo a la izquierda marca el clip enlazado.
+- (1.6.1, él: «he hecho un corte con la Q en el clip de abajo… no lo corta bien los dos juntos»). En la principal
+  MAGNÉTICA, la Q deja el clip en su sitio y cierra el hueco, pero en las demás pistas el clip salta al cabezal. Con los dos
+  elegidos se recortaban cada uno a su manera y se desalineaban. Ahora `borrarLado` recorta uno solo por grupo
+  (`unoPorEnlace`, el de la principal si está) y los demás le copian el cambio. `enlazar` ya no recoloca: lo que se pise
+  se arregla al final, después de los conectados. Si no, un trozo de cámara sin enlazar que los conectados iban a correr
+  se quedaba en medio y empujaba a su pareja a una pista nueva. Si al copiar algo se quita de la principal magnética, se
+  vuelve a cerrar y sus parejas le siguen.
+- Pareja = a 0,25 s o menos por principio y por final, en otra pista, del mismo archivo. Él había retocado trozos de
+  cámara a un fotograma del vídeo y la 1.6.0 los dejaba sin enlazar. Al abrir, `enlacesAuto: 2` enlaza los sueltos una
+  vez más.
+- Prueba sobre su proyecto real (`scratchpad/sim2.mjs`): Q, W, Ctrl+B, Supr y Shift+Supr sobre el de abajo, el de arriba
+  y los dos. En todos los casos: 0 parejas desalineadas, 0 huecos en la principal, 0 pistas nuevas y 0 subtítulos pisados.
 - Los montajes de RDeRandom salen ya enlazados (`rdr_vertical.py` pone `enlace` a cada pareja cámara/vídeo y
   `enlacesAuto: true`). Los de antes se enlazan solos al abrirlos, una sola vez (`enlazarRdr`).
 

@@ -214,13 +214,17 @@ export const dividir = (p, ids, t) => { ids = conEnlazados(p, ids); const enl2 =
 })}))}; };
 
 // borrar a la izquierda (Q) o a la derecha (W) del cabezal
-export const borrarLado = (p, ids, t, izq) => ({...p, pistas: p.pistas.map(pi=>({...pi, clips: pi.clips.map(c=>{
+// (17-12, él: «he hecho un corte con la Q… no lo corta bien los dos juntos»): de cada grupo ENLAZADO se recorta uno solo
+// (el de la principal si está) y los demás le copian el cambio. Antes se recortaban los dos por separado: el de la
+// principal magnética se queda en su sitio y cierra el hueco, pero el de encima saltaba al cabezal y se desalineaban.
+export const borrarLado = (p, ids, t, izq) => { ids = unoPorEnlace(p, ids);
+  return {...p, pistas: p.pistas.map(pi=>({...pi, clips: pi.clips.map(c=>{
   if(!ids.has(c.id) || t <= c.en + 0.01 || t >= fin(c) - 0.01) return c;
   const k = local(c, t);
   const dt = t - c.en;
   return izq ? {...c, desde:k, en: pi.id==="v1" && p.magnetica ? c.en : t, kf: kfTramo(c, dt, 1e9), ...palabrasDe(c, dt, 1e9)}
              : {...c, hasta:k, kf: kfTramo(c, 0, dt), ...palabrasDe(c, 0, dt)};
-})}))});
+})}))}; };
 
 export const eliminar = (p, ids) => ({...p, pistas: p.pistas.map(pi=> pi.bloqueada ? pi : {...pi, clips: pi.clips.filter(c=>!ids.has(c.id))})});
 
@@ -628,6 +632,14 @@ export const conEnlazados = (p, ids) => {
   const es = new Set(todos(p).filter(c=>ids.has(c.id) && c.enlace).map(c=>c.enlace));
   return es.size ? new Set([...ids, ...todos(p).filter(c=>es.has(c.enlace)).map(c=>c.id)]) : ids;
 };
+export const unoPorEnlace = (p, ids) => {
+  const visto = new Set(), out = new Set();
+  const cs = todos(p).filter(c=>ids.has(c.id)).sort((a, b)=>(b.pista === "v1") - (a.pista === "v1"));
+  cs.forEach(c=>{ if(c.enlace && visto.has(c.enlace)) return; if(c.enlace) visto.add(c.enlace); out.add(c.id); });
+  return out;
+};
+// (sin recolocar aquí: lo que se pise se arregla al final, después de los conectados; si no, un clip sin enlazar que los
+// conectados iban a correr se quedaba en medio y su pareja se iba a una pista nueva)
 export function enlazar(antes, despues) {
   const grupos = new Map();
   antes.pistas.forEach(pi=>pi.clips.forEach(c=>{ if(c.enlace) (grupos.get(c.enlace) || grupos.set(c.enlace, []).get(c.enlace)).push(c); }));
@@ -655,17 +667,25 @@ export function enlazar(antes, despues) {
   if(!cambios.size) return despues;
   const r = {...despues, pistas: despues.pistas.map(pi=>!pi.clips.some(c=>cambios.has(c.id)) ? pi
     : {...pi, clips: pi.clips.filter(c=>cambios.get(c.id) !== null).map(c=>cambios.get(c.id) || c)})};
-  return recolocar(r, antes);
+  return r;
 }
 /* Enlazar lo elegido: los que están ALINEADOS (mismo principio y mismo final en pistas distintas, como la cámara y el
    vídeo de debajo) se enlazan de dos en dos (o de tres en tres…), cada trozo con su pareja; si no hay ninguno alineado,
    todo lo elegido queda como un solo grupo. Los subtítulos no se enlazan: ya siguen solos a la principal. */
 export function enlazarElegidos(p, ids) {
   const cs = todos(p).filter(c=>ids.has(c.id) && c.tipo !== "sub" && c.tipo !== "texto");
-  const sitio = new Map();
-  cs.forEach(c=>{ const k = Math.round(c.en * 1000) + "|" + Math.round(fin(c) * 1000); (sitio.get(k) || sitio.set(k, []).get(k)).push(c); });
+  // (17-12: en su proyecto había trozos de cámara retocados a mano un fotograma distinto del vídeo, y esos se quedaban
+  // sin enlazar) cuenta como pareja el que está a 0,25 s o menos, por principio y por final, en otra pista
+  const T = 0.25, usados = new Set(), parejas = [];
+  const orden = [...cs].sort((a, b)=>a.en - b.en);
+  orden.forEach(c=>{
+    if(usados.has(c.id)) return;
+    const g = [c]; usados.add(c.id);
+    orden.forEach(x=>{ if(usados.has(x.id) || g.some(y=>y.pista === x.pista)) return;
+      if(Math.abs(x.en - c.en) <= T && Math.abs(fin(x) - fin(c)) <= T && (!c.ruta || !x.ruta || x.ruta === c.ruta)){ g.push(x); usados.add(x.id); } });
+    if(g.length > 1) parejas.push(g);
+  });
   const grupoDe = new Map();
-  const parejas = [...sitio.values()].filter(g=>g.length > 1 && new Set(g.map(c=>c.pista)).size === g.length);
   if(parejas.length) parejas.forEach(g=>{ const e = uid(); g.forEach(c=>grupoDe.set(c.id, e)); });
   else if(cs.length > 1){ const e = uid(); cs.forEach(c=>grupoDe.set(c.id, e)); }
   return [{...p, pistas: p.pistas.map(pi=>!pi.clips.some(c=>grupoDe.has(c.id)) ? pi : {...pi, clips: pi.clips.map(c=>grupoDe.has(c.id) ? {...c, enlace: grupoDe.get(c.id)} : c)})},

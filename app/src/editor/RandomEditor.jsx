@@ -79,7 +79,10 @@ export function RandomEditor({ toast }) {
   const conectadosRef = useRef(true);
   // (17-12) antes de los conectados: los ENLAZADOS hacen lo mismo que su pareja y los SUBTÍTULOS siguen a los cortes de
   // la principal (las dos cosas siempre, con «Conectados» o sin él)
-  const conectados = (antes, despues) => { const n = M.subsSiguen(antes, M.enlazar(antes, despues)); return conectadosRef.current ? M.conectar(antes, n) : n; };
+  // (si al copiar el cambio se quita o se mueve algo de la principal magnética, se vuelve a cerrar y sus parejas le siguen)
+  const conectados = (antes, despues) => { let e = M.enlazar(antes, despues); if(e !== despues && pRef.current.magnetica){ const o = M.ordenar(e); e = M.enlazar(e, o); }
+    const n = M.subsSiguen(antes, e), c = conectadosRef.current ? M.conectar(antes, n) : n;
+    return e !== despues ? M.recolocar(c, antes) : c; };
   // (16/11, fase 2) todo cambio pasa por la REJILLA de fotogramas (y la principal se encadena en fotogramas enteros)
   const cambiar = f => poner(M.rejilla(conectados(pRef.current, M.ordenar(M.rejilla(f(pRef.current))))));
   const deshacer = () => { cerrarGesto(); if(!pasado.current.length) return; futuro.current = [pRef.current, ...futuro.current]; pRef.current = pasado.current.pop(); sucio.current = true; repintar(x=>x+1); };
@@ -661,9 +664,11 @@ export function RandomEditor({ toast }) {
   /* 17-12: los montajes de RDeRandom (cámara con máscara encima del mismo vídeo) se abren con cada trozo de cámara
      ENLAZADO a su trozo de vídeo, una sola vez (si luego los desenlazas, se quedan así) */
   const enlazarRdr = q => {
-    if(!q.rderandom || q.enlacesAuto || !q.pistas.some(pi=>pi.id==="vcam")) return q;
-    if(q.pistas.some(pi=>pi.clips.some(c=>c.enlace))) return {...q, enlacesAuto: true};
-    return {...M.enlazarElegidos(q, new Set(q.pistas.filter(pi=>pi.id==="vcam" || pi.id==="v1").flatMap(pi=>pi.clips.map(c=>c.id))))[0], enlacesAuto: true};
+    // (1.6.1: `enlacesAuto` 2 = pasada otra vez para los trozos retocados un fotograma, que la 1.6.0 dejaba sin enlazar;
+    // solo se enlazan los que no tienen pareja)
+    if(!q.rderandom || q.enlacesAuto === 2 || !q.pistas.some(pi=>pi.id==="vcam")) return q;
+    const sueltos = new Set(q.pistas.filter(pi=>pi.id==="vcam" || pi.id==="v1").flatMap(pi=>pi.clips.filter(c=>!c.enlace).map(c=>c.id)));
+    return {...(sueltos.size > 1 ? M.enlazarElegidos(q, sueltos)[0] : q), enlacesAuto: 2};
   };
   const cargarProyecto = pr => { pRef.current = enlazarRdr(M.subsArriba(M.quitarVaciadas(null, M.ordenar(M.rejilla(M.normalizar({...M.nuevoProyecto(), ...pr}))), true))); pasado.current = []; futuro.current = []; sucio.current = false; setSel(new Set()); repintar(x=>x+1); setTimeout(()=>{ ir(0); ajustar(); }, 60); };
   const abrir = async nombre => {
