@@ -295,7 +295,7 @@ export function MapaGoogle({ clave, yo, lista, datos, onAbrir, onNuevo, pc, avis
     setBuscando(false);
   };
   const guardar = async (g, estado) => {
-    const d = { nombre: g.nombre, tipo: g.tipo || "", lat: g.lat, lon: g.lon, ubic: "google", place_id: g.place_id, direccion: g.direccion, ciudad: g.ciudad, cp: g.cp, telefono: g.telefono, web: g.web, estado, lleva: yo.id };
+    const d = { nombre: g.nombre, tipo: g.tipo || "", lat: g.lat, lon: g.lon, ubic: "google", place_id: g.place_id, direccion: g.direccion, ciudad: g.ciudad, cp: g.cp, telefono: g.telefono, web: g.web, estado, lleva: "" };
     try { const r = await api("prospecto_guardar", d); setLista(r.prospectos); aviso(r.ya ? "Ya estaba en el tablero" : g.nombre + ": " + estadoDe(estado).n.toLowerCase()); setFicha(null); setElegido({ guardado: r.prospecto.id }); }
     catch (e) { aviso(e.message); }
   };

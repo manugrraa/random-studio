@@ -222,7 +222,7 @@ function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
     // (0.7.4) si ya se sabe su teléfono o su web por lo público, se guardan con él
     const d = detalles[x0.osm], rd = (d && d.redes) || {};
     const x = d ? { ...x0, telefono: x0.telefono || (d.telefonos || [])[0] || "", web: x0.web || d.web || "", instagram: rd.instagram || "", tiktok: rd.tiktok || "" } : x0;
-    try { const r = await api("prospecto_guardar", { ...x, estado, lleva: yo.id }); setLista(r.prospectos); aviso(r.ya ? "Ya estaba en captación" : x.nombre + ": " + estadoDe(estado).n.toLowerCase()); setElegido({ guardado: r.prospecto.id }); }
+    try { const r = await api("prospecto_guardar", { ...x, estado, lleva: "" }); setLista(r.prospectos); aviso(r.ya ? "Ya estaba en captación" : x.nombre + ": " + estadoDe(estado).n.toLowerCase()); setElegido({ guardado: r.prospecto.id }); }
     catch (e) { aviso(e.message); }
   };
   const res = elegido && elegido.res != null ? resultados[elegido.res] : null;
@@ -568,7 +568,7 @@ function CamposProspecto({ f, pon, datos, zonas = [] }) {
 }
 const TEXTOS_PROS = ["nombre", "contacto", "telefono", "direccion", "ciudad", "cp", "web", "notas", "proximo_paso", "proximo_fecha"];
 function NuevoProspecto({ base, datos, yo, aviso, setLista, onCerrar, onCreado, zonas }) {
-  const inicial = () => ({ nombre: "", tipo: "", estado: "sin_contactar", lleva: yo.id, redes: [], ...base });
+  const inicial = () => ({ nombre: "", tipo: "", estado: "sin_contactar", lleva: "", redes: [], ...base });
   const [f, setF] = useState(inicial);
   // (0.8.9) borrador: si se cierra sin «Añadir», al volver a abrirlo sigue ahí (el punto del mapa, si se ha tocado uno nuevo, manda)
   const borr = useBorrador("rmdm_borrador_negocio", f, (fn) => setF(x => { const y = fn(x); return base.lat != null ? { ...y, lat: base.lat, lon: base.lon, ubic: base.ubic, _ubicNueva: false } : y; }),
