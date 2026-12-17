@@ -297,3 +297,24 @@ cuadraban los cortes: un frame más largo y no cabía… si no lo he movido, no 
   tocaba los subtítulos, no hacía nada).
 - Prueba con su proyecto (`scratchpad/sim4.mjs`): al borrar el vídeo o la cámara se van sus 3 subtítulos y el SFX de
   prueba, la música se queda, no queda nada pisado y no aparece ninguna pista nueva.
+
+
+## Fotograma clave general y tipos de animación (17-12, RandomEditor 1.9.0, Studio 4.149.0)
+Él: «un fotograma clave general en Transformar que lo coja todo, y en otro fotograma clave cambiarlo totalmente distinto…
+y poder elegir el tipo de animación en cada tramo: progresivo, de golpe…».
+- **◆ general** (junto a TRANSFORMAR, `alternarKfTodo`): pone ◆ en escala, X, Y, giro y opacidad a la vez, con el valor que
+  tienen en el cabezal, y marca el clip con `kfTodo: true`. Desde entonces, cambiar cualquiera de ellas en otro instante
+  (deslizador o arrastrando en la vista) pone ◆ de TODO ahí (`ponerProp` → `kfTodoEn`). Si el ◆ nuevo parte un tramo, se
+  queda con la curva de ese tramo. Pulsarlo con el ◆ dorado quita el de ese instante en todo; si ya no queda ninguno, se
+  quita `kfTodo` y cada valor se queda fijo como estaba. Sin ◆ general, todo funciona como antes, propiedad a propiedad.
+- **Tipos de animación** (`CURVAS` de modelo.js, `NOMBRE_CURVA` de Transformar.jsx): lineal (progresivo), aceleración,
+  desaceleración, acelera y frena, suave, muy marcada, se pasa y vuelve, rebote, elástico y de golpe (quieto y cambia al
+  llegar al ◆). La curva de un ◆ es la del tramo que llega a él.
+  - Con el ◆ general en el cabezal sale «Animación hasta este ◆ (todo)».
+  - En el panel **Curva** hay un selector por tramo (el del cabezal, en dorado).
+  - Con `kfTodo`, cambiar la curva la cambia en todas las propiedades que tienen ◆ en ese instante.
+  - Los efectos (Fx), el volumen y el editor del móvil también tienen los 10 tipos.
+- **Las mismas fórmulas en tres sitios:** `CURVAS` (modelo.js), y `CURVAS_FF` (ffmpeg) y `_CURVAS_PY` en
+  `clon/random_editor.py`. Comprobado con `scratchpad/curvas.mjs` + `curvas_cmp.py`, que evalúan las 10 en 41 puntos:
+  JS = Python exacto, y ffmpeg (geq) = JS al redondeo de 16 bits. La lógica del ◆ general, con `scratchpad/kftodo.mjs`
+  (9 casos OK).

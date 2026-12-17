@@ -32,6 +32,15 @@ export const CURVAS = {
   entrada: u=>u*u*u,                                                     // aceleración (sale despacio)
   salida: u=>1 - Math.pow(1 - u, 3),                                     // desaceleración (llega despacio)
   ambas: u=>u < 0.5 ? 4*u*u*u : 1 - Math.pow(-2*u + 2, 3) / 2,           // las dos
+  // 17-12 (él: «que yo pueda elegir el tipo de animación en cada tramo: progresivo, de golpe…»). Las mismas fórmulas en
+  // clon/random_editor.py (CURVAS_FF y _CURVAS_PY): si cambias una, cambia las tres.
+  suave: u=>(1 - Math.cos(Math.PI * u)) / 2,                             // suave (seno, sin tirones)
+  fuerte: u=>u <= 0 ? 0 : u >= 1 ? 1 : u < 0.5 ? Math.pow(2, 20*u - 10) / 2 : (2 - Math.pow(2, 10 - 20*u)) / 2,   // muy marcada (exponencial)
+  pasarse: u=>1 + 2.70158 * Math.pow(u - 1, 3) + 1.70158 * Math.pow(u - 1, 2),                                   // se pasa un poco y vuelve
+  rebote: u=>{ const n = 7.5625, d = 2.75;                               // llega botando
+    return u < 1/d ? n*u*u : u < 2/d ? n*(u - 1.5/d)*(u - 1.5/d) + 0.75 : u < 2.5/d ? n*(u - 2.25/d)*(u - 2.25/d) + 0.9375 : n*(u - 2.625/d)*(u - 2.625/d) + 0.984375; },
+  elastico: u=>u <= 0 ? 0 : u >= 1 ? 1 : Math.pow(2, -10*u) * Math.sin((u*10 - 0.75) * 2 * Math.PI / 3) + 1,   // muelle
+  golpe: u=>u < 1 ? 0 : 1,                                               // de golpe: quieto y cambia al llegar al ◆
 };
 export function valorEn(c, prop, tRel) {
   // (16-12) también los EFECTOS con fotogramas clave: «fx_desenfoque», «fx_nitidez»… (su valor fijo, en c.fx)
