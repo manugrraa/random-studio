@@ -199,7 +199,11 @@ export function RandomEditor({ toast }) {
     return ()=>{ quitar && quitar(); };
   },[]);
   // guardado automático cada 45 s (proyectos con nombre; un clip no: guardarlo rehace el vídeo)
-  useEffect(()=>{ const iv = setInterval(()=>{ if(sucio.current && pRef.current.nombre.trim() && !pRef.current.clip) guardar(true); }, 45000); return ()=>clearInterval(iv); },[]);
+  // (17-12, él: «casi me lo vuela»: autoguardado cada 10 s en vez de 45, y al cerrar o actualizar se guarda antes)
+  useEffect(()=>{ const iv = setInterval(()=>{ if(sucio.current && !gesto.current && pRef.current.nombre.trim() && !pRef.current.clip) guardar(true); }, 10000); return ()=>clearInterval(iv); },[]);
+  useEffect(()=>{ const q = window.studioFS && window.studioFS.onEditorGuardarYa && window.studioFS.onEditorGuardarYa(async ()=>{
+    let ok = false; try { if(!sucio.current) ok = true; else if(pRef.current.nombre.trim() && !pRef.current.clip) ok = !!(await guardar(true)); } catch(e){}
+    window.studioFS.editorGuardadoYa(ok); }); return ()=>{ q && q(); }; },[]);
   // el título de la ventana
   const avisado = useRef(null);
   useEffect(()=>{
@@ -683,9 +687,10 @@ export function RandomEditor({ toast }) {
   const enlazarRdr = q => {
     // (1.6.1: `enlacesAuto` 2 = pasada otra vez para los trozos retocados un fotograma, que la 1.6.0 dejaba sin enlazar;
     // solo se enlazan los que no tienen pareja)
-    if(!q.rderandom || q.enlacesAuto === 2 || !q.pistas.some(pi=>pi.id==="vcam")) return q;
+    // (1.7.1: `enlacesAuto` 3 = además, las parejas que se llevaban un fotograma o dos se igualan a la de la principal)
+    if(!q.rderandom || q.enlacesAuto === 3 || !q.pistas.some(pi=>pi.id==="vcam")) return q;
     const sueltos = new Set(q.pistas.filter(pi=>pi.id==="vcam" || pi.id==="v1").flatMap(pi=>pi.clips.filter(c=>!c.enlace).map(c=>c.id)));
-    return {...(sueltos.size > 1 ? M.enlazarElegidos(q, sueltos)[0] : q), enlacesAuto: 2};
+    return {...M.alinearParejas(sueltos.size > 1 ? M.enlazarElegidos(q, sueltos)[0] : q), enlacesAuto: 3};
   };
   const cargarProyecto = pr => { pRef.current = enlazarRdr(M.subsArriba(M.quitarVaciadas(null, M.ordenar(M.rejilla(M.normalizar({...M.nuevoProyecto(), ...pr}))), true))); pasado.current = []; futuro.current = []; sucio.current = false; setSel(new Set()); repintar(x=>x+1); setTimeout(()=>{ ir(0); ajustar(); }, 60); };
   const abrir = async nombre => {

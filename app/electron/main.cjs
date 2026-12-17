@@ -898,7 +898,23 @@ function abrirEditor(req) {
   editorWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: "deny" }; });
   editorWin.webContents.on("will-navigate", (e, u) => { if (!u.startsWith("file:")) e.preventDefault(); });
   editorWin.on("close", e => {
+    /* 17-12 (él: «antes de actualizarlo, que se guarde automáticamente el proyecto, porque antes casi me lo vuela»): con
+       cambios sin guardar, primero se le pide al editor que GUARDE (como el autoguardado) y se cierra solo al acabar; el
+       aviso de «cerrar sin guardar» queda solo si no puede (proyecto sin nombre o un clip abierto) o no contesta en 5 s */
+    if (editorSucio && !process.env.STUDIO_CAPTURA && !editorGuardandoAlCerrar && !editorPreguntar) {
+      e.preventDefault(); editorGuardandoAlCerrar = true;
+      const w = editorWin;
+      const seguir = ok => { if (!editorGuardandoAlCerrar) return; editorGuardandoAlCerrar = false; clearTimeout(t);
+        if (ok) { editorSucio = false; if (saliendoApp) app.quit(); else if (w && !w.isDestroyed()) w.close(); }
+        else if (w && !w.isDestroyed()) { editorPreguntar = true; w.close(); } };
+      const t = setTimeout(() => seguir(false), 5000);
+      editorRespuestaGuardado = seguir;
+      try { w.webContents.send("editor-guardar-ya"); } catch (x) { seguir(false); }
+      return;
+    }
+    if (editorGuardandoAlCerrar) { e.preventDefault(); return; }
     if (editorSucio && !process.env.STUDIO_CAPTURA) {
+      editorPreguntar = false;
       const r = dialog.showMessageBoxSync(editorWin, { type: "question", buttons: ["Cerrar sin guardar", "Cancelar"], defaultId: 1, cancelId: 1,
         title: "RandomEditor", message: "Hay cambios sin guardar en el RandomEditor.", detail: "¿Cerrarlo igualmente?" });
       if (r !== 0) { e.preventDefault(); return; }
@@ -1124,6 +1140,10 @@ ipcMain.handle("editor-listo", async () => {
   return true;
 });
 ipcMain.on("editor-sucio", (e, si) => { editorSucio = !!si; });
+// 17-12: guardar al cerrar (ver editorWin.on("close"))
+let editorGuardandoAlCerrar = false, editorPreguntar = false, editorRespuestaGuardado = null, saliendoApp = false;
+app.on("before-quit", () => { saliendoApp = true; });
+ipcMain.on("editor-guardado-ya", (e, ok) => { const f = editorRespuestaGuardado; editorRespuestaGuardado = null; if (f) f(!!ok); });
 
 // v3.11: la ventana recuerda su tamaño y si estaba maximizada
 const ventanaFile = () => path.join(dataDir(), "ventana.json");
