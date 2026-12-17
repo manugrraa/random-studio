@@ -10,7 +10,10 @@ const { useState, useEffect, useRef } = React;
 
 export const PROPS = [["escala","Escala",0.05,5,0.01,v=>Math.round(v*100)+" %"],["x","Posición X",-2000,2000,1,v=>Math.round(v)+" px"],
   ["y","Posición Y",-3000,3000,1,v=>Math.round(v)+" px"],["rot","Giro",-180,180,0.5,v=>v.toFixed(1)+"°"],["opacidad","Opacidad",0,1,0.01,v=>Math.round(v*100)+" %"]];
-export const NOMBRE_CURVA = { lineal:"Lineal", entrada:"Aceleración", salida:"Desaceleración", ambas:"Las dos" };
+export const NOMBRE_CURVA = { lineal:"Lineal (progresivo)", entrada:"Aceleración", salida:"Desaceleración", ambas:"Acelera y frena", suave:"Suave",
+  fuerte:"Muy marcada", pasarse:"Se pasa y vuelve", rebote:"Rebote", elastico:"Elástico (muelle)", golpe:"De golpe" };
+// las de Transformar (las que van juntas en el ◆ general)
+export const PROPS_T = ["escala","x","y","rot","opacidad"];
 
 // el CSS del vídeo en ese instante (k = píxeles de pantalla por píxel del lienzo)
 export const transformCss = (c, tRel, k) =>
@@ -18,6 +21,8 @@ export const transformCss = (c, tRel, k) =>
 
 // poner una propiedad: con fotogramas clave, se cambia (o se añade) el del cabezal; sin ellos, el valor fijo
 export function ponerProp(c, prop, v, tRel) {
+  // (17-12) con el ◆ general puesto, cambiar algo en otro instante pone ◆ a TODO Transformar ahí (no solo a lo que cambias)
+  if(c.kfTodo && PROPS_T.includes(prop) && !kfEn(c, prop, tRel)) c = kfTodoEn(c, tRel);
   const kf = (c.kf || {})[prop];
   if(kf && kf.length){
     const i = kf.findIndex(x=>Math.abs(x[0] - tRel) < 0.02);
@@ -35,6 +40,27 @@ export function alternarKf(c, prop, tRel) {
   return {...c, kf:{...(c.kf || {}), [prop]:n}, ...(n.length ? {} : {transform:{...(c.transform || {}), [prop]:valorEn(c, prop, tRel)}})};
 }
 export const curvaKf = (c, prop, tRel, curva) => ({...c, kf:{...c.kf, [prop]:(c.kf[prop] || []).map(x=>Math.abs(x[0] - tRel) < 0.02 ? [x[0], x[1], curva] : x)}});
+/* 17-12 (él: «un fotograma clave general en Transformar que lo coja todo, y en otro punto cambiarlo totalmente distinto»).
+   ◆ en todas las propiedades de Transformar a la vez, con el valor que tienen ahí; el tramo que parte se queda con su curva. */
+export function kfTodoEn(c, tRel) {
+  const kf = {...(c.kf || {})}, t = +tRel.toFixed(4);
+  PROPS_T.forEach(p=>{
+    if(kfEn(c, p, tRel)) return;
+    const l = (kf[p] || []).slice().sort((a,b)=>a[0]-b[0]), sig = l.find(x=>x[0] > t);
+    kf[p] = [...l, [t, valorEn(c, p, tRel), (sig && sig[2]) || "lineal"]].sort((a,b)=>a[0]-b[0]);
+  });
+  return {...c, kf};
+}
+export const kfTodoAqui = (c, tRel) => PROPS_T.every(p=>kfEn(c, p, tRel));
+export function alternarKfTodo(c, tRel) {
+  if(!kfTodoAqui(c, tRel)) return {...kfTodoEn(c, tRel), kfTodo: true};
+  let n = c; PROPS_T.forEach(p=>{ n = alternarKf(n, p, tRel); });
+  const queda = PROPS_T.some(p=>((n.kf || {})[p] || []).length);
+  if(!queda){ const { kfTodo, ...r } = n; return r; }
+  return n;
+}
+// la curva de un ◆: con el general puesto, la de todas las propiedades que tienen ◆ en ese instante
+export const curvaKfTodo = (c, tRel, curva) => { let n = c; PROPS_T.forEach(p=>{ if(kfEn(n, p, tRel)) n = curvaKf(n, p, tRel, curva); }); return n; };
 
 // ---- en la previsualización: el recuadro del clip elegido (mover, escalar, girar) con guías e imán
 export function Transformador({ c, tRel, W, H, k, natural, onGesto, cambiarClip }) {
@@ -114,12 +140,21 @@ export function PanelTransformar({ c, reloj, alGesto, cambiarClip, ir, onRastrea
   return (
     <div style={{display:"flex",flexDirection:"column",gap:9}}>
       <div style={{...fila,fontSize:10.5,fontWeight:700,color:"#888",letterSpacing:0.4}}>
-        <span>TRANSFORMAR{!dentro ? " · pon el cabezal sobre el clip" : ""}</span>
+        <span style={{display:"flex",alignItems:"center",gap:6}}>
+          <button onClick={()=>cambiarClip(alternarKfTodo(c, tRel))} disabled={!dentro} className="rd-ico"
+            style={{width:20,height:20,fontSize:13,color:kfTodoAqui(c, tRel) ? "var(--gold)" : c.kfTodo ? "#bbb" : "#555"}}
+            title={kfTodoAqui(c, tRel) ? "Quitar el fotograma clave de todo Transformar en el cabezal"
+              : "Fotograma clave de TODO Transformar en el cabezal (escala, posición, giro y opacidad). Luego mueve el cabezal y cambia lo que quieras: se pone otro ◆ de todo ahí"}>{kfTodoAqui(c, tRel) ? "◆" : "◇"}</button>
+          TRANSFORMAR{!dentro ? " · pon el cabezal sobre el clip" : ""}</span>
         <span style={{display:"flex",gap:4}}>
           <button onClick={()=>saltoKf(-1)} className="rd-ico" style={{width:22,height:20}} title="Fotograma clave anterior">‹◆</button>
           <button onClick={()=>saltoKf(1)} className="rd-ico" style={{width:22,height:20}} title="Fotograma clave siguiente">◆›</button>
         </span>
       </div>
+      {(()=>{ const k0 = kfTodoAqui(c, tRel) && (c.kf.escala || []).slice().sort((a,b)=>a[0]-b[0]).findIndex(x=>Math.abs(x[0] - tRel) < 0.02) > 0 && kfEn(c, "escala", tRel);
+        return k0 ? <label style={{...fila,fontSize:11.5,color:"#ddd",background:"#141414",border:"1px solid #2a2a2a",borderRadius:5,padding:"4px 6px"}}>Animación hasta este ◆ (todo)
+          <select value={k0[2] || "lineal"} onChange={e=>cambiarClip(curvaKfTodo(c, tRel, e.target.value))} className="rd-input" style={{padding:"2px 6px",fontSize:11}}>
+            {Object.keys(CURVAS).map(x=><option key={x} value={x}>{NOMBRE_CURVA[x]}</option>)}</select></label> : null; })()}
       {PROPS.map(([pr, n, a, b, st, fmt])=>{
         const v = valorEn(c, pr, tRel), k = kfEn(c, pr, tRel), hay = ((c.kf || {})[pr] || []).length > 0;
         return (
@@ -135,7 +170,7 @@ export function PanelTransformar({ c, reloj, alGesto, cambiarClip, ir, onRastrea
             <input type="range" min={a} max={b} step={st} value={v} onPointerDown={()=>alGesto("inicio")} onPointerUp={()=>alGesto("fin")}
               onChange={e=>cambiarClip(ponerProp(c, pr, Number(e.target.value), tRel), true)} onDoubleClick={()=>cambiarClip(ponerProp(c, pr, TRANS0[pr], tRel))}/>
             {k && (c.kf[pr] || []).indexOf(k) > 0 && <label style={{...fila,fontSize:11,color:"#aaa"}}>Curva hasta aquí
-              <select value={k[2] || "lineal"} onChange={e=>cambiarClip(curvaKf(c, pr, tRel, e.target.value))} className="rd-input" style={{padding:"2px 6px",fontSize:11}}>
+              <select value={k[2] || "lineal"} onChange={e=>cambiarClip(c.kfTodo ? curvaKfTodo(c, tRel, e.target.value) : curvaKf(c, pr, tRel, e.target.value))} className="rd-input" style={{padding:"2px 6px",fontSize:11}}>
                 {Object.keys(CURVAS).map(x=><option key={x} value={x}>{NOMBRE_CURVA[x]}</option>)}</select></label>}
           </div>);
       })}
@@ -249,6 +284,13 @@ function Curvas({ c, tRel, alGesto, cambiarClip }) {
           <title>{`${q[0].toFixed(2)} s · ${fmt(q[1])} (arrastra; doble clic: quitar)`}</title></circle></g>)}
     </svg>
     <span style={{fontSize:10.5,color:"#888"}}>{n}: arrastra los ◆ (a los lados = cuándo; arriba/abajo = valor)</span>
+    {/* 17-12: el tipo de animación de cada tramo, aquí mismo (con el ◆ general, para todo Transformar a la vez) */}
+    {lista.slice(1).map((q, j)=>{ const ahi = tRel >= lista[j][0] - 1e-6 && tRel <= q[0] + 1e-6;
+      return <label key={j} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:6,fontSize:11,color:ahi ? "#eee" : "#999"}}>
+        <span>Tramo {j + 1} <span style={{color:"#666"}}>{lista[j][0].toFixed(2)}→{q[0].toFixed(2)} s</span></span>
+        <select value={q[2] || "lineal"} className="rd-input" style={{padding:"2px 6px",fontSize:11,borderColor:ahi ? "var(--gold)" : undefined}}
+          onChange={e=>cambiarClip(c.kfTodo ? curvaKfTodo(c, q[0], e.target.value) : curvaKf(c, pr, q[0], e.target.value))}>
+          {Object.keys(CURVAS).map(x=><option key={x} value={x}>{NOMBRE_CURVA[x]}</option>)}</select></label>; })}
   </div>;
 }
 
