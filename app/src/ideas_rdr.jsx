@@ -10,7 +10,7 @@ import { fuenteIdeas } from "./ideas_fuente";   // (4.144.0) MDM (RDeRandom y lo
 // después de responder); aquí se ve, se edita y se puede rehacer. Él: «un guion base que me guíe» (él solo, a cámara).
 import { useBorradorDe, Recuperado } from "./mdm/ui";
 import { TextoDictable } from "./dictado";
-import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoParaGuardar, libretoReciente, libretoTexto, libretoVacio } from "./mdm/guion";
+import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoPendiente, libretoParaGuardar, libretoReciente, libretoTexto, libretoVacio } from "./mdm/guion";
 // (16-12, 4.143.0) series («Desbloqueando las Rankeds 1, 2, 3…») y el puntito rojo de «vídeo detectado»
 import { candidatos, capDe, capitulosDe, conEtiqueta, detectar, esSerie, guardarCache, hecha, serieDe, siguienteCap } from "./ideas_series";
 
@@ -30,7 +30,7 @@ const boton = (oro, peligro) => ({ padding: "7px 12px", borderRadius: 9, fontSiz
 export function Editar({ idea, onCerrar, onGuardar, conIA = true }) {
   // (18-12) él: «como clicas fuera… se te va. Ya me ha pasado 2 veces a mitad de guion». Clicar fuera ya no cierra, y lo
   // escrito se guarda al momento como borrador en este equipo: si la ventana se cierra sin guardar, al volver está ahí.
-  const [x, setX] = useState({ titulo: idea.titulo || "", gancho: idea.gancho || "", guion: idea.guion || "", formato: idea.formato || "", notas: idea.notas || "", lib: null });
+  const [x, setX] = useState({ titulo: idea.titulo || "", gancho: idea.gancho || "", guion: idea.guion || "", formato: idea.formato || "", notas: idea.notas || "", lib: null, quitarLib: false });
   const lib = x.lib;   // el guion por personajes que se está editando (null = sin tocar)
   const setLib = (v) => setX(p => ({ ...p, lib: typeof v === "function" ? v(p.lib) : v }));
   const borr = useBorradorDe("ideas_borrador:" + (idea.id || "nueva"), x, setX);
@@ -42,8 +42,9 @@ export function Editar({ idea, onCerrar, onGuardar, conIA = true }) {
   const guardar = async (extra = {}) => {
     if (x.titulo.trim().length < 2) { setError("Ponle un título"); return; }
     setGuardando(true); setError("");
-    const { lib: _lib, ...campos } = x;
-    try { await onGuardar({ ...campos, ...(lib && !extra.rehacer_guion ? { libreto: libretoParaGuardar(lib) } : {}), ...extra }, nueva && serie ? { caps: Math.max(0, Math.min(30, Math.round(Number(caps) || 0))) } : null); borr.limpiar(); onCerrar(); } catch (e) { setError(e.message); setGuardando(false); }
+    const { lib: _lib, quitarLib, ...campos } = x;
+    // (18-12) «Borrar el guion» = libreto null (el servidor no lo vuelve a escribir: la idea ya estaba aprobada)
+    try { await onGuardar({ ...campos, ...(quitarLib && !extra.rehacer_guion ? { libreto: null } : lib && !extra.rehacer_guion ? { libreto: libretoParaGuardar(lib) } : {}), ...extra }, nueva && serie ? { caps: Math.max(0, Math.min(30, Math.round(Number(caps) || 0))) } : null); borr.limpiar(); onCerrar(); } catch (e) { setError(e.message); setGuardando(false); }
   };
   const campo = (k, n, area) => <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "var(--text-3)", fontWeight: 600 }}>{n}
     {area ? <TextoDictable rows={area} value={x[k]} onChange={v => setX(p => ({ ...p, [k]: v }))} style={{ ...entrada, resize: "vertical" }} />
@@ -65,19 +66,28 @@ export function Editar({ idea, onCerrar, onGuardar, conIA = true }) {
       {campo("gancho", "Gancho (lo primero que se ve o se dice)")}
       {campo("formato", "Formato (Short, vídeo largo…)")}
       {idea.id && !laSerie && <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5, color: "var(--text-3)", fontWeight: 600 }}>Guion por personajes
-        {lib ? <LibretoEditor valor={lib} onCambio={setLib} />
+        {x.quitarLib ? <span style={{ fontWeight: 400, fontSize: 13.5, color: "#F87171" }}>El guion por personajes se borra entero al pulsar «Guardar».</span>
+          : lib ? <LibretoEditor valor={lib} onCambio={setLib} />
           : libretoListo(idea.libreto) ? <Libreto libreto={idea.libreto} /> : <GuionEscribiendose libreto={idea.libreto} />}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {!lib && <button onClick={() => setLib(libretoListo(idea.libreto) ? idea.libreto : libretoVacio())} style={boton(false)}>{libretoListo(idea.libreto) ? "Editar el guion" : "Escribirlo a mano"}</button>}
-          {lib && <button onClick={() => setLib(null)} style={boton(false)}>Deshacer los cambios</button>}
-          {conIA && <button disabled={guardando} onClick={() => { if (!lib || window.confirm("Vas a perder lo que has cambiado en el guion. ¿Rehacerlo con IA?")) guardar({ rehacer_guion: true }); }} style={boton(false)}>{libretoListo(idea.libreto) ? "Rehacer con IA" : "Escribirlo con IA"}</button>}
+          {x.quitarLib && <button onClick={() => setX(p => ({ ...p, quitarLib: false }))} style={boton(false)}>No borrarlo</button>}
+          {/* (18-12) él: «un botón de borrar guion completo… para borrarlo tengo que darle yo manualmente a todo» */}
+          {!x.quitarLib && (lib || libretoListo(idea.libreto) || libretoPendiente(idea.libreto)) && <button onClick={() => {
+            if (window.confirm("¿Borrar el guion por personajes entero? Se borra al pulsar «Guardar».")) setX(p => ({ ...p, lib: null, quitarLib: true })); }} style={boton(false, true)}>Borrar el guion</button>}
+          {!x.quitarLib && !lib && <button onClick={() => setLib(libretoListo(idea.libreto) ? idea.libreto : libretoVacio())} style={boton(false)}>{libretoListo(idea.libreto) ? "Editar el guion" : "Escribirlo a mano"}</button>}
+          {!x.quitarLib && lib && <button onClick={() => setLib(null)} style={boton(false)}>Deshacer los cambios</button>}
+          {conIA && !x.quitarLib && <button disabled={guardando} onClick={() => { if (!lib || window.confirm("Vas a perder lo que has cambiado en el guion. ¿Rehacerlo con IA?")) guardar({ rehacer_guion: true }); }} style={boton(false)}>{libretoListo(idea.libreto) ? "Rehacer con IA" : "Escribirlo con IA"}</button>}
         </div></div>}
-      {campo("guion", !conIA ? "Guion o puntos" : idea.id ? "Puntos o guion en texto (de aquí sale el de personajes)" : "Guion o puntos (al guardarla se escribe sola la versión por personajes)", Math.min(18, Math.max(4, String(x.guion || "").split("\n").length + 2 + Math.floor(String(x.guion || "").length / 90))))}
+      {campo("guion", !conIA ? "Guion o puntos" : idea.id ? "Puntos o guion en texto (de aquí sale el de personajes)" : "Guion o puntos", Math.min(18, Math.max(4, String(x.guion || "").split("\n").length + 2 + Math.floor(String(x.guion || "").length / 90))))}
       {campo("notas", "Notas", 2)}
       {error && <span style={{ color: "#F87171", fontSize: 13 }}>{error}</span>}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         <button onClick={cancelar} style={boton(false)}>Cancelar</button>
-        <button onClick={() => guardar()} disabled={guardando} style={boton(true)}>{guardando ? "Guardando…" : "Guardar"}</button>
+        {/* (18-12) él: «al añadir la idea, que ponga añadir idea con guion o añadir idea tal cual… el guion quiero hacerlo yo» */}
+        {nueva && !serie && conIA ? <>
+          <button onClick={() => guardar()} disabled={guardando} title="Se añade y la IA le escribe el guion por personajes" style={boton(false)}>{guardando ? "Guardando…" : "Añadir con guion"}</button>
+          <button onClick={() => guardar({ sin_guion: true })} disabled={guardando} title="Se añade sin guion: lo escribes tú" style={boton(true)}>{guardando ? "Guardando…" : "Añadir tal cual"}</button>
+        </> : <button onClick={() => guardar()} disabled={guardando} style={boton(true)}>{guardando ? "Guardando…" : "Guardar"}</button>}
       </div>
     </div>
   </div>;
