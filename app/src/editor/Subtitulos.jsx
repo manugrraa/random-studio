@@ -143,7 +143,7 @@ function Muestra({ pl, info }) {
 
 export function PanelSubtitulos({ onPosTodas, info, pista, elegida, setElegida, maxPal, setMaxPal, onGenerar, ocupado, generando, onPlantilla, onEstilo, alGesto, onQuitar, fuentes,
                                   favs = [], onFav, soloFavs, vacioFavs, onGuardarPlantilla, onBorrarPlantilla, ia, setIa, contexto, setContexto,
-                                  pistasOir = [], pistaOir, setPistaOir }) {
+                                  pistasOir = [], pistaOir, setPistaOir, siguenVoz, setSiguenVoz }) {
   const [nombrePl, setNombrePl] = useState(null);   // v3.43.3: el nombre de la plantilla nueva (window.prompt no existe en la app)
   if(!info) return <div style={{fontSize:12.5,color:"#888",padding:8}}>Cargando las plantillas…</div>;
   const actual = plantillaDe(info, pista || { plantilla: elegida });
@@ -202,6 +202,10 @@ export function PanelSubtitulos({ onPosTodas, info, pista, elegida, setElegida, 
         {desl("Tamaño", "tam", 6, 40, 0.5, v=>Number(v).toFixed(1))}
         {desl("Horizontal (izquierda ← → derecha)", "x", -0.9, 0.9, 0.005, v=>Number(v).toFixed(3))}
         {desl("Altura (abajo ← → arriba)", "y", -0.9, 0.9, 0.005, v=>Number(v).toFixed(3))}
+        {/* 18-12: las tarjetas siguen a su voz al cortar, mover o recortar los clips (modelo.seguirVoz) */}
+        {setSiguenVoz && <label style={{...fila,cursor:"pointer",fontSize:12}} title="Si mueves, cortas o recortas el clip de la voz, sus subtítulos van con él (y se quitan las palabras recortadas). Una tarjeta que mueves a mano se queda donde la pones">
+          <span>Siguen a la voz al cortar o mover<div style={{fontSize:10.5,color:"#888"}}>{pista.clips.filter(c=>c.fuente).length} de {pista.clips.length} tarjetas enlazadas a su voz</div></span>
+          <input type="checkbox" checked={!!siguenVoz} onChange={ev=>setSiguenVoz(ev.target.checked)}/></label>}
         {pista.clips.some(c=>c.pos) && <button onClick={()=>onPosTodas && onPosTodas()} className="rd-btn" style={{justifyContent:"center"}}
           title="Quita el sitio propio de cada tarjeta: vuelven todas a este">Todas a este sitio ({pista.clips.filter(c=>c.pos).length} con sitio propio)</button>}
         {desl("Contorno", "contorno", 0, 0.3, 0.005, v=>Number(v).toFixed(3))}

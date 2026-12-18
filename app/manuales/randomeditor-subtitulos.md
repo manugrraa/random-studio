@@ -86,3 +86,24 @@ imanten al corte. `M.subsSiguen`: la palabra cuyo instante del archivo se ha cor
 trozo que queda más cerca, una detrás de otra, así que la tarjeta empieza justo donde el clip. Si dos tarjetas se pisan,
 la de delante se encoge apretando sus palabras (`sinPisarSubs`) o, si ya no cabe, la de detrás se corre. En su proyecto
 real, con Q, W, Ctrl+B, Supr y Shift+Supr: las 579 palabras siguen y no se pisa ninguna (`scratchpad/sim2.mjs`).
+
+### Editor 1.14.0 / Studio 4.158.0 (18-12): los subtítulos siguen a SU voz
+Él: «que los subtítulos se adapten a lo que dice la voz; si hay mucho lío y se va a hacer mal, prefiero que no». Ya existía
+`subsSiguen` (17-12, otra sesión): mueve las tarjetas con los cortes de la PRINCIPAL, por la posición. Pero con la voz en V2
+(su cámara) no las movía. Ahora:
+- `clon/subtitulos.py` › `_con_fuente`: al generar, cada tarjeta lleva `fuente = {ruta, t, v}` (archivo, segundo del archivo
+  donde empieza y velocidad del clip con el que más se solapa de los escuchados).
+- `modelo.seguirVoz(antes, p)` (en `cambiar` y en cada paso de un arrastre, después de los conectados): coloca cada tarjeta
+  donde suena hoy ese trozo (clips de cualquier pista de vídeo o audio con esa ruta; con varios, el más cercano). Si se
+  recorta, quita las palabras que quedan fuera (margen 0,15 s, `MARGEN_VOZ`); si se parte y se separa, parte la tarjeta
+  (`id_1`…); si no queda su voz, la tarjeta se va; con otra velocidad, escala sus palabras. Una tarjeta movida por el propio
+  cambio (tú a mano, al pegar) y que no coincide con su voz se SUELTA (pierde `fuente`) y se queda.
+- `subsSiguen` y `conectar` no tocan las tarjetas con `fuente` (las lleva seguirVoz). Las de antes (sin `fuente`) siguen igual.
+- Casilla «Siguen a la voz al cortar o mover» en el panel (cuántas tarjetas van enlazadas); apagada = `p.subs_libres`.
+- Prueba: `t_voz.mjs` (mover, recortar, partir, borrar, mover a mano, velocidad), `prueba_voz.mjs` en el editor y una
+  generación real con la voz en V2 (scratchpad 18-12).
+
+### «Editar» de una carpeta de montaje (Brutos) abre también sus clips
+`brutos.jsx` › `DetalleCarpeta.editar`: con los clips en este PC, abre el proyecto montado con `{archivos, nombre, clips,
+carpetaClips}` (como «Montar en el RandomEditor»): su proyecto tal cual y TODOS los clips de la carpeta en una carpeta de Clips
+(la primera), para meter los que falten. `clipsDeCarpeta` (rutas, nombre, duración y miniatura) lo comparten los dos botones.
