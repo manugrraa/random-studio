@@ -469,6 +469,7 @@ export function conectar(antes, despues) {
   let cambio = false;
   const r = {...despues, pistas: despues.pistas.map(pi=>pi.id==="v1" || pi.bloqueada ? pi : {...pi, clips: pi.clips.map(c=>{
     const e0 = enAntes.get(c.id);
+    if(c.fuente && !despues.subs_libres) return c;           // (18-12: las tarjetas enlazadas a su voz van con su voz, no con la principal)
     if(e0 == null || Math.abs(e0 - c.en) > 1e-6) return c;
     const d = deltas.find(([a, b])=>e0 >= a - 1e-6 && e0 < b - 1e-6);
     if(!d) return c;
@@ -477,6 +478,71 @@ export function conectar(antes, despues) {
   if(!cambio) return despues;
   // (si al correrse algo cae encima de otro de su pista, pasa a otra pista: nunca dos a la vez)
   return recolocar(r, antes);
+}
+
+/* 18-12 (él: «que los subtítulos se adapten automáticamente a lo que dice la voz; si hay mucho lío y se va a hacer mal,
+   prefiero que no»): cada tarjeta generada lleva `fuente` = {ruta, t (segundo del archivo donde empieza), v (velocidad)}.
+   Tras cada cambio, la tarjeta se coloca donde suena hoy ese trozo de voz: si el clip se mueve, va con él; si se recorta,
+   pierde las palabras que se quedan fuera (y si se parte y se separan las mitades, la tarjeta se parte también); si se
+   borra la voz, se va. Exacto, sin volver a escuchar. Una tarjeta que tú mueves a mano se suelta (pierde su `fuente`) y
+   se queda donde la pongas. Con `p.subs_libres` no se hace nada. */
+const MARGEN_VOZ = 0.15;
+export function seguirVoz(antes, p) {
+  if(p.subs_libres) return p;
+  const ps = p.pistas.find(x=>x.tipo==="subtitulos");
+  if(!ps || !ps.clips.some(c=>c.fuente)) return p;
+  const tol = 0.5 / (p.fps || 30);
+  const porRuta = {};
+  p.pistas.forEach(pi=>{ if(pi.tipo !== "video" && pi.tipo !== "audio") return; pi.clips.forEach(c=>{ if(c.ruta) (porRuta[c.ruta] = porRuta[c.ruta] || []).push(c); }); });
+  const psA = antes && antes.pistas.find(x=>x.tipo==="subtitulos"), enA = new Map(psA ? psA.clips.map(c=>[c.id, c.en]) : []);
+  // dónde suena hoy cada palabra de la tarjeta: [{c, a, b, w}] (en la línea de tiempo), agrupadas por el clip en que caen
+  const colocar = card => {
+    const f = card.fuente, cands = porRuta[f.ruta] || [];
+    if(!cands.length) return [];
+    const grupos = [];
+    (card.palabras || []).forEach(w=>{
+      const sa = f.t + w[0] * f.v, sb = f.t + w[1] * f.v, sm = (sa + sb) / 2;
+      // el clip que contiene ese segundo del archivo (si hay varios, el que la deja más cerca de donde está ahora)
+      let mejor = null, d0 = Infinity;
+      // (con 0,15 s de margen: Whisper da a veces una palabra unas décimas antes o después del clip)
+      for(const c of cands){ if(sm < c.desde - MARGEN_VOZ || sm >= c.hasta + MARGEN_VOZ) continue;
+        const ta = c.en + (sa - c.desde) / vel(c), d = Math.abs(ta - (card.en + w[0])); if(d < d0){ d0 = d; mejor = c; } }
+      if(!mejor) return;
+      const v = vel(mejor), a = Math.max(0, mejor.en + (sa - mejor.desde) / v), b = mejor.en + (sb - mejor.desde) / v;
+      const g = grupos[grupos.length - 1];
+      if(g && g.c === mejor) g.ws.push([a, Math.max(a, b), ...w.slice(2)]); else grupos.push({ c: mejor, ws: [[a, Math.max(a, b), ...w.slice(2)]] });
+    });
+    return grupos;
+  };
+  let cambio = false;
+  const nuevas = [];
+  for(const card of ps.clips){
+    if(!card.fuente){ nuevas.push(card); continue; }
+    const grupos = colocar(card);
+    const tocada = !enA.has(card.id) || Math.abs(enA.get(card.id) - card.en) > tol;   // (la movió este cambio: tú, al pegar, al arrastrar…)
+    if(!grupos.length){ if(tocada){ const { fuente, ...r } = card; nuevas.push(r); cambio = true; } else cambio = true; continue; }   // (sin su voz: se va; si la acabas de poner tú, se queda suelta)
+    const L = largo(card), todas = grupos.length === 1 && grupos[0].ws.length === (card.palabras || []).length;
+    const f = card.fuente;
+    if(todas){
+      const c = grupos[0].c, v = vel(c), en = qf(Math.max(0, c.en + (f.t - c.desde) / v)), k = f.v / v;
+      if(tocada && Math.abs(en - card.en) > tol){ const { fuente, ...r } = card; nuevas.push(r); cambio = true; continue; }   // (movida a mano: suelta)
+      if(Math.abs(en - card.en) <= 1e-6 && Math.abs(k - 1) < 1e-6){ nuevas.push(card); continue; }
+      const palabras = Math.abs(k - 1) < 1e-6 ? card.palabras : card.palabras.map(w=>[+(w[0] * k).toFixed(3), +(w[1] * k).toFixed(3), ...w.slice(2)]);
+      nuevas.push({...card, en, hasta: +(card.desde + L * k * vel(card)).toFixed(4), palabras, fuente: {...f, v}}); cambio = true; continue;
+    }
+    // (recortada o partida) una tarjeta por cada trozo de voz, con sus palabras
+    if(tocada){ const { fuente, ...r } = card; nuevas.push(r); cambio = true; continue; }
+    grupos.forEach((g, i)=>{
+      const c = g.c, v = vel(c), en = qf(Math.max(0, g.ws[0][0])), fn = Math.max(g.ws[g.ws.length - 1][1], en + 1 / (p.fps || 30));
+      const palabras = g.ws.map(w=>[+(w[0] - en).toFixed(3), +(w[1] - en).toFixed(3), ...w.slice(2)]);
+      const texto = palabras.map(w=>w[2]).join(" ");
+      nuevas.push({...card, id: i ? card.id + "_" + i : card.id, en, hasta: +(card.desde + (fn - en) * vel(card)).toFixed(4), palabras, texto, nombre: texto,
+        fuente: { ruta: f.ruta, t: +(c.desde + (en - c.en) * v).toFixed(4), v }});
+    });
+    cambio = true;
+  }
+  if(!cambio) return p;
+  return {...p, pistas: p.pistas.map(pi=>pi === ps ? {...pi, clips: nuevas.sort((a, b)=>a.en - b.en)} : pi)};
 }
 
 /* 15-12 (él: «algunos clips del V2 se han ido para arriba y han creado un V3, pero si lo bajo caben perfectos; yo no he hecho
@@ -807,6 +873,8 @@ export function subsSiguen(antes, despues) {
     if(pi.tipo !== "subtitulos" || pi.bloqueada || !pi.clips.length) return pi;
     const salen = [];
     for(const c of pi.clips){
+      // (18-12) las tarjetas enlazadas a su voz (`fuente`) las coloca seguirVoz, esté la voz en la pista que esté
+      if(c.fuente && !despues.subs_libres){ salen.push(c); continue; }
       if(!c.palabras || !c.palabras.length){ const [d, x] = donde(c.en + 0.001), e = x ? d : d - 0.001; salen.push(Math.abs(e - c.en) < 1e-6 ? c : {...c, en: qf(e)}); continue; }
       // cada palabra a su sitio, en orden y sin solaparse (las que se pegan al corte se ponen una detrás de otra)
       const ws = []; let prevB = -1;

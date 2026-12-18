@@ -85,7 +85,8 @@ export function RandomEditor({ toast }) {
     const n = M.subsSiguen(antes, e), c = conectadosRef.current ? M.conectar(antes, n) : n;
     return e !== despues ? M.recolocar(c, antes) : c; };
   // (16/11, fase 2) todo cambio pasa por la REJILLA de fotogramas (y la principal se encadena en fotogramas enteros)
-  const cambiar = f => poner(M.rejilla(conectados(pRef.current, M.ordenar(M.rejilla(f(pRef.current))))));
+  // (18-12) + los subtítulos siguen a su voz (M.seguirVoz)
+  const cambiar = f => { const a = pRef.current; poner(M.seguirVoz(a, M.rejilla(conectados(a, M.ordenar(M.rejilla(f(a))))))); };
   const deshacer = () => { cerrarGesto(); if(!pasado.current.length) return; futuro.current = [pRef.current, ...futuro.current]; pRef.current = pasado.current.pop(); sucio.current = true; repintar(x=>x+1); };
   // (8/11, fase 2: HISTORIAL visible, como DaVinci) volver de golpe a cualquier punto (y volver adelante)
   const [menuHist, setMenuHist] = useState(false);
@@ -94,7 +95,7 @@ export function RandomEditor({ toast }) {
   const rehacer = () => { cerrarGesto(); if(!futuro.current.length) return; pasado.current = [...pasado.current, pRef.current]; pRef.current = futuro.current.shift(); sucio.current = true; repintar(x=>x+1); };
   const alGesto = (fase, nuevo) => {
     if(fase === "inicio") gesto.current = pRef.current;
-    else if(fase === "durante"){ const n = M.ordenar(M.rejilla(nuevo)); pRef.current = M.rejilla(gesto.current ? conectados(gesto.current, n) : n); sucio.current = true; repintar(x=>x+1); }
+    else if(fase === "durante"){ const n = M.ordenar(M.rejilla(nuevo)), g0 = gesto.current || pRef.current; pRef.current = M.seguirVoz(g0, M.rejilla(gesto.current ? conectados(gesto.current, n) : n)); sucio.current = true; repintar(x=>x+1); }
     else { const g = gesto.current; gesto.current = null; if(g && g !== pRef.current){ pRef.current = M.quitarVaciadas(g, pRef.current); horas.current.set(pRef.current, Date.now()); pasado.current = [...pasado.current.slice(-150), g]; futuro.current = []; repintar(x=>x+1); } }
   };
 
@@ -323,7 +324,7 @@ export function RandomEditor({ toast }) {
   };
   const jugar = () => { if(jugandoRef.current) detener(); else setJugando(1); };
   // (16/11) gancho para las pruebas automáticas (modo de pruebas del Studio): medir sincronía y parada sin tocar la pantalla
-  useEffect(()=>{ window.__redPrueba = { abrir: n => abrir(n), ir: t => { setJugando(0); ir(t); }, zoom: setZoom, gesto: alGesto, elegir: ids => setSel(new Set(ids)), jugar: v => setJugando(v || 1), detener, t: () => reloj.t, motor: motor.current, vista, p: () => pRef.current }; });
+  useEffect(()=>{ window.__redPrueba = { M, abrir: n => abrir(n), ir: t => { setJugando(0); ir(t); }, zoom: setZoom, gesto: alGesto, elegir: ids => setSel(new Set(ids)), jugar: v => setJugando(v || 1), detener, t: () => reloj.t, motor: motor.current, vista, p: () => pRef.current }; });
   // 8/11 (skimming): el visor enseña otro instante sin mover el cabezal (null = vuelve al cabezal); uno por fotograma
   const skimPend = useRef(null);
   const verEn = t => { const prim = skimPend.current === null; skimPend.current = t == null ? -1 : t; if(!prim) return;
@@ -1060,7 +1061,8 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           panelGuion={<PanelGuion proyecto={p} reloj={reloj} onIr={t=>{ setJugando(0); ir(t); }}
             onQuitar={(rangos, aviso)=>{ setJugando(0); cambiar(q=>M.quitarTramos(q, rangos)); toast(aviso + " (Ctrl+Z para deshacer)"); }}
             onDestacar={()=>{ let n = 0; cambiar(q=>{ const [r, k] = M.destacarPalabras(q); n = k; return r; }); toast(n < 0 ? "Colores de las palabras destacadas quitados" : `${n} palabra${n !== 1 ? "s" : ""} destacada${n !== 1 ? "s" : ""} en los subtítulos`); }}/>}
-          panelSubs={<PanelSubtitulos pistasOir={pistasEscuchables} pistaOir={oirActual}
+          panelSubs={<PanelSubtitulos pistasOir={pistasEscuchables} pistaOir={oirActual} siguenVoz={!p.subs_libres}
+            setSiguenVoz={estable("siguen", v=>cambiar(q=>{ const r = {...q}; if(v) delete r.subs_libres; else r.subs_libres = true; return r; }))}
             setPistaOir={estable("pistaoir", v=>cambiar(q=>{ const n = v === "*" ? "*" : (v || []).filter(Boolean);
               const r = {...q}; if(n === "*" || n.length > 1) r.subs_pista = n; else if(n.length === 1 && n[0] !== "v1") r.subs_pista = n[0]; else delete r.subs_pista; return r; }))}
             onPosTodas={estable("postodas", ()=>cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.tipo!=="subtitulos" ? pi : {...pi, clips: pi.clips.map(({ pos, ...r })=>r)})})))} info={subsInfo} pista={pistaSubs} elegida={subsPid} setElegida={setSubsPid} maxPal={subsMax} setMaxPal={setSubsMax}

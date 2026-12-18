@@ -587,18 +587,24 @@ export function BrutosView({ toast }) {
     else if (x.voces && x.voces.quitadas) toast(x.voces.quitadas + " clip(s) van sin la voz mejorada (no se pudo rehacer aquí)");
     return x.nombre;
   };
+  // los clips de una carpeta de montaje, con su ruta en este PC, nombre, duración y miniatura (los que Brutos ya tiene)
+  const clipsDeCarpeta = (c) => {
+    const base = String(raiz || "").replace(/[\\/]+$/, "");
+    const archivos = c.clips.map(r => base + "\\" + String(r).replace(/\//g, "\\"));
+    const clips = c.clips.map((r, i) => { const b = porRel[r] || {}; return { ruta: archivos[i], nombre: b.nombre || String(r).split("/").pop().replace(/\.[^.]+$/, ""), dur: b.dur, mini: b.mini }; });
+    return { archivos, clips };
+  };
   // (4.23.2) montarla a mano en el RandomEditor, sin IA: sus clips en orden en un proyecto nuevo (o el suyo, si ya existe)
   const montarEnEditor = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
     if (!raiz) { toast("Elige antes la carpeta de brutos"); return; }
     if (!(await bajarClips(c))) return;
-    const base = raiz.replace(/[\\/]+$/, "");
-    const archivos = c.clips.map(r => base + "\\" + String(r).replace(/\//g, "\\"));
+    const { archivos } = clipsDeCarpeta(c);
     const nombre = c.editor || (perfil + " - " + (c.titulo || c.nombre || "Sin título")).replace(/[<>:"/\\|?*]/g, "").trim();
     // (15-12, 4.131.0) él: «no quiero que me exporte todos los clips en orden en el RandomEditor… que se cree una carpeta en
     // Clips… la primera, la carpeta de montaje»: van a una carpeta de Clips (con su duración y miniatura, que Brutos ya
     // tiene: el editor no mide nada) y la línea de tiempo empieza vacía; sin clips en ella, tampoco se hacen proxies
-    const clips = c.clips.map((r, i) => { const b = porRel[r] || {}; return { ruta: archivos[i], nombre: b.nombre || String(r).split("/").pop().replace(/\.[^.]+$/, ""), dur: b.dur, mini: b.mini }; });
+    const { clips } = clipsDeCarpeta(c);
     await window.studioFS.abrirEditor({ archivos, nombre, clips, carpeta: undefined, carpetaClips: c.titulo || c.nombre || "Montaje" });
     if (c.editor !== nombre) cambiar({ tipo: "carpeta", carpeta: { id: c.id, editor: nombre } });
   };
@@ -943,7 +949,7 @@ export function BrutosView({ toast }) {
                     </span>); })}
                   {c.clips.length > 8 && <span style={{ fontSize: 11, color: "var(--text-3)", alignSelf: "center" }}>+{c.clips.length - 8}</span>}
                 </div>}
-                {abiertaEsta && <DetalleCarpeta c={c} mdm={mdm} negocio={negocio} salida={salida} marcarRevisado={marcarRevisado} verMontaje={verMontaje} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio || enPC ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
+                {abiertaEsta && <DetalleCarpeta c={c} mdm={mdm} negocio={negocio} salida={salida} marcarRevisado={marcarRevisado} verMontaje={verMontaje} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} clipsDeCarpeta={enPC && raiz ? clipsDeCarpeta : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio || enPC ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}
               </div>);
@@ -972,7 +978,7 @@ export function BrutosView({ toast }) {
 }
 
 // (30-11) «preparando» le llega por props: en la 4.19.0 se usaba sin pasarlo y al abrir una carpeta la app se quedaba en negro
-function DetalleCarpeta({ c, mdm, negocio, salida, marcarRevisado, verMontaje, porRel, montarEnEditor, bajarClips, traerProyecto, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
+function DetalleCarpeta({ c, mdm, negocio, salida, marcarRevisado, verMontaje, porRel, montarEnEditor, clipsDeCarpeta, bajarClips, traerProyecto, toast, ponerCar, montar, preparando, aCola, enPC, ocupado, montando, subirDrive, drive, subiendo, setViendo, quitar, nombres = {} }) {
   const [nota, setNota] = useState(c.nota || "");
   const [tit, setTit] = useState({ titulo: c.titulo || "", blanco: c.titulo_blanco || "", rojo: c.titulo_rojo || "" });
   const [nomC, setNomC] = useState(c.nombre || "");   // (30-11) antes se guardaba en la nube con cada letra
@@ -996,7 +1002,13 @@ function DetalleCarpeta({ c, mdm, negocio, salida, marcarRevisado, verMontaje, p
       if (enPc && enPc.faltan > 0 && bajarClips) { const ok = await bajarClips(c); mirarPc(); if (!ok) return; }
       const nombre = traerProyecto ? await traerProyecto(c) : r.proyecto;   // (4.47.7) el del equipo que lo montó
       if (!nombre) return;
-      window.studioFS.abrirEditor({ proyecto: nombre });
+      // (18-12, él: «cuando le dé a editar una carpeta de montaje, que se cree también la carpeta en Clips con todos los clips
+      // que he añadido: a veces faltan clips por meter y los meto yo»): se abre su proyecto montado Y todos los clips de la
+      // carpeta en una carpeta de Clips (la primera)
+      if (clipsDeCarpeta && c.clips.length) {
+        const { archivos, clips } = clipsDeCarpeta(c);
+        window.studioFS.abrirEditor({ archivos, nombre, clips, carpetaClips: c.titulo || c.nombre || "Montaje" });
+      } else window.studioFS.abrirEditor({ proyecto: nombre });
     } finally { setBajando(false); }
   };
   const vistoBueno = async () => {
