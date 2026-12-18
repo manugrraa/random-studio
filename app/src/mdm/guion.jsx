@@ -4,6 +4,7 @@
  * Vive en idea.libreto (api/mdm_guion.js): { voces: ["Vendedor", "Cliente"], partes: [{ voz: 0 | null, dice, hace }], origen }
  * o { pendiente: true } mientras la IA lo escribe. El «guion» de texto de siempre no se toca (son los puntos de partida).
  * Sin dependencias de ui.jsx: lo usa también el gestor de ideas de RDeRandom dentro de RandomStudio (ideas_rdr.jsx). */
+import { TextoDictable } from "../dictado";   // (18-12) dictar lo que dice cada uno
 import React from "react";
 
 export const COLORES_VOZ = ["#FACC15", "#60A5FA", "#F472B6", "#34D399", "#A78BFA"];
@@ -94,7 +95,7 @@ export function LibretoEditor({ valor, onCambio }) {
           <button type="button" onClick={() => mover(k, 1)} disabled={k === l.partes.length - 1} title="Bajar" style={{ ...botonPeque, opacity: k < l.partes.length - 1 ? 1 : .35 }}>↓</button>
           <button type="button" onClick={() => pon({ partes: l.partes.filter((_, i) => i !== k) })} title="Quitar" style={botonPeque}>×</button>
         </div>
-        {p.voz != null && <textarea rows={2} value={p.dice} onChange={e => ponParte(k, { dice: e.target.value })} placeholder="Lo que dice" style={{ ...campo, resize: "vertical", lineHeight: 1.4 }} />}
+        {p.voz != null && <TextoDictable rows={2} value={p.dice} onChange={v => ponParte(k, { dice: v })} placeholder="Lo que dice" soloIcono style={{ ...campo, resize: "vertical", lineHeight: 1.4 }} />}
         <input value={p.hace || ""} onChange={e => ponParte(k, { hace: e.target.value })} placeholder={p.voz == null ? "Qué se ve (plano, acción, texto en pantalla)" : "Qué se ve mientras (opcional)"} style={{ ...campo, fontSize: 14.5 }} />
       </div>; })}
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
