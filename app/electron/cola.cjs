@@ -16,6 +16,7 @@ const brutosDe = (c) => (c && (c.grabaciones || c.bruto)) || null;   // (15-12) 
 // (5-12, 4.47.1) el clon ya no es solo del portátil: en los demás equipos llega como paquete (clonkit.cjs)
 const clonkit = require("./clonkit.cjs");
 let enMarcha = null;           // { perfil, id, inicio, paso }
+let clasificando = null;       // (18-12) { perfil, inicio, paso }: clasificar los clips nuevos de un día (uno cada vez, nunca a la vez que un montaje)
 // (30-11) el python del montaje: sin tope ni limpieza se quedaba colgado para siempre (o huérfano al cerrar la app)
 let procMontar = null;
 const TOPE_MONTAR = 2 * 3600000;
@@ -88,11 +89,12 @@ function avance(fase, h, t) {
 ipcMain.handle("cola-ocupada", async () => {
   let historias = false;
   try { const h = require("./historias.cjs"); historias = h.studioOcupado ? h.studioOcupado() : h.ocupadaHistorias(); } catch (e) {}
-  return { montando: enMarcha, historias, puede: clonkit.puedeMontar() };
+  return { montando: enMarcha, clasificando, historias, puede: clonkit.puedeMontar() };
 });
 
 ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, items, modelo) => {
   if (enMarcha) return { error: "Ya se está montando otra carpeta de la cola" };
+  if (clasificando) return { esperar: true, error: "Se están clasificando clips nuevos" };
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil)) || !carpeta || !carpeta.id) return { error: "Pedido no válido" };
   // (5-12) sin el programa de montaje no se baja nada ni se marca la carpeta: vuelve a la cola para otro equipo
   if (!clonkit.puedeMontar()) return { error: "Este equipo aún no tiene el programa de montaje (llega solo del portátil por Drive)", sinClon: true };
@@ -156,6 +158,64 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
   } catch (x) {
     return { error: x.message || String(x) };
   } finally { enMarcha = null; }
+});
+
+/** (18-12, MDM Studio 0.14) CLASIFICAR SOLOS LOS CLIPS NUEVOS de un día. Él: «que los clips que se suban al Drive se
+ *  clasifiquen solos en carpetas para montar… yo solo reviso». Baja de Drive los clips nuevos (y los de las carpetas de ese
+ *  día que aún aceptan clips, para leerlos), y `clon.py clasificar` (clon/clasificar.py) los escucha, los mira y Claude los
+ *  junta por vídeo. Devuelve { ok, salida: { carpetas, sin_carpeta } }; la ventana lo apunta en la nube. Los clips que
+ *  quedan sin carpeta y bajó esto se borran del PC al acabar (los de las carpetas, con el visto bueno, como siempre). */
+ipcMain.handle("cola-clasificar", async (e, perfil, perfilNombre, token, items, entrada, modelo) => {
+  if (enMarcha || clasificando) return { esperar: true };
+  if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil)) || !entrada || !Array.isArray(entrada.clips)) return { error: "Pedido no válido" };
+  if (!clonkit.puedeMontar()) return { sinClon: true, error: "Este equipo aún no tiene el programa de montaje" };
+  clasificando = { perfil, inicio: Date.now(), paso: "Bajando los clips nuevos de Drive", nombre: entrada.nombre || "" };
+  const paso = (t) => { if (clasificando) clasificando.paso = String(t).slice(0, 140); };
+  const raiz = brutosDe(carpetas.carpetasDe(perfil));
+  const antes = new Set(Object.keys(leerJson(bajadosArchivo(perfil), {}) || {}));
+  try {
+    if (!raiz) throw new Error("El perfil no tiene carpeta de brutos");
+    carpetas.archivoCarpetas(perfil);
+    await bajar(perfil, token, items || [], (t) => paso(t));
+    const conRuta = (rel) => ({ rel, ruta: path.resolve(raiz, String(rel)) });
+    const ent = { ...entrada, modelo: modelo || entrada.modelo || undefined,
+      clips: entrada.clips.map(conRuta),
+      existentes: (entrada.existentes || []).map(x => ({ ...x, clips: (x.clips || []).map(conRuta) })) };
+    const libs = await clonkit.asegurarLibrerias((t) => paso(t));
+    if (!libs.ok) throw new Error(libs.error);
+    const dir = path.join(carpetas.dirDatos(perfil), "clasificar");
+    fs.mkdirSync(dir, { recursive: true });
+    const fe = path.join(dir, "entrada.json"), fsal = path.join(dir, "salida.json");
+    escribirJson(fe, ent); try { fs.unlinkSync(fsal); } catch (x) {}
+    const CLON_DIR = clonkit.clonDir();
+    const env = require("./claude.cjs").entornoClaude({ PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1", RS_CARPETAS: clonkit.carpetasParaMontar(perfil, carpetas.archivoCarpetas(perfil)),
+      CLAUDE_EXE: require("./claude.cjs").exeClaude() || "" }, undefined, perfil);
+    let errClon = "", err = "";
+    const codigo = await new Promise((ok) => {
+      const p = spawn("python", [path.join(CLON_DIR, "clon.py"), "clasificar", fe, fsal], { cwd: CLON_DIR, env, windowsHide: true });
+      const tope = setTimeout(() => matarArbol(p), 45 * 60000);
+      p.stdout.on("data", d => { for (const l of String(d).trim().split(/\r?\n/)) { try {
+        const j = JSON.parse(l);
+        if (j.evento === "error" && j.mensaje) errClon = String(j.mensaje).slice(0, 300);
+        if (j.detalle) paso(j.detalle + (j.total ? " (" + (Number(j.hechos) + 1) + "/" + j.total + ")" : ""));
+      } catch (x) {} } });
+      p.stderr.on("data", d => { err = (err + String(d)).slice(-2000); });
+      p.on("close", (c) => { clearTimeout(tope); ok(c); });
+      p.on("error", () => { clearTimeout(tope); ok(-1); });
+    });
+    const salida = leerJson(fsal, null);
+    if (codigo !== 0 || !salida) {
+      const motivo = errClon || err.trim().split(/\r?\n/).filter(Boolean).pop() || ("el clon acabó con el código " + codigo);
+      try { require("./registro.cjs").anotar("cola", "clasificar «" + (entrada.nombre || "") + "» falló: " + motivo, { stderr: err.slice(-600) }); } catch (x) {}
+      return { ok: false, error: motivo };
+    }
+    // los clips que bajó ESTO y quedaron sin carpeta, fuera del PC (de Drive no se borra nada)
+    const sin = (salida.sin_carpeta || []).map(x => x.clip).filter(rel => { const d = path.resolve(raiz, String(rel)); return !antes.has(d); });
+    if (sin.length) borrarBajados(perfil, sin.map(rel => ({ rel })));
+    return { ok: true, salida };
+  } catch (x) {
+    return { ok: false, error: x.message || String(x) };
+  } finally { clasificando = null; }
 });
 
 /** (4.48.1) Vuelve a bajar de Drive los clips de un vídeo ya montado (para el RandomEditor del móvil): a la carpeta de

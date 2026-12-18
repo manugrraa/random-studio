@@ -103,6 +103,109 @@ async function cambiarEst(perfil, token, cambio) {
   return nuevo;
 }
 const cambiarCarpeta = (perfil, token, id, patch) => cambiarEst(perfil, token, { tipo: "carpeta", carpeta: { id, ...patch } });
+/** (18-12) varios cambios en UNA lectura y UNA escritura de la nube (la cuota de Supabase). */
+async function cambiarVarios(perfil, token, cambios) {
+  let est = (await leer(perfil, token)) || estadoVacio();
+  for (const c of cambios) est = aplicarCambio(est, c);
+  await guardar(perfil, token, est);
+  return est;
+}
+
+/* (18-12, MDM Studio 0.14) CLASIFICAR SOLOS LOS CLIPS NUEVOS. Él: «que los clips que se suban al Drive se clasifiquen
+ * solos en carpetas para montar, en cuanto se suban y sin pedir permiso… lo hace el equipo que esté disponible; con todo
+ * apagado, espera… yo solo reviso (quitar, añadir y mover clips)».
+ *  - Lo hace el equipo que monta el negocio (est.montan), en su vuelta de la cola, antes de montar.
+ *  - Encendido por negocio (est.clasificar.on; desde «desde», para no clasificar los días viejos), o a mano para un día
+ *    con «Clasificar ahora» (est.clasificar.pedir[día]).
+ *  - Un día se clasifica cuando lleva ESPERA_SUBIDA sin clips nuevos (se suben de golpe desde el móvil).
+ *  - Nuevos = ni en una carpeta, ni descartados, ni ya clasificados (est.clasificados: así, un clip que él saca de una
+ *    carpeta no vuelve a entrar solo).
+ *  - Las carpetas de ese día que aún no se mandaron a montar pueden recibir clips nuevos; las demás no se tocan.
+ *  - Sus carpetas de otros días van de ejemplo (cómo agrupa y cómo las llama). Ver clon/clasificar.py. */
+const ESPERA_SUBIDA = 20 * 60000;
+const _clasifMirado = {}, _clasifFallo = {};
+const uidC = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+export const clasificaDia = (rel, dia) => dia ? String(rel).startsWith(dia + "/") : !String(rel).includes("/");
+async function clasificarNuevos(n, token, est, yo) {
+  const cf = est.clasificar || {};
+  const pedidos = cf.pedir || {};
+  const hayPedido = Object.keys(pedidos).length > 0;
+  if ((!cf.on && !hayPedido) || !est.drive || !est.drive.id || !window.studioFS.colaClasificar) return null;
+  if (!hayPedido && Date.now() - (_clasifMirado[n.id] || 0) < 3 * 60000) return null;
+  _clasifMirado[n.id] = Date.now();
+  const { driveBrutos } = await import("./brutos_drive");
+  const dias = await driveBrutos(est.drive.id, token);
+  const usados = new Set([...(est.descartados || []), ...Object.keys(est.clasificados || {})]);
+  (est.carpetas || []).forEach(c => (c.clips || []).forEach(r => usados.add(r)));
+  const desde = Date.parse(cf.desde || 0) || 0;
+  for (const d of dias) {
+    const dia = d.rel || "";
+    const pedido = pedidos[dia];
+    if (!pedido && Date.now() - (_clasifFallo[n.id + "|" + dia] || 0) < 30 * 60000) continue;   // falló hace poco
+    const nuevos = d.brutos.filter(b => !usados.has(b.rel) && (pedido || (Date.parse(b.fecha || 0) || 0) >= desde));
+    if (!nuevos.length) {
+      if (pedido) { const p = { ...pedidos }; delete p[dia]; return await cambiarVarios(n.id, token, [{ tipo: "clasificar", clasificar: { pedir: p, ultimo: { fecha: new Date().toISOString(), dia, creadas: 0, anadidos: 0, sin: 0, nada: true } } }]); }
+      continue;
+    }
+    const ultimo = Math.max(...nuevos.map(b => Date.parse(b.fecha || 0) || 0));
+    if (!pedido && Date.now() - ultimo < ESPERA_SUBIDA) { avisarCola("Clips nuevos de " + n.nombre + " subiéndose: se clasifican cuando acabe la subida"); continue; }
+    const abiertas = (est.carpetas || []).filter(c => (c.estado || "nuevo") === "nuevo" && !c.cola && (c.clips || []).length && c.clips.some(r => clasificaDia(r, dia)));
+    const porRel = {}; d.brutos.forEach(b => { porRel[b.rel] = b; });
+    const vistos = new Set();
+    const items = [...nuevos, ...abiertas.flatMap(c => c.clips.map(r => porRel[r]).filter(Boolean))]
+      .filter(b => !vistos.has(b.rel) && vistos.add(b.rel)).map(b => ({ id: b.driveId, rel: b.rel, bytes: b.bytes }));
+    const ejemplos = (est.carpetas || []).filter(c => !abiertas.includes(c) && (c.clips || []).length).slice(0, 14).map(c => ({ nombre: c.nombre, clips: c.clips }));
+    const entrada = { nombre: n.nombre + " · " + (dia || "sueltos"), negocio: n.nombre, clips: nuevos.map(b => b.rel),
+      existentes: abiertas.map(c => ({ id: c.id, nombre: c.nombre, clips: c.clips })), ejemplos };
+    anotar("clasificar: " + nuevos.length + " clip(s) nuevos de " + n.nombre + " · " + (dia || "sueltos"));
+    avisarCola("Clasificando " + nuevos.length + " clip(s) nuevos de " + n.nombre);
+    const modelo = (() => { try { return localStorage.getItem("rds_modelo_brutos") || ""; } catch (e) { return ""; } })();
+    const r = await window.studioFS.colaClasificar(n.id, n.nombre, token, items, entrada, modelo).catch(e => ({ ok: false, error: e.message }));
+    if (r && (r.esperar || r.sinClon)) return null;
+    const token2 = (await tokenDeEmpresa(n.padre).catch(() => null)) || token;
+    const ahora = new Date().toISOString();
+    if (!r || !r.ok) {
+      _clasifFallo[n.id + "|" + dia] = Date.now();
+      anotar("clasificar: falló con " + n.nombre + " · " + (dia || "sueltos") + ": " + ((r && r.error) || "sin respuesta"));
+      const p = { ...pedidos }; delete p[dia];
+      return await cambiarVarios(n.id, token2, [{ tipo: "clasificar", clasificar: { pedir: p, error: { fecha: ahora, dia, error: String((r && r.error) || "sin respuesta").slice(0, 300) } } }]);
+    }
+    // lo que decidió, en UNA escritura (sobre lo que haya AHORA en la nube: él pudo tocar algo mientras tanto)
+    const fresca = (await leer(n.id, token2)) || estadoVacio();
+    const ocupados = new Set([...(fresca.descartados || [])]); (fresca.carpetas || []).forEach(c => (c.clips || []).forEach(x => ocupados.add(x)));
+    const cambios = [], clasif = {};
+    let creadas = 0, anadidos = 0;
+    const montar = !!cf.montar;
+    for (const c of r.salida.carpetas || []) {
+      const clips = (c.clips || []).filter(x => !ocupados.has(x));
+      if (!clips.length) continue;
+      const ex = c.id_existente && (fresca.carpetas || []).find(x => x.id === c.id_existente && (x.estado || "nuevo") === "nuevo" && !x.cola);
+      if (ex) {
+        cambios.push({ tipo: "carpeta", carpeta: { id: ex.id, clips: [...ex.clips, ...clips], auto: { ...(ex.auto || {}), anadidos: [...((ex.auto || {}).anadidos || []), ...clips], fecha_anadidos: ahora } } });
+        anadidos += clips.length; clips.forEach(x => { clasif[x] = { fecha: ahora, carpeta: ex.id }; });
+        continue;
+      }
+      const id = uidC();
+      cambios.push({ tipo: "carpeta", carpeta: { id, nombre: String(c.nombre || "Vídeo sin nombre").slice(0, 80), clips, creada: ahora,
+        auto: { fecha: ahora, por_que: String(c.por_que || "").slice(0, 300), equipo: yo },
+        ...(montar ? { estado: "en cola", cola: { pedido: ahora, desde: "clasificador" } } : {}) } });
+      creadas++; clips.forEach(x => { clasif[x] = { fecha: ahora, carpeta: id }; });
+    }
+    for (const s of r.salida.sin_carpeta || []) if (!clasif[s.clip]) clasif[s.clip] = { fecha: ahora, sin: String(s.por_que || "").slice(0, 160) };
+    nuevos.forEach(b => { if (!clasif[b.rel]) clasif[b.rel] = { fecha: ahora, sin: "no se colocó" }; });
+    const p = { ...((fresca.clasificar || {}).pedir || {}) }; delete p[dia];
+    const sin = nuevos.filter(b => clasif[b.rel].sin).length;
+    cambios.push({ tipo: "clasificados", clasificados: clasif });
+    cambios.push({ tipo: "clasificar", clasificar: { pedir: p, error: null, ultimo: { fecha: ahora, dia, creadas, anadidos, sin, clips: nuevos.length } } });
+    let fin = fresca; for (const c of cambios) fin = aplicarCambio(fin, c);
+    await guardar(n.id, token2, fin);
+    const resumen = (creadas ? creadas + (creadas === 1 ? " vídeo nuevo" : " vídeos nuevos") : "") + (anadidos ? (creadas ? " y " : "") + anadidos + " clip(s) a carpetas que ya estaban" : "") + (sin ? " · " + sin + " sin carpeta" : "");
+    anotar("clasificar: " + n.nombre + " · " + (dia || "sueltos") + ": " + (resumen || "nada que juntar"));
+    try { const { avisar } = await import("./avisos"); avisar("Clips clasificados · " + n.nombre, (resumen || "Nada que juntar") + (montar ? ": ya están en la cola de montaje" : ": revísalos en Brutos"), "clasif" + n.id + dia); } catch (e) {}
+    return fin;                                   // un día por vuelta
+  }
+  return null;
+}
 
 /* ---------------- lo que hace la cola en ESTE PC, para enseñarlo en Brutos al momento ---------------- */
 export let estadoCola = { texto: "", cuando: 0 };
@@ -210,6 +313,13 @@ async function unaVuelta() {
       if (x.estado !== "error" || !/clon\.py/.test(String(x.error || "")) || !/can't open file|No such file/i.test(String(x.error || ""))) continue;
       try { est = await cambiarCarpeta(n.id, token, x.id, { estado: "en cola", error: null, cola: { ...(x.cola || {}), montador: null, progreso: null, pedido: (x.cola && x.cola.pedido) || new Date().toISOString() } }); anotar("cola: «" + x.nombre + "» vuelve a la cola (falló porque faltaba el montaje)"); } catch (e) {}
     }
+    // (18-12, MDM Studio 0.14) antes de montar: los clips nuevos de Drive, a sus carpetas (si el negocio lo tiene encendido)
+    if (!oc.montando && !oc.clasificando && oc.puede !== false && !window.__rsActualizacionEsperando) {
+      let hecho = null;
+      try { hecho = await clasificarNuevos(n, token, est, yo); } catch (e) { anotar("clasificar: " + (e.message || e)); }
+      if (hecho) return;                          // una tarea por vuelta: lo que clasificó (y lo que mande a montar) va en la siguiente
+    }
+    if (oc.clasificando) { avisarCola("Clasificando clips nuevos: " + (oc.clasificando.paso || "")); continue; }
     const siguiente = ordenCola(est.carpetas)[0];
     if (!siguiente) { if (!oc.montando) avisarCola("Libre · no hay nada en cola de " + n.nombre); continue; }
     if (oc.montando) { anotar("cola: hay carpetas en cola de " + n.nombre + ": empiezan cuando acabe «" + oc.montando.nombre + "»"); continue; }

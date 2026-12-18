@@ -242,7 +242,7 @@ export function BrutosView({ toast }) {
     try { const fresca = await nubeLeer(); if (fresca) nuevo = aplicarCambio(fresca, cambio); } catch (e) {}
     estRef.current = nuevo; setEst(nuevo);
     try { await nubeGuardar(nuevo); } catch (e) { toast("No se pudo guardar en la nube: " + e.message); }
-    if (enPC && cambio.tipo !== "drive" && cambio.tipo !== "salida") { const r = await window.studioFS.brutosCambiar(cambio.tipo === "carpeta" ? { ...cambio, carpeta: nuevo.carpetas.find(x => x.id === cambio.carpeta.id) } : cambio); if (r && r.error) toast(r.error); }
+    if (enPC && !["drive", "salida", "clasificar", "clasificados"].includes(cambio.tipo)) { const r = await window.studioFS.brutosCambiar(cambio.tipo === "carpeta" ? { ...cambio, carpeta: nuevo.carpetas.find(x => x.id === cambio.carpeta.id) } : cambio); if (r && r.error) toast(r.error); }
     return { ok: true, estado: nuevo };
   };
   const listar = async (drv) => {
@@ -470,11 +470,31 @@ export function BrutosView({ toast }) {
     setNombrando(null); setSel(new Set()); setAbierta(id);
     toast(`Carpeta «${n || "Vídeo sin nombre"}» creada con ${rels.length} clip(s)`);
   };
+  // (18-12, MDM Studio 0.14, él: «quitar, añadir y mover clips entre carpetas») si los elegidos ya están en otra carpeta que
+  // aún no se mandó a montar, se MUEVEN (salen de ella); de una montada no salen: están en su vídeo
+  const editable = (x) => (!x.estado || x.estado === "nuevo" || x.estado === "error") && !(x.cola && x.estado === "en cola");
   const anadirA = async (c) => {
     const rels = [...sel].filter(r => !c.clips.includes(r));
     await cambiar({ tipo: "carpeta", carpeta: { id: c.id, clips: [...c.clips, ...rels] } });
+    let movidos = 0;
+    for (const o of estRef.current.carpetas.filter(x => x.id !== c.id && editable(x) && x.clips.some(r => rels.includes(r)))) {
+      movidos += o.clips.filter(r => rels.includes(r)).length;
+      await cambiar({ tipo: "carpeta", carpeta: { id: o.id, clips: o.clips.filter(r => !rels.includes(r)) } });
+    }
     setSel(new Set()); setAbierta(c.id);
-    toast(`${rels.length} clip(s) añadidos a «${c.nombre}»`);
+    toast(movidos ? `${movidos} clip(s) movidos y ${rels.length - movidos} añadidos a «${c.nombre}»` : `${rels.length} clip(s) añadidos a «${c.nombre}»`);
+  };
+  // (18-12) clasificar solos los clips nuevos (lo hace el equipo que monta: ver cola_reachit.js clasificarNuevos)
+  const cf = est.clasificar || {};
+  const encenderClasificar = async (on) => {
+    await cambiar({ tipo: "clasificar", clasificar: on ? { on: true, desde: new Date().toISOString(), error: null } : { on: false } });
+    toast(on ? "Encendido: los clips que subas desde ahora se juntan solos en carpetas" : "Apagado: los clips nuevos ya no se clasifican solos");
+    if (on) mirarColaYa();
+  };
+  const clasificarDia = async (d) => {
+    await cambiar({ tipo: "clasificar", clasificar: { pedir: { ...(cf.pedir || {}), [d.rel || ""]: new Date().toISOString() } } });
+    toast("«" + d.nombre + "»: el equipo que monta junta sus clips sin carpeta en un par de minutos");
+    mirarColaYa();
   };
   const ponerCar = (patch) => car && cambiar({ tipo: "carpeta", carpeta: { id: car.id, ...patch } });
   // 29-11 (Fase 3): a la cola de la nube; la monta el PC montador aunque esté en otro perfil (y avisa al acabar)
@@ -573,6 +593,17 @@ export function BrutosView({ toast }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {avisoCola}
+      {/* (18-12, MDM Studio 0.14) clasificar solos los clips nuevos de Drive en carpetas (él revisa; no se mandan a montar solos) */}
+      {negocio && est.drive && est.drive.id && <div style={{ border: "1px solid " + (cf.on ? "rgba(96,165,250,0.45)" : "var(--border)"), borderRadius: 12, background: "var(--card-2)", padding: "10px 14px", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 260px", minWidth: 0, fontSize: 12.5, color: "var(--text-2)", lineHeight: 1.5 }}>
+          <b style={{ color: "var(--text)" }}>Clasificar los clips solos: {cf.on ? "encendido" : "apagado"}</b><br />
+          {cf.on ? "Los clips que subas a Drive se juntan solos en carpetas, una por vídeo, 20 min después de la última subida. Lo hace el equipo que monta (con todo apagado, espera). No se mandan a montar: las revisas tú y mueves lo que haga falta."
+            : "Escucha y mira los clips nuevos y los junta por vídeo como lo haces tú (prueba con Carental: 94-100 % bien colocados). No se mandan a montar solos."}
+          {cf.ultimo && <div style={{ color: "var(--text-3)" }}>Última vez: {new Date(cf.ultimo.fecha).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {cf.ultimo.dia || "sueltos"} · {cf.ultimo.nada ? "nada nuevo" : `${cf.ultimo.creadas} carpeta(s) nuevas${cf.ultimo.anadidos ? ", " + cf.ultimo.anadidos + " clip(s) añadidos" : ""}${cf.ultimo.sin ? ", " + cf.ultimo.sin + " sin carpeta" : ""}`}</div>}
+          {cf.error && <div style={{ color: "var(--red)" }}>Falló ({cf.error.dia || "sueltos"}): {cf.error.error}. Se reintenta en 30 min.</div>}
+        </div>
+        <button onClick={() => encenderClasificar(!cf.on)} style={boton(!cf.on)}>{cf.on ? "Apagar" : "Encender"}</button>
+      </div>}
       {/* (29-11, Fase 4) sin título repetido: el título está en la cabecera; aquí sus acciones (portal) y una barra de filtros */}
       <AccionesDeVista>
         {negocio && <button onClick={() => abrirCarpetaDrive([])} title="La carpeta de Drive donde subes los brutos de este negocio (cada subcarpeta = una grabación)"
@@ -701,7 +732,8 @@ export function BrutosView({ toast }) {
                   </span>
                 : <button onClick={() => { const r = [...sel][0]; setRenombrando({ rel: r, nombre: (est.nombres || {})[r] || "" }); }} style={boton(false)}
                     title="Un nombre tuyo para este clip (el archivo no cambia: CapCut y los montajes siguen funcionando)">Renombrar</button>)}
-              {est.carpetas.filter(c => c.estado !== "montando").slice(0, 6).map(c => <button key={c.id} onClick={() => anadirA(c)} style={boton(false)} title="Añadir a esta carpeta">+ {c.nombre}</button>)}
+              {est.carpetas.filter(c => c.estado !== "montando").sort((a, b) => editable(b) - editable(a)).slice(0, 14).map(c => { const mover = [...sel].some(r => (enCarpeta[r] || []).length);
+                return <button key={c.id} onClick={() => anadirA(c)} style={boton(false)} title={mover ? "Pasarlos a esta carpeta (salen de la otra si aún no se mandó a montar)" : "Añadir a esta carpeta"}>{mover && editable(c) ? "→ " : "+ "}{c.nombre}</button>; })}
               {!window.studioFS && enDrive && (paraMovil == null
                 ? <button onClick={() => setParaMovil("")} style={boton(false)} title="El PC hace un proyecto con estos clips seguidos y lo abres en el RandomEditor del móvil">Editar en el móvil</button>
                 : <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", maxWidth: "100%" }}>
@@ -731,6 +763,10 @@ export function BrutosView({ toast }) {
                   <b style={{ fontSize: 14.5 }}>{d.nombre}</b>
                   <span style={{ fontSize: 12, color: "var(--text-3)" }}>{d.brutos.length} brutos · {mmss(d.brutos.reduce((a, b) => a + (b.dur || 0), 0))}</span>
                   <span style={{ flex: 1 }} />
+                  {negocio && enDrive && est.drive && est.drive.id && d.brutos.some(b => !enCarpeta[b.rel] && !desc.has(b.rel)) && ((cf.pedir || {})[d.rel || ""]
+                    ? <span style={{ fontSize: 11.5, color: "var(--gold)" }}>Clasificando…</span>
+                    : <button onClick={(e) => { e.stopPropagation(); clasificarDia(d); }} title="Que el equipo que monta escuche y mire sus clips sin carpeta y los junte por vídeo (luego los revisas tú)"
+                        style={{ ...boton(false), padding: "4px 10px", fontSize: 12 }}>Clasificar ahora</button>)}
                   {enDrive && d.driveId && <button onClick={(e) => { e.stopPropagation(); borrarGrabacion(d); }} title="Mandar esta carpeta a la papelera de Drive"
                     style={{ fontSize: 12, fontWeight: 600, color: "var(--text-3)" }}>🗑</button>}
                   {enLocal && d.rel && <button onClick={(e) => { e.stopPropagation(); papeleraLocal([d.rel], "la carpeta «" + d.nombre + "» con sus " + d.brutos.length + " brutos"); }} title="Mandar esta carpeta a la Papelera de Windows"
@@ -753,6 +789,7 @@ export function BrutosView({ toast }) {
                           <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "18px 6px 5px", background: "linear-gradient(transparent, rgba(0,0,0,0.85))", fontSize: 11 }}>
                             <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700 }}><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{nom(b)}</span><span>{mmss(b.dur)}</span></div>
                             {cs && <div style={{ color: "var(--gold)", fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>▸ {cs.join(", ")}</div>}
+                            {!cs && !fuera && ((est.clasificados || {})[b.rel] || {}).sin && <div title={"Clasificado sin carpeta: " + est.clasificados[b.rel].sin} style={{ color: "var(--text-3)", fontWeight: 700 }}>sin carpeta</div>}
                           </div>
                           <button onClick={(e) => { e.stopPropagation(); setViendo(b); }} title="Verlo"
                             style={{ position: "absolute", top: 6, right: 6, width: 26, height: 26, borderRadius: 99, background: "rgba(0,0,0,0.6)", color: "#fff", fontSize: 11 }}>▶</button>
@@ -807,6 +844,7 @@ export function BrutosView({ toast }) {
                       return <div style={{ fontSize: 11.5, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                         <span style={{ color: P.c, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 7, height: 7, borderRadius: 99, background: P.c }} />{p === "cola" ? txt : P.n}</span>
                         <span>· {c.clips.length} clip{c.clips.length === 1 ? "" : "s"}</span>
+                        {c.auto && <span title={"La hizo el clasificador" + (c.auto.por_que ? ": " + c.auto.por_que : "") + ((c.auto.anadidos || []).length ? "\nAñadidos solos: " + c.auto.anadidos.map(x => x.split("/").pop()).join(", ") : "")} style={{ color: "#60a5fa", fontWeight: 800 }}>· hecha sola</span>}
                         {(p === "subido" || p === "publicado") && c.subido && <span>· {new Date(c.subido).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</span>}
                         {p === "subiendo" && <span>· {!(salida && salida.id) ? "falta elegir la carpeta de Drive de los terminados"
                           : c.video && c.video.id ? "pasa a Drive en un minuto"

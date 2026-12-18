@@ -304,3 +304,37 @@ ser en un local». Solo en el PC (`soloPC`): Producción › Brutos aparece en R
   más o devolvió, en segundos del bruto), aspecto de la Cámara y la Principal (escala, máscara…), subtítulos cambiados,
   música y pistas nuevas (textos, SFX…). Lo deja también en `comparacion.md` de esa carpeta. Lo aprendido se pasa a
   reglas del montaje.
+
+## Clasificar solos los clips nuevos (18-12, 4.155.0, MDM Studio 0.14.0)
+Él: «hoy miro los clips que suben, los agrupo por vídeo y los meto en las carpetas de montar… quiero que lo haga el sistema
+y yo solo revise… mi sentido común para ti son matemáticas y reglas: la hora de grabación, los planos, y ver y leer los
+vídeos». Y: «no, reviso yo antes» → las carpetas que hace NO se mandan a montar solas.
+
+- **Encender**: tarjeta «Clasificar los clips solos» en Brutos del negocio (`est.clasificar = { on, desde }`). Solo
+  clasifica clips subidos DESPUÉS de encenderlo (`desde`), para no rehacer los días viejos. Para un día concreto,
+  «Clasificar ahora» en la cabecera de la grabación (`est.clasificar.pedir[día]`, el día viejo incluido).
+- **Quién**: el equipo que monta el negocio (`est.montan`), en su vuelta de la cola (`cola_reachit.js` `clasificarNuevos`,
+  mira Drive cada 3 min), antes de montar y nunca a la vez que un montaje (`cola.cjs` `clasificando`). Con todo apagado, espera.
+- **Cuándo**: un día se clasifica cuando lleva 20 min sin clips nuevos (`ESPERA_SUBIDA`); se suben de golpe.
+- **Nuevos** = ni en una carpeta, ni descartados, ni ya clasificados (`est.clasificados` rel → `{carpeta}` o `{sin}`): un clip
+  que él saca de una carpeta no vuelve a entrar solo.
+- **Cómo** (`RandomClon/clon/clasificar.py`, `clon.py clasificar ENTRADA SALIDA`; viaja en el paquete «clon»):
+  1. IPC `cola-clasificar` baja de Drive los nuevos y los de las carpetas de ese día aún sin mandar a montar (apuntados en
+     `bajados_cola.json`; los que quedan sin carpeta se borran del PC al acabar).
+  2. Por clip (caché en `<trabajo>/brutos/clasificar`, por nombre+tamaño): hora de grabación
+     (`com.apple.quicktime.creationdate`), duración, cámara (giro +90 delantera / -90 trasera), lo que dice (Whisper
+     large-v3) y 3 fotogramas. El GPS no sirve: todo se graba en el concesionario.
+  3. Matemáticas: huecos entre tomas y parecido de planos (histograma HSV + miniatura en grises); una hoja con los
+     fotogramas de todos los clips.
+  4. Claude (el modelo de los brutos, Opus) lee la tabla, las transcripciones y la hoja, con sus carpetas de otros días de
+     ejemplo, y devuelve carpetas (nombre como los suyos, clips en orden, por qué). Puede añadir clips nuevos a una carpeta
+     de ese día que aún no se mandó a montar (`id_existente`). Lo que no encaja, «sin carpeta» (no se descarta nada).
+  5. La ventana lo apunta en la nube en UNA escritura (`auto: { fecha, por_que, equipo, anadidos }` en cada carpeta) y avisa
+     al móvil. Si falla, `est.clasificar.error` y se reintenta ese día a los 30 min.
+- **Revisar**: la carpeta sale con «· hecha sola» (el porqué al pasar el ratón); los clips sin carpeta, «sin carpeta».
+  Elegir clips y pulsar una carpeta los MUEVE si estaban en otra aún sin mandar a montar («→ nombre»); salen hasta 14
+  carpetas (antes 6, y solo añadía).
+- **Prueba a ciegas (18-12)** con los 29 clips de Carental que había en el portátil (5-12 y 14-12); de ejemplo, solo las
+  carpetas de los OTROS días: 94 % y 100 % de clips bien colocados (1 a mover: IMG_1377, juntado con el otro BMW 418d),
+  igual en dos pasadas; por la hora sola, 76 % y 67 %. 0,2-0,4 $ por día. Sin probar: los clips que él descartó o no usó
+  (no estaban en el PC) y una vuelta real del montador.
