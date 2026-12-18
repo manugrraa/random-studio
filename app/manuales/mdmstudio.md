@@ -318,6 +318,7 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
   recomienda una más larga.
 
 ## Historial
+- 18-12-2026: 0.15.1 (Studio 4.157.0). Con la 4.156 un equipo sin actualizar subió «Range Rover» a los 25 s de marcarlo. Ahora «Revisado» guarda `aprobado` y `revisado` solo se pone al subir; los sueltos se programan. Ver `brutos-negocios.md` › «Programador de subidas».
 - 18-12-2026: 0.15.0 (Studio 4.156.0), él: «que no se suban automáticamente cuando lo haya revisado y que yo indique el día y la hora… para que no se piense que cobramos por hora». Programador de subidas en Brutos: ver `manuales/brutos-negocios.md` › «Programador de subidas».
 - 18-12-2026: 0.14.0 (Studio 4.155.0), él: «que los clips que se suban al Drive se clasifiquen solos en carpetas para montar… yo solo reviso». Todo en `manuales/brutos-negocios.md` › «Clasificar solos los clips nuevos». Prueba a ciegas con Carental: 94 % (5-12) y 100 % (14-12); por la hora sola, 76 % y 67 %. Él: las carpetas NO se mandan a montar solas («reviso yo antes»).
 - 18-12-2026: 0.13.2 (Studio 4.153.4), él: «predeterminadamente todos los negocios los llevamos los dos». Al añadir (mapa de OSM, mapa de Google, «A mano») `lleva` va vacío (= «Los dos», null en `mdm_prospectos`); antes iba el de quien lo añadía. En Supabase, los 40 con `lleva = 'dueno'` pasaron a null.

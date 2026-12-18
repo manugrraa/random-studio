@@ -28,8 +28,8 @@ const est = {
     mon("a4", "Coches a la carta BMW GT", 6, { revisado: h(20), subido: h(20), video: { id: "v4xxxxxxxxxx", carpeta: "c4xxxxxxxxxx", en: "terminados" } }),
     mon("a5", "300€ al mes", 1, { revisado: h(200), subido: h(200), mdm_fase: "publicado", video: { id: "v5xxxxxxxxxx", carpeta: "c5xxxxxxxxxx", en: "terminados" } }),
     { id: "a6", nombre: "Audi A4 entregado", clips: ["Grabación 12-12/IMG_a60.MOV", "Grabación 12-12/IMG_a61.MOV"], estado: "en cola", cola: { pedido: h(0.2) } },
-    { id: "a8", nombre: "Mercedes G revisado", clips: ["Grabación 12-12/IMG_a80.MOV"], estado: "montado", cola: { montador: "pc1", terminado: h(5) }, resultado: { titulo: "G", dur: 30, mp4: "C:\\x\\G.mp4" }, revisado: h(-1), video: { id: "v8xxxxxxxxxx", carpeta: "c8xxxxxxxxxx", en: "revisar" } },
-    { id: "a9", nombre: "Porsche revisado", clips: ["Grabación 12-12/IMG_a90.MOV"], estado: "montado", cola: { montador: "pc1", terminado: h(5) }, resultado: { titulo: "P", dur: 30, mp4: "C:\\x\\P.mp4" }, revisado: h(-1), video: { id: "v9xxxxxxxxxx", carpeta: "c9xxxxxxxxxx", en: "revisar" } },
+    { id: "a8", nombre: "Mercedes G revisado", clips: ["Grabación 12-12/IMG_a80.MOV"], estado: "montado", cola: { montador: "pc1", terminado: h(5) }, resultado: { titulo: "G", dur: 30, mp4: "C:\\x\\G.mp4" }, aprobado: h(-1), video: { id: "v8xxxxxxxxxx", carpeta: "c8xxxxxxxxxx", en: "revisar" } },
+    { id: "a9", nombre: "Porsche revisado", clips: ["Grabación 12-12/IMG_a90.MOV"], estado: "montado", cola: { montador: "pc1", terminado: h(5) }, resultado: { titulo: "P", dur: 30, mp4: "C:\\x\\P.mp4" }, aprobado: h(-1), video: { id: "v9xxxxxxxxxx", carpeta: "c9xxxxxxxxxx", en: "revisar" } },
     { id: "a7", nombre: "Golf GTI llegada", clips: ["Grabación 12-12/IMG_a70.MOV"], estado: "nuevo", auto: { fecha: h(1), por_que: "Toma suelta de la llegada del Golf GTI, otro tema que el resto." } },
   ],
 };

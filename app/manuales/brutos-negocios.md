@@ -356,3 +356,16 @@ la hora… así le digo "ya está subido", como si lo acabase de editar ese día
   montar para verlo desde el móvil.
 - Si el revisado llega desde MDM Studio, también espera su hora (sale «Sin programar» en Brutos).
 - Filtro «Por subir» = programados + subiendo.
+
+### 4.157.0 (MDM Studio 0.15.1): blindado contra equipos sin actualizar, y los sueltos también
+- Lo que pasó: a las 16:31 del 18-12 él marcó «Range Rover» y el Portátil, con un Studio sin el programador, lo subió a
+  los 25 s. Las versiones viejas suben todo lo que tenga `revisado`.
+- Ahora, en un negocio, «Revisado» guarda **`aprobado`** (no `revisado`). `revisado` lo pone la propia subida cuando llega
+  su hora. Ningún equipo viejo ve nada que subir. `revisadoYa(c)` = `revisado || aprobado`.
+- Revisado desde MDM Studio (fase «revisado») → `aprobado` (se programa en Brutos). Ya no se manda «revisado» a MDM al
+  pulsar el botón: MDM pasa a «subido» cuando se sube.
+- **Otros vídeos exportados** (sueltos, los que no son de una carpeta de montaje): ya NO se suben solos al exportarlos.
+  Cada uno: «Programar» (día y hora), «Cambiar» y «Subir ya». La hora vive en el almacén del perfil del equipo que lo
+  exportó (`rds_salida_prog`, `salida_drive.js` `progLeer/progPoner`), porque el vídeo solo está en ese disco; la
+  subida de fondo (`subirNegocio`, cada minuto) sube solo lo que ya tiene su hora cumplida. «Subir los N nuevos» sigue
+  siendo a mano.
