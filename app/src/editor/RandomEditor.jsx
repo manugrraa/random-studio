@@ -14,6 +14,7 @@ import { PanelTransformar, PanelVelocidad } from "./Transformar";
 import { PanelColor } from "./PanelColor";
 import { PanelFx } from "./Fx";
 import { PanelAnim } from "./Animacion";
+import { PestanaRedes } from "./VistaRedes";
 import { IgualarVolumen } from "./Volumen";
 import { Num } from "./Mascara";
 import { PanelMascara, ChipsMascaras } from "./Mascara";
@@ -965,7 +966,14 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
   const elegidos = todos.filter(c=>sel.has(c.id));
   const uno = elegidos.length === 1 ? elegidos[0] : null;
   const esVideo = !!(uno && (p.pistas.find(x=>x.id===uno.pista) || {}).tipo === "video");
-  const vistaEl = <Vista ref={vista} sinAudio={motor.current.disponible} proyecto={p} guias={guias} proxies={proxiesVista} reloj={reloj} sel={sel}
+  // (18-12) vista previa de redes: el nombre de la cuenta (de serie, el del perfil: «RDeRandom - …») y la descripción
+  const [vRedes, setVRedes] = useAjuste("red_vista_redes", { abierta:false, red:null, op:0.55 });
+  const nomProy = String(p.nombre || ""), iGuion = nomProy.indexOf(" - ");
+  const nombreRed = iGuion > 0 ? nomProy.slice(0, iGuion).replace(/\s+/g, "").toLowerCase() : "tucanal";
+  const descRed = iGuion > 0 ? nomProy.slice(iGuion + 3) : nomProy;
+  const redesVista = useMemo(()=>vRedes.red ? { red: vRedes.red, op: vRedes.op, nombre: vRedes.nombre || nombreRed, desc: vRedes.desc || descRed } : null,
+    [vRedes.red, vRedes.op, vRedes.nombre, vRedes.desc, nombreRed, descRed]);
+  const vistaEl = <Vista redes={redesVista} ref={vista} sinAudio={motor.current.disponible} proyecto={p} guias={guias} proxies={proxiesVista} reloj={reloj} sel={sel}
     onElegirTexto={estable("eleg", id=>setSel(new Set([id])))} onGesto={estable("gesto", alGesto)} subs={subsInfo} cambiarClip={estable("cc", cambiarClip)} editarMascara={pestInsp==="mascara"} ondas={ondas}/>;
   const menuEl = menu && createPortal(
     <div onMouseDown={()=>setMenu(null)} style={{position:"fixed",inset:0,zIndex:2000}}>
@@ -1089,6 +1097,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
               </div>, document.body) : vistaEl}
             </div>
             {verMedidor && <Medidor reloj={reloj} proyecto={p} ondas={ondas}/>}
+            <PestanaRedes ajuste={vRedes} setAjuste={setVRedes} nombreDe={"@" + nombreRed} descDe={descRed} vertical={(p.alto || 1920) > (p.ancho || 1080)} derecha={verMedidor ? 36 : 4}/>
           </div>
           <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:"6px 10px",borderTop:"1px solid #222"}}>
             <button onClick={()=>ir(0)} className="rd-ico" title="Al principio (Inicio)">{I.inicio}</button>
