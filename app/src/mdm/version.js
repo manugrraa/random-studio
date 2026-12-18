@@ -4,6 +4,7 @@
  * MDM Studio se suma aquí (la más nueva arriba). `studio` = la versión del Studio con la que salió.
  * Plan y fases: manuales/mdmstudio.md. */
 export const HISTORIAL = [
+  { v: "0.16.0", studio: "4.162.0", fecha: "18-12", que: "Ideas por nicho: en Carrete, Por revisar y Archivo eliges «Todos» o un nicho (RIVALS, Compraventa de coches, Restauración…), cada uno con cuántas ideas tiene. En «Todos» salen separadas, una sección por nicho." },
   { v: "0.15.1", studio: "4.157.0", fecha: "18-12", que: "Programador blindado: «Revisado» ya no deja que un equipo sin actualizar suba el vídeo antes de su hora; y los «Otros vídeos exportados» tampoco se suben solos: cada uno se programa o se sube a mano." },
   { v: "0.15.0", studio: "4.156.0", fecha: "18-12", que: "Programador de subidas: un vídeo revisado ya no pasa solo al Drive del cliente; se elige el día y la hora (o «Subir ya»), y «Repartir las subidas» programa varios de golpe, uno cada tantas horas." },
   { v: "0.14.0", studio: "4.155.0", fecha: "18-12", que: "Brutos de cada negocio: los clips que se suben a Drive se juntan solos en carpetas, una por vídeo (hora de grabación, lo que se dice y los planos). Se enciende por negocio; las carpetas no se mandan a montar solas: se revisan, y los clips se pueden mover de una carpeta a otra." },
