@@ -25,7 +25,7 @@ export function crearMotorAudio(op = {}) {
   const fs = typeof window !== "undefined" && window.studioFS;
   const propio = typeof op.trozo === "function";
   const disponible = !!((propio || (fs && fs.redAudioTrozo)) && typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext));
-  let ac = null, salida = null;
+  let ac = null, salida = null, mezcla = null, med = null;
   const trozos = new Map();          // clave → { estado: "cargando"|"listo"|"sin"|"error", buf, prom }
   let sesion = null;                 // la reproducción en marcha: { t0, vel, inicio, fuentes:[], id }
   let nSesion = 0;
@@ -36,6 +36,20 @@ export function crearMotorAudio(op = {}) {
       // (4.49.1) en el móvil, la frecuencia del propio aparato: forzar 48 kHz en un iPhone a 44,1 da cortes o silencio
       ac = new (window.AudioContext || window.webkitAudioContext)(propio ? { latencyHint: "interactive" } : { latencyHint: "interactive", sampleRate: 48000 });
       salida = ac.createGain(); salida.gain.value = volGeneral; salida.connect(ac.destination);
+      /* (18-12, él: «la barra de sonido, más realista, para saber de verdad si el sonido está bien; me suena bajito, pero a
+         lo mejor está perfecto») todo suena por `mezcla` (antes del volumen de escucha) y de ahí sale lo que se MIDE: los
+         picos de cada canal y la sonoridad con el filtro K de la norma EBU R128 (la de los LUFS de YouTube y TikTok) */
+      mezcla = ac.createGain(); mezcla.channelCount = 2; mezcla.channelCountMode = "explicit"; mezcla.channelInterpretation = "speakers";
+      mezcla.connect(salida);
+      try {
+        const an = () => { const a = ac.createAnalyser(); a.fftSize = 2048; a.smoothingTimeConstant = 0; return a; };
+        const sp = ac.createChannelSplitter(2), aL = an(), aR = an(); mezcla.connect(sp); sp.connect(aL, 0); sp.connect(aR, 1);
+        const hs = ac.createBiquadFilter(); hs.type = "highshelf"; hs.frequency.value = 1681; hs.gain.value = 4;
+        const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 38; hp.Q.value = 0.5;
+        const spK = ac.createChannelSplitter(2), kL = an(), kR = an();
+        mezcla.connect(hs); hs.connect(hp); hp.connect(spK); spK.connect(kL, 0); spK.connect(kR, 1);
+        med = { aL, aR, kL, kR, buf: new Float32Array(2048) };
+      } catch(e){ med = null; }
       if(propio && typeof document !== "undefined"){
         // iOS suspende (o «interrumpe») el sonido al bloquear, al llamar o al cambiar de app: se reanuda al volver
         const reanudar = () => { if(ac && ac.state !== "running" && document.visibilityState === "visible") ac.resume().catch(()=>{}); };
@@ -121,7 +135,7 @@ export function crearMotorAudio(op = {}) {
     if(tFin - tIni < 1e-3) return;
     const ac_ = ctx();
     // el volumen de este clip en el tiempo (fundidos, puntos clave y «bajar al hablar"), muestreado cada 20 ms
-    const g = ac_.createGain(); g.connect(salida);
+    const g = ac_.createGain(); g.connect(mezcla || salida);
     const cuando = t => ses.inicio + (t - ses.t0) / velR;
     const paso = 0.02, n = Math.max(2, Math.ceil((tFin - tIni) / paso) + 1);
     const curva = new Float32Array(n);
@@ -237,6 +251,14 @@ export function crearMotorAudio(op = {}) {
   return {
     disponible, precargar, reproducir, parar, tiempo, reprogramar, desbloquear,
     sonando: () => !!sesion,
+    // (18-12) lo que suena AHORA (los últimos ~43 ms): pico y media cuadrática de cada canal, y la media cuadrática con
+    // el filtro K (para los LUFS). null si no hay sonido programado.
+    medidas() {
+      if(!med || !sesion) return null;
+      const b = med.buf, uno = a => { a.getFloatTimeDomainData(b); let p = 0, s = 0; for(let i = 0; i < b.length; i++){ const x = b[i], y = x < 0 ? -x : x; if(y > p) p = y; s += x * x; } return [p, s / b.length]; };
+      const [pL, mL] = uno(med.aL), [pR, mR] = uno(med.aR), [, kL] = uno(med.kL), [, kR] = uno(med.kR);
+      return { pL, pR, mL, mR, k: kL + kR };
+    },
     volumen(v) { volGeneral = v; if(salida) salida.gain.value = v; },
     estado: () => { let listos = 0, cargando = 0, errores = 0, error = null; trozos.forEach(t => { if(t.estado === "listo") listos++; else if(t.estado === "cargando") cargando++; else if(t.estado === "error"){ errores++; error = t.error; } }); return { listos, cargando, errores, error, contexto: ac ? ac.state : null }; },
     olvidar() { parar(); trozos.clear(); pararMudo(); },

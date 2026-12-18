@@ -231,6 +231,19 @@ charms, skins) que pueda buscar como los memes».
   claves para buscar junto o separado; categorías = las tres carpetas.
 - Prueba: exportación con los 5 estilos y los 3 modos (`cont.mp4`) y `prueba_cont.mjs` (scratchpad 18-12).
 
+## Medidor de sonido de verdad (Editor 1.17.0 / Studio 4.164.0, 18-12)
+Él: «la barra de sonido, más realista, para detectar si el sonido está bien; me suena bajito, pero a lo mejor está
+perfecto». Antes era una estimación con las ondas, lineal (no en dB): parecía bajo siempre.
+- `motorAudio.js`: todo suena por `mezcla` (antes del volumen de escucha, que va en `salida`); de ahí, dos analizadores por
+  canal: la señal tal cual (picos y media cuadrática) y con el filtro K de EBU R128 (shelf +4 dB a 1681 Hz y paso alto a
+  38 Hz). `medidas()` → {pL, pR, mL, mR, k} de los últimos ~43 ms (null si no suena nada).
+- `Rendimiento.jsx` › `Medidor` (prop `motor`): cada fotograma, picos en dBFS (escala −60…0 con marcas, retención 1,5 s,
+  piloto rojo de saturación si toca −0,1 dBFS durante 3 s), LUFS del momento (400 ms) en grande y en color (verde −16…−12),
+  barra de 3 s con la franja buena y la línea dorada en −14 en la misma escala, e «Int» = integrada con las puertas de la
+  norma (−70 y −10 LU) desde que empieza a sonar. Clic = medir de nuevo. Sin motor de audio, la estimación de antes.
+- Comprobado: mismo trozo de su «Cumpleaños», editor −15,3 / −15,2 LUFS frente a ffmpeg ebur128 −15,1 / −15,2
+  (`prueba_medidor.mjs`, scratchpad 18-12).
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,

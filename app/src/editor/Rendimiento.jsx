@@ -48,36 +48,101 @@ export function Fps({ vista, jugando }) {
 
 // el medidor de volumen (como el de CapCut, a la derecha del reproductor): sale de las ondas ya
 // calculadas, así que no cuesta nada (no hay que analizar el audio en vivo)
-export function Medidor({ reloj, proyecto, ondas }) {
-  const barra = useRef(null), pico = useRef(null);
+/* 18-12 (él: «la barra de sonido, más realista, para detectar si el sonido está bien; me suena bajito, pero a lo mejor
+   está perfecto»): mide lo que SUENA de verdad (el motor de audio, antes del volumen de escucha), como los medidores de
+   los editores: dos barras de pico en dBFS (izquierda y derecha) con escala, retención del pico y aviso de saturación, y
+   la SONORIDAD en LUFS (EBU R128, la que usan YouTube y TikTok): la del momento (400 ms) en grande, la barra de 3 s con la
+   franja buena (−16 a −12, objetivo −14) y la integrada de lo que llevas escuchado. Clic: empezar a medir de nuevo.
+   Sin motor de audio (raro), la estimación de antes con las ondas. */
+const DB_MIN = -60;
+const posDb = db => Math.max(0, Math.min(1, (db - DB_MIN) / -DB_MIN));
+const aDb = v => v > 1e-9 ? 20 * Math.log10(v) : -120;
+const colorLufs = l => l == null || l < -40 ? "#777" : l >= -16 && l <= -12 ? "#22c55e" : l > -12 && l <= -9 ? "#eab308" : l > -9 ? "#ef4444" : l >= -20 ? "#eab308" : "#60a5fa";
+export function Medidor({ reloj, proyecto, ondas, motor }) {
+  const r = useRef({}), est = useRef({ hist: [], bloques: [], ultBloque: 0, pico: [-120, -120], picoT: [0, 0], sat: 0, sonaba: false });
   const pRef = useRef(proyecto); pRef.current = proyecto;
   const oRef = useRef(ondas); oRef.current = ondas;
+  const reiniciar = () => { const e = est.current; e.hist = []; e.bloques = []; e.pico = [-120, -120]; e.sat = 0; pintarNums(null, null, null); };
+  const pintarNums = (mom, corto, integ) => {
+    const x = r.current;
+    if(x.mom){ x.mom.textContent = mom == null || mom < -60 ? "—" : mom.toFixed(1); x.mom.style.color = colorLufs(mom); }
+    if(x.int) x.int.textContent = integ == null ? "—" : integ.toFixed(1);
+    if(x.lu){ const h = corto == null ? 0 : posDb(corto);    /* (en la misma escala que los números de la izquierda) */ x.lu.style.transform = `scaleY(${h})`; x.lu.style.background = colorLufs(corto); }
+  };
   useEffect(()=>{
-    let max = 0, maxT = 0;
-    return reloj.oir(t=>{
-      let s = 0;
-      pRef.current.pistas.forEach(pi=>{
-        if(pi.muda) return;
-        const c = pi.clips.find(x=>t >= x.en && t < fin(x)); if(!c || c.silencio) return;
-        // (8/11, fallo: el medidor no se movía desde que las ondas llevan su paso) {p, dt, inicio} o la lista vieja
-        const o = oRef.current[c.ruta], od = o && (Array.isArray(o) ? o : o.p); if(!od || !od.length) return;
-        const dt = (!Array.isArray(o) && o.dt) || (c.dur_src || 1) / od.length, ini = (!Array.isArray(o) && o.inicio) || 0;
-        const i = Math.floor((c.desde + (t - c.en) * (c.velocidad || 1) - ini) / dt);
-        const v = (od[Math.max(0, Math.min(od.length - 1, i))] || 0) * (c.vol ?? 1);
-        s += v * v;
+    let raf;
+    const paso = () => {
+      raf = requestAnimationFrame(paso);
+      const e = est.current, x = r.current, ahora = performance.now();
+      const m = motor && motor.medidas ? motor.medidas() : null;
+      let picos = null;
+      if(m){
+        if(!e.sonaba){ e.hist = []; e.bloques = []; e.ultBloque = ahora; }     // (cada vez que empieza a sonar, se mide de nuevo)
+        e.sonaba = true;
+        picos = [aDb(m.pL), aDb(m.pR)];
+        e.hist.push([ahora, m.k]);
+        while(e.hist.length && ahora - e.hist[0][0] > 3000) e.hist.shift();
+        const media = ms => { const l = e.hist.filter(h=>ahora - h[0] <= ms); return l.length ? l.reduce((a, h)=>a + h[1], 0) / l.length : 0; };
+        const lufs = v => v > 1e-12 ? -0.691 + 10 * Math.log10(v) : -120;
+        const mom = lufs(media(400)), corto = lufs(media(3000));
+        if(ahora - e.ultBloque >= 100){ e.ultBloque = ahora; if(mom > -70) e.bloques.push(media(400)); }
+        let integ = null;
+        if(e.bloques.length){ const prom = e.bloques.reduce((a, b)=>a + b, 0) / e.bloques.length, rel = lufs(prom) - 10;
+          const ok = e.bloques.filter(b=>lufs(b) > rel); if(ok.length) integ = lufs(ok.reduce((a, b)=>a + b, 0) / ok.length); }
+        pintarNums(mom, corto, integ);
+      } else {
+        e.sonaba = false;
+        if(!motor || !motor.disponible){
+          // (sin motor de audio) la estimación de antes, con las ondas de cada clip
+          const t = reloj.t; let s2 = 0;
+          pRef.current.pistas.forEach(pi=>{ if(pi.muda) return; const c = pi.clips.find(y=>t >= y.en && t < fin(y)); if(!c || c.silencio) return;
+            const o = oRef.current[c.ruta], od = o && (Array.isArray(o) ? o : o.p); if(!od || !od.length) return;
+            const dt = (!Array.isArray(o) && o.dt) || (c.dur_src || 1) / od.length, ini = (!Array.isArray(o) && o.inicio) || 0;
+            const v = (od[Math.max(0, Math.min(od.length - 1, Math.floor((c.desde + (t - c.en) * (c.velocidad || 1) - ini) / dt)))] || 0) * (c.vol ?? 1); s2 += v * v; });
+          const d = aDb(Math.sqrt(s2)); picos = [d, d];
+        } else picos = [-120, -120];
+      }
+      [0, 1].forEach(k=>{
+        const d = picos[k];
+        if(d >= e.pico[k] || ahora - e.picoT[k] > 1500){ e.pico[k] = d; e.picoT[k] = ahora; }
+        if(d >= -0.1) e.sat = ahora;
+        const b = x["b" + k], ph = x["p" + k];
+        if(b) b.style.clipPath = `inset(${((1 - posDb(d)) * 100).toFixed(2)}% 0 0 0)`;
+        if(ph){ ph.style.bottom = (posDb(e.pico[k]) * 100).toFixed(2) + "%"; ph.style.opacity = e.pico[k] > DB_MIN ? 1 : 0; }
       });
-      const nivel = Math.min(1, Math.sqrt(s));
-      const ahora = performance.now();
-      if(nivel >= max || ahora - maxT > 1200){ max = nivel; maxT = ahora; }
-      if(barra.current) barra.current.style.transform = `scaleY(${nivel})`;
-      if(pico.current) pico.current.style.bottom = `${max * 100}%`;
-    });
-  },[reloj]);
+      if(x.sat) x.sat.style.background = ahora - e.sat < 3000 ? "#ef4444" : "#3a1a1a";
+    };
+    raf = requestAnimationFrame(paso);
+    return ()=>cancelAnimationFrame(raf);
+  },[reloj, motor]);
+  const grad = `linear-gradient(to top, #22c55e 0%, #22c55e ${posDb(-18) * 100}%, #eab308 ${posDb(-18) * 100}%, #eab308 ${posDb(-6) * 100}%, #ef4444 ${posDb(-6) * 100}%, #ef4444 100%)`;
+  const marcas = [0, -6, -12, -18, -24, -36, -48, -60];
+  const barra = k => <div style={{position:"relative",width:7,height:"100%",background:"#141414",borderRadius:2,overflow:"hidden"}}>
+    <div style={{position:"absolute",inset:0,background:grad,opacity:0.14}}/>
+    <div ref={el=>{ r.current["b" + k] = el; }} style={{position:"absolute",inset:0,background:grad,clipPath:"inset(100% 0 0 0)",willChange:"clip-path"}}/>
+    <div ref={el=>{ r.current["p" + k] = el; }} style={{position:"absolute",left:0,right:0,height:2,bottom:0,background:"#fff",opacity:0}}/>
+  </div>;
   return (
-    <div title="Volumen de la mezcla" style={{position:"relative",width:8,alignSelf:"stretch",margin:"14px 4px",borderRadius:3,background:"#1a1a1a",overflow:"hidden",flexShrink:0}}>
-      <div style={{position:"absolute",inset:0,background:"linear-gradient(to top,#22c55e 0%,#22c55e 62%,#eab308 82%,#ef4444 100%)",opacity:0.18}}/>
-      <div ref={barra} style={{position:"absolute",inset:0,transformOrigin:"bottom",transform:"scaleY(0)",background:"linear-gradient(to top,#22c55e 0%,#22c55e 62%,#eab308 82%,#ef4444 100%)",willChange:"transform"}}/>
-      <div ref={pico} style={{position:"absolute",left:0,right:0,height:2,bottom:0,background:"#fff",opacity:0.8}}/>
+    <div onClick={e=>{ e.stopPropagation(); reiniciar(); }} title={"Sonido de la mezcla (lo que se exporta, sin el volumen de escucha).\n"
+      + "Arriba: sonoridad del momento en LUFS. YouTube, TikTok e Instagram dejan todo a unos −14 LUFS: si el número está en verde (−16 a −12) mientras hablas, está bien aunque a ti te suene bajo.\n"
+      + "Barras: picos en dBFS (izquierda y derecha); nunca deben tocar 0 (el piloto rojo de arriba avisa de que satura).\n"
+      + "Barra «LU»: sonoridad de los últimos 3 s, con la franja buena. «Int»: la de todo lo que llevas escuchado.\nClic: medir de nuevo."}
+      style={{display:"flex",flexDirection:"column",alignItems:"center",gap:4,alignSelf:"stretch",margin:"10px 2px",width:62,flexShrink:0,cursor:"pointer",userSelect:"none"}}>
+      <div ref={el=>{ r.current.sat = el; }} style={{width:40,height:4,borderRadius:2,background:"#3a1a1a"}}/>
+      <div style={{textAlign:"center",lineHeight:1}}>
+        <div ref={el=>{ r.current.mom = el; }} style={{fontFamily:"ui-monospace, Consolas, monospace",fontSize:13,fontWeight:700,color:"#777"}}>—</div>
+        <div style={{fontSize:8.5,color:"#777",letterSpacing:0.4,marginTop:2}}>LUFS</div>
+      </div>
+      <div style={{position:"relative",flex:1,minHeight:60,display:"flex",gap:2,width:"100%",justifyContent:"center"}}>
+        <div style={{position:"relative",width:16}}>{marcas.map(m=><span key={m} style={{position:"absolute",right:1,bottom:`calc(${posDb(m) * 100}% - 5px)`,fontSize:8,color:"#6b6b6b",fontFamily:"ui-monospace, Consolas, monospace"}}>{m}</span>)}</div>
+        {barra(0)}{barra(1)}
+        <div style={{position:"relative",width:9,height:"100%",background:"#141414",borderRadius:2,overflow:"hidden",marginLeft:3}} title="LU">
+          <div style={{position:"absolute",left:0,right:0,bottom:`${posDb(-16) * 100}%`,height:`${(posDb(-12) - posDb(-16)) * 100}%`,background:"rgba(34,197,94,0.25)"}}/>
+          <div ref={el=>{ r.current.lu = el; }} style={{position:"absolute",inset:0,transformOrigin:"bottom",transform:"scaleY(0)",opacity:0.85,willChange:"transform"}}/>
+          <div style={{position:"absolute",left:0,right:0,bottom:`${posDb(-14) * 100}%`,height:1.5,background:"#d4af37"}}/>
+        </div>
+      </div>
+      <div style={{fontSize:8.5,color:"#777",textAlign:"center",lineHeight:1.2}}>Int<br/><span ref={el=>{ r.current.int = el; }} style={{fontFamily:"ui-monospace, Consolas, monospace",fontSize:10.5,color:"#bbb"}}>—</span></div>
     </div>);
 }
 

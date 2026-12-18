@@ -1105,8 +1105,8 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
                     background:"rgba(20,20,20,0.75)",color:"#fff",fontSize:22,lineHeight:"40px",cursor:"pointer",boxShadow:"0 4px 14px rgba(0,0,0,0.5)"}}>✕</button>
               </div>, document.body) : vistaEl}
             </div>
-            {verMedidor && <Medidor reloj={reloj} proyecto={p} ondas={ondas}/>}
-            <PestanaRedes ajuste={vRedes} setAjuste={setVRedes} nombreDe={"@" + nombreRed} descDe={descRed} vertical={(p.alto || 1920) > (p.ancho || 1080)} derecha={verMedidor ? 36 : 4}/>
+            {verMedidor && <Medidor reloj={reloj} proyecto={p} ondas={ondas} motor={motor.current}/>}
+            <PestanaRedes ajuste={vRedes} setAjuste={setVRedes} nombreDe={"@" + nombreRed} descDe={descRed} vertical={(p.alto || 1920) > (p.ancho || 1080)} derecha={verMedidor ? 78 : 4}/>
           </div>
           <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:"6px 10px",borderTop:"1px solid #222"}}>
             <button onClick={()=>ir(0)} className="rd-ico" title="Al principio (Inicio)">{I.inicio}</button>
