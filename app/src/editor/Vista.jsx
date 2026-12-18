@@ -4,6 +4,7 @@ import { Transformador, transformCss } from "./Transformar";
 import { svgFiltro, conColor, svgFx, conFxSvg, fxSvgAnimado, FX_ANIMABLES } from "./color";
 import { mascaraCss, EditorMascara, espejoMascara } from "./Mascara";
 import { CapaRedes } from "./VistaRedes";
+import { CapaContadores } from "./Contadores";
 import { animEnClip, animCss } from "./Animacion";
 import { IMAGEN } from "./modelo";
 import { CapaTextos } from "./Textos";
@@ -320,6 +321,7 @@ export const Vista = React.memo(forwardRef(function Vista({ redes, sinAudio, pro
       </div>
       {reloj && <CapaSubtitulos proyecto={proyecto} reloj={reloj} info={subs} sel={sel} onElegir={onElegirTexto} onGesto={onGesto}/>}
       {reloj && <CapaTextos proyecto={proyecto} reloj={reloj} sel={sel} onElegir={onElegirTexto} onGesto={onGesto}/>}
+      {reloj && <CapaContadores proyecto={proyecto} reloj={reloj} sel={sel} onElegir={onElegirTexto} onGesto={onGesto}/>}
       </div>
       {reloj && cambiarClip && (()=>{
         // el clip ELEGIDO de la principal que se ve ahora: su recuadro para moverlo/escalarlo/girarlo

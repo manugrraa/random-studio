@@ -212,6 +212,25 @@ descripción, sonido, barra de abajo y lo de arriba de cada red, con un degradad
 (no logotipos). Ajuste guardado en `red_vista_redes` ({abierta, red, op, nombre, desc}); nombre de serie = lo que va antes
 de « - » en el nombre del proyecto («@rderandom»), descripción = lo de después. Solo en el editor (no se exporta).
 
+## Contadores y Armas y Skins en Stickers (Editor 1.16.0 / Studio 4.163.0, 18-12)
+Él: «en Stickers, contadores: temporizadores, cronómetros, reloj, con estilos (uno dorado como mi canal); elegir horas,
+minutos, segundos y décimas/centésimas/milésimas; y la duración desde el timeline» y «Armas y Skins: tres carpetas (armas,
+charms, skins) que pueda buscar como los memes».
+- **Contadores** (`src/editor/Contadores.jsx`): clip `tipo:"contador"` en una pista de texto, `contador = {estilo, modo
+  (sube/baja/hora), inicio, h, m, s, dec (0-3), tam, x, y}`. `valorCont` (tiempo del clip + lo que llevaba si se partió),
+  `textoCont` (la unidad más grande lleva el resto; la cuenta atrás redondea hacia arriba; el reloj da la vuelta a las 24 h).
+  Estilos (`ESTILOS_CONT`): dorado (Segoe UI Black, degradado dorado, caja negra con borde dorado), digital (Consolas rojo
+  con brillo), limpio (blanco con contorno), neón (Bahnschrift cian con halo) y cuenta atrás (Impact en caja roja). Visor:
+  `CapaContadores` (el texto cambia en cada fotograma sin React; se arrastra). Propiedades: `InspectorContador` (modo,
+  Duración → `cambiarTiempos`, «Empieza en» h:m:s, «Que llegue a 0 justo al acabar», unidades, decimales, estilo, tamaño,
+  X/Y). Se mete desde Stickers › Contadores (clic o arrastrar: `meterContador`). `normalizar` y `CapaTextos` lo respetan.
+  Exportar: `clon/cronos.py` lo dibuja con Pillow fotograma a fotograma (caja del ancho del texto más ancho, no baila) en un
+  .mov png con transparencia en caché (`_trabajo/random_editor/contadores`); `comando_exportar` lo pone en su (x, y).
+- **Armas y Skins** (Stickers): `clon.py redstickers` devuelve también `rivals` de `Biblioteca/Imágenes/RIVALS Wiki/PNG/Armas
+  y Skins` (Armas 659, Charms 448, Skins 968), con nombre sacado del archivo («AdvancedSatchel_Icon» → «Advanced Satchel») y
+  claves para buscar junto o separado; categorías = las tres carpetas.
+- Prueba: exportación con los 5 estilos y los 3 modos (`cont.mp4`) y `prueba_cont.mjs` (scratchpad 18-12).
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,

@@ -1,6 +1,7 @@
 import React from "react";
 import { I } from "./iconos";
 import { fileUrl } from "./Vista";
+import { PanelContadores } from "./Contadores";
 const { useState, useMemo } = React;
 
 /* RandomEditor · STICKERS (17-12, él: «habilita los stickers: la biblioteca de memes del VFX del RandomClon… y el paquete
@@ -28,12 +29,14 @@ function Celda({ m, onMeter, fav, onFav, grande }) {
     </div>);
 }
 
-export function Stickers({ stickers, onMeter, favs, onFav, onRecargar }) {
+// (18-12) apartados: Memes, Emojis, Armas y Skins (RIVALS Wiki: Armas, Charms y Skins, buscables) y Contadores
+const APARTADOS = [["memes", "Memes"], ["emojis", "Emojis"], ["rivals", "Armas y Skins"], ["contadores", "Contadores"]];
+export function Stickers({ stickers, onMeter, favs, onFav, onRecargar, onContador }) {
   const [apartado, setApartado] = useState(()=>{ try { return localStorage.getItem("red_stickers_ap") || "memes"; } catch(e){ return "memes"; } });
   const [cat, setCat] = useState("");
   const [busca, setBusca] = useState("");
   const ir = a => { setApartado(a); setCat(""); try { localStorage.setItem("red_stickers_ap", a); } catch(e){} };
-  const lista = stickers ? (apartado === "memes" ? stickers.memes : stickers.emojis) : null;
+  const lista = stickers ? (apartado === "memes" ? stickers.memes : apartado === "rivals" ? (stickers.rivals || []) : stickers.emojis) : null;
   const cats = useMemo(()=>lista ? [...new Set(lista.map(m=>m.categoria))] : [], [lista]);
   const q = norm(busca.trim());
   const filtrada = useMemo(()=>(lista || []).filter(m=>(cat === FAV ? favs.includes(m.ruta) : !cat || m.categoria === cat)
@@ -42,11 +45,12 @@ export function Stickers({ stickers, onMeter, favs, onFav, onRecargar }) {
   return (
     <div style={{display:"flex",flexDirection:"column",gap:6,minHeight:0}}>
       <div style={{display:"flex",gap:4}}>
-        {[["memes","Memes"],["emojis","Emojis"]].map(([k, l])=><button key={k} onClick={()=>ir(k)} className={"rd-chip"+(apartado===k?" on":"")} style={{flex:1}}>
-          {l}{stickers ? " · " + (k === "memes" ? stickers.memes.length : stickers.emojis.length) : ""}</button>)}
+        {APARTADOS.map(([k, l])=><button key={k} onClick={()=>ir(k)} className={"rd-chip"+(apartado===k?" on":"")} style={{flex:"1 1 40%",padding:"4px 2px"}}>
+          {l}{stickers && k !== "contadores" ? " · " + ((k === "memes" ? stickers.memes : k === "rivals" ? stickers.rivals || [] : stickers.emojis).length) : ""}</button>)}
         <button onClick={onRecargar} className="rd-ico" style={{width:26,height:26}} title="Volver a leer las carpetas (si has borrado o añadido memes)">↻</button>
       </div>
-      <div style={{display:"flex",gap:6}}><input value={busca} onChange={e=>setBusca(e.target.value)} placeholder={apartado === "emojis" ? "Buscar emoji (risa, fuego, calavera…)" : "Buscar meme…"} className="rd-input" style={{flex:1,minWidth:0}}/>
+      {apartado === "contadores" ? <PanelContadores onMeter={onContador}/> : <>
+      <div style={{display:"flex",gap:6}}><input value={busca} onChange={e=>setBusca(e.target.value)} placeholder={apartado === "emojis" ? "Buscar emoji (risa, fuego, calavera…)" : apartado === "rivals" ? "Buscar arma, charm o skin (AK-47, katana…)" : "Buscar meme…"} className="rd-input" style={{flex:1,minWidth:0}}/>
         <button onClick={()=>setBusca("")} disabled={!busca} className="rd-ico" title="Borrar la búsqueda" style={{opacity:busca ? 1 : 0.35,fontSize:15}}>✕</button></div>
       <div style={{display:"flex",gap:4,flexWrap:"wrap",maxHeight:74,overflowY:"auto"}}>
         <button onClick={()=>setCat(cat === FAV ? "" : FAV)} className={"rd-chip"+(cat===FAV?" on":"")}>{"\u2605"} Favoritos · {(lista || []).filter(m=>favs.includes(m.ruta)).length}</button>
@@ -58,8 +62,9 @@ export function Stickers({ stickers, onMeter, favs, onFav, onRecargar }) {
         <div style={{transform:"scale(1.6)",opacity:0.6}}>{I.sticker}</div>
         {cat === FAV ? "Aún no tienes favoritos aquí. Pulsa \u2606 en los que quieras tener a mano." : q ? "Nada coincide." : "No hay nada en esta carpeta."}</div>}
       <div style={{display:"flex",flexWrap:"wrap",gap:4,alignContent:"flex-start"}}>
-        {filtrada.slice(0, TOPE).map(m=><Celda key={m.ruta} m={m} onMeter={onMeter} fav={favs.includes(m.ruta)} onFav={onFav} grande={apartado === "memes"}/>)}
+        {filtrada.slice(0, TOPE).map(m=><Celda key={m.ruta} m={m} onMeter={onMeter} fav={favs.includes(m.ruta)} onFav={onFav} grande={apartado !== "emojis"}/>)}
       </div>
       {filtrada.length > TOPE && <div style={{fontSize:11,color:"#777",textAlign:"center",padding:6}}>Y {filtrada.length - TOPE} más: busca o elige una categoría.</div>}
+      </>}
     </div>);
 }
