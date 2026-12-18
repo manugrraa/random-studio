@@ -13,7 +13,20 @@
  * En la nube, en cada carpeta: video { id, mini, carpeta, tam, mtime, archivo, en: "revisar"|"terminados", fecha, equipo },
  * revisado (fecha), subido (fecha). Lo hace la vuelta de la cola de cada PC (cola_reachit.js), cada minuto. */
 
-/** El estado de una carpeta para enseñarlo: sin · error · cola · revisar · subiendo · subido · publicado. */
+/* (18-12, 4.156.0) PROGRAMADOR DE SUBIDAS. Él: «que no se suban automáticamente cuando lo haya revisado y que yo indique
+ * el día y la hora que se tienen que subir desde el Random Studio al Drive… así, cuando lo suba, le digo "ya está subido",
+ * como si lo acabase de editar ese día» (que el cliente no vea todos los vídeos de una sesión entregados de golpe).
+ * «Revisado» ya NO pasa el vídeo a los terminados: espera a `subir_en` (ISO; «Subir ya» = ahora). Lo revisado antes de
+ * esta versión sin hora sigue como antes (se sube). Lo mueve cualquier equipo encendido en su vuelta de la cola (cada
+ * minuto): si a esa hora están todos apagados, se sube en cuanto se encienda uno. */
+const CORTE_PROGRAMADOR = Date.parse("2026-12-18T16:00:00Z");
+export function listoParaSubir(c) {
+  if (!c || !c.revisado) return false;
+  if (c.subir_en) return Date.now() >= (Date.parse(c.subir_en) || 0);
+  return (Date.parse(c.revisado) || 0) < CORTE_PROGRAMADOR;
+}
+
+/** El estado de una carpeta para enseñarlo: sin · error · cola · revisar · programado · subiendo · subido · publicado. */
 export function pasoDe(c) {
   if (!c) return "sin";
   if (c.estado === "en cola" || c.estado === "montando") return "cola";
@@ -21,7 +34,7 @@ export function pasoDe(c) {
   if (c.estado !== "montado") return "sin";
   if (c.mdm_fase === "publicado") return "publicado";
   if (c.video && c.video.en === "terminados") return "subido";
-  if (c.revisado) return "subiendo";
+  if (c.revisado) return listoParaSubir(c) ? "subiendo" : "programado";
   return "revisar";
 }
 export const PASOS = {
@@ -29,6 +42,7 @@ export const PASOS = {
   error: { n: "Con error", c: "var(--red)" },
   cola: { n: "En cola", c: "#60a5fa" },
   revisar: { n: "Por revisar", c: "#FB923C" },
+  programado: { n: "Revisado · programado", c: "#A78BFA" },
   subiendo: { n: "Revisado · subiendo", c: "#FACC15" },
   subido: { n: "Subido a Drive", c: "#2DD4BF" },
   publicado: { n: "Publicado", c: "#22C55E" },
@@ -106,7 +120,7 @@ export async function sincronizarMontajes(n, token, est, ayudas) {
       const nuevo = local && (!v || (Number(v.tam) !== Number(local.tam) && local.fecha > (Number(v.mtime) || 0)));
       if (nuevo) {
         if (subidas >= 2) continue;                    // (como mucho 2 por vuelta: la cola no se queda esperando)
-        const aFinal = !!(c.revisado && final);
+        const aFinal = !!(c.revisado && final && listoParaSubir(c));
         // (en los terminados, a SU carpeta de siempre: la que se encontró ya subida puede llamarse como el vídeo, no como la carpeta)
         const partes = aFinal ? (v && v.en === "terminados" && v.carpeta ? [{ id: v.carpeta }] : final) : ["RandomStudio", n.nombre + " - .Por revisar", carpetaNombre];
         const tk = (await ayudas.tokenFresco()) || token;
@@ -121,7 +135,7 @@ export async function sincronizarMontajes(n, token, est, ayudas) {
         continue;
       }
       // c) revisado y aún en «Por revisar»: se mueve a los terminados (cualquier equipo; no hace falta tener el vídeo)
-      if (v && v.en === "revisar" && c.revisado && final) {
+      if (v && v.en === "revisar" && c.revisado && final && listoParaSubir(c)) {
         const x = await fs.enPerfil(n.id, "montajes-drive", "mover", (await ayudas.tokenFresco()) || token, { de: v, partes: final });
         if (!x || x.error) { anotar("montajes: no se pudo pasar «" + c.nombre + "» a los terminados: " + ((x && x.error) || "error")); continue; }
         const ahora = new Date().toISOString();

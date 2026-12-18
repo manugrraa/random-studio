@@ -338,3 +338,21 @@ vídeos». Y: «no, reviso yo antes» → las carpetas que hace NO se mandan a m
   carpetas de los OTROS días: 94 % y 100 % de clips bien colocados (1 a mover: IMG_1377, juntado con el otro BMW 418d),
   igual en dos pasadas; por la hora sola, 76 % y 67 %. 0,2-0,4 $ por día. Sin probar: los clips que él descartó o no usó
   (no estaban en el PC) y una vuelta real del montador.
+
+## Programador de subidas (18-12, 4.156.0, MDM Studio 0.15.0)
+Él: «si los vídeos soy capaz de editárselos todos en el mismo día… para no subírselos todos a la vez y que el tío diga
+"ha tardado poco, le voy a pedir más"… que no se suban automáticamente cuando lo haya revisado y que yo indique el día y
+la hora… así le digo "ya está subido", como si lo acabase de editar ese día».
+- «Revisado» ya NO pasa el vídeo a los terminados (el Drive del cliente). Pasa a **«Revisado · programado»** y se abre
+  el día y la hora (por defecto, mañana a las 10:00). Sin hora, se queda ahí («Sin programar: no se sube hasta que
+  elijas cuándo»). «Cambiar» la mueve; «Subir ya» = ahora.
+- **«Repartir las subidas»** (con 2 o más revisados sin hora): la primera a una fecha y luego una cada 2/4/6/8/12 h, cada
+  día o cada 2 días, en el orden en que se revisaron.
+- Campo `subir_en` (ISO) en la carpeta. `montajes_drive.js` `listoParaSubir(c)`: revisado y `subir_en` ya pasado. Lo
+  revisado ANTES de esta versión sin `subir_en` (`revisado` < 18-12 16:00 UTC) se sube como antes.
+- Lo mueve cualquier equipo encendido en su vuelta de la cola (cada minuto). Si a esa hora están todos apagados, se sube
+  en cuanto se encienda uno. Al subir llega el aviso al móvil «Subido a Drive», para escribirle al cliente.
+- Lo de «Por revisar» (la copia en `RandomStudio/<negocio> - .Por revisar`, solo de MDM) no cambia: se sigue subiendo al
+  montar para verlo desde el móvil.
+- Si el revisado llega desde MDM Studio, también espera su hora (sale «Sin programar» en Brutos).
+- Filtro «Por subir» = programados + subiendo.

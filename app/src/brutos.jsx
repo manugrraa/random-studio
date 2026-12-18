@@ -27,7 +27,11 @@ const { useState, useEffect, useMemo, useRef } = React;
 const fileUrl = p => p ? "file:///" + p.replace(/\\/g, "/").split("/").map(encodeURIComponent).join("/").replace(/^([A-Za-z])%3A/, "$1:") : null;
 const mmss = s => { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const uidC = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const ORDEN_PASO = ["revisar", "error", "sin", "cola", "subiendo", "subido", "publicado"];
+const ORDEN_PASO = ["revisar", "error", "sin", "cola", "programado", "subiendo", "subido", "publicado"];
+// (18-12, 4.156.0) el programador de subidas: fechas en la hora de este equipo
+const aLocal = (d) => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
+const mananaA = (h) => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(h, 0, 0, 0); return d; };
+const cuandoTxt = (iso) => new Date(iso).toLocaleString("es-ES", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const ESTADOS = { "en cola": ["En cola ⏳", "#60a5fa"], nuevo: ["Sin montar", "var(--text-3)"], montando: ["Montando…", "var(--gold)"], montado: ["Montado", "#4ade80"], error: ["Con error", "var(--red)"] };
 const ls = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
 
@@ -198,6 +202,8 @@ export function BrutosView({ toast }) {
   const [mostrar, setMostrar] = useState(() => ls("rds_brutos_mostrar2", "todos"));
   const [grabacion, setGrabacion] = useState("");
   const [filtroCarpetas, setFiltroCarpetas] = useState("todas");
+  const [programando, setProgramando] = useState(null);   // (18-12) { id, valor } de la carpeta cuya subida se programa
+  const [repartir, setRepartir] = useState(null);         // (18-12) { desde, cada } para programar varias de golpe
   const [mas, setMas] = useState(false);
   // (29-11, Fase 4) en el móvil: una cosa cada vez, con pestañas (Vídeos · Carpetas · Cola)
   const [estrecho, setEstrecho] = useState(() => window.matchMedia && window.matchMedia("(max-width: 760px)").matches);
@@ -423,8 +429,27 @@ export function BrutosView({ toast }) {
     await cambiar({ tipo: "carpeta", carpeta: { id: c.id, revisado: si ? new Date().toISOString() : null } });
     if (si && mdm) marcarMdm(perfilActual(), c, "revisado").then(vm => { if (vm) cambiar({ tipo: "carpeta", carpeta: { id: c.id, mdm_video: vm.id, mdm_fase: vm.fase } }).catch(() => {}); });
     if (!si) { toast("«" + c.nombre + "» vuelve a «Por revisar»"); return; }
+    // (18-12, 4.156.0) ya no se sube solo: se programa el día y la hora (o «Subir ya»)
+    if (negocio) { setProgramando({ id: c.id, valor: aLocal(mananaA(10)) }); toast("«" + c.nombre + "» revisado: elige el día y la hora en que se sube a Drive"); return; }
     toast(salida && salida.id ? "«" + c.nombre + "» revisado: en un minuto pasa a Drive › " + salida.nombre : "Revisado. Elige en «Otros vídeos exportados» la carpeta de Drive de los terminados para que se suba");
     mirarColaYa();
+  };
+  const programarSubida = async (c, valor) => {
+    const t = valor === "ya" ? new Date() : new Date(valor);
+    if (isNaN(t)) { toast("Elige el día y la hora"); return; }
+    await cambiar({ tipo: "carpeta", carpeta: { id: c.id, subir_en: t.toISOString() } });
+    setProgramando(null);
+    toast(valor === "ya" || t <= new Date() ? "«" + c.nombre + "» se sube a Drive en un minuto" : "«" + c.nombre + "» se sube el " + cuandoTxt(t));
+    if (valor === "ya" || t <= new Date()) mirarColaYa();
+  };
+  // (18-12) varias de golpe: la primera a «desde» y las siguientes cada «cada» horas, en el orden en que se revisaron
+  const repartirSubidas = async () => {
+    const t0 = new Date(repartir.desde), cada = Number(repartir.cada) || 24;
+    if (isNaN(t0)) { toast("Elige cuándo se sube la primera"); return; }
+    const sinHora = est.carpetas.filter(c => pasoDe(c) === "programado" && !c.subir_en).sort((a, b) => Date.parse(a.revisado || 0) - Date.parse(b.revisado || 0));
+    for (let i = 0; i < sinHora.length; i++) await cambiar({ tipo: "carpeta", carpeta: { id: sinHora[i].id, subir_en: new Date(t0.getTime() + i * cada * 3600000).toISOString() } });
+    setRepartir(null);
+    toast(sinHora.length + " vídeo(s) programados: el primero el " + cuandoTxt(t0) + ", luego uno cada " + cada + " h");
   };
   const verMontaje = (c) => {
     const r = c.resultado || {};
@@ -814,7 +839,7 @@ export function BrutosView({ toast }) {
             const cuenta = (ps) => est.carpetas.filter(c => ps.includes(pasoDe(c))).length;
             const fil = negocio
               ? [["todas", "Todas", est.carpetas.length, null], ["sin", "Sin montar", cuenta(["sin", "error"]), PASOS.sin.c], ["cola", "En cola", cuenta(["cola"]), PASOS.cola.c],
-                 ["revisar", "Por revisar", cuenta(["revisar"]), PASOS.revisar.c], ["subir", "Por subir", cuenta(["subiendo"]), PASOS.subiendo.c], ["subido", "Subidos", cuenta(["subido", "publicado"]), PASOS.subido.c]]
+                 ["revisar", "Por revisar", cuenta(["revisar"]), PASOS.revisar.c], ["subir", "Por subir", cuenta(["programado", "subiendo"]), PASOS.programado.c], ["subido", "Subidos", cuenta(["subido", "publicado"]), PASOS.subido.c]]
               : [["todas", "Todas", est.carpetas.length, null], ["cola", "En cola", cuenta(["cola"]), null], ["revisar", "Montadas", est.carpetas.filter(c => c.estado === "montado").length, null], ["sin", "Sin montar", cuenta(["sin", "error"]), null]];
             return <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {fil.map(([k, t, n, col]) => <button key={k} onClick={() => setFiltroCarpetas(k)} style={{ fontSize: 11.5, fontWeight: 800, borderRadius: 99, padding: "5px 10px", display: "inline-flex", alignItems: "center", gap: 5,
@@ -822,10 +847,24 @@ export function BrutosView({ toast }) {
                 {col && <span style={{ width: 7, height: 7, borderRadius: 99, background: col }} />}{t} {n}</button>)}
             </div>;
           })()}
+          {negocio && (() => { const n = est.carpetas.filter(c => pasoDe(c) === "programado" && !c.subir_en).length; if (n < 2 && !repartir) return null;
+            return <div style={{ border: "1px solid rgba(167,139,250,0.45)", borderRadius: 12, padding: "8px 12px", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 12.5 }}>
+              {!repartir ? <><span style={{ flex: "1 1 160px" }}>{n} revisados sin día de subida</span>
+                  <button onClick={() => setRepartir({ desde: aLocal(mananaA(10)), cada: 24 })} style={{ ...boton(true), fontSize: 11.5, padding: "6px 9px" }}>Repartir las subidas</button></>
+                : <><span>La primera</span>
+                  <input type="datetime-local" value={repartir.desde} min={aLocal(new Date())} onChange={e => setRepartir({ ...repartir, desde: e.target.value })} aria-label="Cuándo se sube la primera"
+                    style={{ background: "var(--bg)", border: "1px solid rgba(167,139,250,0.6)", borderRadius: 8, padding: "5px 8px", color: "var(--text)", fontSize: 12.5, colorScheme: "dark" }} />
+                  <span>y luego una cada</span>
+                  <select value={repartir.cada} onChange={e => setRepartir({ ...repartir, cada: Number(e.target.value) })} aria-label="Cada cuántas horas" style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 8, padding: "5px 8px", color: "var(--text)", fontSize: 12.5 }}>
+                    {[2, 4, 6, 8, 12, 24, 48].map(h => <option key={h} value={h}>{h < 24 ? h + " h" : h === 24 ? "día" : "2 días"}</option>)}
+                  </select>
+                  <button onClick={repartirSubidas} style={{ ...boton(true), fontSize: 11.5, padding: "6px 9px" }}>Programar {n}</button>
+                  <button onClick={() => setRepartir(null)} style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>Cancelar</button></>}
+            </div>; })()}
           {!est.carpetas.length && <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.6, border: "1px dashed var(--border)", borderRadius: 12, padding: 12 }}>
             Elige los brutos de un mismo vídeo (clic en cada uno) y pulsa <b>Nueva carpeta con ellos</b>. Después, <b>Montar con IA</b>.</div>}
           {est.carpetas.filter(c => { const p = pasoDe(c); return filtroCarpetas === "todas" ? true : filtroCarpetas === "cola" ? p === "cola"
-            : filtroCarpetas === "revisar" ? (negocio ? p === "revisar" : c.estado === "montado") : filtroCarpetas === "subir" ? p === "subiendo"
+            : filtroCarpetas === "revisar" ? (negocio ? p === "revisar" : c.estado === "montado") : filtroCarpetas === "subir" ? (p === "subiendo" || p === "programado")
             : filtroCarpetas === "subido" ? (p === "subido" || p === "publicado") : (p === "sin" || p === "error"); })
             // (4.114.0) primero lo que te toca: por revisar, con error, sin montar; luego en marcha; lo subido, al final
             .sort((a, b) => !negocio ? 0 : ORDEN_PASO.indexOf(pasoDe(a)) - ORDEN_PASO.indexOf(pasoDe(b)) || (Date.parse(b.subido || (b.cola && b.cola.terminado) || b.creada || 0) - Date.parse(a.subido || (a.cola && a.cola.terminado) || a.creada || 0)))
@@ -855,12 +894,23 @@ export function BrutosView({ toast }) {
                   </div>
                   {negocio && !abiertaEsta && c.estado === "montado" && <div style={{ display: "flex", gap: 6, flex: "none" }} onClick={e => e.stopPropagation()}>
                     <button onClick={() => verMontaje(c)} aria-label={"Ver «" + c.nombre + "»"} title="Ver el vídeo" style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>▶ Ver</button>
-                    {pasoDe(c) === "revisar" && <button onClick={() => marcarRevisado(c)} title="Lo has visto y está bien: pasa a la carpeta de Drive de los terminados" style={{ ...boton(true), fontSize: 11.5, padding: "6px 9px" }}>Revisado</button>}
+                    {pasoDe(c) === "revisar" && <button onClick={() => marcarRevisado(c)} title="Lo has visto y está bien: luego eliges el día y la hora en que se sube a Drive" style={{ ...boton(true), fontSize: 11.5, padding: "6px 9px" }}>Revisado</button>}
                     {c.video && c.video.en === "terminados" && c.video.carpeta && <button onClick={() => window.open("https://drive.google.com/drive/folders/" + c.video.carpeta, "_blank")} title={"Abrir su carpeta en Drive › " + ((salida && salida.nombre) || "terminados")} style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>Drive</button>}
                   </div>}
                   {(negocio || enPC) && (!c.estado || c.estado === "nuevo" || c.estado === "error") && c.clips.length > 0 && !abiertaEsta &&
                     <button onClick={(e) => { e.stopPropagation(); mandarACola(c); }} style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>Mandar a montar</button>}
                 </div>
+                {/* (18-12, 4.156.0) revisado: cuándo se sube a Drive (el cliente lo ve como recién editado ese día) */}
+                {negocio && pasoDe(c) === "programado" && <div onClick={e => e.stopPropagation()} style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", padding: "0 12px 10px", fontSize: 12 }}>
+                  {programando && programando.id === c.id
+                    ? <><input type="datetime-local" value={programando.valor} min={aLocal(new Date())} onChange={e => setProgramando({ id: c.id, valor: e.target.value })} aria-label="Día y hora de la subida"
+                          style={{ background: "var(--bg)", border: "1px solid rgba(167,139,250,0.6)", borderRadius: 8, padding: "5px 8px", color: "var(--text)", fontSize: 12.5, colorScheme: "dark" }} />
+                        <button onClick={() => programarSubida(c, programando.valor)} style={{ ...boton(true), fontSize: 11.5, padding: "6px 9px" }}>Programar</button>
+                        <button onClick={() => setProgramando(null)} style={{ ...boton(false), fontSize: 11.5, padding: "6px 9px" }}>Cancelar</button></>
+                    : <><span style={{ color: PASOS.programado.c, fontWeight: 800 }}>{c.subir_en ? "Se sube el " + cuandoTxt(c.subir_en) : "Sin programar: no se sube hasta que elijas cuándo"}</span>
+                        <button onClick={() => setProgramando({ id: c.id, valor: aLocal(c.subir_en || mananaA(10)) })} style={{ ...boton(!c.subir_en), fontSize: 11.5, padding: "5px 9px" }}>{c.subir_en ? "Cambiar" : "Programar"}</button></>}
+                  <button onClick={() => programarSubida(c, "ya")} title={"Pasarlo ya a Drive › " + ((salida && salida.nombre) || "terminados")} style={{ ...boton(false), fontSize: 11.5, padding: "5px 9px" }}>Subir ya</button>
+                </div>}
                 {/* (29-11) sus clips en pequeño: se quita uno con su «×» sin abrir la carpeta */}
                 {!abiertaEsta && c.clips.length > 0 && c.estado !== "montando" && (!negocio || ["sin", "error"].includes(pasoDe(c))) && <div style={{ display: "flex", gap: 6, padding: "0 12px 10px", flexWrap: "wrap" }}>
                   {c.clips.slice(0, 8).map(r => { const b = porRel[r]; return (
@@ -1006,7 +1056,7 @@ function DetalleCarpeta({ c, mdm, negocio, salida, marcarRevisado, verMontaje, p
           title="Sin IA: sus clips, en una carpeta de Clips del RandomEditor (la primera), con la línea de tiempo vacía para montarlo tú en tu orden (si ya lo empezaste, se abre el tuyo)">
           {c.editor ? "Abrir en el RandomEditor" : "Montar en el RandomEditor"}</button>}
         {/* (4.114.0) «Revisado» = lo has visto y está bien: pasa a la carpeta de Drive de los terminados (Subido) y, en MDM, a «Revisado» */}
-        {negocio && r && c.estado === "montado" && !c.revisado && <button onClick={() => marcarRevisado(c)} style={boton(true)} title="Lo has visto y está bien: pasa a la carpeta de Drive de los terminados">Revisado</button>}
+        {negocio && r && c.estado === "montado" && !c.revisado && <button onClick={() => marcarRevisado(c)} style={boton(true)} title="Lo has visto y está bien: luego eliges el día y la hora en que se sube a Drive">Revisado</button>}
         {negocio && r && c.revisado && !(c.video && c.video.en === "terminados") && <button onClick={() => marcarRevisado(c, false)} style={boton(false)} title="Aún no se ha movido a los terminados: vuelve a «Por revisar»">Deshacer revisado</button>}
         {!negocio && mdm && r && c.mdm_fase !== "revisado" && <button onClick={() => revisadoMdm(false)} style={boton(false)} title="Pasa su vídeo de MDM Studio a «Revisado» (sin borrar nada de este PC)">Revisado en MDM</button>}
         <button onClick={quitar} style={boton(false, true)}>Quitar carpeta</button>

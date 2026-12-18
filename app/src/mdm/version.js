@@ -4,6 +4,7 @@
  * MDM Studio se suma aquí (la más nueva arriba). `studio` = la versión del Studio con la que salió.
  * Plan y fases: manuales/mdmstudio.md. */
 export const HISTORIAL = [
+  { v: "0.15.0", studio: "4.156.0", fecha: "18-12", que: "Programador de subidas: un vídeo revisado ya no pasa solo al Drive del cliente; se elige el día y la hora (o «Subir ya»), y «Repartir las subidas» programa varios de golpe, uno cada tantas horas." },
   { v: "0.14.0", studio: "4.155.0", fecha: "18-12", que: "Brutos de cada negocio: los clips que se suben a Drive se juntan solos en carpetas, una por vídeo (hora de grabación, lo que se dice y los planos). Se enciende por negocio; las carpetas no se mandan a montar solas: se revisan, y los clips se pueden mover de una carpeta a otra." },
   { v: "0.13.2", studio: "4.153.4", fecha: "18-12", que: "En Captación, los negocios nuevos (del mapa, de Google o a mano) los llevan los dos de entrada; los 40 que estaban a nombre de Manu pasan a «Los dos»." },
   { v: "0.13.1", studio: "4.153.3", fecha: "18-12", que: "Todos los negocios del tablero recolocados en su sitio exacto de Google (el servidor guardaba mal la latitud: por eso BUPERCAR y otros salían fuera de sitio). La ficha de Google de cada sitio se recuerda 7 días para no gastar cupo de Google, y si el cupo del día se acaba lo dice claro." },
