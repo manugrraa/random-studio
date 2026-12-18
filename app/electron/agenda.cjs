@@ -25,7 +25,7 @@ app.whenReady().then(() => setTimeout(ponerScript, 5000));
 ipcMain.handle("agenda-entrada", async () => {
   const out = [];
   try {
-    for (const n of fs.readdirSync(entrada()).filter(x => x.endsWith(".json")).sort().slice(0, 40)) {
+    for (const n of fs.readdirSync(entrada()).filter(x => x.endsWith(".json") || x.endsWith(".pjson")).sort().slice(0, 40)) {
       const p = path.join(entrada(), n);
       try { out.push({ archivo: n, datos: JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, "")) }); }
       catch (e) { try { fs.mkdirSync(path.join(dir(), "rotas"), { recursive: true }); fs.renameSync(p, path.join(dir(), "rotas", n)); } catch (x) {} }
@@ -37,7 +37,7 @@ ipcMain.handle("agenda-entrada", async () => {
 ipcMain.handle("agenda-hechos", async (e, archivos) => {
   const env = path.join(dir(), "enviadas");
   try { fs.mkdirSync(env, { recursive: true }); } catch (x) {}
-  for (const n of Array.isArray(archivos) ? archivos : []) { if (!/^[\w.-]+\.json$/.test(n)) continue; try { fs.renameSync(path.join(entrada(), n), path.join(env, n)); } catch (x) {} }
+  for (const n of Array.isArray(archivos) ? archivos : []) { if (!/^[\w.-]+\.p?json$/.test(n)) continue; try { fs.renameSync(path.join(entrada(), n), path.join(env, n)); } catch (x) {} }
   try { const v = fs.readdirSync(env).sort(); for (const n of v.slice(0, Math.max(0, v.length - 300))) fs.unlinkSync(path.join(env, n)); } catch (x) {}
   return { ok: true };
 });

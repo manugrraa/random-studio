@@ -66,8 +66,22 @@ RandomVerso y Fantasy Studio, fuera del repo (el repo es PÚBLICO):
   sesión de MDM Studio el 15-12).
 - **Agenda**: Día / Semana / Mes / Año; cifras (cosas hechas, días con algo, versiones), barras por área (tocar = filtrar),
   agrupado por área › negocio; «+ Apuntar» y tocar un punto para editarlo o quitarlo. En Año, barras por mes y sus dos frases.
-- **Checklists**: todas las de `MAIN-checklists`; marcar lee-junta-guarda.
+- **Checklists**: arriba, **Personal** (compras y objetivos; ver abajo); debajo, todas las de `MAIN-checklists`; marcar
+  lee-junta-guarda.
 - **Ajustes**: su foto, Face ID, cambiar el PIN.
+
+## Personal: compras y objetivos (18-12, 4.154.0)
+Él: «un apartado de la checklist de personal: ahí voy a añadir compras y objetivos de cara a futuro en los negocios que
+quiero tener» (el primero, el MacBook para viajar).
+- Va **cifrado con la agenda** (`est.personal`, juntado por `cambio` como los puntos), NO en `MAIN-checklists`, que se
+  guarda sin cifrar y la ven todos los perfiles.
+- Cada punto: `tipo` compra | objetivo, `texto`, `precio` (€, solo compras; acepta «1.999,95»), `detalle` (financiación,
+  por qué, qué tiene que pasar antes), `enlace`, `hecho`. Arriba de la pestaña Checklists: Compras (con el total pendiente)
+  y Objetivos; «+ Añadir», Editar, Quitar (queda `borrado`) y «Ver hechos».
+- **Desde una sesión de Claude:** `python agenda.py personal compra "texto" --precio 1999 --detalle "…" --enlace URL` (o
+  `personal objetivo "texto" --detalle "…"`).
+  - Va en un `.pjson` del buzón. Las versiones anteriores a la 4.154.0 solo cogen `.json` y habrían tirado el lote;
+    así esperan hasta actualizar. `buzon_pc.js` lo cifra con `{ dias, personal }` y `meterLote` lo mete si el id no está.
 
 ## Foto predeterminada de cada perfil (mismo día)
 En la pantalla de perfiles, el lápiz de cada tarjeta deja subir una foto. En equipos admin, además de guardarse en el
@@ -85,6 +99,7 @@ equipo, se sube al servidor (`/api/acceso` acción `foto` → columna `perfiles.
 ## Historial
 - 4.90.0 (10-12-2026): nace el perfil Manu, la agenda con su historia y la foto predeterminada por perfil.
 - 4.100.0 (11-12-2026): el perfil Manu pasa a ser un permiso por equipo («Manu · personal»), para abrirlo en el móvil.
+- 4.154.0 (18-12-2026): apartado Personal (compras y objetivos) cifrado en Checklists.
 - 4.119.0 (15-12-2026): barra fija, el calendario se gestiona desde aquí (vídeos de los canales), sin perfiles repetidos y
   sin salirse de la pantalla en el móvil.
 

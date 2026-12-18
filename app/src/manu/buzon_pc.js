@@ -22,9 +22,11 @@ async function vuelta() {
     }
     const nuevos = [];
     for (const l of r.lotes) {
-      const datos = l.datos && Array.isArray(l.datos.dias) ? { dias: l.datos.dias } : null;
+      // (18-12) + los puntos de «Personal» (compras y objetivos), en archivos .pjson que las versiones viejas no tocan
+      const datos = l.datos && (Array.isArray(l.datos.dias) || Array.isArray(l.datos.personal))
+        ? { dias: Array.isArray(l.datos.dias) ? l.datos.dias : [], ...(Array.isArray(l.datos.personal) ? { personal: l.datos.personal } : {}) } : null;
       if (!datos) continue;
-      nuevos.push({ id: "b" + l.archivo.replace(/\.json$/, "").replace(/[^\w-]/g, "").slice(0, 50), creado: Date.now(), ...(await cifrarParaPublica(_pub, datos)) });
+      nuevos.push({ id: "b" + l.archivo.replace(/\.p?json$/, "").replace(/[^\w-]/g, "").slice(0, 50), creado: Date.now(), ...(await cifrarParaPublica(_pub, datos)) });
     }
     const b = await cloudLoad(BUZON);
     const antes = (b && b.data && Array.isArray(b.data.items)) ? b.data.items : [];

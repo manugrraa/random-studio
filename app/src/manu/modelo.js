@@ -22,7 +22,10 @@ export const AREAS = [
 export const colorArea = (a) => (AREAS.find(x => x.id === a) || AREAS[AREAS.length - 1]).color;
 export const ordenArea = (a) => { const i = AREAS.findIndex(x => x.id === a); return i < 0 ? 99 : i; };
 
-export const estadoVacio = () => ({ v: 1, puntos: {}, titulares: {}, buzonVisto: {} });
+/* (18-12, él: «un apartado personal en la checklist: compras y objetivos de cara a futuro en los negocios», p. ej. el
+   MacBook para viajar) va CIFRADO con la agenda: `personal` = { id: { id, tipo: compra|objetivo, texto, precio, detalle,
+   enlace, hecho, hechoEn, creado, cambio, borrado } } */
+export const estadoVacio = () => ({ v: 1, puntos: {}, titulares: {}, buzonVisto: {}, personal: {} });
 
 export function juntar(a, b) {
   const out = estadoVacio();
@@ -30,6 +33,7 @@ export function juntar(a, b) {
     if (!x) continue;
     for (const [id, p] of Object.entries(x.puntos || {})) { const q = out.puntos[id]; if (!q || (Number(p.cambio) || 0) > (Number(q.cambio) || 0)) out.puntos[id] = p; }
     for (const [f, t] of Object.entries(x.titulares || {})) { const q = out.titulares[f]; if (!q || (Number(t.cambio) || 0) > (Number(q.cambio) || 0)) out.titulares[f] = t; }
+    for (const [id, p] of Object.entries(x.personal || {})) { const q = out.personal[id]; if (!q || (Number(p.cambio) || 0) > (Number(q.cambio) || 0)) out.personal[id] = p; }
     Object.assign(out.buzonVisto, x.buzonVisto || {});
   }
   return out;
@@ -41,7 +45,7 @@ export const nuevoId = () => "m" + Date.now().toString(36) + Math.random().toStr
 /** Mete un lote del buzón ({ dias: [{ fecha, titular?, puntos: [...] }] }). Lo que ya está (mismo id) no se toca:
  *  si él lo editó o lo borró, manda lo suyo. */
 export function meterLote(est, lote, idLote) {
-  const e = { ...est, puntos: { ...est.puntos }, titulares: { ...est.titulares }, buzonVisto: { ...(est.buzonVisto || {}) } };
+  const e = { ...est, puntos: { ...est.puntos }, titulares: { ...est.titulares }, buzonVisto: { ...(est.buzonVisto || {}) }, personal: { ...(est.personal || {}) } };
   const ahora = Date.now();
   for (const d of (lote && lote.dias) || []) {
     const f = String(d.fecha || "").slice(0, 10);
@@ -56,9 +60,26 @@ export function meterLote(est, lote, idLote) {
         version: p.version ? limpio(p.version, 20) : null, origen: limpio(p.origen, 20) || "claude", creado: ahora, cambio: ahora };
     }
   }
+  for (const p of (lote && lote.personal) || []) {
+    const x = itemPersonal(p, ahora);
+    if (x && !e.personal[x.id]) e.personal[x.id] = x;
+  }
   if (idLote) e.buzonVisto[idLote] = new Date().toISOString().slice(0, 10);
   return e;
 }
+
+/** Un punto de «Personal» limpio (de la app o del buzón). null si no tiene texto. */
+export function itemPersonal(p, ahora = Date.now()) {
+  const texto = limpio(p && p.texto, 300);
+  if (!texto) return null;
+  const precio = Number(String(p.precio ?? "").replace(/[^\d,.-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+  const enlace = limpio(p.enlace, 600);
+  return { id: limpio(p.id, 40) || nuevoId(), tipo: p.tipo === "objetivo" ? "objetivo" : "compra", texto,
+    precio: Number.isFinite(precio) && precio > 0 ? Math.round(precio * 100) / 100 : null, detalle: limpio(p.detalle, 600) || null,
+    enlace: /^https?:\/\//i.test(enlace) ? enlace : null, hecho: !!p.hecho, ...(p.hecho ? { hechoEn: ahora } : {}),
+    origen: limpio(p.origen, 20) || "manu", creado: Number(p.creado) || ahora, cambio: ahora };
+}
+export const euros = (n) => n == null ? "" : n.toLocaleString("es-ES", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2, useGrouping: "always" }) + " €";
 
 // ------------------------------------------------------------------ fechas (siempre «AAAA-MM-DD» de aquí)
 export const hoyISO = () => { const d = new Date(); return iso(d); };
