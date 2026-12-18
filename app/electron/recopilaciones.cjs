@@ -76,12 +76,28 @@ function fichaHistoria(dir, ord) {
   return { titulo: t, numero: o.n || null, id: o.id || null, fecha, duracion: duracion(mp4), miniatura: existe(png) ? miniUrl(png, 160) : null };
 }
 
+/* (18-12, Manu: «si ya forman parte de una recopilación, no pueden meterlas en otra; eso es tangar a la gente») las
+ * 01-03 se montaron con CapCut y sus Shorts seguían en las entregas, así que la 06 y la 07 se llenaron de historias ya
+ * publicadas. Ahora cuenta como «ya recopilada» toda historia que esté en la lista (recopilacion.json) o en las carpetas
+ * de CUALQUIER recopilación, aunque su carpeta siga en las entregas. */
+const clave = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9ñ]+/g, " ").trim();
+function yaRecopiladas(salvo) {
+  const m = new Map();
+  for (const nn of usadas()) {
+    if (nn === salvo) continue;
+    const c = carpetaRec(nn), r = leerJson(jsonRec(nn), {}) || {};
+    for (const h of r.historias || []) m.set(clave(h.titulo), nn);
+    try { for (const n of fs.readdirSync(c)) if (!n.startsWith(".") && !n.startsWith("_") && existe(path.join(c, n, n + ".mp4"))) m.set(clave(n), nn); } catch (e) {}
+  }
+  return m;
+}
+
 // las entregadas que no están en ninguna recopilación, por orden de creación
 function disponibles() {
-  const ord = ordenes(), out = [];
+  const ord = ordenes(), out = [], ya = yaRecopiladas();
   let ls = []; try { ls = fs.readdirSync(entregas()); } catch (e) {}
   for (const n of ls) {
-    if (n.startsWith(".") || n.startsWith("_")) continue;
+    if (n.startsWith(".") || n.startsWith("_") || ya.has(clave(n))) continue;
     const f = fichaHistoria(path.join(entregas(), n), ord);
     if (f) out.push(f);
   }
@@ -147,6 +163,8 @@ function guardarGrupo(nn, titulos) {
   if (existe(path.join(c, ".Recopilación " + nn, "Recopilación " + nn + ".mp4")) || r.estado === "publicada")
     throw new Error("Esta recopilación ya está montada: el grupo no se cambia");
   const nuevos = titulos.map(nombreSeguro);
+  const ya = yaRecopiladas(nn), rep = nuevos.filter(t => ya.has(clave(t)));
+  if (rep.length) throw new Error("Ya están en otra recopilación: " + rep.map(t => "«" + t + "» (" + ya.get(clave(t)) + ")").join(", "));
   for (const t of antes.filter(t => !nuevos.includes(t))) if (existe(path.join(c, t))) mover(t, c, entregas());
   for (const t of nuevos.filter(t => !antes.includes(t) || !existe(path.join(c, t)))) if (!existe(path.join(c, t))) mover(t, entregas(), c);
   r.historias = nuevos.map(t => ({ titulo: t }));
