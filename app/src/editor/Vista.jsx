@@ -3,6 +3,7 @@ import { fin, volumenEn, local, vel, valorEn, temblorEn } from "./modelo";
 import { Transformador, transformCss } from "./Transformar";
 import { svgFiltro, conColor, svgFx, conFxSvg, fxSvgAnimado, FX_ANIMABLES } from "./color";
 import { mascaraCss, EditorMascara, espejoMascara } from "./Mascara";
+import { CapaRedes } from "./VistaRedes";
 import { animEnClip, animCss } from "./Animacion";
 import { IMAGEN } from "./modelo";
 import { CapaTextos } from "./Textos";
@@ -31,7 +32,7 @@ function ponerVolumen(el, v) {
 }
 
 // (8/11, optimización) memo: con el zoom o la selección de la línea de tiempo el visor no se recalcula entero
-export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, guias, proxies, reloj, sel, onElegirTexto, onGesto, subs, cambiarClip, editarMascara, ondas, maxPool }, ref) {
+export const Vista = React.memo(forwardRef(function Vista({ redes, sinAudio, proyecto, guias, proxies, reloj, sel, onElegirTexto, onGesto, subs, cambiarClip, editarMascara, ondas, maxPool }, ref) {
   const ondasRef = useRef(ondas); ondasRef.current = ondas;
   /* (16/11, motor nuevo) con el motor de audio (sinAudio) el sonido no sale de aquí: los vídeos van MUDOS y siguen al reloj
      del sonido; las desviaciones pequeñas se corrigen variando un poco su velocidad (sin saltos) y solo saltan si se van
@@ -329,6 +330,8 @@ export const Vista = React.memo(forwardRef(function Vista({ sinAudio, proyecto, 
         if(c && editarMascara && c.mascara) return <EditorMascara c={c} tRel={tv - c.en} W={W} H={H} k={k} natural={nat} onGesto={onGesto} cambiarClip={cambiarClip}/>;
         return c ? <Transformador c={c} tRel={tv - c.en} W={W} H={H} k={k} natural={nat} onGesto={onGesto} cambiarClip={cambiarClip}/> : null;
       })()}
+      {/* (18-12) la vista previa de redes (me gusta, comentarios, nombre…) con opacidad media */}
+      {redes && <CapaRedes red={redes.red} opacidad={redes.op ?? 0.55} nombre={redes.nombre} desc={redes.desc} vertical={proyecto.alto > proyecto.ancho}/>}
       {guias && <div style={{position:"absolute",inset:0,pointerEvents:"none",overflow:"hidden"}}>
         {/* el centro y lo que tapa la interfaz de YouTube Shorts (título abajo, botones a la derecha) */}
         <div style={{position:"absolute",left:"50%",top:0,bottom:0,borderLeft:"1px dashed rgba(255,255,255,0.35)"}}/>

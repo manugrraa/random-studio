@@ -202,6 +202,16 @@ pasar, no debe poder pasar». Tres arreglos en `clon/random_editor.py`, que vale
 - `probar_clon_studio`: la prueba «voz: al exportar, el clip suena con su audio limpio» ya fallaba antes (espera
   `atrim=0.500:2.500` y desde el 15-12 el recorte va relativo al `-ss`). No tiene que ver con esto.
 
+## Vista previa de redes (Editor 1.15.0 / Studio 4.161.0, 18-12)
+Él: «la plantilla de CapCut para ver dónde quedarían los me gusta y la descripción, cómo sale cuando estás scrolleando; un
+botón recogido en el lateral del lienzo; con opacidad media para ver el fondo; que se pueda activar y desactivar».
+`src/editor/VistaRedes.jsx`: `PestanaRedes` (pestaña vertical «REDES» a la derecha del visor, junto al medidor; abierta:
+Ninguna/Shorts/TikTok/Reels, opacidad, nombre y descripción) y `CapaRedes` (SVG 1080×1920 estirado al lienzo, encima de
+todo y sin coger el ratón, solo en vertical): columna de botones con sus cifras, cuenta con avatar y Suscribirse/Seguir,
+descripción, sonido, barra de abajo y lo de arriba de cada red, con un degradado oscuro abajo. Iconos genéricos dibujados
+(no logotipos). Ajuste guardado en `red_vista_redes` ({abierta, red, op, nombre, desc}); nombre de serie = lo que va antes
+de « - » en el nombre del proyecto («@rderandom»), descripción = lo de después. Solo en el editor (no se exporta).
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,
