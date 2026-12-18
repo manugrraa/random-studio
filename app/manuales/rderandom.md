@@ -175,5 +175,20 @@ compara». Detalle en `brutos-negocios.md` › «Brutos de RDeRandom, en local»
 proyecto: Subtítulos · Cámara (el bruto con «Cam 01», mudo: se escala para agrandarla) · Principal (el bruto entero debajo,
 con su sonido) · Música · SFX (vacía).
 
+## Clips con el fondo negro y «Vídeos de fondo» (18-12, del clon)
+Él: «te voy a pasar clips solo con mi cámara y lo de abajo negro… los juntaré con vídeos de fondo (gameplays), en una
+carpeta que se llame Vídeos de fondo; el de fondo detrás y mi cámara delante, aunque en el de fondo también salga mi cámara».
+- Carpeta: `E:\A RdeRandom\Vídeos RDR\Sin Editar\Vídeos de fondo` (Brutos la ve como las demás). Vale cualquier carpeta
+  que se llame así (`rdr_vertical.FONDO_RE`).
+- En una carpeta de montaje, los clips que vienen de «Vídeos de fondo» NO son brutos (`es_fondo`): no van a la principal ni
+  se escuchan para los subtítulos.
+- `abajo_negro`: 5 fotogramas del bruto; si lo de debajo (del 45 % hacia abajo) es casi negro en todos, es «solo cámara».
+- `pista_fondo`: pista «Fondo» entre la Cámara (con su máscara Cam 01, encima) y la Principal, solo en los tramos (ya con
+  los cortes) de los brutos con el fondo negro; los fondos van seguidos y mudos, cada tramo sigue por donde se quedó el
+  anterior y si se acaban vuelven a empezar. Un fondo vertical ocupa el lienzo entero (su cámara queda tapada); uno
+  horizontal llena todo lo de debajo de la línea de la cámara (738 px).
+- Sin vídeo de fondo en la carpeta: va con el negro y lo avisa (y lo dice en las notas del montaje).
+- Probado con un bruto «solo cámara» y un gameplay vertical y otro horizontal, exportados (scratchpad 18-12).
+
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.
