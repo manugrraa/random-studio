@@ -810,6 +810,37 @@ ipcMain.handle("red-dictado", async (e, bytes) => {
     return { ruta: f };
   } catch (x) { return { error: x.message }; }
 });
+/* (18-12) DICTADO RÁPIDO: él, «que se dicte y lo escriba más rápido». Un servidor de Python (clon/dictado_rapido.py)
+   con Whisper CARGADO; la ventana le manda cada frase al hacer una pausa y el texto sale mientras habla. Se arranca al
+   abrir algo dictable, lo comparten las dos ventanas del Studio (mismo puerto) y se apaga solo tras 15 min sin uso. */
+const DICTADO_PUERTO = 47815, DICTADO_URL = "http://127.0.0.1:" + DICTADO_PUERTO;
+let dictadoProc = null;
+const dictadoEstado = async () => {
+  try { const r = await fetch(DICTADO_URL + "/estado", { signal: AbortSignal.timeout(1500) }); return r.ok ? await r.json() : null; } catch (x) { return null; }
+};
+const dictadoDir = () => {
+  const ds = [CLON_DIR]; try { ds.push(require("./clonkit.cjs").clonDir()); } catch (x) {}
+  return ds.find(d => d && fs.existsSync(path.join(d, "clon", "dictado_rapido.py"))) || null;
+};
+ipcMain.handle("dictado-preparar", async () => {
+  const ya = await dictadoEstado();
+  if (ya) return ya;
+  const d = dictadoDir();
+  if (!d) return { error: "En este equipo no está el dictado (falta el clon)" };
+  if (!dictadoProc || dictadoProc.exitCode != null) {
+    dictadoProc = spawn("python", ["-X", "utf8", "-m", "clon.dictado_rapido", "--puerto", String(DICTADO_PUERTO)], { cwd: d, env: envPerfil(), windowsHide: true, stdio: "ignore" });
+    dictadoProc.on("exit", () => { dictadoProc = null; });
+  }
+  for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 250)); const e = await dictadoEstado(); if (e) return e; }
+  return { listo: false, cargando: true };
+});
+ipcMain.handle("dictado-trozo", async (e, bytes) => {
+  try {
+    const r = await fetch(DICTADO_URL + "/trozo", { method: "POST", body: Buffer.from(bytes), headers: { "Content-Type": "application/octet-stream" }, signal: AbortSignal.timeout(120000) });
+    return await r.json();
+  } catch (x) { return { error: "El dictado no responde: " + x.message }; }
+});
+app.on("will-quit", () => { if (dictadoProc) { try { spawn("taskkill", ["/PID", String(dictadoProc.pid), "/T", "/F"], { windowsHide: true }); } catch (x) {} } });
 ipcMain.handle("red-guardar-tmp", async (e, proyecto) => {
   try {
     const d = path.join(CLON_DIR, "_trabajo", "random_editor", "tmp");

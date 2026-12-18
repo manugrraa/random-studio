@@ -60,6 +60,15 @@ La base de datos gratis se cayó 5 veces en un día. Causas y arreglos:
 - **Ideas por tipo**: «😱 2 de miedo / ⚔️ 2 de anime / 🎲 2 aleatorias» (`estudio-ideas-generar` con `opciones.tipo`; el reparto fijo queda solo sin tipo).
 - **Virales** (Ideas › 🔥 Virales): `estudio/virales.json` del proyecto de RandomHistorias, viajan en la copia `-ideas` de la nube. «Crear idea» = `estudio-ideas-generar(1, …, { viral })`. Los manda `RandomHistorias/tools/estudio/mandar_viral.py`.
 
+## Dictado rápido y guiones que no se pierden (18-12, 4.159.0)
+Él: «he intentado editar el guion 2 veces y… si clicas fuera se te va… pon que se pueda dictar… y lo escriba más rápido».
+- **Clicar fuera ya no cierra** la ventana de una idea (`Editar` en `src/ideas_rdr.jsx`). Solo cierran «Guardar» o «Cancelar», y «Cancelar» con cambios pregunta antes. Además, lo escrito se guarda al momento como borrador en el equipo (`useBorradorDe`, clave `ideas_borrador:<id|nueva>`). Si la ventana se cierra sin guardar, al abrirla de nuevo sale «Recuperado…» con «Descartar». Al guardar, el borrador se borra.
+- **Dictar** (`src/dictado.jsx`: `BotonDictar`, `TextoDictable`). Está en «Guion o puntos», «Notas» y en «Lo que dice» de cada frase del guion por personajes (`mdm/guion.jsx`). Solo en el PC; en el móvil ya dicta el teclado. El texto entra donde estaba el cursor.
+- **Por qué es rápido**: `clon/dictado_rapido.py` es un servidor en `127.0.0.1:47815` que carga Whisper large-v3 una sola vez (en la gráfica con int8_float16, o el turbo en el procesador) y usa beam 1. La ventana graba a 16 kHz y, en cada pausa de unos 0,7 s, manda esa frase (PCM int16). El texto aparece mientras hablas y al «Parar» solo falta la última frase. No pasa por Claude.
+  - El modelo se carga al abrir algo dictable (`dictado-preparar` en `electron/main.cjs`, unos 30 s la primera vez). Las dos ventanas del Studio comparten el mismo servidor, que se apaga tras 15 min sin uso o al cerrar el Studio. Va dentro del paquete `clon`.
+  - Medido el 18-12 en el portátil, con la gráfica libre: unos 0,6 s por frase. Con un montaje de RandomHistorias a la vez: de 1 a 2 s por frase con beam 1 (con beam 5 eran de 3 a 7 s).
+  - Si alguna frase sale con «Subtítulos realizados por…» o algo parecido (lo que Whisper se inventa en el silencio), se descarta.
+
 ## El Studio en el móvil (5-12, 4.47.0)
 Él: «haz un análisis completo de usabilidad en el móvil… sin tocar nada del PC». Todo va en `@media (max-width: 760px)` o solo se nota en el móvil.
 - **Barra de abajo** (`.nav-movil`, `Principal.jsx` + `styles.css`):

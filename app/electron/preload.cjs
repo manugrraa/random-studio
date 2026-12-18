@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   redLista: () => ipcRenderer.invoke("red-lista"),
   redGuardarTmp: (p) => ipcRenderer.invoke("red-guardar-tmp", p),
   redDictado: (bytes) => ipcRenderer.invoke("red-dictado", bytes),
+  dictadoPreparar: () => ipcRenderer.invoke("dictado-preparar"),           // (18-12) dictado rápido, frase a frase
+  dictadoTrozo: (bytes) => ipcRenderer.invoke("dictado-trozo", bytes),
   redPredefLeer: () => ipcRenderer.invoke("red-predef-leer"),
   redPredefGuardar: (tipo, lista) => ipcRenderer.invoke("red-predef-guardar", tipo, lista),
   redAudioTrozo: (ruta, k, L, tempo) => ipcRenderer.invoke("red-audio-trozo", ruta, k, L, tempo),

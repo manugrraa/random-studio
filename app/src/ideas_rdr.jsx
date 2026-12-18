@@ -4,10 +4,12 @@
  * se cambian con las acciones studio_ideas / studio_idea_guardar / studio_idea_borrar (api/mdm.js, MDM 0.9), con la firma
  * de este equipo y la sesión de Google de MDM. «Al calendario» crea el vídeo en el calendario de este perfil y apunta en
  * la idea qué vídeo es y para qué día (studio_video, studio_fecha). */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fuenteIdeas } from "./ideas_fuente";   // (4.144.0) MDM (RDeRandom y los negocios) o la copia del perfil
 // (MDM Studio 0.12, 16-12) el guion por personajes de cada idea: se escribe solo al aceptarla o al añadirla (en el servidor,
 // después de responder); aquí se ve, se edita y se puede rehacer. Él: «un guion base que me guíe» (él solo, a cámara).
+import { useBorradorDe, Recuperado } from "./mdm/ui";
+import { TextoDictable } from "./dictado";
 import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoParaGuardar, libretoReciente, libretoTexto, libretoVacio } from "./mdm/guion";
 // (16-12, 4.143.0) series («Desbloqueando las Rankeds 1, 2, 3…») y el puntito rojo de «vídeo detectado»
 import { candidatos, capDe, capitulosDe, conEtiqueta, detectar, esSerie, guardarCache, hecha, serieDe, siguienteCap } from "./ideas_series";
@@ -25,23 +27,31 @@ const boton = (oro, peligro) => ({ padding: "7px 12px", borderRadius: 9, fontSiz
   border: "1px solid " + (oro ? "var(--gold)" : "var(--border)"), background: oro ? "var(--gold)" : "transparent",
   color: oro ? "#1a1405" : peligro ? "#F87171" : "var(--text)" });
 
-function Editar({ idea, onCerrar, onGuardar, conIA = true }) {
-  const [x, setX] = useState({ titulo: idea.titulo || "", gancho: idea.gancho || "", guion: idea.guion || "", formato: idea.formato || "", notas: idea.notas || "" });
-  const [lib, setLib] = useState(null);   // el guion por personajes que se está editando (null = sin tocar)
+export function Editar({ idea, onCerrar, onGuardar, conIA = true }) {
+  // (18-12) él: «como clicas fuera… se te va. Ya me ha pasado 2 veces a mitad de guion». Clicar fuera ya no cierra, y lo
+  // escrito se guarda al momento como borrador en este equipo: si la ventana se cierra sin guardar, al volver está ahí.
+  const [x, setX] = useState({ titulo: idea.titulo || "", gancho: idea.gancho || "", guion: idea.guion || "", formato: idea.formato || "", notas: idea.notas || "", lib: null });
+  const lib = x.lib;   // el guion por personajes que se está editando (null = sin tocar)
+  const setLib = (v) => setX(p => ({ ...p, lib: typeof v === "function" ? v(p.lib) : v }));
+  const borr = useBorradorDe("ideas_borrador:" + (idea.id || "nueva"), x, setX);
+  const inicial = useRef(x), cambiado = JSON.stringify(x) !== JSON.stringify(inicial.current);
+  const cancelar = () => { if (cambiado && !window.confirm("¿Salir sin guardar? Se pierde lo que has cambiado.")) return; borr.limpiar(); onCerrar(); };
   const nueva = !idea.id, laSerie = esSerie(idea) || idea.__serie;
   const [serie, setSerie] = useState(!!laSerie), [caps, setCaps] = useState(idea.__serie ? 10 : 0);   // (4.143.0) idea nueva = serie
   const [guardando, setGuardando] = useState(false), [error, setError] = useState("");
   const guardar = async (extra = {}) => {
     if (x.titulo.trim().length < 2) { setError("Ponle un título"); return; }
     setGuardando(true); setError("");
-    try { await onGuardar({ ...x, ...(lib && !extra.rehacer_guion ? { libreto: libretoParaGuardar(lib) } : {}), ...extra }, nueva && serie ? { caps: Math.max(0, Math.min(30, Math.round(Number(caps) || 0))) } : null); onCerrar(); } catch (e) { setError(e.message); setGuardando(false); }
+    const { lib: _lib, ...campos } = x;
+    try { await onGuardar({ ...campos, ...(lib && !extra.rehacer_guion ? { libreto: libretoParaGuardar(lib) } : {}), ...extra }, nueva && serie ? { caps: Math.max(0, Math.min(30, Math.round(Number(caps) || 0))) } : null); borr.limpiar(); onCerrar(); } catch (e) { setError(e.message); setGuardando(false); }
   };
   const campo = (k, n, area) => <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "var(--text-3)", fontWeight: 600 }}>{n}
-    {area ? <textarea rows={area} value={x[k]} onChange={e => setX({ ...x, [k]: e.target.value })} style={{ ...entrada, resize: "vertical" }} />
-      : <input value={x[k]} onChange={e => setX({ ...x, [k]: e.target.value })} style={entrada} />}</label>;
-  return <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+    {area ? <TextoDictable rows={area} value={x[k]} onChange={v => setX(p => ({ ...p, [k]: v }))} style={{ ...entrada, resize: "vertical" }} />
+      : <input value={x[k]} onChange={e => { const v = e.target.value; setX(p => ({ ...p, [k]: v })); }} style={entrada} />}</label>;
+  return <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
     <div onClick={e => e.stopPropagation()} style={{ ...caja, background: "var(--card)", width: "min(560px, 100%)", maxHeight: "90vh", overflowY: "auto", borderRadius: "16px 16px 0 0", padding: 16, gap: 10 }}>
       <b style={{ fontSize: 16 }}>{laSerie && !nueva ? "Editar la serie" : nueva ? (serie ? "Serie nueva" : "Idea nueva") : "Editar idea"}</b>
+      <Recuperado borr={borr} />
       {nueva && <div style={{ display: "flex", gap: 6 }}>
         {[[false, "Una idea"], [true, "Una serie"]].map(([v, n]) => <button key={n} type="button" onClick={() => setSerie(v)} style={{ ...boton(false), flex: 1,
           background: serie === v ? "rgba(212,175,55,.16)" : "transparent", borderColor: serie === v ? "var(--gold)" : "var(--border)" }}>{n}</button>)}
@@ -66,7 +76,7 @@ function Editar({ idea, onCerrar, onGuardar, conIA = true }) {
       {campo("notas", "Notas", 2)}
       {error && <span style={{ color: "#F87171", fontSize: 13 }}>{error}</span>}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <button onClick={onCerrar} style={boton(false)}>Cancelar</button>
+        <button onClick={cancelar} style={boton(false)}>Cancelar</button>
         <button onClick={() => guardar()} disabled={guardando} style={boton(true)}>{guardando ? "Guardando…" : "Guardar"}</button>
       </div>
     </div>
