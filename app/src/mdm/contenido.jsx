@@ -649,7 +649,7 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   const negVista = datos.negocios.find(n => n.id === vista);
   // (0.8.3) el nicho guardado solo vale si sigue existiendo y lo ves (si no, el primero que ves)
   const [nicho, setNicho] = useState(() => { const g = (negVista && negVista.nicho) || guardadoLS("rmdm_ideas_nicho", "");
-    return (g === "" && admin) || nichosVisibles.some(n => n.id === g) ? g : (nichosVisibles[0] || {}).id || ""; });
+    return g === "" || nichosVisibles.some(n => n.id === g) ? g : (nichosVisibles[0] || {}).id || ""; });
   useEffect(() => { if (nicho && !nichosVisibles.some(n => n.id === nicho)) setNicho((nichosVisibles[0] || {}).id || ""); }, [datos.nichos]);
   useEffect(() => { if (negVista && negVista.nicho) setNicho(negVista.nicho); }, [vista]);
   const [q, setQ] = useState(""), [abierta, setAbierta] = useState(null), [nueva, setNueva] = useState(false);
@@ -657,20 +657,48 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   const ponPest = (p) => { setPest(p); guardaLS("rmdm_ideas_pest", p); };
   const ponNicho = (n) => { setNicho(n); guardaLS("rmdm_ideas_nicho", n); };
   if (!cont.ideas) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{cont.error || "Cargando…"}</div>;
-  const delNicho = cont.ideas.filter(i => !nicho || i.nicho === nicho || !i.nicho);
+  // (18-12) él: «la idea en MDM Studio quiero que la dividas por nicho… y que se puedan filtrar por nicho, porque ahora
+  // mismo has juntado las de RDeRandom con las de los concesionarios». Las tres pestañas filtran por nicho (con «Todos») y,
+  // en «Todos», salen en secciones: una por nicho.
   const propuestas = cont.ideas.filter(i => i.estado === "propuesta");
-  const lista = (pest === "carrete" ? delNicho.filter(i => i.estado === "aprobada") : pest === "revisar" ? propuestas : delNicho.filter(i => i.estado === "descartada" || i.estado === "archivada"))
+  const dePest = pest === "carrete" ? cont.ideas.filter(i => i.estado === "aprobada") : pest === "revisar" ? propuestas : cont.ideas.filter(i => i.estado === "descartada" || i.estado === "archivada");
+  const lista = dePest.filter(i => !nicho || i.nicho === nicho || !i.nicho)
     .filter(i => !q.trim() || (i.titulo + " " + (i.gancho || "") + " " + (i.etiquetas || []).join(" ")).toLowerCase().includes(q.trim().toLowerCase()));
   const negsNicho = datos.negocios.filter(n => n.nicho === nicho);
   const usoDe = (id) => (cont.videos || []).filter(v => v.idea === id);
   const i = abierta && cont.ideas.find(x => x.id === abierta);
+  const rejilla = (xs) =>
+    <div style={{ display: "grid", gridTemplateColumns: pc ? "repeat(auto-fill, minmax(280px, 1fr))" : "1fr", gap: 8 }}>
+    {xs.map(x => { const us = usoDe(x.id);
+      return <Tarjeta key={x.id} pad={12} onClick={() => setAbierta(x.id)}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 800, fontSize: 14.5, lineHeight: 1.3 }}>{x.titulo}</div>
+            {x.gancho && <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 4, lineHeight: 1.4 }}>«{x.gancho}»</div>}</div>
+          {x.origen === "pdf" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#60A5FA", border: "1px solid rgba(96,165,250,.4)", borderRadius: 6, padding: "1px 5px" }}>PDF</span>}
+          {x.origen === "claude" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#A78BFA", border: "1px solid rgba(167,139,250,.4)", borderRadius: 6, padding: "1px 5px" }}>IA</span>}
+        </div>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8, fontSize: 11.5, color: "var(--text-3)" }}>
+          {x.formato && <span>{x.formato}</span>}{x.a_camara && !/c[aá]mara/i.test(x.formato || "") && <span>{x.formato ? "· " : ""}a cámara</span>}
+          {datos.negocios.map(n => { const k = us.filter(v => v.negocio === n.id).length; return k ? <span key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 4 }}>
+            <span style={{ width: 7, height: 7, borderRadius: "50%", background: n.color || "#A1A1AA" }} />{n.nombre}{k > 1 ? " ×" + k : ""}</span> : null; })}
+          {x.studio_video && <span style={{ color: AMARILLO }}>En el calendario del Studio{x.studio_fecha ? " · " + fechaCorta(x.studio_fecha) : ""}</span>}
+          {!us.length && !x.studio_video && pest === "carrete" && <span style={{ color: VERDE }}>Sin usar</span>}
+        </div>
+        {pest === "revisar" && <div style={{ display: "flex", gap: 6, marginTop: 10 }} onClick={e => e.stopPropagation()}>
+          <Boton peque tipo="amarillo" icono="check" onClick={async () => { try { const r = await api("idea_guardar", { id: x.id, estado: "aprobada" }); cont.ponIdea(r.idea); aviso("Al carrete"); } catch (e) { aviso(e.message); } }}>Aprobar</Boton>
+          <Boton peque tipo="nada" onClick={async () => { try { const r = await api("idea_guardar", { id: x.id, estado: "descartada" }); cont.ponIdea(r.idea); aviso("Descartada: la tienes en Archivo por si acaso"); } catch (e) { aviso(e.message); } }}>Descartar</Boton>
+        </div>}
+      </Tarjeta>; })}
+  </div>;
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
     <Titulo accion={<div style={{ display: "flex", gap: 6 }}>
       <Boton peque icono="archivo" onClick={() => setConPdf(true)} title="Subir un PDF con varias ideas">PDF</Boton>
       <Boton peque tipo="amarillo" icono="mas" onClick={() => setNueva(true)}>Idea</Boton></div>}>Ideas</Titulo>
     <Pestanas valor={pest} onCambio={ponPest} ops={[["carrete", "Carrete"], ["revisar", "Por revisar", propuestas.length], ["archivo", "Archivo"]]} />
-    {pest !== "revisar" && nichosVisibles.length > 1 && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
-      {nichosVisibles.map(n => <Chip key={n.id} on={nicho === n.id} onClick={() => ponNicho(n.id)}>{n.nombre}</Chip>)}</div>}
+    {nichosVisibles.length > 1 && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
+      <Chip on={!nicho} onClick={() => ponNicho("")}>Todos · {dePest.length}</Chip>
+      {nichosVisibles.map(n => <Chip key={n.id} on={nicho === n.id} onClick={() => ponNicho(n.id)}>{n.nombre} · {dePest.filter(i => i.nicho === n.id).length}</Chip>)}</div>}
     {pest === "carrete" && negsNicho.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8 }}>
       {negsNicho.map(n => { const vu = vuelta(cont, n);
         return <Tarjeta key={n.id} pad={11}>
@@ -680,30 +708,12 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
         </Tarjeta>; })}</div>}
     {pest === "revisar" && <IdeasClaude admin={admin} aviso={aviso} cont={cont} />}
     <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar ideas" style={{ padding: "9px 11px", fontSize: 16 }} />
-    {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14, lineHeight: 1.5 }}>{pest === "carrete" ? "No hay ideas en el carrete de este nicho. Apunta la primera con «Idea»." : pest === "revisar" ? "No hay nada por revisar." : "El archivo está vacío."}</div></Tarjeta>}
-    <div style={{ display: "grid", gridTemplateColumns: pc ? "repeat(auto-fill, minmax(280px, 1fr))" : "1fr", gap: 8 }}>
-      {lista.map(x => { const us = usoDe(x.id);
-        return <Tarjeta key={x.id} pad={12} onClick={() => setAbierta(x.id)}>
-          <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 14.5, lineHeight: 1.3 }}>{x.titulo}</div>
-              {x.gancho && <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 4, lineHeight: 1.4 }}>«{x.gancho}»</div>}</div>
-            {x.origen === "pdf" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#60A5FA", border: "1px solid rgba(96,165,250,.4)", borderRadius: 6, padding: "1px 5px" }}>PDF</span>}
-            {x.origen === "claude" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#A78BFA", border: "1px solid rgba(167,139,250,.4)", borderRadius: 6, padding: "1px 5px" }}>IA</span>}
-          </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8, fontSize: 11.5, color: "var(--text-3)" }}>
-            {x.formato && <span>{x.formato}</span>}{x.a_camara && !/c[aá]mara/i.test(x.formato || "") && <span>{x.formato ? "· " : ""}a cámara</span>}
-            {datos.negocios.map(n => { const k = us.filter(v => v.negocio === n.id).length; return k ? <span key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 4 }}>
-              <span style={{ width: 7, height: 7, borderRadius: "50%", background: n.color || "#A1A1AA" }} />{n.nombre}{k > 1 ? " ×" + k : ""}</span> : null; })}
-            {x.studio_video && <span style={{ color: AMARILLO }}>En el calendario del Studio{x.studio_fecha ? " · " + fechaCorta(x.studio_fecha) : ""}</span>}
-            {!us.length && !x.studio_video && pest === "carrete" && <span style={{ color: VERDE }}>Sin usar</span>}
-          </div>
-          {pest === "revisar" && <div style={{ display: "flex", gap: 6, marginTop: 10 }} onClick={e => e.stopPropagation()}>
-            <Boton peque tipo="amarillo" icono="check" onClick={async () => { try { const r = await api("idea_guardar", { id: x.id, estado: "aprobada" }); cont.ponIdea(r.idea); aviso("Al carrete"); } catch (e) { aviso(e.message); } }}>Aprobar</Boton>
-            <Boton peque tipo="nada" onClick={async () => { try { const r = await api("idea_guardar", { id: x.id, estado: "descartada" }); cont.ponIdea(r.idea); aviso("Descartada: la tienes en Archivo por si acaso"); } catch (e) { aviso(e.message); } }}>Descartar</Boton>
-          </div>}
-        </Tarjeta>; })}
-    </div>
+    {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14, lineHeight: 1.5 }}>{pest === "carrete" ? "No hay ideas en el carrete de este nicho. Apunta la primera con «Idea»." : pest === "revisar" ? (nicho ? "No hay nada por revisar en este nicho." : "No hay nada por revisar.") : "El archivo está vacío."}</div></Tarjeta>}
+    {nicho ? rejilla(lista) : [...nichosVisibles.map(n => ({ id: n.id, nombre: n.nombre })), { id: null, nombre: "Para todos los nichos" }]
+      .map(g => ({ ...g, xs: lista.filter(i => g.id ? i.nicho === g.id : !i.nicho || !nichosVisibles.some(n => n.id === i.nicho)) })).filter(g => g.xs.length)
+      .map(g => <div key={g.id || "todos"} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 4 }}><b style={{ fontSize: 15 }}>{g.nombre}</b><span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{g.xs.length} {g.xs.length === 1 ? "idea" : "ideas"}</span></div>
+        {rejilla(g.xs)}</div>)}
     {i && <FichaIdea idea={i} datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => setAbierta(null)} />}
     {nueva && <FichaIdea idea={{ nicho, titulo: "", estado: "aprobada" }} nueva datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => setNueva(false)} />}
     {conPdf && <IdeasDePdf nichos={nichosVisibles} nichoInicial={nicho} aviso={aviso} cont={cont} onCerrar={() => setConPdf(false)}
