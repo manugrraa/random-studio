@@ -6,12 +6,12 @@ import { PERFILES, perfilActual } from "./perfiles";
 import { esNegocioMdm, marcarMdm, videosMdm } from "./mdm/studio_puente";
 import { tipoPerfil } from "./perfil_estado";
 import { aplicarCambio, conDriveCompleto, driveBrutos, driveCarpetas, driveCrearCarpeta, driveNombre, drivePapelera, juntar, nubeGuardar, nubeLeer, resumenBorrado } from "./brutos_drive";
-import { salidaGuardar, salidaLeer, subirNuevos } from "./salida_drive";
+import { salidaGuardar, salidaLeer, subirNuevos, progLeer, progPoner } from "./salida_drive";
 import { cloudToken } from "./datos";
 import VideoDrive from "./ver_drive";
 import { mirarColaYa, miEquipoId } from "./cola_reachit";
 import { ColaMontaje } from "./cola_montaje";
-import { PASOS, pasoDe, mp4sDe } from "./montajes_drive";
+import { PASOS, pasoDe, mp4sDe, revisadoYa } from "./montajes_drive";
 const { useState, useEffect, useMemo, useRef } = React;
 
 /* ============================ BRUTOS (v3.40, Carental) ============================
@@ -42,6 +42,16 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
   const [abierto, setAbierto] = useState(() => ls("rds_terminados_abierto", "1") === "1");
   const [subiendo, setSubiendo] = useState({});      // id -> fracción
   const [viendoT, setViendoT] = useState(null);      // (30-11, 4.18.0) terminado que se está viendo (del disco, sin abrir nada fuera)
+  // (18-12, 4.157.0) los sueltos de un negocio se suben el día y la hora que él elija
+  const [prog, setProg] = useState(() => progLeer(perfilActual()));
+  const [progEditando, setProgEditando] = useState(null);   // { nombre, valor }
+  useEffect(() => { const h = () => setProg(progLeer(perfilActual())); window.addEventListener("rs-salida-prog", h); return () => window.removeEventListener("rs-salida-prog", h); }, []);
+  const programar = (t, valor) => {
+    const f = new Date(valor);
+    if (isNaN(f)) { toast("Elige el día y la hora"); return; }
+    progPoner(perfilActual(), t.nombre, f.toISOString()); setProgEditando(null);
+    toast("«" + t.nombre + "» se sube a Drive el " + cuandoTxt(f));
+  };
   const leer = async () => { const r = await window.studioFS.terminadosLista(); if (r && r.ok) setD(r); };
   useEffect(() => { if (window.studioFS && window.studioFS.terminadosLista) leer(); }, []);
   useEffect(() => { try { localStorage.setItem("rds_terminados_abierto", abierto ? "1" : "0"); } catch (e) {} }, [abierto]);
@@ -82,6 +92,7 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
       const r = aDestino ? await conDriveCompleto(token => window.studioFS.terminadosSubir(t.id, token, perfil, { id: salida.id, nombre: salida.nombre }))
         : await window.studioFS.terminadosSubir(t.id, await driveToken(), perfil);
       if (r && r.error) throw new Error(r.error);
+      progPoner(perfilActual(), t.nombre, null);
       if (aviso) toast("☁️ «" + t.nombre + "» subido a " + (aDestino ? "Drive › " + salida.nombre : "RandomStudio/" + perfil + " - .Terminados"));
       return true;
     } catch (e) { toast("Drive: " + e.message); return false; }
@@ -149,7 +160,7 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
         {negocio && <>
           <span style={{ color: "var(--text-3)" }}>·</span>
           {aDestino
-            ? <><span>☁️ y se suben solos a <b style={{ color: "#4ade80" }}>Drive › {salida.nombre}</b></span>
+            ? <><span>☁️ y se suben a <b style={{ color: "#4ade80" }}>Drive › {salida.nombre}</b> el día y la hora que programes</span>
                 <button onClick={onElegirSalida} style={{ ...boton(false), padding: "4px 9px", fontSize: 12 }}>Cambiar</button>
                 <button onClick={onQuitarSalida} style={{ ...boton(false), padding: "4px 9px", fontSize: 12 }} title="Solo en este PC, sin subirlos a Drive">Solo en el PC</button></>
             : <button onClick={onElegirSalida} style={{ ...boton(true), padding: "4px 9px", fontSize: 12 }}>☁️ Subirlos a una carpeta de Drive…</button>}
@@ -171,7 +182,16 @@ function Terminados({ toast, drive, perfil, onConectar, negocio, salida, onElegi
                 </div>
                 {fr != null ? <span style={{ fontSize: 12, color: "var(--gold)", fontWeight: 700 }}>Subiendo {Math.round(fr * 100)}%</span>
                   : t.drive ? <a href={t.drive.carpeta} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: "#4ade80", fontWeight: 700 }}>✓ En Drive</a>
-                  : <button disabled={!drive && !aDestino} onClick={() => subir(t)} style={{ ...boton(false), opacity: drive || aDestino ? 1 : 0.5 }}>☁️ Subir</button>}
+                  : aDestino && progEditando && progEditando.nombre === t.nombre
+                    ? <span style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap" }}>
+                        <input type="datetime-local" value={progEditando.valor} min={aLocal(new Date())} onChange={e => setProgEditando({ nombre: t.nombre, valor: e.target.value })} aria-label="Día y hora de la subida"
+                          style={{ background: "var(--bg)", border: "1px solid rgba(167,139,250,0.6)", borderRadius: 8, padding: "4px 7px", color: "var(--text)", fontSize: 12, colorScheme: "dark" }} />
+                        <button onClick={() => programar(t, progEditando.valor)} style={{ ...boton(true), fontSize: 11.5, padding: "5px 8px" }}>Programar</button>
+                        <button onClick={() => setProgEditando(null)} style={{ ...boton(false), fontSize: 11.5, padding: "5px 8px" }}>Cancelar</button></span>
+                  : <span style={{ display: "flex", gap: 5, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                      {aDestino && prog[t.nombre] && <span style={{ fontSize: 11.5, color: "#A78BFA", fontWeight: 800 }}>Se sube el {cuandoTxt(prog[t.nombre])}</span>}
+                      {aDestino && <button onClick={() => setProgEditando({ nombre: t.nombre, valor: aLocal(prog[t.nombre] || mananaA(10)) })} style={{ ...boton(!prog[t.nombre]), fontSize: 11.5, padding: "5px 8px" }}>{prog[t.nombre] ? "Cambiar" : "Programar"}</button>}
+                      <button disabled={!drive && !aDestino} onClick={() => subir(t)} style={{ ...boton(false), opacity: drive || aDestino ? 1 : 0.5 }}>{aDestino ? "Subir ya" : "☁️ Subir"}</button></span>}
               </div>);
           })}
         </div>)}
@@ -426,8 +446,10 @@ export function BrutosView({ toast }) {
    * de montaje es un vídeo con su paso: Sin montar → En cola → Por revisar → Revisado (subiendo) → Subido (→ Publicado en
    * MDM Studio). El vídeo montado va a Drive solo (montajes_drive.js), así que se ve y se revisa también desde el móvil. */
   const marcarRevisado = async (c, si = true) => {
-    await cambiar({ tipo: "carpeta", carpeta: { id: c.id, revisado: si ? new Date().toISOString() : null } });
-    if (si && mdm) marcarMdm(perfilActual(), c, "revisado").then(vm => { if (vm) cambiar({ tipo: "carpeta", carpeta: { id: c.id, mdm_video: vm.id, mdm_fase: vm.fase } }).catch(() => {}); });
+    // (4.157.0) en un negocio, «Revisado» = `aprobado`; `revisado` lo pone la subida a su hora (ver montajes_drive.js)
+    if (negocio) await cambiar({ tipo: "carpeta", carpeta: { id: c.id, aprobado: si ? new Date().toISOString() : null, ...(si ? {} : { revisado: null, subir_en: null }) } });
+    else await cambiar({ tipo: "carpeta", carpeta: { id: c.id, revisado: si ? new Date().toISOString() : null } });
+    if (si && mdm && !negocio) marcarMdm(perfilActual(), c, "revisado").then(vm => { if (vm) cambiar({ tipo: "carpeta", carpeta: { id: c.id, mdm_video: vm.id, mdm_fase: vm.fase } }).catch(() => {}); });
     if (!si) { toast("«" + c.nombre + "» vuelve a «Por revisar»"); return; }
     // (18-12, 4.156.0) ya no se sube solo: se programa el día y la hora (o «Subir ya»)
     if (negocio) { setProgramando({ id: c.id, valor: aLocal(mananaA(10)) }); toast("«" + c.nombre + "» revisado: elige el día y la hora en que se sube a Drive"); return; }
@@ -446,7 +468,7 @@ export function BrutosView({ toast }) {
   const repartirSubidas = async () => {
     const t0 = new Date(repartir.desde), cada = Number(repartir.cada) || 24;
     if (isNaN(t0)) { toast("Elige cuándo se sube la primera"); return; }
-    const sinHora = est.carpetas.filter(c => pasoDe(c) === "programado" && !c.subir_en).sort((a, b) => Date.parse(a.revisado || 0) - Date.parse(b.revisado || 0));
+    const sinHora = est.carpetas.filter(c => pasoDe(c) === "programado" && !c.subir_en).sort((a, b) => Date.parse(a.aprobado || a.revisado || 0) - Date.parse(b.aprobado || b.revisado || 0));
     for (let i = 0; i < sinHora.length; i++) await cambiar({ tipo: "carpeta", carpeta: { id: sinHora[i].id, subir_en: new Date(t0.getTime() + i * cada * 3600000).toISOString() } });
     setRepartir(null);
     toast(sinHora.length + " vídeo(s) programados: el primero el " + cuandoTxt(t0) + ", luego uno cada " + cada + " h");
@@ -1056,8 +1078,8 @@ function DetalleCarpeta({ c, mdm, negocio, salida, marcarRevisado, verMontaje, p
           title="Sin IA: sus clips, en una carpeta de Clips del RandomEditor (la primera), con la línea de tiempo vacía para montarlo tú en tu orden (si ya lo empezaste, se abre el tuyo)">
           {c.editor ? "Abrir en el RandomEditor" : "Montar en el RandomEditor"}</button>}
         {/* (4.114.0) «Revisado» = lo has visto y está bien: pasa a la carpeta de Drive de los terminados (Subido) y, en MDM, a «Revisado» */}
-        {negocio && r && c.estado === "montado" && !c.revisado && <button onClick={() => marcarRevisado(c)} style={boton(true)} title="Lo has visto y está bien: luego eliges el día y la hora en que se sube a Drive">Revisado</button>}
-        {negocio && r && c.revisado && !(c.video && c.video.en === "terminados") && <button onClick={() => marcarRevisado(c, false)} style={boton(false)} title="Aún no se ha movido a los terminados: vuelve a «Por revisar»">Deshacer revisado</button>}
+        {negocio && r && c.estado === "montado" && !revisadoYa(c) && <button onClick={() => marcarRevisado(c)} style={boton(true)} title="Lo has visto y está bien: luego eliges el día y la hora en que se sube a Drive">Revisado</button>}
+        {negocio && r && revisadoYa(c) && !(c.video && c.video.en === "terminados") && <button onClick={() => marcarRevisado(c, false)} style={boton(false)} title="Aún no se ha movido a los terminados: vuelve a «Por revisar»">Deshacer revisado</button>}
         {!negocio && mdm && r && c.mdm_fase !== "revisado" && <button onClick={() => revisadoMdm(false)} style={boton(false)} title="Pasa su vídeo de MDM Studio a «Revisado» (sin borrar nada de este PC)">Revisado en MDM</button>}
         <button onClick={quitar} style={boton(false, true)}>Quitar carpeta</button>
       </div>

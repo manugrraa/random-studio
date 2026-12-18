@@ -19,10 +19,15 @@
  * «Revisado» ya NO pasa el vídeo a los terminados: espera a `subir_en` (ISO; «Subir ya» = ahora). Lo revisado antes de
  * esta versión sin hora sigue como antes (se sube). Lo mueve cualquier equipo encendido en su vuelta de la cola (cada
  * minuto): si a esa hora están todos apagados, se sube en cuanto se encienda uno. */
+/* (18-12, 4.157.0) El 18-12 un equipo con el Studio viejo (sin programador) subió «Range Rover» a los 25 s de marcarlo:
+ * las versiones de antes suben todo lo que tenga `revisado`. Ahora «Revisado» guarda `aprobado` y `revisado` se pone
+ * SOLO cuando llega su hora (al subirlo), así ningún equipo sin actualizar se adelanta. */
 const CORTE_PROGRAMADOR = Date.parse("2026-12-18T16:00:00Z");
+export const revisadoYa = (c) => !!(c && (c.revisado || c.aprobado));
 export function listoParaSubir(c) {
-  if (!c || !c.revisado) return false;
+  if (!revisadoYa(c)) return false;
   if (c.subir_en) return Date.now() >= (Date.parse(c.subir_en) || 0);
+  if (c.aprobado) return false;
   return (Date.parse(c.revisado) || 0) < CORTE_PROGRAMADOR;
 }
 
@@ -34,7 +39,7 @@ export function pasoDe(c) {
   if (c.estado !== "montado") return "sin";
   if (c.mdm_fase === "publicado") return "publicado";
   if (c.video && c.video.en === "terminados") return "subido";
-  if (c.revisado) return listoParaSubir(c) ? "subiendo" : "programado";
+  if (revisadoYa(c)) return listoParaSubir(c) ? "subiendo" : "programado";
   return "revisar";
 }
 export const PASOS = {
@@ -83,7 +88,8 @@ export async function sincronizarMontajes(n, token, est, ayudas) {
     const f = fases[c.id] && fases[c.id].fase;
     if (!f || f === c.mdm_fase) continue;
     const patch = { mdm_fase: f, mdm_video: fases[c.id].id || c.mdm_video || null };
-    if (["revisado", "subido", "publicado"].includes(f) && !c.revisado) patch.revisado = new Date().toISOString();
+    if (f === "revisado" && !revisadoYa(c)) patch.aprobado = new Date().toISOString();       // (4.157.0) se programa aquí
+    if (["subido", "publicado"].includes(f) && !c.revisado) patch.revisado = new Date().toISOString();
     try { est = await cambiarCarpeta(c.id, patch); } catch (e) {}
   }
 
@@ -120,7 +126,7 @@ export async function sincronizarMontajes(n, token, est, ayudas) {
       const nuevo = local && (!v || (Number(v.tam) !== Number(local.tam) && local.fecha > (Number(v.mtime) || 0)));
       if (nuevo) {
         if (subidas >= 2) continue;                    // (como mucho 2 por vuelta: la cola no se queda esperando)
-        const aFinal = !!(c.revisado && final && listoParaSubir(c));
+        const aFinal = !!(final && listoParaSubir(c));
         // (en los terminados, a SU carpeta de siempre: la que se encontró ya subida puede llamarse como el vídeo, no como la carpeta)
         const partes = aFinal ? (v && v.en === "terminados" && v.carpeta ? [{ id: v.carpeta }] : final) : ["RandomStudio", n.nombre + " - .Por revisar", carpetaNombre];
         const tk = (await ayudas.tokenFresco()) || token;
@@ -129,17 +135,17 @@ export async function sincronizarMontajes(n, token, est, ayudas) {
         subidas++;
         const ahora = new Date().toISOString();
         est = await cambiarCarpeta(c.id, { video: { id: x.id, mini: x.mini, carpeta: x.carpeta, tam: x.tam, mtime: x.mtime, archivo: x.archivo, en: aFinal ? "terminados" : "revisar", fecha: ahora, equipo: yo },
-          ...(aFinal ? { subido: ahora } : {}) });
+          ...(aFinal ? { subido: ahora, revisado: c.revisado || ahora } : {}) });
         anotar("montajes: «" + c.nombre + "» subido a Drive" + (aFinal ? " › " + salida.nombre : " (por revisar)"));
         if (aFinal) await alSubir(n, c, salida);
         continue;
       }
       // c) revisado y aún en «Por revisar»: se mueve a los terminados (cualquier equipo; no hace falta tener el vídeo)
-      if (v && v.en === "revisar" && c.revisado && final && listoParaSubir(c)) {
+      if (v && v.en === "revisar" && final && listoParaSubir(c)) {
         const x = await fs.enPerfil(n.id, "montajes-drive", "mover", (await ayudas.tokenFresco()) || token, { de: v, partes: final });
         if (!x || x.error) { anotar("montajes: no se pudo pasar «" + c.nombre + "» a los terminados: " + ((x && x.error) || "error")); continue; }
         const ahora = new Date().toISOString();
-        est = await cambiarCarpeta(c.id, { video: { ...v, carpeta: x.carpeta, en: "terminados", fecha: ahora }, subido: ahora });
+        est = await cambiarCarpeta(c.id, { video: { ...v, carpeta: x.carpeta, en: "terminados", fecha: ahora }, subido: ahora, revisado: c.revisado || ahora });
         anotar("montajes: «" + c.nombre + "» revisado → Drive › " + salida.nombre);
         await alSubir(n, c, salida);
       }
