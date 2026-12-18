@@ -166,7 +166,7 @@ export function ManuApp({ onSalir }) {
         {vista === "hoy" && <Hoy est={est} irA={setVista} />}
         {vista === "calendario" && <Calendario toast={toast} />}
         {vista === "agenda" && <Agenda est={est} cambiar={cambiar} />}
-        {vista === "checklists" && <Checklists toast={toast} />}
+        {vista === "checklists" && <><Personal est={est} cambiar={cambiar} /><Checklists toast={toast} /></>}
         {vista === "ajustes" && <Ajustes cabecera={cabecera} clave={clave} guardarYa={guardarYa} toast={toast} setFoto={setFoto} est={est} />}
       </main>
       {toastTxt && <div style={{ position: "fixed", left: "50%", bottom: "calc(22px + env(safe-area-inset-bottom, 0px))", transform: "translateX(-50%)", zIndex: 200,
@@ -581,6 +581,78 @@ function Hoy({ est, irA }) {
 }
 
 // ================================================================== checklists (las de todos los apartados)
+// ================================================================== personal: compras y objetivos (18-12)
+/* Él: «un apartado de la checklist de personal: ahí voy a añadir compras y objetivos de cara a futuro en los negocios que
+   quiero tener» (el primero, el MacBook para viajar). Va cifrado con la agenda (est.personal), no en las checklists de la
+   nube, que ven todos los perfiles. */
+const VACIO_P = { tipo: "compra", texto: "", precio: "", detalle: "", enlace: "" };
+export function Personal({ est, cambiar }) {
+  const [form, setForm] = useState(null), [verHechos, setVerHechos] = useState(false);
+  const todos = Object.values(est.personal || {}).filter(x => !x.borrado);
+  const grupo = (t) => todos.filter(x => x.tipo === t).sort((a, b) => (a.hecho - b.hecho) || (a.creado - b.creado));
+  const tocar = (id, cambio, msg) => cambiar(e => ({ ...e, personal: { ...(e.personal || {}), [id]: { ...e.personal[id], ...cambio, cambio: Date.now() } } }), msg);
+  const guardarForm = () => {
+    const x = M.itemPersonal({ ...form, id: form.id || undefined, creado: form.creado, hecho: form.hecho });
+    if (!x) return;
+    cambiar(e => ({ ...e, personal: { ...(e.personal || {}), [x.id]: x } }), form.id ? "Cambiado" : (x.tipo === "compra" ? "Compra apuntada" : "Objetivo apuntado"));
+    setForm(null);
+  };
+  const pendCompras = grupo("compra").filter(x => !x.hecho), total = pendCompras.reduce((s, x) => s + (x.precio || 0), 0);
+  const Fila = ({ x }) => (
+    <div style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 0", borderTop: "1px solid var(--border)", opacity: x.hecho ? .55 : 1 }}>
+      <input type="checkbox" checked={!!x.hecho} onChange={() => tocar(x.id, { hecho: !x.hecho, ...(!x.hecho ? { hechoEn: Date.now() } : {}) }, !x.hecho ? (x.tipo === "compra" ? "Comprado" : "Conseguido") : "Vuelve a pendiente")}
+        style={{ marginTop: 4, width: 17, height: 17, accentColor: ORO, flex: "none" }} />
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
+          <span style={{ fontSize: 14.5, fontWeight: 700, textDecoration: x.hecho ? "line-through" : "none", wordBreak: "break-word" }}>{x.texto}</span>
+          {x.precio != null && <span style={{ fontSize: 13.5, fontWeight: 800, color: ORO }}>{M.euros(x.precio)}</span>}
+        </div>
+        {x.detalle && <span style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.45, whiteSpace: "pre-wrap" }}>{x.detalle}</span>}
+        <div style={{ display: "flex", gap: 12, fontSize: 12, color: "var(--text-3)", flexWrap: "wrap" }}>
+          {x.enlace && <a href={x.enlace} target="_blank" rel="noopener noreferrer" style={{ color: ORO, fontWeight: 700 }}>Ver enlace</a>}
+          <button onClick={() => setForm({ ...x, precio: x.precio ?? "", detalle: x.detalle || "", enlace: x.enlace || "" })} style={{ color: "var(--text-2)", fontWeight: 700 }}>Editar</button>
+          <button onClick={() => { if (confirm("¿Quitar «" + x.texto + "»?")) tocar(x.id, { borrado: true }, "Quitado"); }} style={{ color: "var(--text-3)" }}>Quitar</button>
+        </div>
+      </div>
+    </div>);
+  const Bloque = ({ t, titulo, vacio }) => {
+    const xs = grupo(t).filter(x => verHechos || !x.hecho);
+    return <div style={{ display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, padding: "2px 0 6px" }}>
+        <b style={{ fontSize: 13, letterSpacing: ".06em", color: "var(--text-2)" }}>{titulo}</b>
+        {t === "compra" && total > 0 && <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{pendCompras.length} pendiente{pendCompras.length === 1 ? "" : "s"} · {M.euros(total)}</span>}
+      </div>
+      {xs.map(x => <Fila key={x.id} x={x} />)}
+      {!xs.length && <span style={{ fontSize: 13, color: "var(--text-3)", padding: "4px 0" }}>{vacio}</span>}
+    </div>;
+  };
+  return <Caja>
+    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <b style={{ flex: 1, fontSize: 16 }}>Personal <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text-3)" }}>· compras y objetivos (cifrado, solo tú)</span></b>
+      <label style={{ display: "flex", gap: 6, fontSize: 13, alignItems: "center" }}><input type="checkbox" checked={verHechos} onChange={e => setVerHechos(e.target.checked)} /> Ver hechos</label>
+      <BotonOro peque onClick={() => setForm({ ...VACIO_P })}>+ Añadir</BotonOro>
+    </div>
+    <Bloque t="compra" titulo="COMPRAS" vacio="Nada que comprar apuntado." />
+    <Bloque t="objetivo" titulo="OBJETIVOS" vacio="Ningún objetivo apuntado." />
+    {form && <Ventana titulo={form.id ? "Editar" : "Añadir a Personal"} onCerrar={() => setForm(null)}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <Campo etiqueta="Tipo"><Selector value={form.tipo} onChange={e => setForm({ ...form, tipo: e.target.value })}>
+          <option value="compra">Compra</option><option value="objetivo">Objetivo</option></Selector></Campo>
+        <Campo etiqueta={form.tipo === "compra" ? "Qué" : "Objetivo"}><Entrada autoFocus value={form.texto} onChange={e => setForm({ ...form, texto: e.target.value })}
+          placeholder={form.tipo === "compra" ? "MacBook Air 15″ M5" : "Un equipo siempre encendido para RandomHistorias"} /></Campo>
+        {form.tipo === "compra" && <Campo etiqueta="Precio (€)"><Entrada inputMode="decimal" value={form.precio} onChange={e => setForm({ ...form, precio: e.target.value })} placeholder="1999" /></Campo>}
+        <Campo etiqueta="Detalle" ayuda="Financiación, por qué, cuándo, qué tiene que pasar antes…">
+          <textarea value={form.detalle} onChange={e => setForm({ ...form, detalle: e.target.value })} onKeyDown={e => e.stopPropagation()} rows={4} style={{ ...estiloInput, resize: "vertical", fontFamily: "inherit" }} /></Campo>
+        <Campo etiqueta="Enlace"><Entrada value={form.enlace} onChange={e => setForm({ ...form, enlace: e.target.value })} placeholder="https://…" /></Campo>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <Boton tipo="nada" onClick={() => setForm(null)}>Cancelar</Boton>
+          <BotonOro disabled={!form.texto.trim()} onClick={guardarForm}>{form.id ? "Guardar" : "Añadir"}</BotonOro>
+        </div>
+      </div>
+    </Ventana>}
+  </Caja>;
+}
+
 function Checklists({ toast }) {
   const [d, setD] = useState(null), [err, setErr] = useState(""), [verHechos, setVerHechos] = useState(false), [abierta, setAbierta] = useState(null);
   const cargar = useCallback(() => N.leerChecklists().then(x => { setD(x || { listas: {}, items: [] }); setErr(""); }).catch(e => setErr(e.message)), []);
