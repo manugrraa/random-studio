@@ -188,6 +188,10 @@ export function aplicarCambio(est0, cambio) {
   else if (k === "montan") est.montan = [...new Set((cambio.montan || []).filter(Boolean))];
   else if (k === "equipo" && cambio.id) est.equipos = { ...(est.equipos || {}), [cambio.id]: { ...((est.equipos || {})[cambio.id] || {}), ...(cambio.equipo || {}) } };
   else if (k === "tiempo" && cambio.tiempo) est.tiempos = [...(est.tiempos || []), { ...cambio.tiempo, fecha: new Date().toISOString() }].slice(-12);
+  // (18-12, MDM Studio 0.14) clasificar solos los clips nuevos: los ajustes del negocio y los clips ya clasificados
+  // (rel → { fecha, carpeta } o { fecha, sin: motivo }), para no volver a colocar uno que él sacó de una carpeta
+  else if (k === "clasificar") est.clasificar = { ...(est.clasificar || {}), ...(cambio.clasificar || {}) };
+  else if (k === "clasificados") est.clasificados = { ...(est.clasificados || {}), ...(cambio.clasificados || {}) };
   return est;
 }
 /** Junta la nube (manda en lo que él decide) con lo del disco del PC (manda en cómo va cada montaje). */
