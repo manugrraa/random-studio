@@ -15,6 +15,7 @@ import { PanelColor } from "./PanelColor";
 import { PanelFx } from "./Fx";
 import { PanelAnim } from "./Animacion";
 import { PestanaRedes } from "./VistaRedes";
+import { nuevoContador, InspectorContador } from "./Contadores";
 import { IgualarVolumen } from "./Volumen";
 import { Num } from "./Mascara";
 import { PanelMascara, ChipsMascaras } from "./Mascara";
@@ -155,7 +156,7 @@ export function RandomEditor({ toast }) {
   const borde = (cual, vertical) => <div className={"rd-borde" + (vertical ? " v" : " h")} onPointerDown={e=>arrastrarBorde(e, cual)} onDoubleClick={()=>quitarBorde(cual)}
     title="Arrastra para cambiar el tamaño · doble clic: como estaba"/>;
   const [stickers, setStickers] = useState(null);
-  const cargarStickers = () => consultar(["redstickers"]).then(ev=>{ const h = ev.find(e=>e.evento==="hecho"); if(h) setStickers({memes: h.memes || [], emojis: h.emojis || []}); }).catch(e=>toast(e.message));
+  const cargarStickers = () => consultar(["redstickers"]).then(ev=>{ const h = ev.find(e=>e.evento==="hecho"); if(h) setStickers({memes: h.memes || [], emojis: h.emojis || [], rivals: h.rivals || []}); }).catch(e=>toast(e.message));
   const [tiras, setTiras] = useState({});
   const [ondas, setOndas] = useState({});
   const ondasRef = useRef(ondas); ondasRef.current = ondas;
@@ -393,6 +394,14 @@ export function RandomEditor({ toast }) {
     cambiar(q=>({...q, pistas: M.colocar(q.pistas, c, pistaId, "texto")}));
     setSel(new Set([c.id]));
     setTimeout(()=>{ const ta = document.querySelector(".rd-insp textarea"); if(ta){ ta.focus(); ta.select(); } }, 80);
+  };
+  // (18-12) un CONTADOR (cronómetro, temporizador o reloj) en el cabezal, en una pista de texto; se cambia en Propiedades
+  const meterContador = (modo, estilo, en, pistaId) => {
+    const W = pRef.current.ancho || 1080, H = pRef.current.alto || 1920;
+    const c = nuevoContador(modo || "sube", estilo || "dorado", M.cuantiza(en == null ? reloj.t : en, fps), W, H);
+    cambiar(q=>({...q, pistas: M.colocar(q.pistas, c, pistaId, "texto")}));
+    setSel(new Set([c.id]));
+    toast(`${c.nombre} en el cabezal (10 s): su duración, lo que se ve y el estilo, en Propiedades`);
   };
   const meterRef = useRef(null); meterRef.current = meter;
   const meterFijo = React.useCallback((m, tipo)=>meterRef.current(m, tipo),[]);
@@ -1062,7 +1071,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
       {/* biblioteca · previsualización · propiedades */}
       <div className="rd-medio-fila" ref={filaRef} style={{gridTemplateColumns:`${paneles.izq ? paneles.izq + "px" : "minmax(250px, 22%)"} 6px minmax(0,1fr) 6px ${paneles.der ? paneles.der + "px" : "minmax(220px, 18%)"}`,
         ...(paneles.alto ? {height: paneles.alto, minHeight: 200} : {})}}>
-        <Biblioteca carpetaProyecto={p.carpeta_clips || null} medios={medios} biblio={biblio} presets={presets} onMeter={meterFijo} stickers={stickers} onRecargarStickers={estable("stick", cargarStickers)} onArchivos={estable("arch", meterArchivos)} onTexto={estable("tex", cual=>meterTexto(cual))}
+        <Biblioteca carpetaProyecto={p.carpeta_clips || null} medios={medios} biblio={biblio} presets={presets} onMeter={meterFijo} stickers={stickers} onRecargarStickers={estable("stick", cargarStickers)} onContador={estable("cont", (modo, estilo)=>meterContador(modo, estilo))} onArchivos={estable("arch", meterArchivos)} onTexto={estable("tex", cual=>meterTexto(cual))}
           efectos={efectos} onEfecto={estable("efe", (e, s)=>meterEfecto(e, s))} estilosTexto={estilosTexto}
           onQuitarTexto={estable("quitex", id=>setEstilosTexto(estilosTexto.filter(x=>x.id!==id)))}
           panelVoces={<PanelVoces info={voces} generar={estable("genvoz", generarVoz)} onMeter={estable("metvoz", meterVoz)}/>}
@@ -1154,6 +1163,8 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             onGuardarPlantilla={(nombre, estilo)=>guardarPlantillaSubs(nombre, estilo, uno.id)}
             onColor={(k, col)=>cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.tipo!=="subtitulos" ? pi : {...pi, clips: pi.clips.map(x=>x.id!==uno.id ? x : {...x,
               palabras: x.palabras.map((pp, j)=>j!==k ? pp : (col ? [pp[0], pp[1], pp[2], col] : [pp[0], pp[1], pp[2]]))})})}))}/>}
+          {uno && uno.tipo === "contador" && <InspectorContador c={uno} W={p.ancho} cambiarClip={cambiarClip}
+            onDuracion={d=>cambiarTiempos({...uno, hasta: +(uno.desde + M.cuantiza(d, fps)).toFixed(4)})}/>}
           {uno && uno.tipo === "texto" && <InspectorTexto c={uno} fuentes={fuentes} presets={presets} alGesto={alGesto} cambiarEstilo={cambiarEstilo} cambiarTexto={cambiarTexto} W={p.ancho} H={p.alto}
             dictar={botonDictar([uno], "texto", t=>{ cambiarTexto(t); alGesto("fin"); toast("Dictado puesto (Ctrl+Z para deshacer)"); })}
             estilos={estilosTexto} setEstilos={setEstilosTexto}/>}
@@ -1194,7 +1205,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             <div>Línea · {tc(uno.en, fps)} → {tc(fin(uno), fps)}</div>
             <div>Dura · {tc(largo(uno), fps)}</div></>}
           </div>}
-          {elegidos.length>0 && !elegidos.every(c=>c.tipo==="texto" || c.tipo==="sub" || c.imagen || c.efecto) && <>
+          {elegidos.length>0 && !elegidos.every(c=>c.tipo==="texto" || c.tipo==="contador" || c.tipo==="sub" || c.imagen || c.efecto) && <>
             {[["Volumen","vol",0,4,0.01,v=>(v <= 0.001 ? "−∞" : (20*Math.log10(v) >= 0 ? "+" : "") + (20*Math.log10(v)).toFixed(1)) + " dB · " + Math.round(v*100)+"%"],["Fundido de entrada","fade_in",0,3,0.05,v=>v.toFixed(2)+" s"],["Fundido de salida","fade_out",0,3,0.05,v=>v.toFixed(2)+" s"]].map(([n,campo,a,b,st,fmt])=>{
               const conKf = campo==="vol" && uno && ((uno.kf || {}).vol || []).length > 0;
               const v = campo==="vol" && uno ? M.volEn(uno, tRelDe(uno)) : (elegidos[0][campo] ?? (campo==="vol" ? 1 : 0));
@@ -1328,7 +1339,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
         <LineaTiempo proyecto={p} zoom={zoom} setZoom={setZoom} sel={sel} setSel={setSel} herramienta={herramienta} iman={iman} zoomCabezal={zoomCabezal}
           reloj={reloj} jugando={jugandoRef} tiras={tiras} ondas={ondas}
           onIr={t=>{ setJugando(0); ir(t); }} onGesto={alGesto} onDividirEn={dividirEn}
-          onSoltarMedio={(m, pi, t)=>m.efecto ? meterEfecto((efectos || []).find(x=>x.id===m.efecto) || {id:m.efecto, nombre:m.nombre}, false, t, pi.id) : m.texto ? meterTexto(m.texto, t, pi.tipo==="texto" ? pi.id : null) : meter(m, pi.tipo==="video" ? "video" : "audio", t, pi.id)}
+          onSoltarMedio={(m, pi, t)=>m.contador ? meterContador(m.contador.modo, m.contador.estilo, t, pi.tipo==="texto" ? pi.id : null) : m.efecto ? meterEfecto((efectos || []).find(x=>x.id===m.efecto) || {id:m.efecto, nombre:m.nombre}, false, t, pi.id) : m.texto ? meterTexto(m.texto, t, pi.tipo==="texto" ? pi.id : null) : meter(m, pi.tipo==="video" ? "video" : "audio", t, pi.id)}
           onMenu={(e, c, pi)=>{ e.preventDefault(); if(!sel.has(c.id)) setSel(new Set([c.id])); setMenu({x:e.clientX, y:e.clientY, pista:pi.id}); }}
           escalaAlto={altoPistas} skim={skim} onSkim={verEn} refId={refVol} onVerKf={c=>cambiarClip({...c, verKf: c.verKf !== true})}
           elegirClip={eligiendoRef ? (c=>{ if(!c.ruta || c.imagen || c.efecto){ toast("Ese clip no tiene sonido: elige otro"); return; }

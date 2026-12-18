@@ -116,7 +116,7 @@ const igualBiblio = (a, b) => Object.keys(b).every(k=>{
   return false;
 });
 export const Biblioteca = React.memo(BibliotecaBase, igualBiblio);
-function BibliotecaBase({ carpetaProyecto, medios, biblio, presets, onMeter, onArchivos, onTexto, onMeterTodos, panelSubs, panelVoces, panelGuion, efectos, onEfecto, estilosTexto, onQuitarTexto, stickers, onRecargarStickers }) {
+function BibliotecaBase({ carpetaProyecto, medios, biblio, presets, onMeter, onArchivos, onTexto, onMeterTodos, panelSubs, panelVoces, panelGuion, efectos, onEfecto, estilosTexto, onQuitarTexto, stickers, onRecargarStickers, onContador }) {
   const [pestana, setPestana] = useState(()=>{ try { return localStorage.getItem("red_pestana") || "clips"; } catch(e){ return "clips"; } });
   const [cat, setCat] = useState("");
   const [busca, setBusca] = useState("");
@@ -186,7 +186,7 @@ function BibliotecaBase({ carpetaProyecto, medios, biblio, presets, onMeter, onA
         {pestana==="subtitulos" && panelSubs && React.cloneElement(panelSubs, { favs: favsAqui, onFav: id=>alternarFav("subtitulos", id), soloFavs, vacioFavs: sinFavs })}
         {pestana==="voces" && panelVoces}
         {pestana==="guion" && panelGuion}
-        {pestana==="stickers" && <Stickers stickers={stickers} onMeter={onMeter} favs={favDe("stickers")} onFav={r=>alternarFav("stickers", r)} onRecargar={onRecargarStickers}/>}
+        {pestana==="stickers" && <Stickers stickers={stickers} onMeter={onMeter} favs={favDe("stickers")} onFav={r=>alternarFav("stickers", r)} onRecargar={onRecargarStickers} onContador={onContador}/>}
         {pestana==="efectos" && <Efectos efectos={efectos} onEfecto={onEfecto}/>}
         {(pestana==="clips" || deAudio) && lista===null && <div style={{fontSize:12.5,color:"#888",padding:8}}>{pestana==="clips" ? "Cargando los clips…" : "Ordenando la biblioteca…"}</div>}
         {carpetas.length>0 && <>

@@ -394,7 +394,7 @@ export function normalizar(p, limpiarSubs = true) {
   const out = [], usados = new Set((p.pistas || []).map(x=>x.id));
   for(const pi of p.pistas || []){
     const clips = (pi.clips || []).map(c=>{
-      if(pi.tipo === "texto" && c.tipo !== "texto"){ const d = c.desde < TEXTO0 / 2 ? TEXTO0 - c.desde : 0; return {...c, tipo:"texto", desde:c.desde + d, hasta:c.hasta + d, dur_src:1e9}; }
+      if(pi.tipo === "texto" && c.tipo !== "texto" && c.tipo !== "contador"){ const d = c.desde < TEXTO0 / 2 ? TEXTO0 - c.desde : 0; return {...c, tipo:"texto", desde:c.desde + d, hasta:c.hasta + d, dur_src:1e9}; }
       if(pi.tipo === "subtitulos" && !c.tipo) return {...c, tipo:"sub"};
       return c;
     });

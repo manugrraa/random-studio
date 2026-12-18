@@ -66,7 +66,7 @@ export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
   const W = proyecto.ancho || 1080, H = proyecto.alto || 1920;
   useEffect(()=>{ const el = caja.current; if(!el) return; const ro = new ResizeObserver(()=>setEsc(el.clientWidth / W)); ro.observe(el); setEsc(el.clientWidth / W); return ()=>ro.disconnect(); },[W]);
   // de arriba abajo en la línea de tiempo = de encima a debajo: se pintan al revés
-  const textos = useMemo(()=>[...proyecto.pistas].reverse().filter(p=>p.tipo==="texto" && !p.muda).flatMap(p=>p.clips),[proyecto]);
+  const textos = useMemo(()=>[...proyecto.pistas].reverse().filter(p=>p.tipo==="texto" && !p.muda).flatMap(p=>p.clips).filter(c=>c.tipo !== "contador"),[proyecto]);   // (18-12: los contadores, en su capa)
   /* (16/11, fase 4: fluidez) lo que cambia el TAMAÑO de los textos (su texto y su estilo): medir el ancho de cada texto obliga
      al navegador a recalcular la página, y se hacía con cualquier cambio del proyecto (p. ej. en cada fotograma al arrastrar
      un clip de audio). Ahora solo si cambia algo de esto. */
