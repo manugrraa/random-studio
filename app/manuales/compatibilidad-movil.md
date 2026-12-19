@@ -27,6 +27,7 @@ Para ver qué ha fallado en un móvil concreto, abre la consola y mira `localSto
 
 ## Reglas para el código nuevo (OBLIGATORIAS)
 
+- **Ventanas por encima de la barra de abajo.** La barra del móvil (`.nav-movil`) va en `z-index: 800`. Toda ventana u hoja que se abra encima tiene que ir por encima (900 o más; `.rs-visor` ya se pone en 1000), con `padding-bottom: calc(16px + env(safe-area-inset-bottom))`. El 19-12 la de «Idea nueva» (z 200) dejaba los botones de guardar debajo de la barra (4.165.1).
 - **Nunca llamar a `window.studioFS.x` sin comprobarlo.** Usa `const f = window.studioFS; if (!f || !f.x) …`. En el
   móvil, o se esconde el botón (`{window.studioFS && …}`) o se hace otra cosa con sentido. Ejemplo: Brutos → «Editar»
   abre el RandomEditor del móvil con el evento `rs-editor-movil`.
