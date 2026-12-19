@@ -49,8 +49,9 @@ export function Editar({ idea, onCerrar, onGuardar, conIA = true }) {
   const campo = (k, n, area) => <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "var(--text-3)", fontWeight: 600 }}>{n}
     {area ? <TextoDictable rows={area} value={x[k]} onChange={v => setX(p => ({ ...p, [k]: v }))} style={{ ...entrada, resize: "vertical" }} />
       : <input value={x[k]} onChange={e => { const v = e.target.value; setX(p => ({ ...p, [k]: v })); }} style={entrada} />}</label>;
-  return <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-    <div onClick={e => e.stopPropagation()} style={{ ...caja, background: "var(--card)", width: "min(560px, 100%)", maxHeight: "90vh", overflowY: "auto", borderRadius: "16px 16px 0 0", padding: 16, gap: 10 }}>
+  // (19-12) en el móvil la barra de abajo (z 800) tapaba los botones: la ventana va por encima y respeta la zona segura
+  return <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", zIndex: 900, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+    <div onClick={e => e.stopPropagation()} style={{ ...caja, background: "var(--card)", width: "min(560px, 100%)", maxHeight: "calc(100dvh - env(safe-area-inset-top, 0px) - 16px)", overflowY: "auto", borderRadius: "16px 16px 0 0", padding: "16px 16px calc(16px + env(safe-area-inset-bottom, 0px))", gap: 10 }}>
       <b style={{ fontSize: 16 }}>{laSerie && !nueva ? "Editar la serie" : nueva ? (serie ? "Serie nueva" : "Idea nueva") : "Editar idea"}</b>
       <Recuperado borr={borr} />
       {nueva && <div style={{ display: "flex", gap: 6 }}>
@@ -109,8 +110,8 @@ function Deteccion({ video, onSi, onNo, ocupado }) {
 /** «Buscar vídeo»: los montados del calendario que aún no son de ninguna idea, los más parecidos primero. */
 function Buscar({ idea, videos, onElegir, onCerrar, ocupado }) {
   const lista = candidatos(idea, videos);
-  return <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", zIndex: 200, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-    <div onClick={e => e.stopPropagation()} style={{ ...caja, background: "var(--card)", width: "min(560px, 100%)", maxHeight: "80vh", overflowY: "auto", borderRadius: "16px 16px 0 0", padding: 16, gap: 10 }}>
+  return <div onClick={onCerrar} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.6)", zIndex: 900, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
+    <div onClick={e => e.stopPropagation()} style={{ ...caja, background: "var(--card)", width: "min(560px, 100%)", maxHeight: "calc(90dvh - env(safe-area-inset-top, 0px))", overflowY: "auto", borderRadius: "16px 16px 0 0", padding: "16px 16px calc(16px + env(safe-area-inset-bottom, 0px))", gap: 10 }}>
       <b style={{ fontSize: 16 }}>¿Qué vídeo es «{idea.titulo}»?</b>
       <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Los vídeos montados del calendario que aún no son de ninguna idea. Los que más se parecen, primero.</span>
       {!lista.length && <span style={{ fontSize: 13.5, color: "var(--text-3)" }}>No hay vídeos montados libres en el calendario. Cuando montes el vídeo, entra solo en «Sin asignar».</span>}
