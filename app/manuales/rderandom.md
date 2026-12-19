@@ -216,5 +216,31 @@ buena de cada una (6 trozos, 12,4 s). Tres arreglos que salieron de montarlo:
   lo que normaliza YouTube, y por eso le sonaba bajito. Se mide la principal ya cortada y sube lo que falte (−6…+9 dB); el
   fondo (−10 dB) y la música (8 LU bajo la voz) suben con ella. Resultado: −14,4 LUFS integrados.
 
+## Montaje de COMBATES: lo digno de ver, leyendo el marcador (19-12, del clon)
+Él, viendo «Mi PRIMERA PARTIDA» (yo la dejé en 2 min 40 s; él, en 46 s) y las Rankeds (3 min cada una): «lo suyo de los
+combates es poner las partes en las que hago daño o en las que pasan las rondas, si pierdo, si gano; y 3-5 s antes de que
+me eliminen, para que se vea cómo me eliminan o cómo gano. O si digo algo interesante o gracioso. Sin límite de tiempo,
+pero que recorten más: solo los momentos dignos de ver».
+- Por qué salían largos: `prompt_cortes` decía «un combate se queda entero» y `validar_cortes` rechazaba cualquier corte
+  con más de un 30 % de segundos de acción. Eso sigue para los vídeos de hablar; los combates van aparte.
+- `eventos_partida`: `hojas_marcador` saca un fotograma por segundo de la franja de arriba del juego (bajo la línea de su
+  cámara) en hojas de 72 s con su segundo, y Claude las lee: cada final de ronda (calavera o número nuevo), qué color la
+  gana (amarillo o morado) y los rótulos (punto de partido, muerte súbita). En caché en
+  `_trabajo/random_editor/marcador/<firma>/` (hojas + `eventos2.json`). Él NO siempre es el amarillo: en «Mi PRIMERA
+  PARTIDA» era el amarillo y en la Ranked 01 el morado; Claude lo deduce de lo que dice (`lado`).
+- Con rondas, `decidir_cortes` usa `prompt_combate` (ESQUEMA_DEJAR: qué DEJAR, no qué quitar): arranque con la premisa,
+  cada final de ronda con sus segundos de antes, el daño, los rótulos que ayuden, las mejores frases (no narrar), el final.
+  Trozos de 1-3 s, cortando dentro de las frases. Referencia: su «Mi PRIMERA PARTIDA», 4 min 25 s → 46 s en 27 trozos
+  (orientación, no límite). Luego: `asegurar_rondas` (cada final de ronda, de 3 s antes a 1 s después, aunque Claude lo
+  recorte), `validar_cortes(accion=False)`, `quitar_repeticiones` (frase dicha 2+ veces seguidas → una, la última; nunca
+  dentro de la jugada de una baja) y `afinar_bordes(mov=0.3)`.
+- Probado sin tocar sus proyectos (`prueba_combate.py`, `prueba_ranked.py`, scratchpad 19-12): «Mi PRIMERA PARTIDA»
+  160 s → ~89 s (cubre el 55-67 % de lo que dejó él; las 9 rondas bien leídas); «Ranked 01» 184 s → 68,5 s, y el lado
+  (morado) bien deducido. El amarillo no siempre está a la izquierda: se lee por el color.
+- Él, al ver los ~89 s: «más fino, como mis 46 s», y solo subtítulos y música (los SFX y memes los pone él). El prompt pide
+  como mucho 5-6 comentarios, arranque y cierre de 2-3 s y una sexta parte del vídeo. Con eso, «Mi PRIMERA PARTIDA» → 62 s.
+- Rankeds montadas otra vez el 19-12 (sus proyectos editados no se tocaron): «Mi PRIMERA partida en RANKEDS… y la EXOGUN
+  pay to win» 285 → 58,7 s y «Día 2 desbloqueando RANKEDS… y PIERDO otra vez» 228,5 → 60,8 s; −14,2 y −14,4 LUFS.
+
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.
