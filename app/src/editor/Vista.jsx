@@ -286,7 +286,10 @@ export const Vista = React.memo(forwardRef(function Vista({ redes, sinAudio, pro
     const t = reloj.t, v1 = proyecto.pistas.find(x=>x.id==="v1"), c = v1 && v1.clips.find(x=>t >= x.en && t < fin(x));
     const v = visible.current;
     if(c && v && v.dataset.clip === c.id) aplicar(v, c, t);
-    proyecto.pistas.filter(pi=>pi.tipo==="video" && pi.id!=="v1").forEach(pi=>{ const c2 = clipEn(pi.clips, t), el = capaDe(pi.id, c2); if(el && c2 && el.dataset.src) aplicar(el, c2, t); });
+    proyecto.pistas.filter(pi=>pi.tipo==="video" && pi.id!=="v1").forEach(pi=>{ const c2 = clipEn(pi.clips, t), el = capaDe(pi.id, c2); if(el && c2 && el.dataset.src){
+      // (19-12) una imagen que cambia de archivo (el horario, al cambiarle la hora) se vuelve a cargar con la reproducción parada
+      if(IMAGEN.test(c2.ruta) && el.dataset.src !== c2.ruta){ el.src = urlMedio(c2.ruta); el.dataset.src = c2.ruta; }
+      aplicar(el, c2, t); } });
   },[proyecto, k]);
   useImperativeHandle(ref, ()=>({ sincronizar, soltar, activoV, mostrado }));
   useEffect(()=>()=>{ Object.values(auds.current).forEach(a=>{ try { a.pause(); a.src=""; } catch(e){} }); },[]);

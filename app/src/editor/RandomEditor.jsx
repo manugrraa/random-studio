@@ -16,6 +16,7 @@ import { PanelFx } from "./Fx";
 import { PanelAnim } from "./Animacion";
 import { PestanaRedes } from "./VistaRedes";
 import { nuevoContador, InspectorContador } from "./Contadores";
+import { InspectorHorario } from "./Horarios";
 import { IgualarVolumen } from "./Volumen";
 import { Num } from "./Mascara";
 import { PanelMascara, ChipsMascaras } from "./Mascara";
@@ -350,6 +351,8 @@ export function RandomEditor({ toast }) {
     if(m.sticker){
       const esEmoji = /Emojis iPhone/i.test(m.ruta);
       c = {...c, sticker:true, ...(imagen ? {hasta: c.desde + 2} : {}), transform:{...M.TRANS0, escala: esEmoji ? 0.28 : 0.6}};
+      // (19-12) un HORARIO (Stickers › Horario): se queda con su configuración, 4 s y casi a lo ancho
+      if(m.horario) c = {...c, horario: m.horario, hasta: c.desde + 4, transform:{...M.TRANS0, escala: 0.8}};
     }
     // 31/10: las IMÁGENES y lo que se suelta en una pista de vídeo superpuesta van a una superpuesta (encima)
     const destino = pistaId && pistaId !== "v1" && (pRef.current.pistas.find(x=>x.id===pistaId) || {}).tipo === "video" ? pistaId : null;
@@ -1163,6 +1166,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             onGuardarPlantilla={(nombre, estilo)=>guardarPlantillaSubs(nombre, estilo, uno.id)}
             onColor={(k, col)=>cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.tipo!=="subtitulos" ? pi : {...pi, clips: pi.clips.map(x=>x.id!==uno.id ? x : {...x,
               palabras: x.palabras.map((pp, j)=>j!==k ? pp : (col ? [pp[0], pp[1], pp[2], col] : [pp[0], pp[1], pp[2]]))})})}))}/>}
+          {uno && uno.horario && !["transformar","anim","velocidad","color","fx","mascara"].includes(pestInsp) && <InspectorHorario c={uno} cambiarClip={cambiarClip} toast={toast}/>}
           {uno && uno.tipo === "contador" && <InspectorContador c={uno} W={p.ancho} cambiarClip={cambiarClip}
             onDuracion={d=>cambiarTiempos({...uno, hasta: +(uno.desde + M.cuantiza(d, fps)).toFixed(4)})}/>}
           {uno && uno.tipo === "texto" && <InspectorTexto c={uno} fuentes={fuentes} presets={presets} alGesto={alGesto} cambiarEstilo={cambiarEstilo} cambiarTexto={cambiarTexto} W={p.ancho} H={p.alto}

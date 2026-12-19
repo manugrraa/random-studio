@@ -2,6 +2,7 @@ import React from "react";
 import { I } from "./iconos";
 import { fileUrl } from "./Vista";
 import { PanelContadores } from "./Contadores";
+import { PanelHorarios } from "./Horarios";
 const { useState, useMemo } = React;
 
 /* RandomEditor · STICKERS (17-12, él: «habilita los stickers: la biblioteca de memes del VFX del RandomClon… y el paquete
@@ -29,8 +30,9 @@ function Celda({ m, onMeter, fav, onFav, grande }) {
     </div>);
 }
 
-// (18-12) apartados: Memes, Emojis, Armas y Skins (RIVALS Wiki: Armas, Charms y Skins, buscables) y Contadores
-const APARTADOS = [["memes", "Memes"], ["emojis", "Emojis"], ["rivals", "Armas y Skins"], ["contadores", "Contadores"]];
+// (18-12) apartados: Memes, Emojis, Armas y Skins (RIVALS Wiki: Armas, Charms y Skins, buscables) y Contadores; (19-12) Horario
+const APARTADOS = [["memes", "Memes"], ["emojis", "Emojis"], ["rivals", "Armas y Skins"], ["contadores", "Contadores"], ["horario", "Horario"]];
+const SIN_LISTA = new Set(["contadores", "horario"]);
 export function Stickers({ stickers, onMeter, favs, onFav, onRecargar, onContador }) {
   const [apartado, setApartado] = useState(()=>{ try { return localStorage.getItem("red_stickers_ap") || "memes"; } catch(e){ return "memes"; } });
   const [cat, setCat] = useState("");
@@ -46,10 +48,10 @@ export function Stickers({ stickers, onMeter, favs, onFav, onRecargar, onContado
     <div style={{display:"flex",flexDirection:"column",gap:6,minHeight:0}}>
       <div style={{display:"flex",gap:4}}>
         {APARTADOS.map(([k, l])=><button key={k} onClick={()=>ir(k)} className={"rd-chip"+(apartado===k?" on":"")} style={{flex:"1 1 40%",padding:"4px 2px"}}>
-          {l}{stickers && k !== "contadores" ? " · " + ((k === "memes" ? stickers.memes : k === "rivals" ? stickers.rivals || [] : stickers.emojis).length) : ""}</button>)}
+          {l}{stickers && !SIN_LISTA.has(k) ? " · " + ((k === "memes" ? stickers.memes : k === "rivals" ? stickers.rivals || [] : stickers.emojis).length) : ""}</button>)}
         <button onClick={onRecargar} className="rd-ico" style={{width:26,height:26}} title="Volver a leer las carpetas (si has borrado o añadido memes)">↻</button>
       </div>
-      {apartado === "contadores" ? <PanelContadores onMeter={onContador}/> : <>
+      {apartado === "contadores" ? <PanelContadores onMeter={onContador}/> : apartado === "horario" ? <PanelHorarios onMeter={onMeter}/> : <>
       <div style={{display:"flex",gap:6}}><input value={busca} onChange={e=>setBusca(e.target.value)} placeholder={apartado === "emojis" ? "Buscar emoji (risa, fuego, calavera…)" : apartado === "rivals" ? "Buscar arma, charm o skin (AK-47, katana…)" : "Buscar meme…"} className="rd-input" style={{flex:1,minWidth:0}}/>
         <button onClick={()=>setBusca("")} disabled={!busca} className="rd-ico" title="Borrar la búsqueda" style={{opacity:busca ? 1 : 0.35,fontSize:15}}>✕</button></div>
       <div style={{display:"flex",gap:4,flexWrap:"wrap",maxHeight:74,overflowY:"auto"}}>

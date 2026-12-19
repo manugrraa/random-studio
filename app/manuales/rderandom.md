@@ -190,5 +190,31 @@ carpeta que se llame Vídeos de fondo; el de fondo detrás y mi cámara delante,
 - Sin vídeo de fondo en la carpeta: va con el negro y lo avisa (y lo dice en las notas del montaje).
 - Probado con un bruto «solo cámara» y un gameplay vertical y otro horizontal, exportados (scratchpad 18-12).
 
+## Subtítulos «Shorts Abajo» siempre y el fondo como lo monta él (19-12, del clon)
+Él: «los subtítulos tienen que ir siempre ahí… son Subtítulos Shorts Abajo; a partir de ahora en RDeRandom» (con ellos
+«Diferencia Jugador Sniper Katana» llegó a 28.000 visitas).
+- `rdr_vertical.PLANTILLA_RDR = "p_subt_tulos_shorts_abajo"` es la plantilla por defecto de `clon.py brutosmontar`
+  (perfil RDeRandom): palabra a palabra, Lilita blanca con contorno negro y sombra, abajo (y = −0,575), 3 palabras. Va TAL
+  CUAL: ya no se sube a la línea cámara/juego. Si el equipo no la tiene, `_plantilla_rdr()` la crea con su estilo.
+- Vídeos de fondo: también vale una carpeta «Fondos» o un archivo «Fondo 01» / «… Fondo 01» (`FONDO_ARCHIVO_RE`); su
+  primera carpeta «CHRISTMAS WINTER CUP» trae `.Brutos/Fondos/Fondo 01.mov`.
+- `pista_fondo`, copiado de su montaje a mano del Sniper Katana: cada trozo de su cámara lleva un MOMENTO distinto del
+  gameplay, en orden (el fondo se parte en tantas partes como trozos y en cada una se coge la ventana con más energía), y
+  el sonido del juego a −10 dB (`VOL_FONDO`), no mudo. Probado con su Fondo 01: escoge 18,5 s y 160,2 s, los mismos
+  momentos que eligió él (18,2 y 160,2).
+
+## Primera prueba «CHRISTMAS WINTER CUP» (19-12, del clon): cortes con el oído y la voz a −14
+Su bruto de 98 s eran tomas repetidas de cada frase («Voy a jugar la Christmas Winter Cup» ×8…); Claude se queda con la última
+buena de cada una (6 trozos, 12,4 s). Tres arreglos que salieron de montarlo:
+- `afinar_bordes` (tras `validar_cortes`): Whisper adelanta las palabras ~0,3 s y los cortes caían a mitad de palabra: se
+  colaba el «largo» de la toma anterior y «Cup» se quedaba en «Cu». Ahora cada borde se afina con la energía a 10 ms: un
+  principio con voz va al silencio más cercano (y justo antes de que empiece a hablar), un final con voz se alarga hasta
+  que se apaga, y el aire de más en los bordes se deja en 0,08 s.
+- `subs_recortados`: la primera palabra de un trozo (con el centro de Whisper antes del corte) se quedaba sin subtítulo
+  («Voy», «No», «Pero»); si su final cae dentro del trozo, se queda.
+- LA VOZ A −14 LUFS (`OBJETIVO_LUFS = −14.5`): sus brutos salen a ~−20 LUFS (el Sniper Katana también: −21), 6 por debajo de
+  lo que normaliza YouTube, y por eso le sonaba bajito. Se mide la principal ya cortada y sube lo que falte (−6…+9 dB); el
+  fondo (−10 dB) y la música (8 LU bajo la voz) suben con ella. Resultado: −14,4 LUFS integrados.
+
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.

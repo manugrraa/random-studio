@@ -244,6 +244,26 @@ perfecto». Antes era una estimación con las ondas, lineal (no en dB): parecía
 - Comprobado: mismo trozo de su «Cumpleaños», editor −15,3 / −15,2 LUFS frente a ffmpeg ebur128 −15,1 / −15,2
   (`prueba_medidor.mjs`, scratchpad 18-12).
 
+## Stickers › Horario (Editor 1.18.0 / Studio 4.166.0, 19-12)
+Él: «en el sticker, un apartado que sea horario, con variantes como en contadores: que yo ponga la hora en España, las 10,
+y ya se pongan todos los países con sus banderas». Su plantilla de antes: `Recursos/Imágenes/Banderas/Horario 16 00.png`.
+- Un horario es una IMAGEN que dibuja el clon (`clon/horario.py`, consulta `redhorario '<cfg>' [--muestras]`, permitida en
+  `CONSULTAS`), en caché en `_trabajo/random_editor/horarios/` por su configuración. Se mete como sticker: el clip lleva
+  `horario = {hora, fecha, paises, estilo}` (4 s, escala 0,8) y se mueve, anima y exporta como cualquier imagen.
+- Las horas salen de las zonas horarias en ESA fecha (zoneinfo): cambio de hora de España, verano de Chile… Los países que
+  comparten hora van juntos (de la más tarde a la más temprana; con «(+1)» o «(-1)» si cambian de día).
+- Países: sus 11 de siempre (España, Argentina, Uruguay, Venezuela, Chile, Bolivia, Paraguay, Ecuador, Colombia, Perú,
+  México) y 11 más para marcar (EE. UU. con la hora de Nueva York, Rep. Dominicana, Puerto Rico, Cuba, Centroamérica, Brasil).
+  Banderas: las suyas planas de `Recursos/Imágenes/Banderas` (si están) y si no, las de iPhone (`VFX/Emojis iPhone/09 Banderas`).
+- Estilos: Clásico (su plantilla: tarjeta naranja-rosa, Times blanca con sombra, dos columnas), Dorado (negra con borde
+  dorado), Lista (una fila por país con su nombre), Fila (horizontal, horas encima) y Emoji (sin tarjeta, para ir encima
+  del juego).
+- `PanelHorarios` (Stickers › Horario): la hora en España y las 5 variantes dibujadas con ella; clic o arrastrar.
+  `InspectorHorario` (Propiedades, pestaña Básico): hora, fecha, estilo y países; cada cambio lo vuelve a dibujar.
+- `Vista.jsx`: con la reproducción parada, una imagen que cambia de archivo se vuelve a cargar (antes se quedaba la vieja).
+- Probado en el editor (`prueba_horario.mjs`, scratchpad 19-12): se mete el Clásico a las 10:00, se cambia a las 22:00 y el
+  visor enseña 22:00 / 18:00 / 17:00 / 16:00 / 15:00.
+
 ## Pruebas
 Modo de pruebas (ver `randomeditor-subtitulos.md`). Scripts del 30-11 en el scratchpad de la sesión: `prueba_423.mjs`
 (copiar/pegar en varios, solo sitio con teclado, máscara predefinida en varios, texto predefinido desde la biblioteca,
