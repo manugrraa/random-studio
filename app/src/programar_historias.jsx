@@ -35,7 +35,7 @@ const MARGEN = 20 * 60000;
 
 export const ESTADOS = {
   propuesto: { txt: "Propuesto", color: "var(--text-3)" },
-  pedido: { txt: "Esperando al portátil", color: "var(--gold)" },
+  pedido: { txt: "Esperando a un PC", color: "var(--gold)" },
   subiendo: { txt: "Subiendo", color: "var(--gold)" },
   programado: { txt: "Programado", color: "var(--green)" },
   publicado: { txt: "Publicado", color: "#60a5fa" },
@@ -99,7 +99,8 @@ export function planYt(filas, horas, ahora = Date.now(), recop = recopYt()) {
 /** Huecos de las próximas `horasVista` horas sin nada programado de verdad (lo propuesto no cuenta). */
 export function huecosLibres(items, horas, ahora = Date.now(), horasVista = 24) {
   const reales = new Set(items.filter(i => FIJOS.has(i.estado) && i.cuando).map(i => enMinuto(i.cuando)));
-  return huecos(horas, ahora, 3).filter(t => t <= ahora + horasVista * 3600000 && !reales.has(enMinuto(t)));
+  // (22-12) tantos días como se pidan: con 3 fijos y esos 3 llenos, un pedido con la hora pasada se quedaba sin hueco para siempre
+  return huecos(horas, ahora, Math.ceil(horasVista / 24) + 2).filter(t => t <= ahora + horasVista * 3600000 && !reales.has(enMinuto(t)));
 }
 const tituloDe = (i) => (i.yt.titulo || i.nombre).slice(0, 100);
 // (4-12, Manu: «los Shorts no llevan descripción») solo la que se escriba a mano en su tarjeta
@@ -111,6 +112,42 @@ const _propias = {};                 // nombre → dataUrl de una miniatura eleg
 const _enCurso = new Map();          // nombre → { pct, paso }
 const avisarProgreso = () => { try { window.dispatchEvent(new Event("rs-yt-progreso")); } catch (e) {} };
 export const progresoYt = (nombre) => _enCurso.get(nombre) || null;
+
+/* (22-12) LO QUE NO LLEGÓ A LA LISTA COMPARTIDA. ponerYtTerminada lo apunta en este equipo y luego lo manda; si justo ahí
+ * se iba internet (con el vídeo ya en YouTube), los demás equipos y el móvil lo veían «Subiendo» para siempre. Se apunta
+ * cuál falta y la vuelta de fondo lo reenvía, salvo que mientras tanto haya entrado un cambio más nuevo. */
+const K_PEND = "rh_yt_pendientes";
+const leerPend = () => { try { return JSON.parse(localStorage.getItem(K_PEND) || "{}") || {}; } catch (e) { return {}; } };
+const guardarPend = (p) => { try { if (Object.keys(p).length) localStorage.setItem(K_PEND, JSON.stringify(p)); else localStorage.removeItem(K_PEND); } catch (e) {} };
+const filaDe = (nombre) => terminadasEstado().filas.find(x => x.nombre === nombre) || null;
+async function apuntarYt(nombre, cambios) {
+  try {
+    const r = await ponerYtTerminada(nombre, cambios);
+    const p = leerPend(); if (p[nombre]) { delete p[nombre]; guardarPend(p); }
+    return r;
+  } catch (e) {
+    const f = filaDe(nombre);
+    if (f && f.yt && f.yt.cambio) { const p = leerPend(); p[nombre] = f.yt.cambio; guardarPend(p); }
+    throw e;
+  }
+}
+async function reenviarPendientes() {
+  if (!Object.keys(leerPend()).length) return;
+  await sincronizarTerminadas(true).catch(() => {});       // (primero lo nuevo de los demás: no pisar un cambio posterior)
+  for (const [nombre, cambio] of Object.entries(leerPend())) {
+    const f = filaDe(nombre);
+    if (f && f.yt && f.yt.cambio === cambio) { try { await apuntarYt(nombre, {}); anotar("youtube", "«" + nombre + "»: su estado no había llegado a los demás equipos; enviado"); } catch (e) { return; } }
+    else { const p = leerPend(); delete p[nombre]; guardarPend(p); }
+  }
+}
+/** (22-12) Cómo está un vídeo en YouTube ahora mismo: su status, o null si ya no existe. Lanza si no se puede saber. */
+async function estadoVideo(videoId) {
+  const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status&id=" + encodeURIComponent(videoId), { headers: ytAuthHeader() });
+  if (!r.ok) throw new Error("YouTube no responde (" + r.status + "): inténtalo en un rato");
+  const v = ((await r.json()).items || [])[0];
+  return v ? v.status || {} : null;
+}
+const esPublico = (st) => !!st && (st.privacyStatus === "public" || st.privacyStatus === "unlisted");
 
 async function esperarProcesado(videoId) {
   for (let k = 0; k < 40; k++) {                  // hasta ~10 min
@@ -143,18 +180,46 @@ export async function subirYt(nombre, datos) {
   // (4-12) nunca al canal equivocado: la conexión de este perfil tiene que ser la del canal RandomHistorias
   const canal = await ytGetChannelStats().catch(() => null);
   if (canal && canal.id && canal.id !== CANAL_HISTORIAS) throw new Error("Este perfil está conectado a «" + canal.title + "», no a RandomHistorias: vuelve a conectar YouTube y elige RandomHistorias");
-  // (4-12) nunca dos veces: si ya está en el canal (la última lectura), no se sube
-  { const f = terminadasEstado().filas.find(x => x.nombre === nombre);
-    const ya = f && casarConCanal(planYt([f], horasYt()), videosCanalYt()).find(x => x.nivel !== "claves");
-    if (ya) throw new Error("Ya está en el canal como «" + ya.video.title + "»: márcalo con «Ya está subido»"); }
   const cuando = Number(datos.cuando);
+  // (22-12) si este Short ya tiene su vídeo en YouTube (salió «error» pero sigue allí), no se sube otro: se le pone la hora
+  const fila = filaDe(nombre), previo = (fila && fila.yt) || {};
+  if (previo.videoId) {
+    const st = await estadoVideo(previo.videoId);
+    if (esPublico(st)) { await apuntarYt(nombre, { estado: "publicado", error: null }); return previo.videoId; }
+    if (st && st.uploadStatus !== "rejected" && st.uploadStatus !== "failed") {
+      if (!cuando || cuando < Date.now() + 15 * 60000) throw new Error("Elige una hora de al menos 15 minutos desde ahora");
+      await ytUpdateSchedule(previo.videoId, new Date(cuando).toISOString());
+      await apuntarYt(nombre, { estado: "programado", cuando: new Date(cuando).toISOString(), error: null, auto: datos.auto ? true : null }).catch(() => {});
+      avisar("Short programado", "Ya estaba en YouTube: «" + (previo.titulo || nombre) + "» sale el " + fechaLarga(cuando), "yt-" + nombre);
+      return previo.videoId;
+    }
+  }
+  // (4-12) nunca dos veces: si ya está en el canal, no se sube. (22-12) mirando el canal AHORA (3-4 unidades de cuota): la
+  // última lectura podía ser de ayer y no traer lo que acababa de subir otro equipo o una subida cortada
+  { let videos = videosCanalYt();
+    try { const l = await subidasCanalApi(); if (l.length) { videos = l; guardarVideosCanal(l); } } catch (e) {}
+    // (planYt da por «subiendo» una subida cortada: aquí cuenta como sin subir)
+    const it = fila && planYt([{ ...fila, yt: { ...previo, videoId: null, estado: previo.estado === "subiendo" ? "pedido" : previo.estado } }], horasYt());
+    const ya = it && casarConCanal(it, videos).find(x => x.nivel !== "claves");
+    if (ya && ya.nivel === "igual" && ya.video.privacyStatus === "private" && ya.video.publishAt) {
+      // es la nuestra, de una subida que llegó pero no se pudo apuntar
+      await apuntarYt(nombre, { estado: "programado", videoId: ya.video.id, cuando: ya.video.publishAt, error: null }).catch(() => {});
+      return ya.video.id;
+    }
+    if (ya) throw new Error("Ya está en el canal como «" + ya.video.title + "»: márcalo con «Ya está subido»"); }
   if (!cuando || cuando < Date.now() + 15 * 60000) throw new Error("Elige una hora de al menos 15 minutos desde ahora");
   const arch = await sf.rhYtArchivos(nombre);
   if (!arch || !arch.aqui) throw new Error("El vídeo no está en este equipo");
   const titulo = String(datos.titulo || nombre).replace(/[<>]/g, "").trim().slice(0, 100) || nombre.slice(0, 100);
   const descripcion = String(datos.descripcion || "").replace(/[<>]/g, "").slice(0, 4900);
   _enCurso.set(nombre, { pct: 0, paso: "Subiendo" }); avisarProgreso();
-  await ponerYtTerminada(nombre, { estado: "subiendo", cuando: new Date(cuando).toISOString(), titulo, descripcion, mini: datos.mini || null, error: null, auto: datos.auto ? true : null }).catch(() => {});
+  // (22-12) «Subiendo» es el aviso de que otro equipo no lo suba también: si no se puede dar, no se sube
+  try { await ponerYtTerminada(nombre, { estado: "subiendo", cuando: new Date(cuando).toISOString(), titulo, descripcion, mini: datos.mini || null, error: null, auto: datos.auto ? true : null }); }
+  catch (e) {
+    _enCurso.delete(nombre); avisarProgreso();
+    await apuntarYt(nombre, { estado: previo.estado || null }).catch(() => {});
+    throw new Error("No hay conexión con la lista compartida (" + String(e.message || e).slice(0, 80) + "): no lo subo para no duplicarlo");
+  }
   const off = sf.onUploadProgress && sf.onUploadProgress(d => { _enCurso.set(nombre, { pct: d.pct, paso: "Subiendo" }); avisarProgreso(); });
   let videoId;
   try {
@@ -167,12 +232,12 @@ export async function subirYt(nombre, datos) {
   } catch (e) {
     if (off) off(); _enCurso.delete(nombre); avisarProgreso();
     const msg = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
-    await ponerYtTerminada(nombre, { estado: "error", error: msg.slice(0, 300) }).catch(() => {});
+    await apuntarYt(nombre, { estado: "error", error: msg.slice(0, 300) }).catch(() => {});
     avisar("No se pudo programar", "«" + titulo + "»: " + msg.slice(0, 160), "yt-" + nombre);
     throw new Error(msg);
   }
   if (off) off();
-  await ponerYtTerminada(nombre, { estado: "programado", videoId, subido: new Date().toISOString(), error: null }).catch(() => {});
+  await apuntarYt(nombre, { estado: "programado", videoId, subido: new Date().toISOString(), error: null }).catch(() => {});
   // (7-12) el anti-olvidos lo dice distinto: así se sabe que se programó solo
   if (datos.auto) avisar("Programado solo (anti-olvidos)", "No se había programado: «" + titulo + "» sale el " + fechaLarga(cuando), "yt-" + nombre);
   else avisar("Short programado", "«" + titulo + "» sale el " + fechaLarga(cuando), "yt-" + nombre);
@@ -193,7 +258,7 @@ export async function subirYt(nombre, datos) {
       }
     } catch (e) { aviso = "miniatura: " + (e.message || e); }
     _enCurso.delete(nombre); avisarProgreso();
-    await ponerYtTerminada(nombre, { aviso }).catch(() => {});
+    await apuntarYt(nombre, { aviso }).catch(() => {});
     if (aviso) avisar("Programado, pero falta algo", "«" + titulo + "»: " + aviso, "yt-mini-" + nombre);
   })();
   return videoId;
@@ -204,6 +269,8 @@ export async function cambiarProgramado(i, cambios) {
   if (!ytIsConnected() || !(await ytEnsureToken())) throw new Error("Conecta YouTube en este perfil para cambiarlo");
   if (cambios.cuando && enMinuto(cambios.cuando) !== enMinuto(i.cuando)) {
     if (cambios.cuando < Date.now() + 15 * 60000) throw new Error("Elige una hora de al menos 15 minutos desde ahora");
+    // (22-12) cambiar la hora lo pone en privado: si ya salió (aquí aún decía «Programado»), se apunta y no se toca
+    if (esPublico(await estadoVideo(i.yt.videoId))) { await apuntarYt(i.nombre, { estado: "publicado", error: null }).catch(() => {}); throw new Error("Ya está publicado en YouTube: no se le cambia la hora"); }
     await ytUpdateSchedule(i.yt.videoId, new Date(cambios.cuando).toISOString());
   }
   if ((cambios.titulo != null && cambios.titulo !== tituloDe(i)) || (cambios.descripcion != null && cambios.descripcion !== i.yt.descripcion))
@@ -255,7 +322,7 @@ export async function subirRecopYt(nn, datos) {
   const canal = await ytGetChannelStats().catch(() => null);
   if (canal && canal.id && canal.id !== CANAL_HISTORIAS) throw new Error("Este perfil está conectado a «" + canal.title + "», no a RandomHistorias: vuelve a conectar YouTube y elige RandomHistorias");
   const cuando = Number(datos.cuando);
-  if (!cuando || cuando < Date.now() + MARGEN) throw new Error("Elige una hora de al menos 45 minutos desde ahora (la subida es larga)");
+  if (!cuando || cuando < Date.now() + MARGEN) throw new Error("Elige una hora de al menos " + MARGEN / 60000 + " minutos desde ahora (la subida es larga)");
   const s = await sf.recopSubida(nn);
   if (!s || !s.ok) throw new Error((s && s.error) || "No encuentro la recopilación");
   if (s.youtube && s.youtube.videoId) throw new Error("Esta recopilación ya está programada en YouTube");
@@ -413,6 +480,7 @@ async function subidasCanalApi() {
   }
   return out;
 }
+const guardarVideosCanal = (videos) => { try { localStorage.setItem(K_VIDEOS, JSON.stringify(videos.map(v => ({ id: v.id, title: String(v.title || "").slice(0, 120), publishedAt: v.publishAt || v.publishedAt || null })))); } catch (e) {} };
 let _detectando = null;
 /** Mira el canal y apunta como subidos los que encuentre. forzar = al abrir RandomHistorias (como mucho cada hora);
  * si no, una vez al día. Solo en un PC (el móvil lo ve en la lista compartida).
@@ -451,7 +519,7 @@ export function detectarSubidos(forzar) {
     const f2 = leerFondo(); f2.lectura = lectura; guardarFondo(f2);
     try { window.dispatchEvent(new Event("rs-yt-horario")); } catch (e) {}
     if (!videos.length) { anotar("youtube", "no pude leer el canal" + (fallo ? ": " + fallo : "")); return 0; }
-    try { localStorage.setItem(K_VIDEOS, JSON.stringify(videos.map(v => ({ id: v.id, title: String(v.title || "").slice(0, 120), publishedAt: v.publishAt || v.publishedAt || null })))); } catch (e) {}
+    guardarVideosCanal(videos);
     const items = planYt(terminadasEstado().filas, horasYt());
     let n = 0;
     for (const { item, video, nivel } of casarConCanal(items, videos)) {
@@ -462,6 +530,9 @@ export function detectarSubidos(forzar) {
         n++;
       } catch (e) {}
     }
+    // (22-12) los programados que ya se ven en el canal pasan a «Publicado» (también sin permiso de YouTube)
+    const publicos = new Set(videos.filter(v => esPublico(v)).map(v => v.id));
+    for (const i of items) if (i.estado === "programado" && publicos.has(i.yt.videoId)) await apuntarYt(i.nombre, { estado: "publicado", error: null }).catch(() => {});
     anotar("youtube", "canal leído (" + lectura.fuente + (completo ? ", entero" : ", incompleto") + ", " + videos.length + " vídeos" + (conectado ? ", permiso de «" + conectado.title + "»" : ", sin permiso") + "): " + n + " Shorts reconocidos");
     return n;
   })().finally(() => { _detectando = null; });
@@ -492,7 +563,7 @@ async function avisoRecopilacion(fondo) {
   avisar("Recopilación " + nn + " lista", "Ya hay " + listos + " Shorts subidos sin recopilación: crea la " + nn + " y móntala", "recop-lista-" + nn);
 }
 
-/* ------------------------------------------------------------------ de fondo (solo el portátil, perfil RandomHistorias) */
+/* ------------------------------------------------------------------ de fondo (en los PC con el perfil RandomHistorias) */
 const K_FONDO = "rh_yt_fondo";
 const leerFondo = () => { try { return JSON.parse(localStorage.getItem(K_FONDO) || "{}"); } catch (e) { return {}; } };
 const guardarFondo = (x) => { try { localStorage.setItem(K_FONDO, JSON.stringify(x)); } catch (e) {} };
@@ -552,7 +623,11 @@ async function antiOlvidos(items, ahora, fondo) {
       if (!b || !b.ok) { fallo("el vídeo no está en " + quien + " y no se pudo bajar de Drive (" + ((b && b.error) || "?") + ")"); return true; }
     }
     await subirYt(i.nombre, { cuando: i.cuando, titulo: tituloDe(i), descripcion: descripcionDe(i), mini: i.yt.mini, auto: true });
-  } catch (e) { fallo(String(e.message || e)); }
+  } catch (e) {
+    fallo(String(e.message || e));
+    // (22-12) si ya está en el canal, fuera de los propuestos: ocupaba un hueco tras otro sin subirse nunca
+    if (/ya está en el canal/i.test(e.message || "")) await apuntarYt(i.nombre, { estado: "error", error: String(e.message).slice(0, 300) }).catch(() => {});
+  }
   return true;
 }
 
@@ -566,23 +641,48 @@ async function vueltaFondo() {
       const l = await sf.terminadasLocales().catch(() => null);
       _origen = !!(l && l.origen); _origenCuando = Date.now();
     }
+    await reenviarPendientes();
     const est = terminadasEstado(), horas = horasYt(), ahora = Date.now();
     const items = planYt(est.filas, horas, ahora);
     const fondo = leerFondo();
     // 0) (7-12) ANTI-OLVIDOS, en CUALQUIER PC con el perfil (él: «el ordenador siempre va a estar encendido»)
     if (await antiOlvidos(items, ahora, fondo)) return;
-    if (!_origen) return;                                  // los pedidos y las comprobaciones, solo en el portátil
-    // 1) lo pedido desde el móvil u otro equipo: de uno en uno
-    const pedido = items.find(i => i.estado === "pedido" && !_enCurso.has(i.nombre));
+    // (22-12) los pedidos del móvil, las subidas cortadas y «¿ya salió?» los hace cualquier PC con el perfil (primero el
+    // portátil): solo los miraba el portátil y, sin ese perfil abierto en él, nadie: del 18 al 21-12 había 9 Shorts ya
+    // públicos que seguían «Programado», y un «Programar» desde el móvil no se habría subido nunca
+    // 1) lo pedido desde el móvil u otro equipo: de uno en uno. Uno que no se puede subir pasa a «Error» con su motivo:
+    // antes se quedaba el primero, se repetía cada 90 s y no dejaba pasar a los demás ni a lo de abajo
+    let pedido = items.find(i => i.estado === "pedido" && !_enCurso.has(i.nombre) && (_origen || ahora - ms(i.yt.cambio) > OTROS_ESPERAN));
     if (pedido && ytIsConnected()) {
+      if (!_origen) {
+        await sincronizarTerminadas(true).catch(() => {});
+        pedido = planYt(terminadasEstado().filas, horas, Date.now()).find(x => x.nombre === pedido.nombre && x.estado === "pedido");
+        if (!pedido) return;
+      }
       const cuando = pedido.cuando && pedido.cuando > ahora + 15 * 60000 ? pedido.cuando : (huecosLibres(items, horas, ahora, 24 * 30)[0] || null);
-      try { await subirYt(pedido.nombre, { cuando, titulo: tituloDe(pedido), descripcion: descripcionDe(pedido, plantillaYt()), mini: pedido.yt.mini }); }
-      catch (e) { anotar("youtube", "no pude programar «" + pedido.nombre + "»: " + (e.message || e)); }
+      try {
+        const arch = await sf.rhYtArchivos(pedido.nombre).catch(() => null);
+        if (!arch || !arch.aqui) {
+          const b = await bajarTerminada(pedido.nombre).catch(e => ({ ok: false, error: e.message || String(e) }));
+          if (!b || !b.ok) throw new Error("El vídeo no está en este equipo y no se pudo bajar de Drive (" + ((b && b.error) || "?") + ")");
+        }
+        await subirYt(pedido.nombre, { cuando, titulo: tituloDe(pedido), descripcion: descripcionDe(pedido), mini: pedido.yt.mini });
+      } catch (e) {
+        const msg = String(e.message || e);
+        anotar("youtube", "no pude programar «" + pedido.nombre + "»: " + msg);
+        // (si falló la propia subida, subirYt ya lo dejó en «Error» y avisó; sin conexión, sigue pedido y se reintenta)
+        const f = filaDe(pedido.nombre);
+        if (f && f.yt && f.yt.estado === "pedido" && navigator.onLine && !/no hay conexión|no responde|failed to fetch/i.test(msg)) {
+          await apuntarYt(pedido.nombre, { estado: "error", error: msg.slice(0, 300) }).catch(() => {});
+          avisar("No se pudo programar", "«" + tituloDe(pedido) + "»: " + msg.slice(0, 160), "yt-" + pedido.nombre);
+        }
+      }
       return;
     }
-    // 2) una subida que se cortó (la app se cerró a medias): vuelve a error para reintentarla
+    // 2) una subida que se cortó (la app se cerró a medias): vuelve a error para reintentarla (al hacerlo se mira antes el
+    // canal, por si llegó a subirse)
     for (const i of items) if (i.estado === "subiendo" && !_enCurso.has(i.nombre) && ahora - ms(i.yt.cambio) > 40 * 60000)
-      await ponerYtTerminada(i.nombre, { estado: "error", error: "La subida se cortó: vuelve a programarlo" }).catch(() => {});
+      await apuntarYt(i.nombre, { estado: "error", error: "La subida se cortó: vuelve a programarlo" }).catch(() => {});
     // 3) cada hora: ¿ya se publicaron los programados que tocaban? (una llamada para hasta 50)
     if (ytIsConnected() && ahora - (fondo.comprobado || 0) > 3600000) {
       fondo.comprobado = ahora; guardarFondo(fondo);
@@ -592,8 +692,12 @@ async function vueltaFondo() {
           const r = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status&id=" + toca.map(i => i.yt.videoId).join(","), { headers: ytAuthHeader() });
           if (r.ok) {
             const vs = (await r.json()).items || [];
+            // (22-12) con el permiso de otro canal, los privados no se ven: que falte uno no quiere decir que se borrara
+            let mio = true;
+            if (toca.some(i => !vs.some(x => x.id === i.yt.videoId))) { const c = await ytGetChannelStats().catch(() => null); mio = !!(c && c.id === CANAL_HISTORIAS); }
             for (const i of toca) {
               const v = vs.find(x => x.id === i.yt.videoId), st = (v && v.status) || {};
+              if (!v && !mio) continue;
               if (!v) await ponerYtTerminada(i.nombre, { estado: "error", error: "Ya no está en YouTube (¿lo borraste?)" });
               else if (st.privacyStatus === "public" || st.privacyStatus === "unlisted") await ponerYtTerminada(i.nombre, { estado: "publicado" });
               else if (st.uploadStatus === "rejected" || st.uploadStatus === "failed") await ponerYtTerminada(i.nombre, { estado: "error", error: "YouTube lo rechazó: " + (st.rejectionReason || st.failureReason || "sin motivo") });
@@ -607,6 +711,7 @@ async function vueltaFondo() {
     // 4) una vez al día: los que ya están en el canal (subidos a mano o desde aquí) se marcan y no se proponen
     await detectarSubidos(false).catch(() => {});
     Object.assign(fondo, leerFondo());                    // (detectarSubidos guarda su propia marca: no pisarla)
+    if (!_origen) return;                                  // los recordatorios, solo del portátil (uno, no uno por equipo)
     // 4b) aviso cuando hay 15 Shorts subidos sin recopilación (una vez por cada número)
     await avisoRecopilacion(fondo).catch(() => {});
     // 5) el recordatorio al móvil (como mucho cada 12 h)
@@ -1073,7 +1178,7 @@ export function CifrasHistorias() {
     ["Shorts", items.length, "var(--text-2)"],
     ["publicados", n(i => i.estado === "publicado" || i.estado === "ya" || (i.estado === "programado" && i.cuando && i.cuando <= Date.now())), ESTADOS.publicado.color],
     ["programados", n(i => i.estado === "programado" && (!i.cuando || i.cuando > Date.now())), ESTADOS.programado.color],
-    ["esperando al portátil", n(i => i.estado === "pedido" || i.estado === "subiendo"), ESTADOS.pedido.color],
+    ["esperando a un PC", n(i => i.estado === "pedido" || i.estado === "subiendo"), ESTADOS.pedido.color],
     ["sin subir", n(i => i.estado === "propuesto" || i.estado === "error"), ESTADOS.propuesto.color],
   ];
   return (
@@ -1088,7 +1193,7 @@ function EstadoCanal({ pc }) {
     try { const c = JSON.parse(sessionStorage.getItem("rh_yt_canal") || "null"); if (c) { setCanal(c); return; } } catch (e) {}
     ytGetChannelStats().then(c => { if (c) { setCanal(c); try { sessionStorage.setItem("rh_yt_canal", JSON.stringify(c)); } catch (e) {} } }).catch(() => setCanal({ error: true }));
   }, [pc]);
-  if (!pc) return <span style={{ fontSize: 12, color: "var(--text-3)" }}>Lo sube el portátil</span>;
+  if (!pc) return <span style={{ fontSize: 12, color: "var(--text-3)" }}>Lo sube un PC</span>;
   const conectar = <button onClick={() => { try { sessionStorage.removeItem("rh_yt_canal"); } catch (e) {} ytStartAuth(); }} style={{ ...boton, padding: "5px 10px" }}>Conectar el canal</button>;
   if (!ytIsConnected()) return <span style={{ display: "inline-flex", gap: 8, alignItems: "center", fontSize: 12, fontWeight: 700, color: "var(--red)" }}>YouTube sin conectar en este perfil {conectar}</span>;
   if (!canal) return <span style={{ fontSize: 12, color: "var(--text-3)" }}>Mirando el canal…</span>;
@@ -1144,10 +1249,10 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
       subirYt(i.nombre, datos()).then(() => toast && toast("Programado: «" + titulo.trim() + "» sale el " + fechaLarga(cuando))).catch(e => toast && toast("No se pudo programar: " + e.message));
       return;
     }
-    setOcupado("Mandándolo al portátil…");
+    setOcupado("Mandándolo a un PC…");
     try {
       await ponerYtTerminada(i.nombre, { estado: "pedido", cuando: new Date(cuando).toISOString(), titulo: titulo.trim().slice(0, 100), descripcion: desc, mini: mini === "propia" ? "entrega" : mini, error: null });
-      toast && toast("Hecho: el portátil lo sube en cuanto lo vea (te llega un aviso)");
+      toast && toast("Hecho: lo sube el portátil o, si no está, el Ordenador (te llega un aviso)");
       onCerrar();
     } catch (e) { toast && toast("No se pudo: " + e.message); setOcupado(""); }
   };
@@ -1224,9 +1329,9 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
           {fotos && !fotos.sinInterfaz && <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>No está la versión sin interfaz: los fotogramas salen del Short tal cual.</div>}
         </div>}
         <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>
-          {fijo ? (editaYt ? "Ya está en YouTube en privado y sale solo a su hora. Lo que cambies aquí se cambia también allí." : i.estado === "pedido" ? "El portátil lo subirá en cuanto lo vea." : "")
+          {fijo ? (editaYt ? "Ya está en YouTube en privado y sale solo a su hora. Lo que cambies aquí se cambia también allí." : i.estado === "pedido" ? "Lo subirá el portátil o, si no está, el Ordenador." : "")
             : aqui ? "Se sube ahora en privado y YouTube lo publica solo a esa hora, aunque el PC esté apagado."
-            : "Lo sube el portátil (tiene todos los Shorts) en cuanto lo vea. Te llega un aviso con el resultado."}
+            : "Lo sube el portátil o, si no está, el Ordenador (con el perfil RandomHistorias abierto). Te llega un aviso con el resultado."}
         </div>
         {elegirVideo && <ElegirVideo i={i} items={items} onCerrar={() => setElegirVideo(false)}
           onElegido={(v) => v ? marcar({ estado: "publicado", videoId: v.id, cuando: v.publishedAt || null, tituloYt: String(v.title || "").slice(0, 120), detectado: false, casado: "a mano", error: null }, "Apuntado: ya está en YouTube")
