@@ -11,7 +11,7 @@ const { useState, useEffect, useMemo, useRef } = React;
    Shorts Listos, con su miniatura y su nota del Ranking.
    Todo lo hace clon.py en el PC (window.studioFS.clon*). */
 
-export const MODELOS = [["claude-opus-5-5","Opus 5.5","más preciso"],["claude-sonnet-5-5","Sonnet 5.5","gasta menos límite"]];
+export const MODELOS = [["claude-opus-5-6","Opus 5.6","el más preciso"],["claude-opus-5-5","Opus 5.5","el anterior"],["claude-sonnet-5-5","Sonnet 5.5","gasta menos límite"]];
 const fileUrl = p => p ? "file:///" + p.replace(/\\/g,"/").split("/").map(encodeURIComponent).join("/").replace(/^([A-Za-z])%3A/,"$1:") : null;
 const enPC = () => !!(window.studioFS && window.studioFS.clonConsultar);
 const mmss = s => { s = Math.round(s||0); const h=Math.floor(s/3600), m=Math.floor(s/60)%60, x=s%60; return (h? h+":"+String(m).padStart(2,"0") : m)+":"+String(x).padStart(2,"0"); };
@@ -30,7 +30,7 @@ async function consultar(args) {
 }
 
 export function SelectorModelo({ clave }) {
-  const [m, setM] = useState(()=>ls(clave, "claude-opus-5-5"));
+  const [m, setM] = useState(()=>ls(clave, "claude-opus-5-6"));
   useEffect(()=>lsSet(clave, m),[m]);
   return (
     <div role="group" aria-label="Modelo" title="Con qué modelo de Claude trabaja el clon" style={{display:"flex",border:"1px solid var(--border)",borderRadius:10,overflow:"hidden"}}>
@@ -165,7 +165,7 @@ export function DirectosView({ toast }) {
   const elegidos = (vods||[]).filter(v=>sel[v.ruta]);
   const ocupado = tarea && !tarea.cerrada;
   const lanzarCon = async (orden) => {
-    try { await lanzar([orden, ...elegidos.map(v=>v.ruta), ...(orden==="clipear" ? ["--modelo", ls("rds_clon_modelo_clip","claude-opus-5-5")] : [])]); setSel({}); }
+    try { await lanzar([orden, ...elegidos.map(v=>v.ruta), ...(orden==="clipear" ? ["--modelo", ls("rds_clon_modelo_clip","claude-opus-5-6")] : [])]); setSel({}); }
     catch(e){ toast && toast(e.message); }
   };
   return (
@@ -550,7 +550,7 @@ Van a la Papelera de Windows (desde allí se recuperan si hace falta). Después 
   const montar = async (cuales) => {
     if(!cuales.length) return;
     try {
-      await lanzar(["montar", ...cuales.map(c=>c.carpeta), "--modelo", ls("rds_clon_modelo_montar","claude-opus-5-5"),
+      await lanzar(["montar", ...cuales.map(c=>c.carpeta), "--modelo", ls("rds_clon_modelo_montar","claude-opus-5-6"),
         ...(conNota?[]:["--sin-ranking"])]);
       setSel(new Set());
     } catch(e){ toast && toast(e.message); }
@@ -559,7 +559,7 @@ Van a la Papelera de Windows (desde allí se recuperan si hace falta). Después 
   // sustituye al Short anterior en Shorts Listos (mismo número; el anterior se guarda en el taller)
   const rehacer = async (c, directrices) => {
     if(!directrices.trim()) return;
-    try { await lanzar(["rehacer", c.carpeta, "--directrices", directrices.trim(), "--modelo", ls("rds_clon_modelo_montar","claude-opus-5-5")]); }
+    try { await lanzar(["rehacer", c.carpeta, "--directrices", directrices.trim(), "--modelo", ls("rds_clon_modelo_montar","claude-opus-5-6")]); }
     catch(e){ toast && toast(e.message); }
   };
   // 19/10: su nota por clip y los momentos que quita de una recopilación
@@ -589,7 +589,7 @@ Van a la Papelera de Windows (desde allí se recuperan si hace falta). Después 
   const ponerEdit = (c, valor) => conClip(c, ["edit", c.carpeta, valor], h=>({edit:h.edit||null}),
     valor==="auto" ? "Edit automático (el recomendado)" : "Edit: "+nombreEdit(valor));
   const recribir = async (cuales) => {
-    try { await lanzar(["criba", ...cuales.map(c=>c.carpeta), "--modelo", ls("rds_clon_modelo_montar","claude-opus-5-5")]); }
+    try { await lanzar(["criba", ...cuales.map(c=>c.carpeta), "--modelo", ls("rds_clon_modelo_montar","claude-opus-5-6")]); }
     catch(e){ toast && toast(e.message); }
   };
   const det = clips && abierto && clips.find(c=>c.carpeta===abierto);

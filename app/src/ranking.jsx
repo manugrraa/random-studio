@@ -12,7 +12,7 @@ import { ytAnalyticsQuery } from "./datos";
 const TEMA = { famoso:"youtuber conocido", torneo:"torneo", pregunta:"pregunta", caja:"cajas",
   baile:"baile", sub:"suscriptor", serie:"serie", hacker:"hackers", derrota:"derrota" };
 // v3.0.1: él decide con qué modelo se analiza (Opus por defecto)
-const MODELOS = [["claude-opus-5-5","Opus 5.5","más preciso"],["claude-sonnet-5-5","Sonnet 5.5","gasta menos límite"]];
+const MODELOS = [["claude-opus-5-6","Opus 5.6","el más preciso"],["claude-opus-5-5","Opus 5.5","el anterior"],["claude-sonnet-5-5","Sonnet 5.5","gasta menos límite"]];
 const PARTES = [["historia","Historia"],["emocion","Emoción"],["arranque","Arranque"],["duracion","Duración"],["ritmo","Ritmo"],["formato","Formato"]];
 
 const colorNota = n => n>=8.5 ? "var(--gold)" : n>=7 ? "var(--text)" : "var(--text-3)";
@@ -259,7 +259,7 @@ function Fila({ x, abierto, onToggle, onSubido, onMejorar, onRetitular, ocupado,
           {mej && mej.nota!=null && x.nota!=null && <span style={{display:"inline-block",marginTop:4,fontSize:11.5,fontWeight:700,padding:"2px 8px",borderRadius:999,
             background:"rgba(212,175,55,0.12)",color:colorDelta(mej.nota-x.nota)}}>Mejorado: {mej.nota.toFixed(1)} ({delta(mej.nota,x.nota)})</span>}
           <span style={{display:"block",fontSize:12.5,color:"var(--text-2)",marginTop:3,overflowWrap:"anywhere"}}>{x.por_que}</span>
-          {x.modelo && <span style={{display:"block",fontSize:11,color:"var(--text-3)",marginTop:3}}>{x.modelo==="claude-opus-5-5"?"Analizado con Opus 5.5":x.modelo==="claude-sonnet-5-5"?"Analizado con Sonnet 5.5":x.modelo}</span>}
+          {x.modelo && <span style={{display:"block",fontSize:11,color:"var(--text-3)",marginTop:3}}>{x.modelo==="claude-opus-5-6"?"Analizado con Opus 5.6":x.modelo==="claude-opus-5-5"?"Analizado con Opus 5.5":x.modelo==="claude-sonnet-5-5"?"Analizado con Sonnet 5.5":x.modelo}</span>}
           {x.no_subir && <span style={{display:"inline-block",marginTop:4,fontSize:11.5,fontWeight:800,padding:"2px 8px",borderRadius:999,background:"rgba(248,113,113,0.15)",color:"var(--red)"}}>⛔ No subir tal cual</span>}
           {x.aviso && <span style={{display:"block",fontSize:12,color:x.no_subir?"var(--red)":"#fbbf24",marginTop:4}}>⚠ {x.aviso}</span>}
         </span>
@@ -382,7 +382,7 @@ export function RankingView({ toast }) {
     const r = await window.studioFS.rankingEliminar(x.n, true);
     if(r.error) toast && toast(r.error); else { toast && toast(`${x.n} recuperado`); cargar(); }
   };
-  const [modelo, setModelo] = useState(()=>{ try { return localStorage.getItem("rds_ranking_modelo")||"claude-opus-5-5"; } catch(e){ return "claude-opus-5-5"; } });
+  const [modelo, setModelo] = useState(()=>{ try { return localStorage.getItem("rds_ranking_modelo")||"claude-opus-5-6"; } catch(e){ return "claude-opus-5-6"; } });
   useEffect(()=>{ try { localStorage.setItem("rds_ranking_modelo", modelo); } catch(e){} },[modelo]);
   const nombreModelo = (MODELOS.find(m=>m[0]===modelo)||MODELOS[0])[1];
 

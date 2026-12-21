@@ -8,7 +8,18 @@ const { spawn, execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
-const MODELO = "claude-opus-5-5";
+/* (22-12) Opus 5.6. Un Claude Code viejo (o una cuenta) puede no admitirlo todavía: se prueba una vez por versión de Claude Code
+ * y, si lo rechaza, ese equipo sigue con Opus 5.5 y lo vuelve a probar al día siguiente. */
+const MODELO_NUEVO = "claude-opus-5-6", MODELO_PREVIO = "claude-opus-5-5";
+let modeloSirve = true, modeloProbado = 0;
+const modeloActual = () => modeloSirve ? MODELO_NUEVO : MODELO_PREVIO;
+const NO_ADMITE_MODELO = /does not support this model|or newer is required|model[^\n]{0,80}(not found|not available|not exist|may not exist|no access|not have access)|issue with the selected model/i;
+async function probarModelo(cuenta) {
+  if (Date.now() - modeloProbado < 24 * 3600 * 1000) return;
+  try { await generar("Responde solo: ok", { segundos: 90, modelo: MODELO_NUEVO, cuenta, silencio: true, sinReserva: true }); modeloSirve = true; modeloProbado = Date.now(); }
+  catch (e) { if (NO_ADMITE_MODELO.test(e.message || "")) { modeloSirve = false; modeloProbado = Date.now(); } }   // (sin límite o sin red: no dice nada del modelo)
+  registro.anotar("claude", "modelo de Claude en este equipo: " + modeloActual());
+}
 
 /** El claude.exe real (el .cmd de npm no acepta bien argumentos largos), como RandomClon/clon/agente.py.
  * v3.33.1: también el del instalador nativo (~/.local/bin) y el que trae la app de escritorio de Claude
@@ -208,21 +219,23 @@ async function comprobar(forzar) {
   const b = !r.ok && r.limite ? cuentaActiva() : null;
   const r2 = b && b.cuenta !== a.cuenta ? await probarCuenta(b.cuenta) : r;
   estado = { ok: r2.ok, error: r2.error, cuando: Date.now(), cuenta: (b && b.cuenta !== a.cuenta ? b : a).cuenta };
+  if (r2.ok) await probarModelo(estado.cuenta);
   return estado;
 }
 
 /** Ejecuta Claude con un prompt (por stdin) y devuelve el texto. */
 // (30-11) «perfil»: de qué perfil se gasta (las ideas de RandomHistorias gastaban de la cuenta del perfil abierto, p. ej. Carental→Maggi)
-function generar(prompt, { sistema, cwd, modelo, segundos = 300, herramientas = false, cuenta, silencio, perfil } = {}) {
+function generar(prompt, { sistema, cwd, modelo, segundos = 300, herramientas = false, cuenta, silencio, perfil, sinReserva } = {}) {
+  const elegido = modelo || modeloActual();
   return new Promise((ok, ko0) => {
     const exe = exeClaude();
     if (!exe) return ko0(new Error("No encuentro Claude Code en este equipo"));
     const env = entornoClaude(undefined, cuenta, perfil);
     const cta = env.RS_CLAUDE_CUENTA;
     // (4.11.0) cada tarea de Claude dice con qué cuenta se hizo; y si se acabó el límite, esa cuenta queda apartada
-    if (!silencio) registro.anotar("claude", "tarea de Claude (" + (modelo || MODELO) + ") con la cuenta «" + (cta || "sesión de Claude Code") + "»");
+    if (!silencio) registro.anotar("claude", "tarea de Claude (" + elegido + ") con la cuenta «" + (cta || "sesión de Claude Code") + "»");
     const ko = (e) => { e.cuenta = cta; if (!silencio && limiteDe(e.message, cta, perfil)) registro.anotar("claude", "la cuenta «" + (cta || "sesión") + "» llegó al límite"); ko0(e); };
-    const args = ["-p", "--model", modelo || MODELO, "--output-format", "text"];
+    const args = ["-p", "--model", elegido, "--output-format", "text"];
     if (sistema) args.push("--append-system-prompt", String(sistema));
     if (herramientas === "lectura") args.push("--tools", "Read", "Glob", "Grep");   // solo mirar el proyecto, sin tocar nada
     else if (!herramientas) args.push("--tools", "");
@@ -240,6 +253,10 @@ function generar(prompt, { sistema, cwd, modelo, segundos = 300, herramientas = 
     p.on("close", code => {
       clearTimeout(t);
       if (code === 0 && out.trim()) ok(out.trim());
+      else if (!sinReserva && elegido === MODELO_NUEVO && NO_ADMITE_MODELO.test(err + out)) {   // (22-12) este equipo aún no admite Opus 5.6
+        modeloSirve = false; modeloProbado = Date.now();
+        generar(prompt, { sistema, cwd, modelo: MODELO_PREVIO, segundos, herramientas, cuenta, silencio, perfil }).then(ok, ko0);
+      }
       else ko(new Error((err || out).trim().split("\n").slice(-2).join(" ") || ("Claude terminó con código " + code)));
     });
     p.stdin.end(String(prompt));
@@ -429,7 +446,7 @@ async function leerUsoUna(cli, cuenta) {
 }
 ipcMain.handle("claude-uso", async (e, forzar) => leerUso(!!forzar));
 
-module.exports = { exeClaude, generar, MODELO, entornoClaude, comprobar, estadoClaude: () => estado, limiteDe, leerUso, rutaBash, GUIA_POWERSHELL,
+module.exports = { exeClaude, generar, get MODELO() { return modeloActual(); }, entornoClaude, comprobar, estadoClaude: () => estado, limiteDe, leerUso, rutaBash, GUIA_POWERSHELL,
   cuentaActiva, resumenCuentas, elegir, cuentaLibrePara,
   // (2-12) tras rescatar permisos de la burbuja de Claude: que la próxima comprobación sea de verdad, no la guardada
   olvidar: () => { estado.cuando = 0; uso.cuando = 0; } };

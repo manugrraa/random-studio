@@ -626,7 +626,7 @@ export function BrutosView({ toast }) {
         if (!r || r.error) { toast("Drive: " + ((r && r.error) || "no se pudo bajar")); return; }
       }
       await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "montando", error: null } });
-      try { await lanzar(["brutosmontar", c.id, "--perfil", perfil, "--modelo", ls("rds_modelo_brutos", "claude-opus-5-5")]); }
+      try { await lanzar(["brutosmontar", c.id, "--perfil", perfil, "--modelo", ls("rds_modelo_brutos", "claude-opus-5-6")]); }
       catch (e) { await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "error", error: e.message } }).catch(() => {}); throw e; }   // (30-11) no se queda «montando»
     } catch (e) { toast(e.message); }
     finally { setPreparando(null); }
