@@ -266,7 +266,7 @@ export function instalar() {
         case "reporte_responder": { const r = (d.reportes || []).find(x => x.id === b.id); if (!r) throw fallo("Ese reporte ya no existe", 404);   // (0.18.0)
           if (!String(b.texto || "").trim()) throw fallo("Escribe la respuesta");
           r.mensajes = [...(r.mensajes || []), { de: yo.id, texto: String(b.texto).trim(), fecha: new Date().toISOString() }];
-          if (r.maggi === "pregunta" || r.maggi === "hecho") r.maggi = "respondido"; return fin({ reporte: r }); }
+          if (["pregunta", "hecho", "visto", "encargo", "manu", "no_es"].includes(r.maggi)) r.maggi = "respondido"; r.para_maggi = true; return fin({ reporte: r }); }
         case "reporte_borrar": d.reportes = (d.reportes || []).filter(x => x.id !== b.id); return fin();
         case "tareas": { const ids = new Set(negocios().map(n => n.id)); return { success: true, tareas: (d.tareas || []).filter(t => admin || t.creado_por === yo.id || ((!t.para.length || t.para.includes(yo.id)) && (!t.negocio || ids.has(t.negocio)))) }; }
         case "tarea_guardar": { d.tareas = d.tareas || []; const ahora = new Date().toISOString(); let t = b.id && d.tareas.find(x => x.id === b.id);

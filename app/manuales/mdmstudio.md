@@ -279,6 +279,24 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
 - Tabla `mdm_prospectos` (id, nombre, tipo, lat/lon, dirección, teléfono, web, fuente `osm|google|manual`, estado,
   quién lo lleva, próximo paso, notas e historial).
 
+## 7 bis-b. Maggi automático (0.20.0, 21-12)
+
+Manu: «que realmente tú le respondas y corrijas lo que él te diga y que responda lo que tengas dudas sin que yo tenga que
+darte la orden… para responderle usas Sonnet, pero para hacer lo que te pida usamos Opus… para que no hagamos estropicios».
+- Dos tareas programadas de la app de Claude en el PC de Manu (C:\Users\manug\.claude\scheduled-tasks\…\SKILL.md):
+  - **maggi-mdm-responder** (Sonnet 5.5, cada 10 min de 8 a 24 h): lee los reportes nuevos (desde el 21-12 21:00) y los
+    que tienen `maggi='respondido'`; contesta en la conversación y pone `maggi` = pregunta · encargo (con el encargo
+    completo en `maggi_nota`) · hecho (dudas de uso) · manu (lo decide Manu) · no_es (no es para Maggi).
+  - **maggi-mdm-hacer** (Opus 5.5, a las :05 y :35 de 9 a 24 h): coge UN `encargo`, lo pasa a `trabajando`, lo programa
+    en un worktree limpio, publica con el flujo seguro, `npm run dist`, y lo cierra con `hecho` + nota. Si es arriesgado o
+    choca con las reglas, `manu`. Si se queda colgado más de 3 h, vuelve a `encargo`.
+- Pasa a «manu»: lo que va contra una decisión de Manu (Dani sin botones de IA), dinero, permisos, otras apps, borrar
+  datos o rehacer media app. A Manu le llega «Maggi necesita que decidas tú» y contesta en el propio reporte (lo que diga
+  Manu manda).
+- Cualquier mensaje nuevo en el reporte lo vuelve a poner en `respondido` (salvo `trabajando`). Avisos al autor (reloj del
+  Worker, 15 min): pregunta, encargo («Maggi se pone con tu reporte») y hecho. A Manu ya no le llega cada respuesta.
+- Sin la app de Claude abierta en el PC, las tareas no corren (se ponen al día al abrirla).
+
 ## 7 ter. Las ideas de cada negocio (0.19.0, pedido por Dani en sus reportes del 21-12)
 
 - La ficha de un negocio (Negocios › tocar uno) abre en **Ideas** (`src/mdm/ideas_negocio.jsx`); los datos van en la
@@ -357,6 +375,7 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
   recomienda una más larga.
 
 ## Historial
+- 21-12-2026: 0.20.0 (Studio 4.171.0, Worker 794e020d). Maggi automático: Sonnet responde, Opus hace (ver §7 bis-b).
 - 21-12-2026: 0.19.0 (Studio 4.170.0, Worker 8011ebfd). Ideas por negocio y semana, tarifa, filtros de ideas y reportes hechos (ver §7 ter).
 - 21-12-2026: 0.18.0 (Studio 4.169.0, Worker 5cf19d43). Avisos de reportes nuevos, preguntas de Maggi y avisos al autor (ver §7).
 - 21-12-2026: 0.17.0 (Studio 4.168.0, Worker 8940b7b4). Reportes «Para Maggi» y con fotos (ver §7).
