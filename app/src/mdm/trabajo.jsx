@@ -5,8 +5,8 @@
  *  - Tareas: la checklist del equipo, para alguien o para todos, con negocio y fecha si hace falta. En Inicio salen
  *    las tuyas pendientes. */
 import React from "react";
-import { api, retranscribir, subirAudio, urlAudio } from "./api";
-import { useBorradorDe, Recuperado, veNegocio, useAlVolver, ErrorCarga, ENLACE_TXT, AMARILLO, Aviso, Boton, Campo, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { api, retranscribir, subirAudio, urlAudio, comprimirFoto, subirFoto, borrarFoto, urlFoto } from "./api";
+import { useBorradorDe, Recuperado, veNegocio, useAlVolver, ErrorCarga, ENLACE_TXT, AMARILLO, Aviso, Boton, Campo, Entrada, Grupo, Ic, Inicial, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 import { Chip, Pestanas, fechaCorta, iso } from "./contenido";
 
 const { useState, useEffect, useCallback, useRef } = React;
@@ -197,14 +197,84 @@ function useGrabadora() {
   return { puede, estado, seg, blob, url, error, empezar, parar, quitar };
 }
 
+/* (0.17.0, 21-12) «PARA MAGGI»: Manu: «¿dónde puede Dani mandar todos los reportes para que los añadas tú? También vamos a
+ * habilitarle que pueda subir fotos». Un reporte marcado «Para Maggi» es un cambio o un fallo de la app que hace Claude:
+ * Manu le dice «mira los reportes» y Claude los lee de la base de datos. Al acabar, Claude pone `maggi` (visto · hecho) y
+ * una nota con lo que hizo, que se ve aquí. Las fotos (capturas de pantalla, fotos del sitio) van a R2. */
+const MAGGI = "#A78BFA";
+const estadoMaggi = (r) => r.maggi === "hecho" ? ["Hecho por Maggi", VERDE] : r.maggi === "visto" ? ["Maggi lo está mirando", AMARILLO] : ["Pendiente de Maggi", MAGGI];
+function EtiquetaMaggi({ r }) {
+  if (!r.para_maggi) return null;
+  const [t, c] = estadoMaggi(r);
+  return <span style={{ fontSize: 11.5, fontWeight: 800, color: c, background: c + "1f", border: "1px solid " + c + "55", borderRadius: 999, padding: "2px 8px", whiteSpace: "nowrap" }}>{t}</span>;
+}
+const FOTOS_MAX = 10;
+/** Elegir fotos (de la galería o la cámara del móvil) antes de guardar: se ven en pequeño y se quitan con la «×». */
+function ElegirFotos({ fotos, setFotos, disabled, max = FOTOS_MAX }) {
+  const ref = useRef(null);
+  const poner = (files) => {
+    const nuevas = [...files].filter(f => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name)).slice(0, Math.max(0, max - fotos.length))
+      .map(file => ({ id: Math.random().toString(36).slice(2), file, url: URL.createObjectURL(file) }));
+    if (nuevas.length) setFotos(x => [...x, ...nuevas]);
+  };
+  useEffect(() => () => fotos.forEach(f => URL.revokeObjectURL(f.url)), []);
+  return <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+    {fotos.map(f => <div key={f.id} style={{ position: "relative", width: 72, height: 72 }}>
+      <img src={f.url} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 9, border: "1px solid var(--border)" }} />
+      {!disabled && <button type="button" aria-label="Quitar foto" onClick={() => { URL.revokeObjectURL(f.url); setFotos(x => x.filter(y => y.id !== f.id)); }}
+        style={{ position: "absolute", top: -7, right: -7, width: 26, height: 26, borderRadius: "50%", border: "none", background: "#000c", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="x" tam={14} /></button>}
+    </div>)}
+    {fotos.length < max && <Boton peque icono="camara" disabled={disabled} onClick={() => ref.current && ref.current.click()}>{fotos.length ? "Más fotos" : "Añadir fotos"}</Boton>}
+    <input ref={ref} type="file" accept="image/*" multiple hidden onChange={e => { poner(e.target.files || []); e.target.value = ""; }} />
+  </div>;
+}
+/** Las fotos ya subidas de un reporte: se ven en pequeño, se abren en grande y (el autor o un admin) se quitan o se añaden más. */
+function FotosReporte({ r, puede, reportes, setError }) {
+  const [urls, setUrls] = useState({}), [grande, setGrande] = useState(null), [nuevas, setNuevas] = useState([]), [subiendo, setSubiendo] = useState("");
+  const fotos = Array.isArray(r.fotos) ? r.fotos : [];
+  useEffect(() => { let vivo = true;
+    fotos.forEach(f => { if (!urls[f.k]) urlFoto(r.id, f.k).then(u => vivo && setUrls(x => ({ ...x, [f.k]: u }))).catch(() => {}); });
+    return () => { vivo = false; }; }, [r.fotos]);
+  const quitar = async (k) => {
+    if (!confirm("¿Quitar esta foto? No se puede deshacer.")) return;
+    try { reportes.pon(await borrarFoto(r.id, k)); } catch (e) { setError(e.message); }
+  };
+  const subir = async () => {
+    for (let i = 0; i < nuevas.length; i++) {
+      setSubiendo("Subiendo " + (i + 1) + " de " + nuevas.length + "…");
+      try { reportes.pon(await subirFoto(r.id, await comprimirFoto(nuevas[i].file))); }
+      catch (e) { setError("No se pudo subir la foto: " + e.message); setNuevas(nuevas.slice(i)); setSubiendo(""); return; }
+    }
+    nuevas.forEach(f => URL.revokeObjectURL(f.url)); setNuevas([]); setSubiendo("");
+  };
+  if (!fotos.length && !puede) return null;
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div style={{ fontWeight: 800, fontSize: 13.5 }}>Fotos{fotos.length ? " · " + fotos.length : ""}</div>
+    {fotos.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+      {fotos.map(f => <div key={f.k} style={{ position: "relative", width: 96, height: 96 }}>
+        {urls[f.k] ? <img src={urls[f.k]} alt="" onClick={() => setGrande(urls[f.k])} style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 10, border: "1px solid var(--border)", cursor: "zoom-in" }} />
+          : <div style={{ width: 96, height: 96, borderRadius: 10, background: "rgba(255,255,255,.05)", border: "1px solid var(--border)" }} />}
+        {puede && <button type="button" aria-label="Quitar foto" onClick={() => quitar(f.k)} style={{ position: "absolute", top: -7, right: -7, width: 26, height: 26, borderRadius: "50%", border: "none", background: "#000c", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="x" tam={14} /></button>}
+      </div>)}
+    </div>}
+    {puede && fotos.length < FOTOS_MAX && <>
+      <ElegirFotos fotos={nuevas} setFotos={setNuevas} disabled={!!subiendo} max={FOTOS_MAX - fotos.length} />
+      {nuevas.length > 0 && <div><Boton peque tipo="amarillo" disabled={!!subiendo} onClick={subir}>{subiendo || "Subir " + nuevas.length + (nuevas.length === 1 ? " foto" : " fotos")}</Boton></div>}
+    </>}
+    {grande && <div onClick={() => setGrande(null)} style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.88)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, cursor: "zoom-out" }}>
+      <img src={grande} alt="" style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 10 }} /></div>}
+  </div>;
+}
+
 export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes }) {
-  const [nuevo, setNuevo] = useState(false), [abierto, setAbierto] = useState(null);
+  const [nuevo, setNuevo] = useState(false), [abierto, setAbierto] = useState(null), [soloMaggi, setSoloMaggi] = useState(false);
   if (!reportes.lista) return <ErrorCarga error={reportes.error} onReintentar={reportes.cargar} />;
-  const lista = reportes.lista.filter(r => vista === "general" ? true : vista === "mio" ? r.autor === yo.id : r.negocio === vista);
+  const lista = reportes.lista.filter(r => vista === "general" ? true : vista === "mio" ? r.autor === yo.id : r.negocio === vista).filter(r => !soloMaggi || r.para_maggi);
   const r = abierto && reportes.lista.find(x => x.id === abierto);
   return <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 820 }}>
     <Titulo accion={<Boton peque tipo="amarillo" icono="mas" onClick={() => setNuevo(true)}>Reporte</Boton>}>Reportes</Titulo>
-    <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.45 }}>Cuenta cómo fue una grabación, una reunión o una visita: escríbelo, díctalo o graba un audio. Los audios se pasan a texto solos y, si son largos, se resumen.</div>
+    <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.45 }}>Cuenta cómo fue una grabación, una reunión o una visita: escríbelo, díctalo, graba un audio o pon fotos. Los audios se pasan a texto solos y, si son largos, se resumen. Lo que haya que cambiar o arreglar en la app, márcalo «Para Maggi».</div>
+    <div style={{ display: "flex", gap: 6 }}><Chip on={soloMaggi} c={MAGGI} onClick={() => setSoloMaggi(!soloMaggi)}>Solo «Para Maggi»</Chip></div>
     {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>Todavía no hay reportes.</div></Tarjeta>}
     <div style={{ display: "grid", gridTemplateColumns: pc ? "repeat(auto-fill, minmax(320px, 1fr))" : "1fr", gap: 8 }}>
       {lista.map(x => { const n = x.negocio && datos.negocios.find(y => y.id === x.negocio), u = datos.equipo.find(y => y.id === x.autor) || {};
@@ -215,8 +285,10 @@ export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes }) {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 800, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.titulo || (n ? n.nombre : "Reporte")}</div>
               <div style={{ fontSize: 12, color: "var(--text-3)" }}>{[x.autor === yo.id ? "Tú" : u.nombre, n && x.titulo ? n.nombre : null, hace(x.creado)].filter(Boolean).join(" · ")}</div></div>
+            {(x.fotos || []).length > 0 && <span title={(x.fotos || []).length + " fotos"} style={{ color: "var(--text-3)", display: "inline-flex", alignItems: "center", gap: 3, fontSize: 12 }}><Ic n="camara" tam={16} />{(x.fotos || []).length}</span>}
             {x.audio && <span title="Con audio" style={{ color: "var(--text-3)" }}><Ic n="micro" tam={16} /></span>}
           </div>
+          {x.para_maggi && <div style={{ marginTop: 8 }}><EtiquetaMaggi r={x} /></div>}
           {x.estado === "procesando" ? <div style={{ fontSize: 13, color: AMARILLO, marginTop: 8 }}>Pasando el audio a texto…</div> :
             x.estado === "fallido" ? <div style={{ fontSize: 13, color: ROJO, marginTop: 8 }}>No se pudo transcribir el audio</div> :
             txt && <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 8, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", whiteSpace: "pre-line" }}>{txt}</div>}
@@ -228,7 +300,8 @@ export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes }) {
 }
 
 function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
-  const [f, setF] = useState({ negocio: datos.negocios.some(n => n.id === vista) ? vista : "", titulo: "", texto: "" });
+  const [f, setF] = useState({ negocio: datos.negocios.some(n => n.id === vista) ? vista : "", titulo: "", texto: "", para_maggi: false });
+  const [fotos, setFotos] = useState([]);   // (0.17.0) { id, file, url } por subir
   const [paso, setPaso] = useState(""), [error, setError] = useState(""), [hecho, setHecho] = useState(null);   // hecho: el reporte ya guardado, falta su audio
   const borr = useBorradorDe("rmdm_borrador_reporte_nuevo", f, setF);   // (0.8.10) el texto; la grabación de audio no se puede guardar así
   const dic = useDictado((t) => setF(x => ({ ...x, texto: (x.texto ? x.texto.replace(/\s+$/, "") + " " : "") + t })));
@@ -237,30 +310,41 @@ function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
     if (dic.on) dic.parar();
     setError(""); setPaso("Guardando…");
     try {
-      let r = hecho || (await api("reporte_guardar", { negocio: f.negocio || null, titulo: f.titulo, texto: f.texto, con_audio: !!gra.blob })).reporte;
+      let r = hecho || (await api("reporte_guardar", { negocio: f.negocio || null, titulo: f.titulo, texto: f.texto, para_maggi: !!f.para_maggi, con_audio: !!gra.blob, con_fotos: fotos.length > 0 })).reporte;
       borr.limpiar();
       reportes.pon(r);
       if (gra.blob) {
         setHecho(r);
         setPaso("Subiendo el audio y pasándolo a texto…");
         // (0.8.3) si el audio no sube, la ventana se queda abierta con la grabación para reintentarlo (antes se perdía)
-        try { r = await subirAudio(r.id, gra.blob, gra.seg); reportes.pon(r); }
-        catch (e) { setError("El reporte está guardado, pero el audio no ha subido: " + e.message + ". No cierres: dale a «Reintentar subir el audio»."); setPaso(""); return; }
+        if (!r.audio) {
+          try { r = await subirAudio(r.id, gra.blob, gra.seg); reportes.pon(r); }
+          catch (e) { setError("El reporte está guardado, pero el audio no ha subido: " + e.message + ". No cierres: dale a «Reintentar»."); setPaso(""); return; }
+        }
+      }
+      // (0.17.0) las fotos, una a una; la que falla y las de detrás se quedan aquí para reintentar
+      if (fotos.length) {
+        setHecho(r);
+        for (let i = 0; i < fotos.length; i++) {
+          setPaso("Subiendo las fotos (" + (i + 1) + " de " + fotos.length + ")…");
+          try { r = await subirFoto(r.id, await comprimirFoto(fotos[i].file)); reportes.pon(r); setHecho(r); }
+          catch (e) { setFotos(fotos.slice(i)); setError("El reporte está guardado, pero " + (fotos.length - i === 1 ? "una foto no ha subido" : (fotos.length - i) + " fotos no han subido") + ": " + e.message + ". No cierres: dale a «Reintentar»."); setPaso(""); return; }
+        }
       }
       aviso("Reporte guardado"); onCerrar();
     } catch (e) { setError(e.message); setPaso(""); }
   };
-  const hayAlgo = gra.estado === "grabando" || !!gra.blob || !!f.texto.trim() || !!f.titulo.trim();
+  const hayAlgo = gra.estado === "grabando" || !!gra.blob || !!f.texto.trim() || !!f.titulo.trim() || fotos.length > 0;
   const cerrar = () => {
     if (ocupado) return;
     if (gra.estado === "grabando") { if (!confirm("Estás grabando. ¿Cerrar y tirar la grabación?")) return; }
-    else if (hecho && gra.blob) { if (!confirm("El audio todavía no ha subido. ¿Cerrar y perderlo?")) return; }
+    else if (hecho && (gra.blob || fotos.length)) { if (!confirm("Falta por subir " + (gra.blob && !hecho.audio ? "el audio" : "alguna foto") + ". ¿Cerrar y perderlo?")) return; }
     else if (hayAlgo && !confirm("¿Cerrar sin guardar? Se pierde lo que has puesto.")) return;
     onCerrar();
   };
   const ocupado = !!paso;
   return <Ventana titulo="Reporte nuevo" onCerrar={cerrar} ancho={580}
-    pie={<Boton tipo="amarillo" disabled={ocupado || gra.estado === "grabando" || (!f.texto.trim() && !gra.blob)} onClick={guardar} style={{ width: "100%" }}>{paso || (hecho ? "Reintentar subir el audio" : "Guardar reporte")}</Boton>}>
+    pie={<Boton tipo="amarillo" disabled={ocupado || gra.estado === "grabando" || (!f.texto.trim() && !gra.blob && !fotos.length)} onClick={guardar} style={{ width: "100%" }}>{paso || (hecho ? "Reintentar" : "Guardar reporte")}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Recuperado borr={borr} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
@@ -272,6 +356,15 @@ function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
           placeholder="Escríbelo o pulsa «Dictar» y habla" style={{ ...tarea, borderColor: dic.on ? AMARILLO : "var(--border)" }} />
         {dic.puede && <div style={{ marginTop: 8 }}><Boton peque icono={dic.on ? "parar" : "micro"} tipo={dic.on ? "amarillo" : "normal"} onClick={dic.on ? dic.parar : dic.empezar}>{dic.on ? "Parar el dictado" : "Dictar"}</Boton></div>}
       </Grupo>
+      <Grupo etiqueta="Fotos" ayuda="Capturas de pantalla o fotos del sitio. Hasta 10.">
+        <ElegirFotos fotos={fotos} setFotos={setFotos} disabled={ocupado || !!hecho} />
+      </Grupo>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, background: f.para_maggi ? MAGGI + "14" : "transparent", border: "1px solid " + (f.para_maggi ? MAGGI + "66" : "var(--border)"), borderRadius: 12, padding: "10px 12px" }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontWeight: 800, fontSize: 14 }}>Para Maggi</div>
+          <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.4 }}>Un cambio o un fallo de la app. Maggi lo hace y te deja aquí una nota con lo que hizo.</div></div>
+        <Interruptor si={!!f.para_maggi} onCambio={v => setF({ ...f, para_maggi: v })} disabled={!!hecho} />
+      </div>
       {gra.puede && <Grupo etiqueta="O graba un audio" ayuda="Para contarlo largo: se pasa a texto solo y, si es largo, se resume. Hasta 40 min.">
         {gra.estado === "nada" && <Boton icono="micro" onClick={gra.empezar} disabled={dic.on}>Grabar audio</Boton>}
         {gra.estado === "grabando" && <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -293,7 +386,7 @@ function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
 function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
   const n = r.negocio && datos.negocios.find(x => x.id === r.negocio), u = datos.equipo.find(x => x.id === r.autor) || {};
   const mio = r.autor === yo.id;
-  const [editar, setEditar] = useState(false), [f, setF] = useState({ titulo: r.titulo || "", texto: r.texto || "" });
+  const [editar, setEditar] = useState(false), [f, setF] = useState({ titulo: r.titulo || "", texto: r.texto || "", para_maggi: !!r.para_maggi });
   const borr = useBorradorDe("rmdm_borrador_reporte_" + r.id, f, setF, { alRecuperar: () => setEditar(true) });   // (0.8.10)
   const [url, setUrl] = useState(null), [cargando, setCargando] = useState(false), [verTrans, setVerTrans] = useState(!r.resumen), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
@@ -302,11 +395,11 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
   const otraVez = async () => { setOcupado(true); setError(""); try { reportes.pon(await retranscribir(r.id)); } catch (e) { setError(e.message); } finally { setOcupado(false); } };
   const guardar = async () => {
     setOcupado(true); setError("");
-    try { const x = await api("reporte_guardar", { id: r.id, titulo: f.titulo, texto: f.texto }); borr.limpiar(); reportes.pon(x.reporte); setEditar(false); }
+    try { const x = await api("reporte_guardar", { id: r.id, titulo: f.titulo, texto: f.texto, para_maggi: !!f.para_maggi }); borr.limpiar(); reportes.pon(x.reporte); setEditar(false); }
     catch (e) { setError(e.message); } finally { setOcupado(false); }
   };
   const borrar = async () => {
-    if (!confirm("¿Borrar este reporte" + (r.audio ? " y su audio" : "") + "? No se puede deshacer.")) return;
+    if (!confirm("¿Borrar este reporte" + (r.audio ? " y su audio" : "") + ((r.fotos || []).length ? " y sus fotos" : "") + "? No se puede deshacer.")) return;
     try { await api("reporte_borrar", { id: r.id }); reportes.quita(r.id); aviso("Reporte borrado"); onCerrar(); } catch (e) { setError(e.message); }
   };
   const caja = { background: "rgba(255,255,255,.03)", border: "1px solid var(--border)", borderRadius: 11, padding: "10px 12px", fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-line" };
@@ -321,7 +414,13 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
       {editar ? <>
         <Campo etiqueta="Título"><Entrada value={f.titulo} onChange={e => setF({ ...f, titulo: e.target.value })} /></Campo>
         <Campo etiqueta="Texto"><textarea rows={7} value={f.texto} onChange={e => setF({ ...f, texto: e.target.value })} style={tarea} /></Campo>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}><div style={{ flex: 1, fontWeight: 800, fontSize: 14 }}>Para Maggi <span style={{ fontWeight: 500, fontSize: 12.5, color: "var(--text-3)" }}>(cambio o fallo de la app)</span></div>
+          <Interruptor si={!!f.para_maggi} onCambio={v => setF({ ...f, para_maggi: v })} /></div>
       </> : <>
+        {r.para_maggi && <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <div><EtiquetaMaggi r={r} />{r.maggi_fecha && <span style={{ fontSize: 12, color: "var(--text-3)", marginLeft: 8 }}>{hace(r.maggi_fecha)}</span>}</div>
+          {r.maggi_nota && <div style={{ background: MAGGI + "14", border: "1px solid " + MAGGI + "55", borderRadius: 11, padding: "10px 12px", fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-line" }}>{r.maggi_nota}</div>}
+        </div>}
         {r.resumen && <div><div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 6, color: AMARILLO }}>Resumen</div><div style={caja}>{r.resumen}</div></div>}
         {r.texto && <div><div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 6 }}>Lo que escribió</div><div style={caja}>{r.texto}</div></div>}
         {r.audio && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -335,6 +434,7 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
             {verTrans && <div style={{ ...caja, marginTop: 8, color: "var(--text-2)" }}>{r.transcripcion}</div>}</div>}
         </div>}
       </>}
+      {!editar && <FotosReporte r={r} puede={mio || admin} reportes={reportes} setError={setError} />}
       {!editar && (mio || admin) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <Boton peque icono="lapiz" onClick={() => setEditar(true)}>Editar</Boton>
         <Boton peque tipo="peligro" icono="basura" onClick={borrar}>Borrar</Boton></div>}

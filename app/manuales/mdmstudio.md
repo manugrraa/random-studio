@@ -227,6 +227,17 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
 
   Cada reporte tiene estado (nuevo, visto, arreglado). Los de fallos del programa me llegan a mí como lista para
   arreglar.
+- **(0.17.0, 21-12) Para Maggi y fotos.** Manu: «¿dónde puede Dani mandar todos los reportes para que los añadas tú?
+  También vamos a habilitarle que pueda subir fotos».
+  - Interruptor **«Para Maggi»** en el reporte (columna `para_maggi`). Filtro «Solo «Para Maggi»» en la lista.
+  - **Fotos**: hasta 10 por reporte, de la galería o la cámara; se pasan a JPEG de 2000 px como mucho antes de subir.
+    Van a R2 (`randomfood-fotos`, clave `mdm/reportes/<id>/<k>`), ruta `POST/GET/DELETE /api/mdm/foto?id=&k=`
+    (`fotoMdm` en api/mdm.js). Columna `fotos` = [{k, tipo, tam, fecha}]. Borrar el reporte borra sus fotos.
+  - **Cómo los recojo yo** (cuando Manu diga «mira los reportes de Dani»): SQL en `mdm_reportes` con
+    `para_maggi and coalesce(maggi,'') <> 'hecho'` (texto, transcripcion, resumen, fotos). Las fotos se bajan con
+    `npx wrangler r2 object get "randomfood-fotos/mdm/reportes/<id>/<k>" --remote --file <scratchpad>` desde
+    rderandom-backend/cloudflare. Al ponerme: `maggi='visto'`; al acabar: `maggi='hecho'`, `maggi_nota` (qué hice y en qué
+    versión, en palabras de Dani) y `maggi_fecha=now()`. Dani lo ve en la ficha del reporte.
 - **Tareas**: checklist del equipo, cada tarea con a quién se le encarga, el negocio, la fecha límite y un enlace al
   vídeo o a la grabación. Preparada para dar de alta empleados con rol «miembro» y solo los negocios que les toquen.
 
@@ -318,6 +329,7 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
   recomienda una más larga.
 
 ## Historial
+- 21-12-2026: 0.17.0 (Studio 4.168.0, Worker 8940b7b4). Reportes «Para Maggi» y con fotos (ver §7).
 - 18-12-2026: 0.16.0 (Studio 4.162.0), él: «la idea en MDM Studio quiero que la dividas por nicho… y que se puedan filtrar por nicho». En Ideas (`contenido.jsx` › `Ideas`), los chips de nicho salen en las tres pestañas (también en «Por revisar», que antes lo mezclaba todo), con «Todos» y el número de ideas de cada uno. En «Todos» la lista va en secciones, una por nicho, y al final «Para todos los nichos» (las que no tienen nicho). El nicho elegido se guarda (`rmdm_ideas_nicho`, «» = Todos, ya válido también para quien no es administrador).
 - 18-12-2026: Studio 4.160.0 (Worker 5edb9fb9), él: «que los guiones solo se hagan si lo solicitas… añadir idea con guion o añadir idea tal cual» y «un botón de borrar guion completo». Idea nueva en `ideas_rdr.jsx`: «Añadir tal cual» (el principal) manda `sin_guion: true` e `idea_guardar` no la marca pendiente; con «Añadir con guion» la IA lo escribe como antes. En una idea con guion por personajes (o escribiéndose), «Borrar el guion» manda `libreto: null` al guardar (con «No borrarlo» para arrepentirse); como la idea ya estaba aprobada, no se vuelve a escribir sola.
 - 18-12-2026: Studio 4.159.0 (sesión del clon), él: «clicas fuera… y sin guardarlo se me va… pon que se pueda dictar». En la ventana de una idea (`ideas_rdr.jsx`, también la de los negocios) clicar fuera ya no cierra, y hay borrador con «Recuperado». Se puede dictar el guion, las notas y lo que dice cada uno en el guion por personajes. Detalles en `manuales/README.md` › «Dictado rápido».

@@ -97,6 +97,12 @@ export function instalar() {
           guion: "Se enseñan los dos coches por turnos: puertas, maletero, interior, motor. Al final se dice cuál comprarías tú. Texto en pantalla con los precios.", notas: "Duración: 30-40 segundos." }),
         g(4, { titulo: "Lo que nadie revisa al comprar", gancho: "Este fallo te cuesta 800 euros y casi nadie lo mira.", a_camara: true,
           guion: "El mecánico enseña a cámara tres cosas que hay que revisar antes de comprar un coche usado: neumáticos, libro de mantenimiento y la correa. Cierra con «en Carental te lo revisamos gratis»." })] }; },
+    // (0.17.0) fotos de los reportes (en la de mentira se quedan en la memoria del navegador)
+    subirFoto: async (id, blob) => { await espera(700); const d = leer(); const r = (d.reportes || []).find(x => x.id === id); if (!r) throw fallo("Ese reporte no existe", 404);
+      const k = Math.random().toString(36).slice(2, 10); _audios["f" + k] = URL.createObjectURL(blob); r.fotos = [...(r.fotos || []), { k, tipo: blob.type, tam: blob.size }]; guardar(d); return r; },
+    urlFoto: async (id, k) => { await espera(200); if (!_audios["f" + k]) throw fallo("Esa foto ya no está (en el servidor de mentira se pierde al recargar)", 404); return _audios["f" + k]; },
+    borrarFoto: async (id, k) => { await espera(300); const d = leer(); const r = (d.reportes || []).find(x => x.id === id); if (!r) throw fallo("Ese reporte no existe", 404);
+      r.fotos = (r.fotos || []).filter(x => x.k !== k); guardar(d); return r; },
     urlAudio: async (id) => { await espera(); if (!_audios[id]) throw fallo("Ese audio ya no está (en el servidor de mentira se pierde al recargar)", 404); return _audios[id]; },
     cuenta: () => localStorage.getItem(K_YO) ? { access_token: "falsa" } : null,
     salir: () => localStorage.removeItem(K_YO),
@@ -251,8 +257,9 @@ export function instalar() {
         case "reportes": { const ids = new Set(negocios().map(n => n.id)); return { success: true, reportes: [...(d.reportes || [])].filter(r => admin || r.autor === yo.id || ids.has(r.negocio)).sort((a, b) => b.creado.localeCompare(a.creado)) }; }
         case "reporte_guardar": { d.reportes = d.reportes || []; const ahora = new Date().toISOString(); let r = b.id && d.reportes.find(x => x.id === b.id);
           if (b.negocio && !negocios().some(n => n.id === b.negocio)) throw fallo("No tienes acceso a ese negocio", 403);
-          if (!r) { if (!String(b.texto || "").trim() && !b.con_audio) throw fallo("Escribe algo o graba un audio"); r = { id: "r" + Math.random().toString(36).slice(2, 10), autor: yo.id, creado: ahora, estado: "listo" }; d.reportes.push(r); }
+          if (!r) { if (!String(b.texto || "").trim() && !b.con_audio && !b.con_fotos) throw fallo("Escribe algo, graba un audio o pon una foto"); r = { id: "r" + Math.random().toString(36).slice(2, 10), autor: yo.id, creado: ahora, estado: "listo" }; d.reportes.push(r); }
           for (const k of ["negocio", "titulo", "texto"]) if (k in b) r[k] = b[k] || null;
+          if ("para_maggi" in b) r.para_maggi = !!b.para_maggi;
           if ("texto" in b && String(b.texto || "").split(/\s+/).length > 90) r.resumen = "- (Servidor de mentira) Resumen del reporte escrito.";
           r.actualizado = ahora; return fin({ reporte: r }); }
         case "reporte_borrar": d.reportes = (d.reportes || []).filter(x => x.id !== b.id); return fin();

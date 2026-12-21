@@ -4,6 +4,7 @@
  * MDM Studio se suma aquí (la más nueva arriba). `studio` = la versión del Studio con la que salió.
  * Plan y fases: manuales/mdmstudio.md. */
 export const HISTORIAL = [
+  { v: "0.17.0", studio: "4.168.0", fecha: "21-12", que: "Reportes con fotos (hasta 10, de la galería o la cámara) y «Para Maggi»: los cambios o fallos de la app que hace Maggi, con su estado (pendiente, mirándolo, hecho) y una nota de lo que hizo." },
   { v: "0.16.0", studio: "4.162.0", fecha: "18-12", que: "Ideas por nicho: en Carrete, Por revisar y Archivo eliges «Todos» o un nicho (RIVALS, Compraventa de coches, Restauración…), cada uno con cuántas ideas tiene. En «Todos» salen separadas, una sección por nicho." },
   { v: "0.15.1", studio: "4.157.0", fecha: "18-12", que: "Programador blindado: «Revisado» ya no deja que un equipo sin actualizar suba el vídeo antes de su hora; y los «Otros vídeos exportados» tampoco se suben solos: cada uno se programa o se sube a mano." },
   { v: "0.15.0", studio: "4.156.0", fecha: "18-12", que: "Programador de subidas: un vídeo revisado ya no pasa solo al Drive del cliente; se elige el día y la hora (o «Subir ya»), y «Repartir las subidas» programa varios de golpe, uno cada tantas horas." },

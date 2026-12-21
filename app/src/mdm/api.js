@@ -100,6 +100,47 @@ export async function leerPdf(archivo) {
   if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j;
 }
+/** (0.17.0) Las fotos de un reporte: van a R2. Antes de subir, se pasan a JPEG de 2000 px como mucho (un móvil saca
+ * fotos de 5-10 MB); si el navegador no sabe leerla (HEIC en un PC), se sube tal cual. Devuelve el reporte. */
+export async function comprimirFoto(file) {
+  try {
+    const img = await createImageBitmap(file);
+    const lado = 2000, esc = Math.min(1, lado / Math.max(img.width, img.height));
+    const c = document.createElement("canvas"); c.width = Math.round(img.width * esc); c.height = Math.round(img.height * esc);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const b = await new Promise(res => c.toBlob(res, "image/jpeg", 0.85));
+    return b && b.size < file.size ? b : file;
+  } catch (e) { return file; }
+}
+async function fotoFetch(metodo, id, k, cuerpo) {
+  const tk = await token();
+  const r = await fetch(YT_BACKEND + "/api/mdm/foto?id=" + encodeURIComponent(id) + (k ? "&k=" + encodeURIComponent(k) : ""), { method: metodo,
+    headers: { ...(cuerpo ? { "Content-Type": cuerpo.type || "image/jpeg" } : {}), ...(tk ? { Authorization: "Bearer " + tk } : {}) }, body: cuerpo || undefined, signal: AbortSignal.timeout(120000) });
+  return r;
+}
+export async function subirFoto(id, blob) {
+  if (falsa()) return falsa().subirFoto(id, blob);
+  const r = await fotoFetch("POST", id, null, blob);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return j.reporte;
+}
+export async function borrarFoto(id, k) {
+  if (falsa()) return falsa().borrarFoto(id, k);
+  const r = await fotoFetch("DELETE", id, k);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return j.reporte;
+}
+const _fotos = {};   // id:k → enlace local (no se baja dos veces)
+export async function urlFoto(id, k) {
+  if (falsa()) return falsa().urlFoto(id, k);
+  if (_fotos[id + ":" + k]) return _fotos[id + ":" + k];
+  const r = await fotoFetch("GET", id, k);
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || ("Error " + r.status)); }
+  return (_fotos[id + ":" + k] = URL.createObjectURL(await r.blob()));
+}
+
 /** (0.7) Para escucharlo: el audio como enlace local (el servidor pide la sesión, que un <audio> no sabe mandar). */
 export async function urlAudio(id) {
   if (falsa()) return falsa().urlAudio(id);
