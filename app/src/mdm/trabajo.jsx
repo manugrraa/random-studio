@@ -202,7 +202,34 @@ function useGrabadora() {
  * Manu le dice «mira los reportes» y Claude los lee de la base de datos. Al acabar, Claude pone `maggi` (visto · hecho) y
  * una nota con lo que hizo, que se ve aquí. Las fotos (capturas de pantalla, fotos del sitio) van a R2. */
 const MAGGI = "#A78BFA";
-const estadoMaggi = (r) => r.maggi === "hecho" ? ["Hecho por Maggi", VERDE] : r.maggi === "visto" ? ["Maggi lo está mirando", AMARILLO] : ["Pendiente de Maggi", MAGGI];
+const estadoMaggi = (r) => r.maggi === "hecho" ? ["Hecho por Maggi", VERDE] : r.maggi === "pregunta" ? ["Maggi te pregunta algo", "#FB923C"]
+  : r.maggi === "respondido" ? ["Respondido · Maggi lo mira", AMARILLO] : r.maggi === "visto" ? ["Maggi lo está mirando", AMARILLO] : ["Pendiente de Maggi", MAGGI];
+/* (0.18.0, 21-12) Manu: «mi compañero a veces se explica mal, entonces si tienes alguna duda se la debes de preguntar y que
+ * te responda». La conversación del reporte: Maggi pregunta (le llega un aviso al autor) y el autor responde aquí (le llega
+ * a Manu, que se lo dice a Maggi). */
+function ConversacionMaggi({ r, datos, puede, reportes, setError }) {
+  const [t, setT] = useState(""), [ocupado, setOcupado] = useState(false);
+  const ms = Array.isArray(r.mensajes) ? r.mensajes : [];
+  const pregunta = r.maggi === "pregunta";
+  const mandar = async () => {
+    setOcupado(true); setError("");
+    try { const x = await api("reporte_responder", { id: r.id, texto: t }); reportes.pon(x.reporte); setT(""); } catch (e) { setError(e.message); } finally { setOcupado(false); }
+  };
+  if (!ms.length && !puede) return null;
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div style={{ fontWeight: 800, fontSize: 13.5 }}>Con Maggi</div>
+    {ms.map((m, i) => { const suyo = m.de === "maggi";
+      return <div key={i} style={{ alignSelf: suyo ? "flex-start" : "flex-end", maxWidth: "88%", background: suyo ? MAGGI + "1c" : "rgba(255,255,255,.05)", border: "1px solid " + (suyo ? MAGGI + "55" : "var(--border)"),
+        borderRadius: 12, padding: "8px 11px" }}>
+        <div style={{ fontSize: 11.5, fontWeight: 800, color: suyo ? MAGGI : "var(--text-3)", marginBottom: 3 }}>{suyo ? "Maggi" : nombreDe(datos, m.de)} · {hace(m.fecha)}</div>
+        <div style={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-line" }}>{m.texto}</div></div>; })}
+    {puede && <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <textarea rows={pregunta ? 3 : 2} value={t} onChange={e => setT(e.target.value)} placeholder={pregunta ? "Contesta a Maggi" : "Añade algo para Maggi (más detalles, otra foto arriba…)"}
+        style={{ ...tarea, borderColor: pregunta ? "#FB923C" : "var(--border)" }} />
+      <div><Boton peque tipo={pregunta ? "amarillo" : "normal"} disabled={ocupado || !t.trim()} onClick={mandar}>{ocupado ? "Mandando…" : pregunta ? "Responder" : "Mandar"}</Boton></div>
+    </div>}
+  </div>;
+}
 function EtiquetaMaggi({ r }) {
   if (!r.para_maggi) return null;
   const [t, c] = estadoMaggi(r);
@@ -266,8 +293,10 @@ function FotosReporte({ r, puede, reportes, setError }) {
   </div>;
 }
 
-export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes }) {
+export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes, abrirReporte, setAbrirReporte }) {
   const [nuevo, setNuevo] = useState(false), [abierto, setAbierto] = useState(null), [soloMaggi, setSoloMaggi] = useState(false);
+  // (0.18.0) desde el aviso del móvil: se abre ese reporte en cuanto está en la lista
+  useEffect(() => { if (abrirReporte && reportes.lista && reportes.lista.some(x => x.id === abrirReporte)) { setAbierto(abrirReporte); setAbrirReporte && setAbrirReporte(null); } }, [abrirReporte, reportes.lista]);
   if (!reportes.lista) return <ErrorCarga error={reportes.error} onReintentar={reportes.cargar} />;
   const lista = reportes.lista.filter(r => vista === "general" ? true : vista === "mio" ? r.autor === yo.id : r.negocio === vista).filter(r => !soloMaggi || r.para_maggi);
   const r = abierto && reportes.lista.find(x => x.id === abierto);
@@ -435,6 +464,7 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
         </div>}
       </>}
       {!editar && <FotosReporte r={r} puede={mio || admin} reportes={reportes} setError={setError} />}
+      {!editar && r.para_maggi && <ConversacionMaggi r={r} datos={datos} puede={mio || admin} reportes={reportes} setError={setError} />}
       {!editar && (mio || admin) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <Boton peque icono="lapiz" onClick={() => setEditar(true)}>Editar</Boton>
         <Boton peque tipo="peligro" icono="basura" onClick={borrar}>Borrar</Boton></div>}

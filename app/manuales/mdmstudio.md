@@ -238,6 +238,18 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
     `npx wrangler r2 object get "randomfood-fotos/mdm/reportes/<id>/<k>" --remote --file <scratchpad>` desde
     rderandom-backend/cloudflare. Al ponerme: `maggi='visto'`; al acabar: `maggi='hecho'`, `maggi_nota` (qué hice y en qué
     versión, en palabras de Dani) y `maggi_fecha=now()`. Dani lo ve en la ficha del reporte.
+- **(0.18.0, 21-12) Avisos y preguntas.** Manu: «actívame las notificaciones en mi perfil para que cuando haya un
+  reporte me llegue» y «mi compañero a veces se explica mal, entonces si tienes alguna duda se la debes de preguntar y
+  que te responda, que le lleguen notificaciones también cuando un reporte se haya solucionado o cuando tengas alguna duda».
+  - `mdm_usuarios.avisar_reportes` (Ajustes › Avisos en el móvil › «Reportes nuevos»; Manu lo tiene encendido). Al crear
+    un reporte, aviso a quien lo tenga y pueda verlo, menos al autor. Al tocarlo: `mdm.html?reporte=<id>` abre la ficha.
+  - Conversación: `mdm_reportes.mensajes` = [{de: "maggi" | id de usuario, texto, fecha}]. **Para preguntar** (SQL):
+    `update mdm_reportes set mensajes = mensajes || jsonb_build_array(jsonb_build_object('de','maggi','texto','<duda>','fecha',now())), maggi='pregunta' where id='<id>'`.
+    El autor contesta en la ficha (`reporte_responder`): `maggi` pasa a «respondido» y a Manu le llega «Dani ha respondido a Maggi».
+  - Avisos al autor: el reloj del Worker (cada 15 min, `avisarMaggi`) compara `maggi_aviso` con estado + nº de mensajes de
+    Maggi; avisa con «Maggi tiene una duda» (maggi='pregunta') o «Maggi ha solucionado tu reporte» (maggi='hecho', con
+    `maggi_nota`). Tarda hasta 15 min. Estados de `maggi`: null (pendiente) · visto · pregunta · respondido · hecho.
+  - Dani tiene que activar los avisos en SU móvil (Ajustes › Avisos en el móvil › Activar); el 21-12 tenía 0 móviles.
 - **Tareas**: checklist del equipo, cada tarea con a quién se le encarga, el negocio, la fecha límite y un enlace al
   vídeo o a la grabación. Preparada para dar de alta empleados con rol «miembro» y solo los negocios que les toquen.
 
@@ -329,6 +341,7 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
   recomienda una más larga.
 
 ## Historial
+- 21-12-2026: 0.18.0 (Studio 4.169.0, Worker 5cf19d43). Avisos de reportes nuevos, preguntas de Maggi y avisos al autor (ver §7).
 - 21-12-2026: 0.17.0 (Studio 4.168.0, Worker 8940b7b4). Reportes «Para Maggi» y con fotos (ver §7).
 - 18-12-2026: 0.16.0 (Studio 4.162.0), él: «la idea en MDM Studio quiero que la dividas por nicho… y que se puedan filtrar por nicho». En Ideas (`contenido.jsx` › `Ideas`), los chips de nicho salen en las tres pestañas (también en «Por revisar», que antes lo mezclaba todo), con «Todos» y el número de ideas de cada uno. En «Todos» la lista va en secciones, una por nicho, y al final «Para todos los nichos» (las que no tienen nicho). El nicho elegido se guarda (`rmdm_ideas_nicho`, «» = Todos, ya válido también para quien no es administrador).
 - 18-12-2026: Studio 4.160.0 (Worker 5edb9fb9), él: «que los guiones solo se hagan si lo solicitas… añadir idea con guion o añadir idea tal cual» y «un botón de borrar guion completo». Idea nueva en `ideas_rdr.jsx`: «Añadir tal cual» (el principal) manda `sin_guion: true` e `idea_guardar` no la marca pendiente; con «Añadir con guion» la IA lo escribe como antes. En una idea con guion por personajes (o escribiéndose), «Borrar el guion» manda `libreto: null` al guardar (con «No borrarlo» para arrepentirse); como la idea ya estaba aprobada, no se vuelve a escribir sola.

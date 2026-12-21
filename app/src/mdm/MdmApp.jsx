@@ -57,9 +57,15 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
   // (0.8.12) al tocar «¿Has publicado?» en el móvil: mdm.html?publicar=<id>&r=si|no (con «Sí» o «No» se responde solo; si se
   // toca el aviso en sí, se abre la pregunta)
   const [preguntar, setPreguntar] = useState(null);
+  const [abrirReporte, setAbrirReporte] = useState(null);   // (0.18.0) al tocar el aviso de un reporte nuevo: mdm.html?reporte=<id>
   useEffect(() => {
     const leerUrl = async (url) => {
       const q = new URL(url, location.href).searchParams, id = q.get("publicar"), r = q.get("r");
+      const rep = q.get("reporte");
+      if (rep) {
+        if (new URL(url, location.href).href === location.href) { const l = new URL(location.href); l.searchParams.delete("reporte"); history.replaceState(null, "", l.pathname + l.search + l.hash); }
+        setSec("reportes"); setAbrirReporte(rep); reportes.cargar(); return;
+      }
       if (!id) return;
       if (new URL(url, location.href).href === location.href) { const l = new URL(location.href); l.searchParams.delete("publicar"); l.searchParams.delete("r"); history.replaceState(null, "", l.pathname + l.search + l.hash); }
       if (r === "si" || r === "no") {
@@ -82,7 +88,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
       {vPreg.fase !== "publicado" && <PreguntaPublicar v={vPreg} cont={cont} aviso={aviso} grande onHecho={() => setPreguntar(null)} />}
       <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Si no se publicó, pasa al siguiente día de subida de ese negocio y lo que ya estaba programado detrás se corre un día.</div>
     </div></Ventana>;
-  const p = { datos, setDatos, recargar, yo, admin, aviso, vista: vistaOk, setSec, pc, cont, grab, tareas, reportes };
+  const p = { datos, setDatos, recargar, yo, admin, aviso, vista: vistaOk, setSec, pc, cont, grab, tareas, reportes, abrirReporte, setAbrirReporte };
   const cuerpo = actual === "calendario" ? <Calendario {...p} /> : actual === "tareas" ? <Tareas {...p} /> : actual === "reportes" ? <Reportes {...p} /> : actual === "videos" ? <Videos {...p} /> : actual === "ideas" ? <Ideas {...p} /> : actual === "captacion" ? <Captacion {...p} /> : actual === "negocios" ? <Negocios {...p} />
     : actual === "equipo" ? <Equipo {...p} /> : actual === "ajustes" ? <Ajustes {...p} onSalir={onSalir} /> : actual === "mas" ? <Mas secciones={secciones.filter(s => s.mas)} setSec={setSec} /> : <Inicio {...p} />;
   const barra = [...secciones.filter(s => !s.mas), { id: "mas", n: "Más", ic: "menu" }];
@@ -666,8 +672,12 @@ function Bloque({ t, children }) {
 
 /* ---------------------------------------------------------------- Ajustes */
 /** (0.8.12) Los avisos en el móvil: «¿Has publicado?» a la hora de cada publicación, con «Sí» o «No: pasarlo». */
-function AvisosMovil({ aviso }) {
+function AvisosMovil({ aviso, yo, recargar }) {
   const [est, setEst] = useState(null), [ocupado, setOcupado] = useState(false);
+  // (0.18.0) él: «actívame las notificaciones en mi perfil para que cuando haya un reporte me llegue»
+  const [avRep, setAvRep] = useState(!!(yo && yo.avisar_reportes));
+  useEffect(() => { setAvRep(!!(yo && yo.avisar_reportes)); }, [yo && yo.avisar_reportes]);
+  const cambiarAvRep = async (on) => { setAvRep(on); try { await api("avisar_reportes", { on }); aviso(on ? "Te llegará un aviso con cada reporte nuevo" : "Ya no te llegan avisos de los reportes"); recargar && recargar(); } catch (e) { setAvRep(!on); aviso(e.message); } };
   const mirar = () => estadoPush().then(setEst).catch(() => setEst({ posible: false }));
   useEffect(() => { mirar(); }, []);
   const hacer = async (fn, ok) => { setOcupado(true); try { await fn(); if (ok) aviso(ok); } catch (e) { aviso(e.message); } await mirar(); setOcupado(false); };
@@ -680,6 +690,12 @@ function AvisosMovil({ aviso }) {
         <Boton peque disabled={ocupado} onClick={() => hacer(() => api("push_probar"), "Aviso de prueba mandado")}>Probar</Boton>
         <Boton peque tipo="nada" disabled={ocupado} onClick={() => hacer(quitarPush, "Avisos quitados en este móvil")}>Quitar</Boton></div>
       : <Boton peque tipo="amarillo" icono="aviso" disabled={ocupado} onClick={() => hacer(activarPush, "Avisos activados")}>{est.permiso === "denied" ? "Permiso denegado: dalo en los ajustes" : "Activar los avisos"}</Boton>}
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 800, fontSize: 14 }}>Reportes nuevos</div>
+        <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.4 }}>Te avisa cuando alguien del equipo manda un reporte (los «Para Maggi», marcados). Al tocar el aviso se abre.</div></div>
+      <Interruptor si={avRep} onCambio={cambiarAvRep} />
+    </div>
   </Tarjeta>;
 }
 function Ajustes({ yo, admin, aviso, recargar, onSalir }) {
@@ -716,7 +732,7 @@ function Ajustes({ yo, admin, aviso, recargar, onSalir }) {
             <Boton peque tipo="nada" onClick={() => { setCambiar(false); setError(""); }}>Cancelar</Boton></div>
         </div>}
     </Tarjeta>
-    <AvisosMovil aviso={aviso} />
+    <AvisosMovil aviso={aviso} yo={yo} recargar={recargar} />
     <Tarjeta>
       <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 6 }}>Mis grabaciones en el calendario del móvil</div>
       <EnlaceCalendario aviso={aviso} />

@@ -129,7 +129,8 @@ export function instalar() {
       const soloAdmin = () => { if (!admin) throw fallo("Esto solo lo puede hacer un administrador", 403); };
       const fin = (x = {}) => { guardar(d); return { success: true, ...x }; };
       switch (accion) {
-        case "yo": return { success: true, usuario: { ...pub(yo), email: yo.email, google: yo.id === "dueno", tiene_clave: !!d.claves[yo.id] }, negocios: negocios(), nichos: d.nichos, equipo: d.usuarios.map(pub) };
+        case "avisar_reportes": yo.avisar_reportes = !!b.on; return fin({ avisar_reportes: !!b.on });   // (0.18.0)
+        case "yo": return { success: true, usuario: { ...pub(yo), email: yo.email, google: yo.id === "dueno", tiene_clave: !!d.claves[yo.id], avisar_reportes: !!yo.avisar_reportes }, negocios: negocios(), nichos: d.nichos, equipo: d.usuarios.map(pub) };
         case "mi_clave": if (d.claves[yo.id] && yo.id !== "dueno" && b.actual !== d.claves[yo.id].clave) throw fallo("La contraseña actual no es esa");
           if (String(b.nueva || "").length < 4) throw fallo("La contraseña tiene que tener al menos 4 caracteres"); d.claves[yo.id] = { clave: b.nueva, fallos: 0, cambiado: new Date().toISOString(), debil: b.nueva.length < 8 }; return fin();
         case "negocio_guardar": { soloAdmin(); const n = d.negocios.find(x => x.id === b.id); if (!n) throw fallo("Ese negocio no es de MDM", 404);
@@ -262,6 +263,10 @@ export function instalar() {
           if ("para_maggi" in b) r.para_maggi = !!b.para_maggi;
           if ("texto" in b && String(b.texto || "").split(/\s+/).length > 90) r.resumen = "- (Servidor de mentira) Resumen del reporte escrito.";
           r.actualizado = ahora; return fin({ reporte: r }); }
+        case "reporte_responder": { const r = (d.reportes || []).find(x => x.id === b.id); if (!r) throw fallo("Ese reporte ya no existe", 404);   // (0.18.0)
+          if (!String(b.texto || "").trim()) throw fallo("Escribe la respuesta");
+          r.mensajes = [...(r.mensajes || []), { de: yo.id, texto: String(b.texto).trim(), fecha: new Date().toISOString() }];
+          if (r.maggi === "pregunta" || r.maggi === "hecho") r.maggi = "respondido"; return fin({ reporte: r }); }
         case "reporte_borrar": d.reportes = (d.reportes || []).filter(x => x.id !== b.id); return fin();
         case "tareas": { const ids = new Set(negocios().map(n => n.id)); return { success: true, tareas: (d.tareas || []).filter(t => admin || t.creado_por === yo.id || ((!t.para.length || t.para.includes(yo.id)) && (!t.negocio || ids.has(t.negocio)))) }; }
         case "tarea_guardar": { d.tareas = d.tareas || []; const ahora = new Date().toISOString(); let t = b.id && d.tareas.find(x => x.id === b.id);
