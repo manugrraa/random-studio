@@ -107,3 +107,9 @@ real, con Q, W, Ctrl+B, Supr y Shift+Supr: las 579 palabras siguen y no se pisa 
 `brutos.jsx` › `DetalleCarpeta.editar`: con los clips en este PC, abre el proyecto montado con `{archivos, nombre, clips,
 carpetaClips}` (como «Montar en el RandomEditor»): su proyecto tal cual y TODOS los clips de la carpeta en una carpeta de Clips
 (la primera), para meter los que falten. `clipsDeCarpeta` (rutas, nombre, duración y miniatura) lo comparten los dos botones.
+
+## La caja de escribir, lo primero (21-12, RandomEditor 1.18.1, Studio 4.167.1)
+Él: «me gustaría que las cajas donde se escribe estén lo primero en el inspector y después las opciones de
+transformación». En `InspectorSub` (Subtitulos.jsx) el texto de la tarjeta, «Dictar» y su ayuda van arriba, y debajo
+«Sitio de este subtítulo» (horizontal, altura, tamaño), «Como todos» y «Guardar como plantilla»; las palabras con sus
+colores, al final. En `InspectorTexto` ya era así. Probado con `prueba_insp.mjs` (caja a 102 px, sitio a 291 px).

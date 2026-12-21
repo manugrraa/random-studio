@@ -245,6 +245,11 @@ export function InspectorSub({ c, alGesto, cambiar, onColor, base, onPos, onGuar
       onChange={ev=>onPos({ x: e.x || 0, y: e.y || 0, tam: e.tam, [k]: Number(ev.target.value) }, true)}/></label>;
   return (
     <div style={{display:"flex",flexDirection:"column",gap:8}}>
+      {/* 21-12 (él: «que las cajas donde se escribe estén lo primero en el inspector y después las opciones de transformación») */}
+      <textarea value={c.texto} rows={2} className="rd-input" style={{resize:"vertical",fontFamily:"inherit",lineHeight:1.4}}
+        onFocus={()=>alGesto("inicio")} onBlur={()=>alGesto("fin")} onChange={ev=>cambiar(ev.target.value)}/>
+      {dictar}
+      <div style={{fontSize:11.5,color:"#888",lineHeight:1.5}}>Corrige lo que se oyó mal (o díctalo). Con las mismas palabras, cada una conserva su momento; si cambias cuántas son, se reparten por igual. El estilo de todas, en la pestaña Subtítulos.</div>
       {onPos && <div style={{display:"flex",flexDirection:"column",gap:6,padding:8,borderRadius:8,background:"rgba(255,255,255,0.04)"}}>
         <div style={{fontSize:10.5,fontWeight:700,color:"#888",letterSpacing:0.4}}>SITIO DE ESTE SUBTÍTULO {c.pos ? "· PROPIO" : "· COMO TODOS"}</div>
         {desl("Horizontal (izquierda ← → derecha)", "x", -0.9, 0.9, 0.005, v=>Number(v).toFixed(3))}
@@ -266,10 +271,6 @@ export function InspectorSub({ c, alGesto, cambiar, onColor, base, onPos, onGuar
             </div>)}
         <div style={{fontSize:11,color:"#888",lineHeight:1.45}}>Para ponerle este sitio a otros: «Copiar atributos» arriba, elige los demás y «Pegar».</div>
       </div>}
-      <textarea value={c.texto} rows={2} className="rd-input" style={{resize:"vertical",fontFamily:"inherit",lineHeight:1.4}}
-        onFocus={()=>alGesto("inicio")} onBlur={()=>alGesto("fin")} onChange={ev=>cambiar(ev.target.value)}/>
-      {dictar}
-      <div style={{fontSize:11.5,color:"#888",lineHeight:1.5}}>Corrige lo que se oyó mal (o díctalo). Con las mismas palabras, cada una conserva su momento; si cambias cuántas son, se reparten por igual. El estilo de todas, en la pestaña Subtítulos.</div>
       <div style={{fontFamily:"ui-monospace, Consolas, monospace",fontSize:11,color:"#999",lineHeight:1.6}}>
         {(c.palabras||[]).map((p, k)=><div key={k} style={{display:"flex",alignItems:"center",gap:6}}><span style={{flex:1,color:p[3] || undefined}}>{(c.en + p[0]).toFixed(2)} s · {p[2]}</span>
           {onColor && COLORES_PALABRA.map(([col, n])=><button key={n} onClick={()=>onColor(k, col)} title={"Esta palabra: " + n.toLowerCase()}
