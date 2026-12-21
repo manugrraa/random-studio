@@ -1,7 +1,7 @@
 /* RandomCash (30-11): las pantallas. Cada una recibe el estado descifrado (est) y «cambiar(nuevo, aviso)». */
 import React from "react";
 import * as M from "./modelo";
-import { aMovimientos, CAMPOS, entender, leerArchivo, meter } from "./importar";
+import { aMovimientos, CAMPOS, entender, leerArchivo, meter, repasar } from "./importar";
 import { PreguntarClaude, RarosTarjeta, ResumenTarjeta } from "./vistas3";
 import { LineaEstado, PagoPanel } from "./vistas4";
 import { BarrasMeses, Boton, Campo, Chips, Cifra, colorImporte, conSigno, Dona, Entrada, GraficaSaldo, ROJO, ROJO_SUAVE, Selector, Tarjeta, Vacio, Ventana, VERDE, VERDE_SUAVE } from "./ui";
@@ -119,9 +119,9 @@ export function Movimientos({ est, oculto, abrirMov }) {
   const [q, setQ] = useState(""), [cat, setCat] = useState(""), [cuenta, setCuenta] = useState(""), [mes, setMes] = useState(""), [tipo, setTipo] = useState("");
   const [cuantos, setCuantos] = useState(150);
   const meses = [...new Set(est.movs.map(m => M.mesDe(m.fecha)))].sort().reverse();
-  const qq = q.trim().toLowerCase();
+  const qq = q.trim().toLowerCase(), qn = /^[-+]?[\d.,]+\s*€?$/.test(qq) ? qq.replace(/[-+€\s.]/g, "") : null;      // «12,5» encuentra 12,50 €
   const lista = est.movs.filter(m => !m.borrado && (!cat || m.categoria === cat) && (!cuenta || m.cuenta === cuenta) && (!mes || m.fecha.startsWith(mes))
-    && (!tipo || (tipo === "gasto" ? m.importe < 0 : m.importe > 0)) && (!qq || (m.concepto + " " + (m.nota || "")).toLowerCase().includes(qq) || String(Math.abs(m.importe)).includes(qq)));
+    && (!tipo || (tipo === "gasto" ? m.importe < 0 : m.importe > 0)) && (!qq || (m.concepto + " " + (m.nota || "")).toLowerCase().includes(qq) || String(Math.abs(m.importe)).includes(qq) || (qn && Math.abs(m.importe).toFixed(2).replace(".", ",").startsWith(qn))));
   const suma = lista.filter(m => !M.esTraspaso(est, m)).reduce((a, m) => a + m.importe, 0);
   const dias = []; for (const m of lista.slice(0, cuantos)) { const u = dias[dias.length - 1]; if (u && u.fecha === m.fecha) u.movs.push(m); else dias.push({ fecha: m.fecha, movs: [m] }); }
   return (
@@ -151,8 +151,8 @@ export function EditarMov({ est, mov, onGuardar, onBorrar, onCerrar }) {
     signo: mov.importe > 0 ? 1 : -1, cantidad: mov.importe ? String(Math.abs(mov.importe)).replace(".", ",") : "" }));
   const poner = (k, v) => setF(x => ({ ...x, [k]: v }));
   const cats = est.categorias.filter(c => f.signo > 0 ? c.tipo !== "gasto" : c.tipo !== "ingreso");
-  const importe = Math.round(Number(String(f.cantidad).replace(/\./g, "").replace(",", ".")) * 100) / 100 * f.signo;
-  const ok = f.concepto.trim() && isFinite(importe) && importe !== 0 && f.cuenta;
+  const importe = M.cent(M.aEuros(f.cantidad)) * f.signo;
+  const ok = f.concepto.trim() && f.fecha && isFinite(importe) && importe !== 0 && f.cuenta;
   const guardar = () => {
     const cat = f.categoria || M.adivinarCategoria(est, f.concepto, importe);
     const { signo, cantidad, ...resto } = f;
@@ -262,7 +262,7 @@ function Calendario({ cobros, oculto }) {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
       {["L", "M", "X", "J", "V", "S", "D"].map(d => <span key={d} style={{ fontSize: 11, color: "var(--text-3)", textAlign: "center" }}>{d}</span>)}
       {dias.map(f => { const cs = por[f] || [], t = cs.reduce((a, c) => a - c.importe, 0), pasado = f < hoy(); return (
-        <div key={f} title={cs.map(c => c.sub.nombre + ": " + euros(-c.importe)).join("\n")}
+        <div key={f} title={cs.map(c => c.sub.nombre + ": " + euros(-c.importe, oculto)).join("\n")}
           style={{ minHeight: 44, borderRadius: 8, padding: 3, background: cs.length ? ROJO_SUAVE : "var(--card-2)", opacity: pasado ? .35 : 1, outline: f === hoy() ? "1.5px solid " + VERDE : "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}>
           <span style={{ fontSize: 11, color: "var(--text-2)" }}>{M.aFecha(f).getDate()}</span>
           {cs.length > 0 && <span style={{ fontSize: 10, fontWeight: 800, color: ROJO }}>{oculto ? "•" : Math.round(t) + "€"}</span>}
@@ -275,7 +275,7 @@ export function EditarSub({ est, sub, onGuardar, onBorrar, onCerrar, cambiar, oc
   const [f, setF] = useState(() => ({ nombre: "", importe: "", tipo: "gasto", cada: "mes", proximo: hoy(), cuenta: (est.cuentas.find(c => !c.borrado) || {}).id || "", categoria: "subs", estado: "activa", url: "", nota: "", prueba: "", ...sub,
     importeTxt: sub.importe ? String(sub.importe).replace(".", ",") : "" }));
   const poner = (k, v) => setF(x => ({ ...x, [k]: v }));
-  const importe = Math.round(Number(String(f.importeTxt).replace(/\./g, "").replace(",", ".")) * 100) / 100;
+  const importe = M.cent(M.aEuros(f.importeTxt));
   // lo que se aprende mientras está abierta (patrón al enlazar un pago, pagos marcados a mano) no se pisa al guardar
   const vivo = !nuevo ? (est.subs || []).find(x => x.id === sub.id) : null;
   const guardar = () => { const { importeTxt, ...r } = f; onGuardar({ ...r, patron: (vivo && vivo.patron) || f.patron, pagadas: (vivo && vivo.pagadas) || f.pagadas, nombre: f.nombre.trim(), importe, proximo: f.proximo || hoy() }); };
@@ -332,7 +332,7 @@ export function Informes({ est, oculto }) {
   const exportar = () => {
     const filas = [["Fecha", "Concepto", "Importe", "Categoría", "Cuenta", "Nota"], ...est.movs.filter(m => !m.borrado).map(m => [m.fecha, m.concepto, String(m.importe).replace(".", ","), M.catDe(est, m.categoria).nombre, (est.cuentas.find(c => c.id === m.cuenta) || {}).nombre || "", m.nota || ""])];
     const csv = "﻿" + filas.map(f => f.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(";")).join("\r\n");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "RandomCash movimientos " + hoy() + ".csv"; a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "RandomCash movimientos " + hoy() + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   };
   return (
     <div className="rc-rejilla">
@@ -409,15 +409,18 @@ export function Cuentas({ est, oculto, cambiar, toast, inicial, banco }) {
 }
 
 function EditarCuenta({ est, cuenta, onCerrar, cambiar }) {
-  const nueva = !cuenta.id;
+  const nueva = !cuenta.id, saldoDe = (id) => String(M.saldoCuenta(est, id)).replace(".", ",");
   const [f, setF] = useState(() => ({ nombre: nueva && !est.cuentas.length ? "BBVA" : "", tipo: "banco", color: VERDE, fuera: false, ...cuenta,
-    saldoTxt: nueva ? "" : String(M.saldoCuenta(est, cuenta.id)).replace(".", ",") }));
+    saldoTxt: nueva ? "" : saldoDe(cuenta.id) }));
   const poner = (k, v) => setF(x => ({ ...x, [k]: v }));
   const guardar = () => {
-    const saldo = Number(String(f.saldoTxt || "0").replace(/\./g, "").replace(",", ".")) || 0;
-    const suma = nueva ? 0 : est.movs.filter(m => m.cuenta === cuenta.id && !m.borrado).reduce((a, m) => a + m.importe, 0);
-    const { saldoTxt, ...r } = f;
-    cambiar(e => M.poner(e, "cuentas", { ...r, nombre: f.nombre.trim(), saldoInicial: Math.round((saldo - suma) * 100) / 100 }), nueva ? "🏦 Cuenta creada" : "Cuenta guardada");
+    const saldo = M.cent(M.aEuros(f.saldoTxt)), { saldoTxt, saldoInicial, saldoCambio, ...r } = f;
+    // el dinero solo se toca si él lo cambió: antes, cambiar el nombre mientras entraba una lectura del banco dejaba el saldo viejo
+    const tocado = nueva || saldoTxt !== saldoDe(cuenta.id);
+    cambiar(e => {
+      const c = e.cuentas.find(x => x.id === cuenta.id) || {}, suma = nueva ? 0 : M.saldoCuenta(e, cuenta.id) - (Number(c.saldoInicial) || 0);
+      return M.poner(e, "cuentas", { ...c, ...r, nombre: f.nombre.trim(), ...(tocado ? { saldoInicial: M.cent(saldo - suma), saldoCambio: Date.now() } : {}) });
+    }, nueva ? "🏦 Cuenta creada" : "Cuenta guardada");
     onCerrar();
   };
   const borrar = () => {
@@ -446,9 +449,9 @@ function Importar({ est, cuenta, onCerrar, cambiar, toast }) {
     try { const f = await leerArchivo(file); if (!f.length) throw new Error("El archivo está vacío"); setFilas(f); setInfo(entender(f)); }
     catch (e) { setError(e.message || String(e)); setFilas(null); }
   };
-  const movs = filas && info ? aMovimientos(est, filas, info, cuenta.id) : [];
-  const ya = new Set(est.movs.map(m => m.huella).filter(Boolean));
-  const nuevos = movs.filter(m => !ya.has(m.huella));
+  const movs = useMemo(() => filas && info ? aMovimientos(est, filas, info, cuenta.id) : [], [est, filas, info, cuenta.id]);
+  const { nuevos } = useMemo(() => repasar(est, movs, cuenta.id), [est, movs, cuenta.id]);
+  const sonNuevos = new Set(nuevos.map(m => m.id));
   const confirmar = () => {
     let r = null;
     cambiar(e => { r = meter(e, movs, cuenta.id); return r.est; }, null);
@@ -468,9 +471,9 @@ function Importar({ est, cuenta, onCerrar, cambiar, toast }) {
           {CAMPOS.map(c => <Campo key={c.id} etiqueta={c.nombre}><Selector value={info.columnas[c.id] ?? ""} onChange={e => setInfo(x => ({ ...x, columnas: { ...x.columnas, [c.id]: e.target.value === "" ? null : Number(e.target.value) } }))}>
             <option value="">—</option>{info.titulos.map((t, i) => <option key={i} value={i}>{t || "Columna " + (i + 1)}</option>)}</Selector></Campo>)}
         </div>
-        <div style={{ fontSize: 13.5 }}><b style={{ color: VERDE }}>{nuevos.length} nuevos</b>{movs.length - nuevos.length ? " · " + (movs.length - nuevos.length) + " ya estaban" : ""} · de {movs.length} encontrados</div>
+        <div style={{ fontSize: 13.5 }}><b style={{ color: VERDE }}>{nuevos.length} nuevo{nuevos.length === 1 ? "" : "s"}</b>{movs.length - nuevos.length ? " · " + (movs.length - nuevos.length) + " ya estaban" : ""} · de {movs.length} encontrados</div>
         <div style={{ maxHeight: 260, overflow: "auto", border: "1px solid var(--border)", borderRadius: 10, padding: "4px 10px" }}>
-          {movs.slice(0, 40).map(m => <div key={m.huella} style={{ display: "flex", gap: 10, fontSize: 13, padding: "4px 0", opacity: ya.has(m.huella) ? .4 : 1 }}>
+          {movs.slice(0, 40).map(m => <div key={m.huella} style={{ display: "flex", gap: 10, fontSize: 13, padding: "4px 0", opacity: sonNuevos.has(m.id) ? 1 : .4 }}>
             <span style={{ width: 70, color: "var(--text-3)" }}>{fechaCorta(m.fecha)}</span>
             <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{M.catDe(est, m.categoria).emoji} {m.concepto}</span>
             <b style={{ color: colorImporte(m.importe) }}>{conSigno(m.importe)}</b></div>)}

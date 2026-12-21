@@ -3,13 +3,15 @@
  * SOLO LECTURA del dinero: aquí no hay nada que pueda mover un euro. Manual: app/manuales/randomcash.md */
 import React from "react";
 import * as M from "./modelo";
-import { abrirCaja, abrirConFaceId, activarFaceId, cambiarPin, crearCaja, hayFaceId, puedeFaceId, quitarFaceId } from "./cripto";
-import { bancoApi, cargarDoc, guardar, hayNuevoEnNube, juntarConNube, olvidarAqui, traerNube } from "./nube";
-import { abrirDelServidor, descifrarDatos } from "./cripto";
-import { Boton, Campo, Entrada, Logo, Tarjeta, VERDE, ROJO, Ventana } from "./ui";
+import { abrirCaja, abrirConFaceId, activarFaceId, cambiarCodigo, cambiarPin, cifrarDatos, crearCaja, descifrarDatos, hayFaceId, puedeFaceId, quitarFaceId, resumen } from "./cripto";
+import { abrirDatos, bancoApi, cabeceraNueva, cargarDoc, guardar, hayNuevoEnNube, olvidarAqui, traerNube } from "./nube";
+import { abrirDelServidor } from "./cripto";
+import { aArchivo, deArchivo, guardarCopia, leerCopia, listarCopias } from "./copias";
+import { Boton, Campo, Entrada, Logo, Selector, Tarjeta, VERDE, ROJO, Ventana } from "./ui";
 import { Cuentas, EditarMov, EditarSub, Informes, Inicio, Movimientos, Suscripciones } from "./vistas";
 import { AvisosTarjeta, Metas } from "./vistas3";
 import { Balance } from "./vistas4";
+import { VERSION_CASH } from "./version";
 const { useState, useEffect, useRef, useCallback } = React;
 
 const BLOQUEO_MS = 5 * 60000;          // sin tocar nada 5 min (o 2 min en segundo plano): se bloquea
@@ -48,8 +50,8 @@ const VISTAS = [
 
 export function CashApp() {
   const [fase, setFase] = useState("cargando");      // cargando | crear | codigo | bloqueado | abierto | error
-  const [doc, setDoc] = useState(null);              // el documento cifrado (cabecera + datos)
-  const [nubeDoc, setNubeDoc] = useState(null);
+  const [carga, setCarga] = useState(null);          // lo cifrado: { doc, local, nube } (nube.js › cargarDoc)
+  const [tapado, setTapado] = useState(false);       // en segundo plano se tapan las cifras (la foto del cambio de apps)
   const [aviso, setAviso] = useState("");
   const [codigo, setCodigo] = useState("");          // el de recuperación, solo al crear
   const clave = useRef(null), cabecera = useRef(null);
@@ -72,10 +74,10 @@ export function CashApp() {
 
   // 1) cargar el documento cifrado
   const cargar = useCallback(async () => {
-    setFase("cargando");
+    setFase("cargando"); setAviso("");
     const r = await cargarDoc();
-    setNubeDoc(r.nube);
-    if (r.doc && r.doc.cabecera) { setDoc(r.doc); setFase("bloqueado"); if (r.sinConexion) setAviso("Sin conexión: abres la copia de este dispositivo."); }
+    setCarga(r);
+    if (r.doc && r.doc.cabecera) { setFase("bloqueado"); if (r.sinConexion) setAviso("Sin conexión: abres la copia de este dispositivo."); }
     else if (r.sinConexion) { setFase("error"); setAviso(r.error || "Sin conexión"); }
     else setFase("crear");
   }, []);
@@ -84,13 +86,19 @@ export function CashApp() {
   // 2) guardar (cifrado) cada cambio, juntando con la nube si hace falta
   const tGuardar = useRef(null);
   const guardarYa = useCallback(async () => {
-    if (!clave.current || !estRef.current) return;
+    if (!clave.current || !estRef.current) return false;
+    clearTimeout(tGuardar.current); tGuardar.current = null;
     setSync("guardando");
-    const antes = estRef.current;
-    const r = await guardar(cabecera.current, clave.current, antes);
-    if (r.ok) { if (r.juntado && estRef.current === antes) { estRef.current = r.estado; setEst(r.estado); } setSync("ok"); }
-    else setSync("sin");
-  }, []);
+    const antes = estRef.current, k = clave.current;
+    const r = await guardar(cabecera.current, k, antes);
+    if (clave.current !== k) return r.ok;          // se bloqueó mientras guardaba
+    cabecera.current = cabeceraNueva(cabecera.current, r.cabecera);      // si en otro equipo cambió el PIN, aquí también (si no, volvía el viejo)
+    // lo que él haya tocado mientras se guardaba se junta con lo que vino de la nube: antes se quedaba solo lo de aquí y se perdía lo otro
+    if (r.juntado) { const e = estRef.current === antes ? r.estado : M.juntar(estRef.current, r.estado); estRef.current = e; setEst(e); }
+    setSync(tGuardar.current ? "guardando" : r.ok ? "ok" : "sin");
+    if (r.otraCaja) toast("⚠️ " + r.error); else if (!r.ok && !r.aqui) toast("⚠️ No he podido guardar ni aquí ni en la nube: no cierres RandomCash y revisa la conexión");
+    return r.ok;
+  }, [toast]);
   const cambiar = useCallback((fn, msg) => {
     const nuevo = typeof fn === "function" ? fn(estRef.current) : fn;
     estRef.current = nuevo; setEst(nuevo);
@@ -101,19 +109,20 @@ export function CashApp() {
 
   // 3) abrir con el PIN
   const abrir = async (pin, porCodigo, kDirecta) => {
-    const k = kDirecta || await abrirCaja(doc.cabecera, pin, porCodigo);
-    clave.current = k; cabecera.current = doc.cabecera;
-    let e = doc.datos ? await descifrarDatos(k, doc.datos) : M.estadoVacio();
-    if (nubeDoc && nubeDoc !== doc) { e = await juntarConNube(k, e, nubeDoc); estRef.current = e; setEst(e); guardarYa(); }
-    else { estRef.current = e; setEst(e); }
+    const cab = carga.doc.cabecera, k = kDirecta || await abrirCaja(cab, pin, porCodigo);
+    const r = await abrirDatos(k, carga);          // junta la copia de aquí y la de la nube
+    const e = r.estado || M.estadoVacio();
+    clave.current = k; cabecera.current = cab; estRef.current = e; setEst(e);
+    setSync(carga.sinConexion ? "sin" : "ok");
     setFase("abierto"); setAviso("");
+    if (r.subir && !carga.sinConexion) guardarYa();
     if (porCodigo) setTimeout(() => toast("Abierto con el código de recuperación: ve a Ajustes y pon un PIN nuevo"), 300);
     else if (!kDirecta && !window.studioFS && !hayFaceId()) puedeFaceId().then(si => {
       let dicho = false; try { dicho = localStorage.getItem("rc_faceid_dicho") === "1"; if (si) localStorage.setItem("rc_faceid_dicho", "1"); } catch (e) {}
       if (si && !dicho) setTimeout(() => toast("🙂 Puedes abrir RandomCash con Face ID: actívalo en Ajustes"), 800);
     });
   };
-  const abrirFaceId = async () => abrir(null, false, await abrirConFaceId(doc.cabecera));
+  const abrirFaceId = async () => abrir(null, false, await abrirConFaceId(carga.doc.cabecera));
   const crear = async (pin) => {
     const c = await crearCaja(pin);
     clave.current = c.clave; cabecera.current = c.cabecera;
@@ -121,25 +130,58 @@ export function CashApp() {
     setCodigo(c.recuperacion); setFase("codigo");
     await guardarYa();
   };
+  // empezar desde una copia guardada en un archivo (dispositivo nuevo y la nube vacía)
+  const desdeArchivo = async (txt) => { const d = deArchivo(txt); setCarga({ doc: d, local: d, nube: null }); setAviso("Copia del archivo: entra con el PIN que tenías entonces (o con el código)."); setFase("bloqueado"); };
   const bloquear = useCallback(() => {
-    clearTimeout(tGuardar.current);
-    const pend = estRef.current && clave.current ? guardar(cabecera.current, clave.current, estRef.current) : null;
-    Promise.resolve(pend).finally(() => { clave.current = null; estRef.current = null; setEst(null); setMov(null); setSub(null); cargar(); });
+    // primero se quita todo de la pantalla y de la memoria; lo que quedara por guardar se guarda por detrás (antes, con mala
+    // conexión, las cuentas seguían a la vista hasta 25 s después de bloquear)
+    const falta = tGuardar.current && estRef.current && clave.current ? guardar(cabecera.current, clave.current, estRef.current) : null;
+    clearTimeout(tGuardar.current); tGuardar.current = null;
+    clave.current = null; estRef.current = null; setEst(null); setMov(null); setSub(null); setCodigo(""); setTapado(false); setFase("cargando");
+    Promise.resolve(falta).finally(cargar);
   }, [cargar]);
+
+  const copiaBuena = async () => {
+    try {
+      if (carga.nube) await guardarCopia(carga.nube, "danada");
+      const k = (await listarCopias()).find(x => !x.includes("·")), d = k && await leerCopia(k);
+      if (!d) throw new Error("En este dispositivo no hay copias: prueba en otro equipo o con un archivo");
+      setCarga({ doc: d, local: d, nube: null }); setAviso("Copia del " + k.split("-").reverse().join("/") + ": entra con tu PIN.");
+    } catch (e) { setAviso(e.message); }
+  };
+  // (22-12) antes, al «olvidar», se bloqueaba y al volver a cargar se bajaba otra vez la copia: no se olvidaba nada
+  const olvidar = async () => {
+    if (!window.confirm("Se borra todo lo de RandomCash de ESTE dispositivo (lo de la nube se queda). ¿Seguro?")) return;
+    if (!(await guardarYa()) && !window.confirm("⚠️ No hay conexión y puede haber cambios que solo están aquí: si sigues, se pierden. ¿Borrar igualmente?")) return;
+    clave.current = null; estRef.current = null; setEst(null); setCarga(null); olvidarAqui(); quitarFaceId(); setFase("olvidado");
+  };
 
   // 4) bloqueo automático y traer lo de otros equipos
   useEffect(() => {
     if (fase !== "abierto") return;
     let ultimo = Date.now(), oculta = 0;
     const toque = () => { ultimo = Date.now(); };
-    const vis = () => { if (document.hidden) oculta = Date.now(); else { if (oculta && Date.now() - oculta > (esperandoRef.current ? 15 : 2) * 60000) bloquear(); oculta = 0; mirar(); } };
-    const mirar = async () => { if (document.hidden || !clave.current) return; if (await hayNuevoEnNube()) { const e = await traerNube(clave.current, estRef.current).catch(() => null); if (e && clave.current) { estRef.current = e; setEst(e); setSync("ok"); } } };
+    const irse = () => { if (tGuardar.current) guardarYa(); };      // al salir de la app se guarda YA: el iPhone puede cerrarla antes de los 0,9 s
+    const vis = () => {
+      if (document.hidden) { oculta = Date.now(); irse(); setTapado(true); return; }
+      const fuera = oculta ? Date.now() - oculta : 0; oculta = 0;
+      if (fuera > (esperandoRef.current ? 15 : 2) * 60000) return bloquear();
+      setTapado(false); mirar();
+    };
+    const mirar = async () => {
+      if (document.hidden || !clave.current || !(await hayNuevoEnNube())) return;
+      const k = clave.current, r = await traerNube(k, cabecera.current).catch(() => null);
+      if (!r || clave.current !== k) return;
+      cabecera.current = cabeceraNueva(cabecera.current, r.cabecera);
+      const e = M.juntar(estRef.current, r.estado); estRef.current = e; setEst(e);
+      if (M.firma(e) !== M.firma(r.estado)) guardarYa(); else setSync("ok");       // a la nube le falta algo de aquí
+    };
     const t = setInterval(() => { if (Date.now() - ultimo > BLOQUEO_MS) bloquear(); }, 15000);
     const t2 = setInterval(mirar, 45000);
     ["pointerdown", "keydown", "scroll", "touchstart"].forEach(ev => window.addEventListener(ev, toque, { passive: true }));
-    document.addEventListener("visibilitychange", vis);
-    return () => { clearInterval(t); clearInterval(t2); ["pointerdown", "keydown", "scroll", "touchstart"].forEach(ev => window.removeEventListener(ev, toque)); document.removeEventListener("visibilitychange", vis); };
-  }, [fase, bloquear]);
+    document.addEventListener("visibilitychange", vis); window.addEventListener("pagehide", irse);
+    return () => { clearInterval(t); clearInterval(t2); ["pointerdown", "keydown", "scroll", "touchstart"].forEach(ev => window.removeEventListener(ev, toque)); document.removeEventListener("visibilitychange", vis); window.removeEventListener("pagehide", irse); };
+  }, [fase, bloquear, guardarYa]);
   // reintentar lo pendiente cuando vuelve la conexión
   useEffect(() => { const h = () => { if (fase === "abierto" && sync === "sin") guardarYa(); }; window.addEventListener("online", h); const t = setInterval(h, 60000); return () => { window.removeEventListener("online", h); clearInterval(t); }; }, [fase, sync, guardarYa]);
 
@@ -150,15 +192,17 @@ export function CashApp() {
       setBanco(r); setBancoError("");
       const paqs = r.paquetes || [];
       if (paqs.length && clave.current) {
-        let e = estRef.current, nuevos = 0; const hechos = [];
+        const k = clave.current, hechos = [], abiertos = []; let nuevos = 0;
         for (const p of paqs) {
-          try { const datos = await abrirDelServidor(cabecera.current, clave.current, p); const x = M.aplicarBanco(e, datos); e = x.est; nuevos += x.nuevos; hechos.push(p.id); }
+          try { abiertos.push(await abrirDelServidor(cabecera.current, k, p)); hechos.push(p.id); }
           catch (err) { if (/decrypt|OperationError/i.test(String(err && (err.name || err.message)))) hechos.push(p.id); }   // de una caja vieja: no se puede abrir
         }
-        if (hechos.length && clave.current) {
+        if (hechos.length && clave.current === k) {
+          // se aplica de una vez sobre lo que hay AHORA (si él apuntó algo mientras se descifraba, no se pierde)
+          let e = estRef.current; for (const datos of abiertos) { const x = M.aplicarBanco(e, datos); e = x.est; nuevos += x.nuevos; }
           estRef.current = e; setEst(e);
-          await guardarYa();                              // guardado (cifrado) aquí y en la nube antes de borrar los paquetes
-          await bancoApi({ accion: "recibidos", ids: hechos }).catch(() => {});
+          // los paquetes solo se borran del servidor cuando ya está guardado (cifrado) en la nube; repetirlos no duplica
+          if (await guardarYa()) await bancoApi({ accion: "recibidos", ids: hechos }).catch(() => {});
           if (nuevos) toast("🏦 " + nuevos + " movimiento" + (nuevos === 1 ? "" : "s") + " nuevo" + (nuevos === 1 ? "" : "s") + " del BBVA");
         }
       }
@@ -191,8 +235,10 @@ export function CashApp() {
 
   useEffect(() => {
     if (fase !== "abierto" || !est) return;
-    const t = setTimeout(() => {
-      const lista = M.recordatorios(est), h = JSON.stringify(lista);
+    const t = setTimeout(async () => {
+      // se guarda solo un resumen de lo enviado: antes quedaban aquí, SIN CIFRAR, los nombres e importes de sus cobros. Lleva el
+      // día para reenviarlos al menos una vez al día
+      const lista = M.recordatorios(est), h = await resumen(M.hoy() + JSON.stringify(lista));
       let antes = ""; try { antes = localStorage.getItem("rc_rec_huella") || ""; } catch (e) {}
       if (h === antes) return;
       bancoApi({ accion: "recordatorios", lista }).then(() => { try { localStorage.setItem("rc_rec_huella", h); } catch (e) {} }).catch(() => {});
@@ -206,13 +252,14 @@ export function CashApp() {
   if (fase !== "abierto") return <><style>{ESTILOS}</style><div className="rc-app" style={{ alignItems: "center", justifyContent: "center", padding: 20 }}>
     {fase === "cargando" && <span style={{ color: "var(--text-3)" }}>Abriendo RandomCash…</span>}
     {fase === "error" && <Tarjeta style={{ maxWidth: 420 }}><Logo /><div style={{ color: ROJO, fontSize: 14 }}>{aviso}</div><Boton tipo="verde" onClick={cargar}>Reintentar</Boton></Tarjeta>}
-    {fase === "crear" && <CrearPin onCrear={crear} />}
+    {fase === "crear" && <CrearPin onCrear={crear} onArchivo={desdeArchivo} />}
     {fase === "codigo" && <EnseñarCodigo codigo={codigo} onListo={() => { setCodigo(""); setFase("abierto"); }} />}
-    {fase === "bloqueado" && <PantallaPin onAbrir={abrir} onFaceId={abrirFaceId} aviso={aviso} />}
+    {fase === "bloqueado" && <PantallaPin onAbrir={abrir} onFaceId={abrirFaceId} onCopia={copiaBuena} aviso={aviso} />}
+    {fase === "olvidado" && <Tarjeta style={{ maxWidth: 420 }}><Logo /><div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.55 }}>En este dispositivo ya no queda nada de RandomCash. Tus cuentas siguen en la nube y en tus otros equipos.</div><Boton onClick={cargar}>Volver a entrar</Boton></Tarjeta>}
   </div></>;
 
   const guardarMov = (m, aprenderCat) => {
-    cambiar(e => { let x = M.poner(e, "movs", m); if (aprenderCat) x = M.aprender(x, x.movs.find(y => y.id === m.id) || m, m.categoria); return { ...x, movs: x.movs.slice().sort((a, b) => b.fecha.localeCompare(a.fecha)) }; },
+    cambiar(e => { let x = M.poner(e, "movs", m); if (aprenderCat) x = M.aprender(x, x.movs.find(y => y.id === m.id) || m, m.categoria); return { ...x, movs: M.nuevosArriba(x.movs) }; },
       aprenderCat ? "Guardado · lo recordaré para los próximos de este comercio" : "Guardado");
     setMov(null);
   };
@@ -243,16 +290,17 @@ export function CashApp() {
           {vista === "informes" && <Informes est={est} oculto={oculto} />}
           {vista === "metas" && <Metas est={est} oculto={oculto} cambiar={cambiar} />}
           {vista === "cuentas" && <Cuentas key={JSON.stringify(vistaArgs)} est={est} oculto={oculto} cambiar={cambiar} toast={toast} inicial={vistaArgs} banco={bancoAcciones} />}
-          {vista === "ajustes" && <Ajustes est={est} cambiar={cambiar} toast={toast} cabecera={cabecera} clave={clave} guardarYa={guardarYa} bloquear={bloquear} />}
+          {vista === "ajustes" && <Ajustes est={est} cambiar={cambiar} toast={toast} cabecera={cabecera} clave={clave} guardarYa={guardarYa} bloquear={bloquear} olvidar={olvidar} />}
         </main>
       </div>
       {est.cuentas.some(c => !c.borrado) && <button className="rc-mas" onClick={() => setMov({})} title="Apuntar un movimiento">+</button>}
       <nav className="rc-abajo">
         {VISTAS.filter(v => v.id !== "ajustes" && v.id !== "cuentas").map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><span className="ic">{v.ic}</span>{v.corto || v.nombre}</button>)}
       </nav>
-      {mov && <EditarMov est={est} mov={mov} onCerrar={() => setMov(null)} onGuardar={guardarMov} onBorrar={(m) => { cambiar(e => M.borrar(e, "movs", m.id), "Movimiento borrado"); setMov(null); }} />}
-      {sub && <EditarSub est={est} sub={sub} cambiar={cambiar} oculto={oculto} onCerrar={() => setSub(null)} onGuardar={(s) => { cambiar(e => M.poner(e, "subs", s), "Guardada"); setSub(null); }} onBorrar={(s) => { cambiar(e => M.borrar(e, "subs", s.id), "Suscripción borrada"); setSub(null); }} />}
-      {toastTxt && <div style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(150px + env(safe-area-inset-bottom,0px))", zIndex: 200, background: "var(--card-2)", border: "1px solid var(--border-2)", borderRadius: 12, padding: "10px 16px", fontSize: 14, fontWeight: 600, boxShadow: "var(--sombra-2)", maxWidth: "90vw" }}>{toastTxt}</div>}
+      {mov && <EditarMov est={est} mov={mov} onCerrar={() => setMov(null)} onGuardar={guardarMov} onBorrar={(m) => { if (!window.confirm("¿Borrar «" + m.concepto + "»?")) return; cambiar(e => M.borrarMov(e, m.id), "Movimiento borrado"); setMov(null); }} />}
+      {sub && <EditarSub est={est} sub={sub} cambiar={cambiar} oculto={oculto} onCerrar={() => setSub(null)} onGuardar={(s) => { cambiar(e => M.poner(e, "subs", s), "Guardada"); setSub(null); }} onBorrar={(s) => { if (!window.confirm("¿Borrar «" + s.nombre + "»?")) return; cambiar(e => M.borrar(e, "subs", s.id), "Suscripción borrada"); setSub(null); }} />}
+      {tapado && <div style={{ position: "fixed", inset: 0, zIndex: 500, background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}><Logo tam={30} /></div>}
+      {toastTxt && <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(150px + env(safe-area-inset-bottom,0px))", zIndex: 200, background: "var(--card-2)", border: "1px solid var(--border-2)", borderRadius: 12, padding: "10px 16px", fontSize: 14, fontWeight: 600, boxShadow: "var(--sombra-2)", maxWidth: "90vw" }}>{toastTxt}</div>}
     </div></>);
 }
 
@@ -262,13 +310,23 @@ export function CashApp() {
 const usuarioOculto = <input type="text" name="username" autoComplete="username" value="RandomCash" readOnly tabIndex={-1} aria-hidden="true"
   style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none", left: 0, top: 0 }} />;
 const esCancelado = (e) => /NotAllowed|AbortError|cancel/i.test(String(e && ((e.name || "") + " " + (e.message || ""))));
-function PantallaPin({ onAbrir, onFaceId, aviso }) {
+// (22-12) Tras 5 PIN malos seguidos hay que esperar (30 s, 1 min, 2… hasta 10). El código de recuperación y Face ID no esperan.
+const leerFallos = () => { try { return JSON.parse(localStorage.getItem("rc_fallos") || "null") || { n: 0, hasta: 0 }; } catch (e) { return { n: 0, hasta: 0 }; } };
+const ponFallos = (f) => { try { f ? localStorage.setItem("rc_fallos", JSON.stringify(f)) : localStorage.removeItem("rc_fallos"); } catch (e) {} };
+function PantallaPin({ onAbrir, onFaceId, onCopia, aviso }) {
+  const [espera, setEspera] = useState(() => leerFallos().hasta), [, tic] = useState(0);
+  const quedan = Math.min(600, Math.ceil((espera - Date.now()) / 1000));
+  useEffect(() => { if (quedan <= 0) return; const t = setInterval(() => tic(x => x + 1), 1000); return () => clearInterval(t); }, [espera, quedan > 0]);
   const [pin, setPin] = useState(""), [error, setError] = useState(""), [abriendo, setAbriendo] = useState(false), [porCodigo, setPorCodigo] = useState(false);
   const [conCara, setConCara] = useState(() => hayFaceId());
   const abrir = async (ev) => {
     if (ev && ev.preventDefault) ev.preventDefault();
-    if (!pin || abriendo) return; setAbriendo(true); setError("");
-    try { await onAbrir(pin, porCodigo); } catch (e) { setError(e.message); setPin(""); }
+    if (!pin || abriendo || (!porCodigo && quedan > 0)) return; setAbriendo(true); setError("");
+    try { await onAbrir(pin, porCodigo); ponFallos(null); }
+    catch (e) {
+      setError(e.message); setPin("");
+      if (!porCodigo && e.message === "PIN incorrecto") { const n = leerFallos().n + 1, hasta = n >= 5 ? Date.now() + Math.min(600, 30 * 2 ** (n - 5)) * 1000 : 0; ponFallos({ n, hasta }); setEspera(hasta); }
+    }
     setAbriendo(false);
   };
   const cara = async (callado) => {
@@ -287,15 +345,20 @@ function PantallaPin({ onAbrir, onFaceId, aviso }) {
         <Entrada key={porCodigo ? "cod" : "pin"} autoFocus={!conCara} type={porCodigo ? "text" : "password"} name={porCodigo ? "codigo" : "password"} autoComplete={porCodigo ? "off" : "current-password"}
           value={pin} onChange={e => setPin(e.target.value)} placeholder={porCodigo ? "XXXX-XXXX-…" : "••••••"}
           style={{ width: "100%", boxSizing: "border-box", textAlign: "center", fontSize: porCodigo ? 16 : 24, letterSpacing: porCodigo ? 1 : 6 }} />
-        {error && <span style={{ color: ROJO, fontSize: 13 }}>{error}</span>}
+        {error && <span role="alert" style={{ color: ROJO, fontSize: 13 }}>{error}</span>}
+        {/dañada/.test(error) && <Boton onClick={onCopia}>Recuperar la última copia buena de este dispositivo</Boton>}
+        {!porCodigo && quedan > 0 && <span style={{ color: "#F59E0B", fontSize: 13 }}>Demasiados intentos: espera {quedan >= 60 ? Math.floor(quedan / 60) + " min " : ""}{quedan % 60} s</span>}
         {aviso && <span style={{ color: "#F59E0B", fontSize: 12.5 }}>{aviso}</span>}
-        <Boton type="submit" tipo={conCara && !porCodigo ? "normal" : "verde"} style={{ width: "100%" }} disabled={!pin || abriendo}>{abriendo ? "Abriendo…" : "Abrir"}</Boton>
+        <Boton type="submit" tipo={conCara && !porCodigo ? "normal" : "verde"} style={{ width: "100%" }} disabled={!pin || abriendo || (!porCodigo && quedan > 0)}>{abriendo ? "Abriendo…" : "Abrir"}</Boton>
       </form>
       <button type="button" onClick={() => { setPorCodigo(p => !p); setPin(""); setError(""); }} style={{ fontSize: 12.5, color: "var(--text-3)" }}>{porCodigo ? "Usar mi PIN" : "¿Olvidaste el PIN? Usar el código de recuperación"}</button>
     </Tarjeta>);
 }
 
-function CrearPin({ onCrear }) {
+const PinFlojo = ({ pin }) => /^\d{6,7}$/.test(pin) ? <span style={{ color: "#F59E0B", fontSize: 12.5, lineHeight: 1.5 }}>Vale, pero solo con {pin.length} números es flojo: si alguien consiguiera la copia cifrada, un ordenador lo sacaría en minutos. Con 8 o más y alguna letra, no (y con Face ID no lo tienes que escribir).</span> : null;
+function CrearPin({ onCrear, onArchivo }) {
+  const arch = useRef(null);
+  const abrirArchivo = async (f) => { if (!f) return; try { await onArchivo(await f.text()); } catch (e) { setError(e.message); } };
   const [a, setA] = useState(""), [b, setB] = useState(""), [creando, setCreando] = useState(false), [error, setError] = useState("");
   const ok = a.length >= 6 && a === b;
   const crear = async (ev) => { if (ev && ev.preventDefault) ev.preventDefault(); if (!ok || creando) return; setCreando(true); try { await onCrear(a); } catch (e) { setError(e.message); setCreando(false); } };
@@ -308,11 +371,14 @@ function CrearPin({ onCrear }) {
         <Campo etiqueta="PIN (mínimo 6; mejor números y letras)"><Entrada type="password" name="password" autoFocus value={a} onChange={e => setA(e.target.value)} autoComplete="new-password" /></Campo>
         <Campo etiqueta="Repítelo"><Entrada type="password" name="password2" value={b} onChange={e => setB(e.target.value)} autoComplete="new-password" /></Campo>
         {a && a.length < 6 && <span style={{ color: "#F59E0B", fontSize: 12.5 }}>Al menos 6 caracteres.</span>}
+        <PinFlojo pin={a} />
         {b && a !== b && <span style={{ color: ROJO, fontSize: 12.5 }}>No coinciden.</span>}
         {error && <span style={{ color: ROJO, fontSize: 12.5 }}>{error}</span>}
         <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>En el iPhone, deja que el llavero lo guarde: luego te lo rellena con Face ID.</span>
         <Boton type="submit" tipo="verde" disabled={!ok || creando}>{creando ? "Creando tu caja fuerte…" : "Crear RandomCash"}</Boton>
       </form>
+      <input ref={arch} type="file" accept=".json,application/json" style={{ display: "none" }} onChange={e => { abrirArchivo(e.target.files[0]); e.target.value = ""; }} />
+      <button type="button" onClick={() => arch.current.click()} style={{ fontSize: 12.5, color: "var(--text-3)" }}>Tengo una copia de RandomCash en un archivo</button>
     </Tarjeta>);
 }
 
@@ -329,7 +395,47 @@ function EnseñarCodigo({ codigo, onListo }) {
 }
 
 // ------------------------------------------------------------------ AJUSTES
-function Ajustes({ est, cambiar, toast, cabecera, clave, guardarYa, bloquear }) {
+/** Copia de seguridad (22-12): sacar un archivo cifrado y recuperar lo que falte desde un archivo o una copia de estos días. */
+function CopiasTarjeta({ est, cambiar, toast, cabecera, clave }) {
+  const [copias, setCopias] = useState([]), [ocupado, setOcupado] = useState(false); const arch = useRef(null);
+  const releer = () => listarCopias().then(setCopias);
+  useEffect(() => { releer(); }, []);
+  const con = async (fn) => { setOcupado(true); try { await fn(); } catch (e) { if (!esCancelado(e)) toast("❌ " + (e.message || e)); } setOcupado(false); };
+  const ahora = async () => ({ cabecera: cabecera.current, datos: await cifrarDatos(clave.current, est), cambio: Date.now() });
+  const guardarArchivo = () => con(async () => {
+    const nombre = "RandomCash copia " + M.hoy() + ".json", f = new File([aArchivo(await ahora())], nombre, { type: "application/json" });
+    if (!window.studioFS && navigator.canShare && navigator.canShare({ files: [f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) await navigator.share({ files: [f], title: nombre });
+    else { const a = document.createElement("a"), u = URL.createObjectURL(f); a.href = u; a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+    toast("💾 Copia cifrada guardada");
+  });
+  const recuperar = (d) => con(async () => {
+    if (!d || !d.datos) throw new Error("Esa copia ya no está");
+    let c; try { c = await descifrarDatos(clave.current, d.datos); } catch (e) { throw new Error("Esa copia es de otra caja de RandomCash (otro código de recuperación) o está dañada"); }
+    const r = M.restaurar(est, c);
+    if (!r.n) return toast("No falta nada: todo lo de esa copia ya está");
+    if (!window.confirm((r.n === 1 ? "Vuelve 1 cosa" : "Vuelven " + r.n + " cosas") + " de esa copia que ahora no " + (r.n === 1 ? "está" : "están") + " (movimientos, cuentas, suscripciones o huchas). Lo que tienes ahora no se toca. ¿Seguir?")) return;
+    await guardarCopia(await ahora(), "antes-restaurar");
+    cambiar(e => M.restaurar(e, c).est, "♻️ Recuperado: " + r.n); releer();
+  });
+  const nombreCopia = (k) => { const [d, m] = k.split("·"); return M.aFecha(d).toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }) + (m === "antes-restaurar" ? " (antes de recuperar)" : m ? " (apartada)" : ""); };
+  return (
+    <Tarjeta titulo="💾 Copia de seguridad">
+      <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>Cada día que abres RandomCash se guarda aquí, cifrada, la copia de ese día (las 10 últimas). Para tener una fuera, guárdala en un archivo: también va cifrada, solo se abre con tu PIN o tu código.</span>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Boton disabled={ocupado} onClick={guardarArchivo}>Guardar en un archivo</Boton>
+        <Boton tipo="nada" disabled={ocupado} onClick={() => arch.current.click()}>Recuperar de un archivo</Boton>
+        <input ref={arch} type="file" accept=".json,application/json" style={{ display: "none" }} onChange={e => { const f = e.target.files[0]; e.target.value = ""; if (f) con(async () => { const d = deArchivo(await f.text()); await recuperar(d); }); }} />
+      </div>
+      {copias.length > 0 && <Campo etiqueta="Recuperar lo que falte de…"><Selector value="" disabled={ocupado} onChange={async e => { const k = e.target.value; if (k) recuperar(await leerCopia(k).catch(() => null)); }}>
+        <option value="">Elige un día</option>{copias.map(k => <option key={k} value={k}>{nombreCopia(k)}</option>)}</Selector></Campo>}
+    </Tarjeta>);
+}
+function Ajustes({ est, cambiar, toast, cabecera, clave, guardarYa, bloquear, olvidar }) {
+  const [codigo, setCodigo] = useState("");
+  const nuevoCodigo = async () => {
+    if (!window.confirm("Se crea un código de recuperación nuevo y el de antes deja de valer. ¿Seguir?")) return;
+    const r = await cambiarCodigo(cabecera.current, clave.current); cabecera.current = r.cabecera; setCodigo(r.recuperacion); await guardarYa();
+  };
   const [pin, setPin] = useState(false);
   const ajustes = est.ajustes || {};
   const dias = ajustes.avisoDias || 3;
@@ -342,10 +448,12 @@ function Ajustes({ est, cambiar, toast, cabecera, clave, guardarYa, bloquear }) 
         <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>Todo está cifrado con tu PIN antes de salir de este dispositivo. La nube del Studio solo guarda un bloque ilegible y solo lo dan a tus equipos administradores. RandomCash <b>no puede mover dinero</b>: solo lee y apunta.</span>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Boton onClick={() => setPin(true)}>Cambiar el PIN</Boton>
+          <Boton onClick={nuevoCodigo}>Nuevo código de recuperación</Boton>
           <Boton onClick={bloquear}>🔒 Bloquear ahora</Boton>
-          <Boton tipo="rojo" onClick={() => { if (window.confirm("Se borra la copia de RandomCash de ESTE dispositivo (la de la nube se queda). ¿Seguro?")) { olvidarAqui(); quitarFaceId(); bloquear(); } }}>Olvidar en este dispositivo</Boton>
+          <Boton tipo="rojo" onClick={olvidar}>Olvidar en este dispositivo</Boton>
         </div>
       </Tarjeta>
+      <CopiasTarjeta est={est} cambiar={cambiar} toast={toast} cabecera={cabecera} clave={clave} />
       <Tarjeta titulo={enApp ? "En el móvil" : "Icono en el móvil"}>
         <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.6 }}>
           En el iPhone, abre <b>manugrraa.github.io/random-studio/cash.html</b> en Safari → botón Compartir → <b>Añadir a pantalla de inicio</b>. Te queda el icono verde de RandomCash, que abre directamente tus cuentas.
@@ -353,9 +461,11 @@ function Ajustes({ est, cambiar, toast, cabecera, clave, guardarYa, bloquear }) 
       </Tarjeta>
       <Tarjeta titulo="Categorías">
         <span style={{ fontSize: 13, color: "var(--text-3)" }}>Las categorías se aprenden solas: cambia la de un movimiento y la recuerdo para ese comercio. Reglas aprendidas: {(est.reglas || []).length}.</span>
-        {(est.reglas || []).length > 0 && <Boton peque tipo="nada" style={{ alignSelf: "flex-start" }} onClick={() => { if (window.confirm("¿Olvidar todo lo aprendido de las categorías?")) cambiar(x => ({ ...x, reglas: [] }), "Olvidado"); }}>Olvidar lo aprendido</Boton>}
+        {(est.reglas || []).length > 0 && <Boton peque tipo="nada" style={{ alignSelf: "flex-start" }} onClick={() => { if (window.confirm("¿Olvidar todo lo aprendido de las categorías?")) cambiar(M.olvidarReglas, "Olvidado"); }}>Olvidar lo aprendido</Boton>}
       </Tarjeta>
-      {pin && <CambiarPinVentana onCerrar={() => setPin(false)} onCambiar={async (nuevo) => { cabecera.current = await cambiarPin(cabecera.current, clave.current, nuevo); await guardarYa(); toast("🔑 PIN cambiado en todos tus equipos"); setPin(false); }} />}
+      <span style={{ fontSize: 12, color: "var(--text-3)", textAlign: "center" }}>RandomCash {VERSION_CASH}</span>
+      {pin && <CambiarPinVentana onCerrar={() => setPin(false)} onCambiar={async (nuevo) => { cabecera.current = await cambiarPin(cabecera.current, clave.current, nuevo); const ok = await guardarYa(); toast(ok ? "🔑 PIN cambiado en todos tus equipos" : "🔑 PIN cambiado aquí; en tus otros equipos, en cuanto vuelva la conexión"); setPin(false); }} />}
+      {codigo && <Ventana titulo="Tu código nuevo" onCerrar={() => { if (window.confirm("¿Lo has apuntado? No se vuelve a enseñar.")) setCodigo(""); }}><EnseñarCodigo codigo={codigo} onListo={() => setCodigo("")} /></Ventana>}
     </div>);
 }
 function FaceIdTarjeta({ cabecera, clave, toast }) {
@@ -391,6 +501,7 @@ function CambiarPinVentana({ onCerrar, onCambiar }) {
         {usuarioOculto}
         <Campo etiqueta="PIN nuevo (mínimo 6)"><Entrada type="password" name="password" autoFocus value={a} onChange={e => setA(e.target.value)} autoComplete="new-password" /></Campo>
         <Campo etiqueta="Repítelo"><Entrada type="password" name="password2" value={b} onChange={e => setB(e.target.value)} autoComplete="new-password" /></Campo>
+        <PinFlojo pin={a} />
         <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Tu código de recuperación sigue valiendo, y Face ID también. Si el llavero te pregunta, dile que actualice la contraseña.</span>
         <Boton type="submit" tipo="verde" disabled={!ok || yendo}>{yendo ? "Cambiando…" : "Cambiar"}</Boton>
       </form>

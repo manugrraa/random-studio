@@ -10,6 +10,7 @@ Sobre todo en el **móvil** (iPhone), y dentro del Studio para no tener más app
 
 ## Reglas que no se rompen
 - **Solo lectura del dinero.** Nada en RandomCash puede mover un euro.
+- **Ni una cifra suya en el código, las pruebas, este manual ni los commits**: el repo es PÚBLICO (el 22-12 se quitaron de aquí).
 - **Todo cifrado con su PIN.** El repo y la web son PÚBLICOS (GitHub): ninguna cifra viaja ni se guarda en claro.
 - La nube solo acepta el bloque `{cabecera, datos, cambio}` cifrado, y solo de equipos administradores (`esAdmin`).
 
@@ -186,7 +187,7 @@ para él ya están gastados. Y la gráfica no enseñaba el pico real del día.
   en el globo, gráfica a todo el ancho y la página quieta.
 
 ## Retenidos a mano (4.28.2, 1-12)
-Su caso real: RandomCash enseñaba el contable y el BBVA el disponible. La última lectura era de antes de la 4.28.1, y además puede
+Su caso real: RandomCash enseñaba el contable y el BBVA el disponible (la diferencia, lo retenido). La última lectura era de antes de la 4.28.1, y además puede
 que el BBVA por Enable Banking no dé el disponible ni liste lo retenido. Por eso:
 - **A mano**: en Inicio «＋ Apuntar dinero retenido», y en cualquier gasto la casilla «⏳ Retenido» (`pendiente: true`, id
   normal). Cuenta ya como gastado. En una cuenta enlazada al banco el saldo se cuadra SIN los retenidos si el banco da el
@@ -238,6 +239,33 @@ ingresos y gastos con lo que entra al mes: ingresos fijos, variables (un porcent
 RandomFit (`.rf-cabecera`, y el entreno) lo volvían a sumar: un hueco negro enorme arriba con la app instalada. Ahora
 `main.jsx` pone `html.rs-app-aparte` en Cash y Fit y `styles.css` deja su `body` sin relleno: el hueco lo ponen solo sus
 cabeceras pegajosas y sus barras de abajo, y `.rc-app/.rf-app` a 100dvh ya miden lo que deben.
+
+## Revisión entera (1.1.0, 22-12, ronda de Opus 5.6)
+Versión propia en `src/cash/version.js` (se ve al final de Ajustes). Pruebas en `tools/pruebas_cash/` (datos inventados):
+`TZ=Europe/Madrid node tools/pruebas_cash/sincronizar.mjs` (dos o tres equipos falsos contra una nube falsa), `retenido.mjs`,
+`balance.mjs` y `pantalla.html`. Pasarlas SIEMPRE al tocar `src/cash`.
+- **Sincronizar (`nube.js`).** «Cambió la nube» se decide comparando con la hora del SERVIDOR de la última copia vista
+  (`rc_fecha_nube`), nunca con el reloj de aquí. Si la consulta falla, no se sube a ciegas. Al abrir (`abrirDatos`) se juntan
+  siempre la copia de aquí y la de la nube y se sube si a la nube le falta algo (`modelo.firma`). Se guarda con `base` (servidor,
+  4.177.0): si otro equipo guardó entre medias, 409 → juntar → reintentar. Una caja distinta (`mismaCaja`) no se pisa nunca.
+  La cabecera que gana (`cabeceraNueva`, por `pinCambio`) hay que ponerla en `cabecera.current` tras guardar o traer: si no, un
+  equipo abierto deshacía el PIN nuevo. Lo que él toca mientras se guarda o se trae se JUNTA, no se sustituye.
+- **Mismo movimiento = mismo id.** Los del banco llevan `eb:<huella>` y la cuenta `cta:<uid>`; `sinRepetidos` (dentro de `juntar`)
+  une los que comparten huella. Borrar uno (`borrarMov`) deja una lápida `h:<huella>` en `borrados`: el banco se relee 10 días
+  atrás y volvía. `seq` es el orden DENTRO del día y se cambia sin tocar `cambio` (si no, cada lectura pisaba sus cambios).
+  El saldo de una cuenta tiene su propio `saldoCambio`.
+- **Renovar el BBVA (cada ~180 días).** El `uid` de la cuenta es de la SESIÓN (documentación de Enable Banking) y cambia: se
+  reconoce por el final del IBAN (`cuenta.iban`) y los movimientos por su `entry_reference`, que no cambia.
+- **Excel (`importar.repasar`)**: empareja también con lo leído por el banco o apuntado a mano (importe y ±3 días). En una cuenta con
+  BBVA automático no toca el dinero de hoy.
+- **Fechas e importes**: `masDias` (nunca sumar 86.400.000 ms), vencimientos desde la fecha base (31 → 28 → 31), `cent` y `aEuros`
+  (único lector de importes escritos: «12.50» = 12,50 €; «1.234» = 1234 €).
+- **Cifrado**: el formato NO ha cambiado (cabecera v1). El cambio de PIN usa las vueltas de la cabecera (`iter`). Nuevo código de
+  recuperación en Ajustes (`cambiarCodigo`). 5 PIN malos → espera (30 s… 10 min, `rc_fallos`). `rc_rec_huella` era la lista de cobros
+  EN CLARO: ahora es un resumen SHA-256. Al bloquear, la pantalla se vacía antes de guardar; en segundo plano se tapa.
+- **Copias (`copias.js`)**: IndexedDB `randomcash`, la de cada día que abre (10 últimas) + archivo cifrado; `modelo.restaurar` trae solo
+  lo que falta. «Olvidar en este dispositivo» ahora borra de verdad (antes se volvía a bajar al momento).
+- **Servidor**: `bancoApi` va de una en una; `api/cash.js` guarda la fila entera y dos llamadas a la vez se pisaban los avisos.
 
 ## Trampas
 - Las pantallas usan `est` ya descifrado; nunca guardar `est` fuera de `nube.guardar` (iría en claro).

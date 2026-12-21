@@ -2,7 +2,7 @@
  * Sin librerías: un .xlsx es un zip con XML dentro; se descomprime con DecompressionStream y se lee con DOMParser.
  * Se busca sola la fila de cabecera (la que tiene «Fecha» e «Importe») y se adivina qué columna es cada cosa; antes de
  * meter nada se enseña la vista previa y se pueden cambiar las columnas. Los repetidos (ya importados) no se duplican. */
-import { adivinarCategoria, claveConcepto, fechaISO, nuevoId } from "./modelo";
+import { adivinarCategoria, aEuros, cent, claveConcepto, diasEntre, enterrado, fechaISO, nuevoId, nuevosArriba } from "./modelo";
 
 // ------------------------------------------------------------------ zip (solo lo necesario para leer un .xlsx)
 async function inflar(bytes) {
@@ -58,7 +58,7 @@ export async function filasXlsx(buf) {
       const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0], is = c.getElementsByTagName("is")[0];
       let val = v ? v.textContent : is ? [...is.getElementsByTagName("t")].map(x => x.textContent).join("") : "";
       if (t === "s") val = comp[Number(val)] || ""; else if (t !== "str" && t !== "inlineStr" && val !== "" && !isNaN(val)) val = Number(val);
-      fila[colNum(c.getAttribute("r"))] = val;
+      const r = c.getAttribute("r"); fila[r ? colNum(r) : fila.length] = val;
     }
     filas.push(Array.from(fila, x => x === undefined ? "" : x));
   }
@@ -87,7 +87,9 @@ export async function leerArchivo(file) {
   const n = file.name.toLowerCase();
   if (n.endsWith(".xls")) throw new Error("Es un Excel antiguo (.xls). En bbva.es descárgalo como .xlsx, o ábrelo y «Guardar como» .xlsx o CSV.");
   if (n.endsWith(".xlsx")) return filasXlsx(await file.arrayBuffer());
-  return filasCsv(await file.text());
+  // el banco (y Excel) guardan a veces el CSV en Windows-1252: leído como UTF-8, «Nómina» salía «N�mina»
+  const b = await file.arrayBuffer(); let t; try { t = new TextDecoder("utf-8", { fatal: true }).decode(b); } catch (e) { t = new TextDecoder("windows-1252").decode(b); }
+  return filasCsv(t);
 }
 
 // ------------------------------------------------------------------ entender las columnas
@@ -118,15 +120,7 @@ export function entender(filas) {
   return { cabecera: cab, columnas: col, titulos: filas[cab].map(String) };
 }
 
-export function aImporte(v) {
-  if (typeof v === "number") return v;
-  let s = String(v || "").replace(/[€\s ]|EUR/gi, "");
-  if (!s) return NaN;
-  const neg = /^\(.*\)$/.test(s) || /-$/.test(s); s = s.replace(/[()]/g, "").replace(/-$/, "");
-  if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");      // 1.234,56
-  else s = s.replace(/,/g, "");                                             // 1,234.56
-  const n = Number(s); return neg ? -Math.abs(n) : n;
-}
+export const aImporte = aEuros;
 export function aFechaISO(v) {
   if (typeof v === "number" && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 86400000)); return fechaISO(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); }
   const s = String(v || "").trim();
@@ -158,19 +152,43 @@ export function aMovimientos(est, filas, info, cuentaId) {
   return out;
 }
 
-/** Mete los movimientos nuevos (sin los ya importados) y, si el Excel trae el saldo, ajusta el saldo de la cuenta. */
+/** Cuáles de los del Excel son de verdad nuevos: { nuevos, pares: Map(id del Excel → movimiento que ya estaba), repetidos }.
+ *  (22-12) No basta con «ya lo importé»: con el BBVA automático, al traer un Excel para tener meses antiguos entraban OTRA VEZ
+ *  todos los que ya había leído el banco. Se emparejan por importe y fecha (±3 días con los del banco o los apuntados a mano). */
+export function repasar(est, movs, cuentaId) {
+  const suyos = est.movs.filter(m => m.cuenta === cuentaId && !m.borrado && !m.pendiente), porHuella = new Map(suyos.filter(m => m.huella).map(m => [m.huella, m]));
+  const usados = new Set(), pares = new Map(); let faltan = [], enterrados = 0;
+  for (const m of movs) {
+    const ya = porHuella.get(m.huella);
+    if (ya) { usados.add(ya.id); pares.set(m.id, ya); } else if (enterrado(est, m.huella)) enterrados++; else faltan.push(m);
+  }
+  for (const dias of [0, 1, 2, 3]) faltan = faltan.filter(m => {
+    const x = suyos.find(x => !usados.has(x.id) && Math.abs(x.importe - m.importe) < 0.005 && Math.abs(diasEntre(x.fecha, m.fecha)) === dias
+      && (x.origen !== "excel" || (dias === 0 && claveConcepto(x.concepto) === claveConcepto(m.concepto))));
+    if (!x) return true; usados.add(x.id); pares.set(m.id, x); return false;
+  });
+  return { nuevos: faltan, pares, repetidos: movs.length - faltan.length, enterrados };
+}
+/** Mete los movimientos nuevos (sin los que ya están) y, si el Excel trae el saldo, ajusta el saldo de la cuenta. */
 export function meter(est, movs, cuentaId) {
-  const ya = new Set(est.movs.filter(m => m.huella).map(m => m.huella));
-  const nuevos = movs.filter(m => !ya.has(m.huella)).map(m => ({ ...m, cambio: Date.now() }));
-  let e = { ...est, movs: [...nuevos, ...est.movs].sort((a, b) => b.fecha.localeCompare(a.fecha)) };
+  const ahora = Date.now(), r = repasar(est, movs, cuentaId), nuevos = r.nuevos.map(m => ({ ...m, cambio: ahora }));
+  // el que ya estaba (del banco o a mano) se queda con la huella del Excel: la próxima vez se reconoce al momento
+  const conHuella = new Map(movs.filter(m => r.pares.has(m.id) && r.pares.get(m.id).huella !== m.huella).map(m => [r.pares.get(m.id).id, m]));
+  const antes = est.movs.map(x => { const m = conHuella.get(x.id); if (!m || x.origen === "excel") return x;
+    return { ...x, huella: m.huella, ...(String(x.huella || "").startsWith("eb|") ? { huellaBanco: x.huella } : {}), orden: m.orden, cambio: ahora }; });
+  const cu = est.cuentas.find(c => c.id === cuentaId) || {};
+  let e = { ...est, movs: nuevosArriba([...nuevos, ...antes]) }, ajustado = false;
+  const ponSaldo = (saldoInicial) => { e = { ...e, cuentas: e.cuentas.map(c => c.id === cuentaId ? { ...c, saldoInicial: cent(saldoInicial), saldoCambio: ahora } : c) }; };
   // el saldo: el del movimiento más reciente del Excel (en BBVA el primero de la lista es el más nuevo)
   const conSaldo = movs.filter(m => m.saldoTras != null);
-  let ajustado = false;
-  if (conSaldo.length) {
+  if (cu.banco) {
+    // con el BBVA automático manda el saldo del banco: meter meses antiguos no cambia el dinero que tiene hoy
+    ponSaldo((Number(cu.saldoInicial) || 0) - nuevos.reduce((a, m) => a + Number(m.importe || 0), 0));
+  } else if (conSaldo.length) {
     const masNuevo = conSaldo.slice().sort((a, b) => b.fecha.localeCompare(a.fecha) || a.orden - b.orden)[0];
-    const hastaEse = e.movs.filter(m => m.cuenta === cuentaId && !m.borrado && (m.fecha < masNuevo.fecha || m.fecha === masNuevo.fecha && (m.orden == null || m.orden >= masNuevo.orden)));
-    const suma = hastaEse.reduce((a, m) => a + Number(m.importe || 0), 0);
-    e = { ...e, cuentas: e.cuentas.map(cu => cu.id === cuentaId ? { ...cu, saldoInicial: Math.round((masNuevo.saldoTras - suma) * 100) / 100, cambio: Date.now() } : cu) };
+    const deEste = new Map(movs.map(m => [(r.pares.get(m.id) || m).id, m.orden]));      // la fila de ESTE archivo (un «orden» de otro Excel no sirve)
+    const hastaEse = e.movs.filter(m => m.cuenta === cuentaId && !m.borrado && !m.pendiente && (m.fecha < masNuevo.fecha || (m.fecha === masNuevo.fecha && (!deEste.has(m.id) || deEste.get(m.id) >= masNuevo.orden))));
+    ponSaldo(masNuevo.saldoTras - hastaEse.reduce((a, m) => a + Number(m.importe || 0), 0));
     ajustado = true;
   }
   return { est: e, nuevos: nuevos.length, repetidos: movs.length - nuevos.length, ajustado };

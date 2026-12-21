@@ -30,21 +30,46 @@ export const CATEGORIAS = [
 /* Lo que se reconoce solo (la primera vez): palabras del concepto → categoría. Lo que él corrija se aprende (reglas). */
 const SABIDAS = [
   [/netflix|spotify|disney|hbo|\bmax\b|prime video|amazon prime|dazn|movistar\+|apple\.com|icloud|google (one|storage|play)|youtube (premium|music)|adobe|canva|capcut|notion|dropbox|chatgpt|openai|anthropic|claude\.ai|midjourney|github|cloudflare|vercel|supabase|patreon|twitch|xbox|playstation|nintendo|steam|microsoft|office 365|discord|elevenlabs|vidiq|tubebuddy|epidemic/i, "subs"],
-  [/mercadona|carrefour|lidl|aldi|dia |eroski|alcampo|hipercor|consum|supermercado|ahorramas|bonarea|spar/i, "super"],
-  [/mcdonald|burger|kfc|telepizza|domino|glovo|just eat|uber ?eats|deliveroo|restaurante|bar |cafeteria|starbucks|taco bell|five guys|goiko|vips/i, "comida"],
-  [/repsol|cepsa|galp|bp |shell|gasolinera|petronor|renfe|metro|emt|cabify|uber|bolt|blablacar|aparcamiento|parking|peaje|alsa|vueling|ryanair|iberia/i, "transporte"],
-  [/endesa|iberdrola|naturgy|holaluz|agua|canal de isabel|alquiler|comunidad|vodafone|orange|movistar|digi|simyo|pepephone|lowi|masmovil|jazztel|o2|seguro|mapfre|mutua/i, "casa"],
+  [/mercadona|carrefour|lidl|\baldi\b|\bdia\b|eroski|alcampo|hipercor|\bconsum\b|supermercado|ahorramas|bonarea|\bspar\b/i, "super"],
+  [/mcdonald|burger|kfc|telepizza|domino|glovo|just eat|uber ?eats|deliveroo|restaurante|\bbar\b|cafeteria|starbucks|taco bell|five guys|goiko|vips/i, "comida"],
+  [/repsol|cepsa|\bgalp\b|\bbp\b|shell|gasolinera|petronor|renfe|\bmetro\b|\bemt\b|cabify|\buber\b|\bbolt\b|blablacar|aparcamiento|parking|peaje|\balsa\b|vueling|ryanair|iberia/i, "transporte"],
+  [/endesa|iberdrola|naturgy|holaluz|\baguas?\b|canal de isabel|alquiler|comunidad|vodafone|orange|movistar|\bdigi\b|simyo|pepephone|\blowi\b|masmovil|jazztel|\bo2\b|seguro|mapfre|mutua/i, "casa"],
   [/amazon|aliexpress|shein|zara|primark|decathlon|el corte ingles|mediamarkt|pccomponentes|fnac|ikea|temu|wallapop/i, "compras"],
   [/farmacia|clinica|dentista|hospital|optica|fisio/i, "salud"],
-  [/cajero|reintegro|retirada|disposicion efectivo|atm/i, "efectivo"],
+  [/cajero|reintegro|retirada|disposicion efectivo|\batm\b/i, "efectivo"],
   [/comision|mantenimiento cuenta|cuota tarjeta|intereses deudores/i, "comisiones"],
-  [/cine|yelmo|cinesa|kinepolis|entradas|ticketmaster|gimnasio|gym|basic ?fit|mcfit|holmes place|padel|fifa|steam/i, "ocio"],
+  [/\bcines?\b|yelmo|cinesa|kinepolis|entradas|ticketmaster|gimnasio|gym|basic ?fit|mcfit|holmes place|padel|fifa|steam/i, "ocio"],
 ];
 
 export const hoy = () => fechaISO(new Date());
 export function fechaISO(d) { const p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); }
 export const aFecha = (s) => { const [a, m, d] = String(s).split("-").map(Number); return new Date(a, (m || 1) - 1, d || 1); };
 export const diasEntre = (a, b) => Math.round((aFecha(b) - aFecha(a)) / 86400000);
+/** n días después (o antes) de una fecha, por calendario: con 86.400.000 ms el cambio de hora de marzo se comía un día. */
+export function masDias(f, n) { const d = aFecha(f); d.setDate(d.getDate() + n); return fechaISO(d); }
+/** A céntimos justos: sumar 0,1 diez veces da 0,9999999 y sin esto salían «−0,00 €» y huchas llenas que no lo estaban. */
+export const cent = (n) => { const x = Math.round((Number(n) || 0) * 100) / 100; return x === 0 ? 0 : x; };
+/** Un importe escrito por él o que viene en un CSV → número (NaN si no lo es). Vale «1.234,56», «1,234.56», «12.50» (el punto
+ *  del teclado del PC: antes se leía 1250 €), «1.234» (mil doscientos), «−5», «5-», «(5)» y «5 €». */
+export function aEuros(v) {
+  if (typeof v === "number") return v;
+  let t = String(v == null ? "" : v).replace(/[\u2212\u2013\u2014]/g, "-").replace(/[€\s\u00a0\u202f'’]|EUR/gi, "");
+  if (!t) return NaN;
+  const neg = /^\(.*\)$/.test(t) || /^-|-$/.test(t); t = t.replace(/[()+-]/g, "");
+  const c = t.lastIndexOf(","), p = t.lastIndexOf(".");
+  if (c >= 0 && p >= 0) t = c > p ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  else if (c >= 0) t = t.indexOf(",") === c ? t.replace(",", ".") : t.replace(/,/g, "");
+  else if (p >= 0 && (t.indexOf(".") !== p || /^[1-9]\d{0,2}\.\d{3}$/.test(t))) t = t.replace(/\./g, "");
+  const n = /^\d*\.?\d*$/.test(t) && /\d/.test(t) ? Number(t) : NaN;
+  return neg ? -n : n;
+}
+/** Huella corta (53 bits) para identificadores que salen iguales en todos sus equipos. */
+export function corta(t) {
+  let a = 0xdeadbeef, b = 0x41c6ce57; const s = String(t);
+  for (let i = 0; i < s.length; i++) { const ch = s.charCodeAt(i); a = Math.imul(a ^ ch, 2654435761); b = Math.imul(b ^ ch, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
 export const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 export const euros = (n, oculto) => oculto ? "•••• €" : (Number(n) || 0).toLocaleString("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const eurosCorto = (n, oculto) => oculto ? "•••" : (Math.abs(n) >= 1000 ? (n / 1000).toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " k€" : Math.round(n).toLocaleString("es-ES") + " €");
@@ -92,9 +117,9 @@ export const esTraspaso = (est, m) => m.categoria === "traspaso" || !!m.haciaCue
 const vivos = (l) => (l || []).filter(x => !x.borrado);
 export function saldoCuenta(est, cuentaId) {
   const c = est.cuentas.find(x => x.id === cuentaId);
-  return (Number(c && c.saldoInicial) || 0) + vivos(est.movs).filter(m => m.cuenta === cuentaId).reduce((a, m) => a + Number(m.importe || 0), 0);
+  return cent((Number(c && c.saldoInicial) || 0) + vivos(est.movs).filter(m => m.cuenta === cuentaId).reduce((a, m) => a + Number(m.importe || 0), 0));
 }
-export const saldoTotal = (est) => vivos(est.cuentas).filter(c => !c.fuera).reduce((a, c) => a + saldoCuenta(est, c.id), 0);
+export const saldoTotal = (est) => cent(vivos(est.cuentas).filter(c => !c.fuera).reduce((a, c) => a + saldoCuenta(est, c.id), 0));
 
 /** Lo que entró y salió en un mes («AAAA-MM»), sin contar lo que pasa entre sus cuentas. */
 export function resumenMes(est, mes) {
@@ -104,7 +129,8 @@ export function resumenMes(est, mes) {
     const v = Number(m.importe) || 0;
     if (v >= 0) entra += v; else { sale += -v; porCat[m.categoria] = (porCat[m.categoria] || 0) - v; }
   }
-  return { entra, sale, neto: entra - sale, porCat };
+  for (const k of Object.keys(porCat)) porCat[k] = cent(porCat[k]);
+  return { entra: cent(entra), sale: cent(sale), neto: cent(entra - sale), porCat };
 }
 export const mesDe = (f) => String(f).slice(0, 7);
 export function mesesAtras(n) { const out = []; const d = new Date(); d.setDate(1); for (let i = n - 1; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); out.push(fechaISO(x).slice(0, 7)); } return out; }
@@ -118,13 +144,15 @@ export function evolucion(est) {
   const ms = vivos(est.movs).filter(m => { const c = est.cuentas.find(x => x.id === m.cuenta); return c && !c.fuera && !c.borrado; }).sort(ordenReal);
   let s = vivos(est.cuentas).filter(c => !c.fuera).reduce((a, c) => a + (Number(c.saldoInicial) || 0), 0);
   if (!ms.length) return [{ fecha: hoy(), saldo: s }];
-  const pts = [{ fecha: fechaISO(new Date(aFecha(ms[0].fecha) - 86400000)), saldo: s }];
+  const pts = [{ fecha: masDias(ms[0].fecha, -1), saldo: s }];
   for (const m of ms) { s += Number(m.importe) || 0; pts.push({ fecha: m.fecha, saldo: Math.round(s * 100) / 100 }); }
   if (pts[pts.length - 1].fecha !== hoy()) pts.push({ fecha: hoy(), saldo: Math.round(s * 100) / 100 });
   return pts;
 }
 /** Lo retenido ahora (pagos con tarjeta aún sin cobrar): ya cuenta como gastado. */
-export const retenido = (est) => vivos(est.movs).filter(m => m.pendiente).reduce((a, m) => a - (Number(m.importe) || 0), 0);
+export const retenido = (est) => cent(vivos(est.movs).filter(m => m.pendiente).reduce((a, m) => a - (Number(m.importe) || 0), 0));
+/** La lista como se enseña: lo más nuevo arriba, y dentro del día en el orden de verdad. */
+export const nuevosArriba = (l) => l.slice().sort((a, b) => ordenReal(b, a));
 
 // ------------------------------------------------------------------ suscripciones y lo que viene
 const PASOS = { semana: { d: 7 }, mes: { m: 1 }, trimestre: { m: 3 }, año: { m: 12 } };
@@ -138,14 +166,14 @@ export const alMes = (s) => ({ semana: 52 / 12, mes: 1, trimestre: 1 / 3, año: 
 export const subsActivas = (est) => vivos(est.subs).filter(s => s.estado !== "cancelada");
 
 /** Pone al día la fecha del próximo cobro de cada suscripción (si ya pasó, salta a la siguiente). */
-export function proximoReal(s) { let f = s.proximo || hoy(); let n = 0; while (f < hoy() && n++ < 500) f = siguiente(f, s.cada); return f; }
+export function proximoReal(s) { const base = s.proximo || hoy(), h = hoy(); for (let k = 0; k < 1500; k++) { const f = vencimientoK(base, s.cada, k); if (f >= h) return f; } return h; }
 
 /** Los cobros y cobros que vienen entre hoy y «hasta» (incluido), de las suscripciones y fijos. */
 export function cobrosHasta(est, hasta) {
   const out = [];
   for (const s of subsActivas(est)) {
-    let f = proximoReal(s), n = 0;
-    while (f <= hasta && n++ < 400) { out.push({ fecha: f, sub: s, importe: s.tipo === "ingreso" ? Number(s.importe) : -Number(s.importe) }); f = siguiente(f, s.cada); }
+    const base = s.proximo || hoy(), h = hoy();
+    for (let k = 0; k < 1500; k++) { const f = vencimientoK(base, s.cada, k); if (f > hasta) break; if (f >= h) out.push({ fecha: f, sub: s, importe: s.tipo === "ingreso" ? Number(s.importe) : -Number(s.importe) }); }
   }
   return out.sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
@@ -155,13 +183,13 @@ export function enDias(n) { const d = new Date(); d.setDate(d.getDate() + n); re
 /** «Puedes gastar»: el saldo menos lo que aún se va a cobrar este mes (y más lo que aún va a entrar de fijo). */
 export function puedesGastar(est) {
   const pend = cobrosHasta(est, finDeMes()).filter(c => !cobradoYa(est, c.sub, c.fecha));
-  return saldoTotal(est) + pend.reduce((a, c) => a + c.importe, 0);
+  return cent(saldoTotal(est) + pend.reduce((a, c) => a + c.importe, 0));
 }
 /** ¿Ese cobro de la suscripción (o ese ingreso) ya está hecho? Ver `pagoDe`. */
 export function cobradoYa(est, s, fecha) { return !!pagoDe(est, s, fecha); }
 export function prevision(est, dias) {
   const fin = enDias(dias);
-  return saldoTotal(est) + cobrosHasta(est, fin).filter(c => !(c.fecha === hoy() && cobradoYa(est, c.sub, c.fecha))).reduce((a, c) => a + c.importe, 0);
+  return cent(saldoTotal(est) + cobrosHasta(est, fin).filter(c => !cobradoYa(est, c.sub, c.fecha)).reduce((a, c) => a + c.importe, 0));
 }
 
 /** Busca entre los movimientos los cobros que se repiten (mensual, anual, semanal…) y aún no son suscripción. */
@@ -211,7 +239,7 @@ export function avisosSubs(est) {
       if (diasEntre(x.fecha, y.fecha) <= 5 && Math.abs(x.importe - y.importe) < 0.01 && s.cada !== "semana") out.push({ tipo: "doble", sub: s, texto: s.nombre + ": dos cobros iguales en " + diasEntre(x.fecha, y.fecha) + " días (¿cobro repetido?)" });
     }
     const p = proximoReal(s), dias = diasEntre(hoy(), p);
-    if (s.tipo !== "ingreso" && dias >= 0 && dias <= ((est.ajustes && est.ajustes.avisoDias) || 3)) out.push({ tipo: "pronto", sub: s, texto: s.nombre + " cobra " + (dias === 0 ? "hoy" : dias === 1 ? "mañana" : "en " + dias + " días") + ": " + euros(s.importe) });
+    if (s.tipo !== "ingreso" && dias >= 0 && dias <= ((est.ajustes && est.ajustes.avisoDias) || 3) && !cobradoYa(est, s, p)) out.push({ tipo: "pronto", sub: s, texto: s.nombre + " cobra " + (dias === 0 ? "hoy" : dias === 1 ? "mañana" : "en " + dias + " días") + ": " + euros(s.importe) });
     if (s.prueba && s.prueba >= hoy() && diasEntre(hoy(), s.prueba) <= 5) out.push({ tipo: "prueba", sub: s, texto: "La prueba gratis de " + s.nombre + " acaba " + (diasEntre(hoy(), s.prueba) === 0 ? "hoy" : "en " + diasEntre(hoy(), s.prueba) + " días") });
   }
   return out;
@@ -222,22 +250,90 @@ export function juntar(a, b) {
   if (!a) return b; if (!b) return a;
   const borrados = { ...(a.borrados || {}), ...(b.borrados || {}) };
   for (const [k, v] of Object.entries(b.borrados || {})) borrados[k] = Math.max(v, (a.borrados || {})[k] || 0);
-  const lista = (x, y) => {
+  const lista = (x, y, mezcla) => {
     const m = new Map();
-    for (const it of [...(x || []), ...(y || [])]) { const k = it.id || it.patron; const o = m.get(k); if (!o || (it.cambio || 0) > (o.cambio || 0)) m.set(k, it); }
+    for (const it of [...(x || []), ...(y || [])]) { const k = it.id || it.patron; const o = m.get(k); const g = !o || (it.cambio || 0) > (o.cambio || 0) ? it : o; m.set(k, o && mezcla ? mezcla(g, g === it ? o : it) : g); }
     return [...m.values()].filter(it => !(borrados[it.id || it.patron] && borrados[it.id || it.patron] >= (it.cambio || 0)));
   };
+  // el dinero de partida de una cuenta lo cambia el banco solo: gana el último, sin llevarse por delante el nombre que él puso en otro equipo
+  const deSaldo = (c) => c.saldoCambio || 0;
+  const cuenta = (gana, otra) => deSaldo(otra) > deSaldo(gana) ? { ...gana, saldoInicial: otra.saldoInicial, saldoCambio: deSaldo(otra) } : gana;
+  // lo apartado en una hucha desde el móvil y desde el PC se suma (cada aporte con su id)
+  const hucha = (gana, otra) => { const ids = new Set((gana.aportes || []).map(x => x.id)); const mas = (otra.aportes || []).filter(x => x.id && !ids.has(x.id)); return mas.length ? { ...gana, aportes: [...(gana.aportes || []), ...mas].sort((p, q) => String(p.fecha).localeCompare(String(q.fecha)) || String(p.id).localeCompare(String(q.id))) } : gana; };
   const cats = lista(a.categorias, b.categorias);
-  return { v: 1, cuentas: lista(a.cuentas, b.cuentas), movs: lista(a.movs, b.movs).sort((p, q) => q.fecha.localeCompare(p.fecha)), subs: lista(a.subs, b.subs),
+  return sinRepetidos({ ...b, ...a, v: 1, cuentas: lista(a.cuentas, b.cuentas, cuenta), movs: lista(a.movs, b.movs), subs: lista(a.subs, b.subs),
     reglas: lista((a.reglas || []).map(r => ({ ...r, id: "r:" + r.patron })), (b.reglas || []).map(r => ({ ...r, id: "r:" + r.patron }))).map(({ id, ...r }) => r),
     categorias: cats.length ? cats : CATEGORIAS.map(c => ({ ...c })),
     ajustes: (a.ajustes && b.ajustes) ? ((a.ajustes.cambio || 0) >= (b.ajustes.cambio || 0) ? a.ajustes : b.ajustes) : (a.ajustes || b.ajustes), borrados,
     // (fase 3) huchas por id; presupuestos enteros, gana la copia que los cambió la última
-    huchas: lista(a.huchas, b.huchas),
-    ...((a.presupuestosCambio || 0) >= (b.presupuestosCambio || 0) ? { presupuestos: a.presupuestos || {}, presupuestosCambio: a.presupuestosCambio || 0 } : { presupuestos: b.presupuestos || {}, presupuestosCambio: b.presupuestosCambio || 0 }) };
+    huchas: lista(a.huchas, b.huchas, hucha),
+    ...((a.presupuestosCambio || 0) >= (b.presupuestosCambio || 0) ? { presupuestos: a.presupuestos || {}, presupuestosCambio: a.presupuestosCambio || 0 } : { presupuestos: b.presupuestos || {}, presupuestosCambio: b.presupuestosCambio || 0 }) });
+}
+/** (22-12) El móvil y el PC abiertos a la vez leían el mismo paquete del BBVA y cada uno apuntaba los movimientos con su id: al
+ *  juntarse salían DOBLES. Lo mismo del banco (misma referencia) o del mismo Excel es un solo movimiento; se queda el id más
+ *  antiguo con lo último que él cambió. Sale igual en todos los equipos. Con las cuentas del banco, igual. */
+export function sinRepetidos(est) {
+  let cuentas = est.cuentas || [], movs = est.movs || [], subs = est.subs || []; const borrados = { ...(est.borrados || {}) };
+  const porUid = {}, cambia = {};
+  for (const c of cuentas.filter(x => x.banco && !x.borrado).sort((p, q) => String(p.id).localeCompare(String(q.id)))) { const o = porUid[c.banco]; if (!o) porUid[c.banco] = c; else { cambia[c.id] = o.id; borrados[c.id] = Math.max(borrados[c.id] || 0, c.cambio || 0, 1); } }
+  const hayCuentas = Object.keys(cambia).length > 0;
+  if (hayCuentas) {
+    const mover = (l) => l.map(x => cambia[x.cuenta] ? { ...x, cuenta: cambia[x.cuenta], cambio: (x.cambio || 0) + 1 } : x);
+    cuentas = cuentas.filter(c => !cambia[c.id]); movs = mover(movs); subs = mover(subs);
+  }
+  const claves = (m) => [m.huellaBanco, m.huella].filter(Boolean), duenio = new Map(), quita = new Set(), nuevo = new Map();
+  for (const m of movs.filter(x => !x.borrado && !x.pendiente && (x.huella || x.huellaBanco)).sort((p, q) => String(p.id).localeCompare(String(q.id)))) {
+    const ks = claves(m), k = ks.find(x => duenio.has(x));
+    if (!k) { for (const x of ks) duenio.set(x, m.id); nuevo.set(m.id, m); continue; }
+    const o = nuevo.get(duenio.get(k)), gana = (m.cambio || 0) > (o.cambio || 0) ? m : o, otro = gana === m ? o : m, cambio = Math.max(m.cambio || 0, o.cambio || 0) + 1;
+    const huella = [o.huella, m.huella].find(h => h && !h.startsWith("eb|")) || o.huella || m.huella, hb = [o.huellaBanco, m.huellaBanco, o.huella, m.huella].find(h => h && h.startsWith("eb|"));
+    const x = { ...otro, ...gana, id: o.id, huella, ...(hb && hb !== huella ? { huellaBanco: hb } : {}), cambio };
+    nuevo.set(o.id, x); quita.add(m.id); borrados[m.id] = Math.max(borrados[m.id] || 0, cambio); for (const h of claves(x)) duenio.set(h, o.id);
+  }
+  if (quita.size) movs = movs.filter(m => !quita.has(m.id)).map(m => nuevo.get(m.id) || m);
+  if (!hayCuentas && !quita.size) return { ...est, movs: nuevosArriba(movs) };
+  return { ...est, cuentas, subs, movs: nuevosArriba(movs), borrados };
+}
+/** Lo que distingue dos copias (qué hay y cuándo cambió): si es igual, no hace falta volver a subir nada. */
+export function firma(est) {
+  const l = (x) => (x || []).map(i => (i.id || i.patron) + ":" + (i.cambio || 0) + (i.saldoCambio ? "s" + i.saldoCambio : "") + (i.aportes ? "a" + i.aportes.length : "")).sort().join(",");
+  return [l(est.cuentas), l(est.movs), l(est.subs), l(est.reglas), l(est.categorias), l(est.huchas), (est.ajustes && est.ajustes.cambio) || 0, est.presupuestosCambio || 0, Object.entries(est.borrados || {}).map(([k, v]) => k + ":" + v).sort().join(",")].join("|");
 }
 export function borrar(est, clave, id) {
   return { ...est, [clave]: (est[clave] || []).filter(x => x.id !== id), borrados: { ...(est.borrados || {}), [id]: Date.now() } };
+}
+// (la del banco, solo por su referencia: el identificador de la cuenta cambia al renovar el permiso)
+const lapida = (huella) => "h:" + corta(String(huella).startsWith("eb|") ? "eb|" + huella.slice(huella.indexOf("|", 3) + 1) : huella);
+export const enterrado = (est, huella) => !!(est.borrados || {})[lapida(huella)];
+/** Borra un movimiento y apunta su huella: el banco se relee 10 días atrás y, sin esto, lo borrado volvía a las horas. */
+export function borrarMov(est, id) {
+  const m = (est.movs || []).find(x => x.id === id), e = borrar(est, "movs", id), ahora = Date.now();
+  const hs = m && !m.pendiente ? [m.huella, m.huellaBanco].filter(Boolean) : [];
+  for (const h of hs) e.borrados[lapida(h)] = ahora;
+  // el dinero de una cuenta del BBVA lo dice el banco: quitar de la lista un movimiento suyo no lo cambia
+  if (hs.some(h => h.startsWith("eb|"))) e.cuentas = e.cuentas.map(c => c.id === m.cuenta && c.banco ? { ...c, saldoInicial: cent((Number(c.saldoInicial) || 0) + Number(m.importe || 0)), saldoCambio: ahora } : c);
+  return e;
+}
+export function olvidarReglas(est) {
+  const borrados = { ...(est.borrados || {}) }, ahora = Date.now();
+  for (const r of est.reglas || []) borrados["r:" + r.patron] = ahora;
+  return { ...est, reglas: [], borrados };
+}
+/** Recupera de una copia antigua lo que ahora falta (aunque se borrara) sin tocar lo que hay: { est, n }. */
+export function restaurar(est, copia) {
+  const borrados = { ...(est.borrados || {}) }, ahora = Date.now(); let n = 0; const e = { ...est };
+  for (const k of ["cuentas", "movs", "subs", "huchas"]) {
+    const hay = new Set((est[k] || []).map(x => x.id)), huellas = k === "movs" ? new Set((est.movs || []).flatMap(m => [m.huella, m.huellaBanco]).filter(Boolean)) : null;
+    const vuelven = (copia[k] || []).filter(x => !x.borrado && !x.pendiente && !hay.has(x.id) && !(huellas && [x.huella, x.huellaBanco].some(h => h && huellas.has(h))) && !(k === "cuentas" && x.banco && (est.cuentas || []).some(c => c.banco === x.banco)));
+    for (const x of vuelven) { delete borrados[x.id]; for (const h of [x.huella, x.huellaBanco]) if (h) delete borrados[lapida(h)]; }
+    n += vuelven.length; e[k] = [...(est[k] || []), ...vuelven.map(x => ({ ...x, cambio: Math.max(ahora, ((est.borrados || {})[x.id] || 0) + 1) }))];
+  }
+  // un movimiento de una cuenta del banco que ya existía con otro id: a la cuenta de ahora
+  const vivas = new Set(e.cuentas.map(c => c.id)), aCual = {}; for (const c of copia.cuentas || []) if (!vivas.has(c.id) && c.banco) { const o = e.cuentas.find(x => x.banco === c.banco); if (o) aCual[c.id] = o.id; }
+  e.movs = nuevosArriba(e.movs.map(m => aCual[m.cuenta] ? { ...m, cuenta: aCual[m.cuenta] } : m));
+  // en una cuenta del banco, recuperar movimientos no cambia el dinero de hoy (lo dice el banco)
+  e.cuentas = e.cuentas.map(c => { const antes = (est.cuentas || []).find(x => x.id === c.id); if (!antes || !c.banco) return c; const dif = cent(saldoCuenta(e, c.id) - saldoCuenta(est, c.id)); return dif ? { ...c, saldoInicial: cent((Number(c.saldoInicial) || 0) - dif), saldoCambio: ahora } : c; });
+  return { est: { ...e, borrados }, n };
 }
 export function poner(est, clave, obj) {
   const it = { ...obj, id: obj.id || nuevoId(), cambio: Date.now() };
@@ -251,36 +347,59 @@ export function poner(est, clave, obj) {
 export function aplicarBanco(est, datos) {
   let e = { ...est, cuentas: est.cuentas.slice(), movs: est.movs.slice() };
   let nuevos = 0, emparejados = 0;
-  const ahora = Date.now();
+  const ahora = Date.now(), uids = new Set((datos.cuentas || []).map(x => x.uid));
+  const ponCuenta = (c) => { e.cuentas = e.cuentas.map(x => x.id === c.id ? c : x); return c; };
   for (const bc of datos.cuentas || []) {
     let c = e.cuentas.find(x => !x.borrado && x.banco === bc.uid);
     if (!c) {
-      // la primera vez: la cuenta «BBVA» que ya tenga (sin enlazar); si no, una nueva
-      const libres = e.cuentas.filter(x => !x.borrado && !x.banco && x.tipo === "banco");
-      c = libres.find(x => /bbva/i.test(x.nombre)) || (libres.length === 1 ? libres[0] : null);
-      if (c) { c = { ...c, banco: bc.uid, cambio: ahora }; e.cuentas = e.cuentas.map(x => x.id === c.id ? c : x); }
-      else { c = { id: nuevoId(), nombre: "BBVA" + (bc.iban ? " " + bc.iban : ""), tipo: "banco", color: "#22C55E", saldoInicial: 0, banco: bc.uid, cambio: ahora }; e.cuentas = [c, ...e.cuentas]; }
-    }
-    const usados = new Set();
-    for (const m of (datos.movs || []).filter(x => x.cuenta === bc.uid && !x.pendiente)) {
-      // (1-12) un retenido apuntado A MANO se va solo cuando el banco cobra ese mismo importe (hasta 15 días después)
-      const mano = e.movs.find(x => x.pendiente && !String(x.id).startsWith("pend:") && x.cuenta === c.id && Math.abs(x.importe - m.importe) < 0.005
-        && diasEntre(x.fecha, m.fecha) >= -2 && diasEntre(x.fecha, m.fecha) <= 15 && !e.movs.some(y => y.huella === "eb|" + bc.uid + "|" + m.id));
-      if (mano) { e.movs = e.movs.filter(x => x.id !== mano.id); e.borrados = { ...(e.borrados || {}), [mano.id]: ahora }; }
-      const huella = "eb|" + bc.uid + "|" + m.id;
-      const ya = e.movs.find(x => x.huella === huella || x.huellaBanco === huella);
-      if (ya) {   // ya estaba: solo se le pone el orden del día y el saldo tras él si no los tenía
-        if ((m.seq != null && ya.seq !== m.seq) || (m.saldoTras != null && ya.saldoTras !== m.saldoTras))
-          e.movs = e.movs.map(x => x.id === ya.id ? { ...x, ...(m.seq != null ? { seq: m.seq } : {}), ...(m.saldoTras != null ? { saldoTras: m.saldoTras } : {}), cambio: ahora } : x);
-        continue;
+      // (22-12) al renovar el permiso (cada 180 días) o reconectar, el banco da OTRO identificador a la misma cuenta: se
+      // reconoce por el final del IBAN (o porque es la única) en vez de crear otra «BBVA» con todo repetido
+      const sueltas = e.cuentas.filter(x => !x.borrado && x.banco && !uids.has(x.banco)), fin4 = String(bc.iban || "").replace(/\D/g, "").slice(-4);
+      const misma = fin4 ? sueltas.find(x => String(x.iban || "").replace(/\D/g, "").slice(-4) === fin4) || sueltas.find(x => !x.iban && String(x.nombre).includes(fin4)) : null;
+      c = misma || (sueltas.length === 1 && !sueltas[0].iban && (datos.cuentas || []).length === 1 ? sueltas[0] : null);
+      if (!c) {
+        // la primera vez: la cuenta «BBVA» que ya tenga (sin enlazar); si no, una nueva
+        const libres = e.cuentas.filter(x => !x.borrado && !x.banco && x.tipo === "banco");
+        c = libres.find(x => /bbva/i.test(x.nombre)) || (libres.length === 1 ? libres[0] : null);
       }
-      // ¿ya estaba (del Excel o apuntado a mano)? se empareja en vez de duplicar
-      const igual = e.movs.find(x => !x.borrado && !x.pendiente && x.cuenta === c.id && !x.huellaBanco && !String(x.huella || "").startsWith("eb|") && !usados.has(x.id)
-        && Math.abs(x.importe - m.importe) < 0.005 && Math.abs(diasEntre(x.fecha, m.fecha)) <= 3);
-      if (igual) { usados.add(igual.id); e.movs = e.movs.map(x => x.id === igual.id ? { ...x, huellaBanco: huella, seq: m.seq, ...(m.saldoTras != null ? { saldoTras: m.saldoTras } : {}), cambio: ahora } : x); emparejados++; continue; }
+      if (c) c = ponCuenta({ ...c, banco: bc.uid, cambio: ahora });
+      else { c = { id: "cta:" + corta(bc.uid), nombre: "BBVA" + (bc.iban ? " " + bc.iban : ""), tipo: "banco", color: "#22C55E", saldoInicial: 0, banco: bc.uid, cambio: ahora }; e.cuentas = [c, ...e.cuentas.filter(x => x.id !== c.id)]; }
+    }
+    if (bc.iban && c.iban !== bc.iban) c = ponCuenta({ ...c, iban: bc.iban, cambio: ahora });
+    // lo que ya está del banco en esta cuenta, por su referencia (vale aunque el identificador de la cuenta haya cambiado)
+    const deBanco = (x) => [x.huella, x.huellaBanco].find(h => String(h || "").startsWith("eb|")), ref = (h) => h.slice(h.indexOf("|", 3) + 1);
+    const yaEsta = new Map(), poner1 = (x) => yaEsta.set(ref(deBanco(x)), x.id); for (const x of e.movs) if (x.cuenta === c.id && !x.borrado && deBanco(x)) poner1(x);
+    const suyos = (datos.movs || []).filter(x => x.cuenta === bc.uid && !x.pendiente);
+    // dos pagos iguales el mismo día sin referencia del banco (dos cafés): son dos, no uno repetido
+    const veces = {}, deDia = {}; const lista = suyos.slice().sort((p, q) => p.fecha.localeCompare(q.fecha) || (Number(p.seq) || 0) - (Number(q.seq) || 0)).map(m => {
+      const v = String(m.id).startsWith(m.fecha + "|") ? (veces[m.id] = (veces[m.id] || 0) + 1) : 1, seq = m.seq != null ? (deDia[m.fecha] = (deDia[m.fecha] || 0) + 1) : null;
+      return { ...m, id: v > 1 ? m.id + "|" + v : String(m.id), seq }; });
+    const usados = new Set(), emparejar = new Map();
+    // ¿ya estaba (del Excel, apuntado a mano o leído con una sesión anterior del banco)? se empareja con el más cercano en fecha
+    const candidatos = e.movs.filter(x => !x.borrado && !x.pendiente && x.cuenta === c.id && !(deBanco(x) || "").startsWith("eb|" + bc.uid + "|"));
+    const idsDelPaquete = new Set(lista.map(m => m.id));
+    for (const dias of [0, 1, 2, 3]) for (const m of lista) {
+      if (yaEsta.has(m.id) || emparejar.has(m.id) || enterrado(est, "eb|" + bc.uid + "|" + m.id)) continue;
+      const igual = candidatos.find(x => !usados.has(x.id) && Math.abs(x.importe - m.importe) < 0.005 && Math.abs(diasEntre(x.fecha, m.fecha)) === dias
+        && (!deBanco(x) || (dias === 0 && !idsDelPaquete.has(ref(deBanco(x))) && claveConcepto(x.concepto) === claveConcepto(m.concepto))));
+      if (igual) { usados.add(igual.id); emparejar.set(m.id, igual.id); }
+    }
+    for (const m of lista) {
+      const huella = "eb|" + bc.uid + "|" + m.id, extra = { ...(m.seq != null ? { seq: m.seq } : {}), ...(m.saldoTras != null ? { saldoTras: m.saldoTras } : {}) };
+      const ya = yaEsta.get(m.id);
+      // ya estaba: solo el orden del día. Sin tocar «cambio»: antes cada lectura pisaba lo que él hubiera cambiado en otro equipo
+      if (ya) { const i = e.movs.findIndex(x => x.id === ya), x = e.movs[i]; if (Object.keys(extra).some(k => x[k] !== extra[k])) e.movs[i] = { ...x, ...extra }; continue; }
+      if (enterrado(est, huella)) continue;        // lo borró él
+      const par = emparejar.get(m.id);
+      if (par) { e.movs = e.movs.map(x => x.id === par ? { ...x, huellaBanco: huella, ...extra, cambio: ahora } : x); emparejados++; continue; }
+      // (1-12) un retenido apuntado A MANO se va solo cuando el banco cobra ese mismo importe (hasta 15 días después)
+      const mano = e.movs.find(x => x.pendiente && !String(x.id).startsWith("pend:") && x.cuenta === c.id && Math.abs(x.importe - m.importe) < 0.005 && diasEntre(x.fecha, m.fecha) >= -2 && diasEntre(x.fecha, m.fecha) <= 15);
+      if (mano) { e.movs = e.movs.filter(x => x.id !== mano.id); e.borrados = { ...(e.borrados || {}), [mano.id]: ahora }; }
       const texto = m.contraparte && !m.concepto.toLowerCase().includes(m.contraparte.toLowerCase()) ? m.concepto + " · " + m.contraparte : m.concepto;
-      e.movs.push({ id: nuevoId(), cuenta: c.id, fecha: m.fecha, importe: m.importe, concepto: texto, nota: "", categoria: adivinarCategoria(e, texto, m.importe), origen: "banco", huella,
-        ...(m.seq != null ? { seq: m.seq } : {}), ...(m.saldoTras != null ? { saldoTras: m.saldoTras } : {}), cambio: ahora });
+      const cat = adivinarCategoria(e, texto, m.importe);
+      const n = { id: "eb:" + corta(huella), cuenta: c.id, fecha: m.fecha, importe: m.importe, concepto: texto, nota: (mano && mano.nota) || "", categoria: cat === "otros" && mano && mano.categoria ? mano.categoria : cat, origen: "banco", huella,
+        ...(mano && mano.sub ? { sub: mano.sub, subFecha: mano.subFecha } : {}), ...extra, cambio: ahora };
+      e.movs.push(n); poner1(n);
       nuevos++;
     }
     // (1-12) LO RETENIDO: lo que el banco tiene pendiente de cobrar ya está gastado. Se apunta como movimiento «retenido» y,
@@ -319,11 +438,11 @@ export function aplicarBanco(est, datos) {
       const hasta = /^CL/.test(String(bc.tipo || "")) && bc.fecha && bc.fecha < hoy() ? bc.fecha : null;
       const esDisp = Number.isFinite(bc.disponible) && Math.abs(bc.saldo - bc.disponible) < 0.005;
       const suma = e.movs.filter(x => x.cuenta === c.id && !x.borrado && (x.pendiente ? esDisp : (!hasta || x.fecha <= hasta))).reduce((a, x) => a + Number(x.importe || 0), 0);
-      const si = Math.round((bc.saldo - suma) * 100) / 100;
-      if (Math.abs((Number(c.saldoInicial) || 0) - si) >= 0.005) e.cuentas = e.cuentas.map(x => x.id === c.id ? { ...x, saldoInicial: si, cambio: ahora } : x);
+      const si = cent(bc.saldo - suma);
+      if (Math.abs((Number(c.saldoInicial) || 0) - si) >= 0.005) ponCuenta({ ...c, saldoInicial: si, saldoCambio: ahora });
     }
   }
-  e.movs.sort((a, b) => b.fecha.localeCompare(a.fecha));
+  e.movs = nuevosArriba(e.movs);
   return { est: e, nuevos, emparejados };
 }
 
@@ -337,11 +456,11 @@ export function presupuestosMes(est, mes = hoy().slice(0, 7)) {
 }
 /** Lo ahorrado en una hucha y lo que conviene apartar al mes para llegar a tiempo. */
 export function estadoHucha(h) {
-  const ahorrado = (h.aportes || []).reduce((a, x) => a + Number(x.importe || 0), 0);
-  const falta = Math.max(0, Number(h.meta || 0) - ahorrado);
+  const ahorrado = cent((h.aportes || []).reduce((a, x) => a + Number(x.importe || 0), 0));
+  const falta = Math.max(0, cent(Number(h.meta || 0) - ahorrado));
   let alMesH = null, meses = null;
   if (h.fecha && falta > 0) { meses = Math.max(1, Math.round(diasEntre(hoy(), h.fecha) / 30.44)); alMesH = Math.ceil(falta / meses * 100) / 100; }
-  return { ahorrado, falta, pct: h.meta ? Math.min(100, Math.round(ahorrado / h.meta * 100)) : 0, alMes: alMesH, meses, hecha: falta <= 0 && Number(h.meta) > 0 };
+  return { ahorrado, falta, pct: h.meta ? Math.max(0, Math.min(100, Math.round(ahorrado / h.meta * 100))) : 0, alMes: alMesH, meses, hecha: falta <= 0 && Number(h.meta) > 0 };
 }
 
 // ------------------------------------------------------------------ (fase 3) inteligencia con cálculos (nada sale del dispositivo)
@@ -389,11 +508,13 @@ export function resumenInteligente(est) {
  *  Un aviso por día (a las 9:00 de España) que junta los cobros que toca avisar ese día. */
 export function recordatorios(est) {
   const diasAntes = (est.ajustes && est.ajustes.avisoDias) || 3;
-  const porDia = {};
-  for (const c of cobrosHasta(est, enDias(40 + diasAntes))) {
+  const porDia = {}, quedan = cobrosHasta(est, enDias(40 + diasAntes)).filter(c => !cobradoYa(est, c.sub, c.fecha));     // lo ya cobrado (llegó antes) no se avisa
+  // los avisos salen a las 9:00: lo que ya no da tiempo entra en el siguiente que salga (el de hoy si aún no son las 9; si no, mañana)
+  const primero = new Date().getHours() < 9 ? hoy() : enDias(1);
+  for (const c of quedan) {
     if (c.importe >= 0) continue;
-    let aviso = fechaISO(new Date(aFecha(c.fecha).getTime() - diasAntes * 86400000));
-    if (aviso < hoy()) { if (c.fecha < hoy()) continue; aviso = hoy(); }      // ya no da tiempo a avisar antes: entra en el de hoy
+    let aviso = masDias(c.fecha, -diasAntes);
+    if (aviso < primero) { if (c.fecha < primero) continue; aviso = primero; }
     (porDia[aviso] = porDia[aviso] || []).push(c);
   }
   const out = [];
@@ -401,7 +522,7 @@ export function recordatorios(est) {
     const total = cs.reduce((a, c) => a - c.importe, 0);
     const cuando = (f) => { const n = diasEntre(dia, f); return n === 0 ? "hoy" : n === 1 ? "mañana" : "el " + aFecha(f).toLocaleDateString("es-ES", { weekday: "long", day: "numeric" }); };
     const ultimo = cs[cs.length - 1].fecha;
-    const prevSaldo = saldoTotal(est) + cobrosHasta(est, ultimo).reduce((a, x) => a + x.importe, 0);
+    const prevSaldo = cent(saldoTotal(est) + quedan.filter(x => x.fecha <= ultimo).reduce((a, x) => a + x.importe, 0));
     const titulo = cs.length === 1 ? "💳 " + cs[0].sub.nombre + " te cobra " + cuando(cs[0].fecha) : "💳 " + cs.length + " cobros en los próximos días";
     const cuerpo = cs.map(c => c.sub.nombre + ": " + euros(-c.importe) + " (" + cuando(c.fecha) + ")").join(" · ") + (cs.length > 1 ? " · Total " + euros(total) : "")
       + (prevSaldo < 0 ? " · ⚠️ Según la previsión no te llega: faltan " + euros(-prevSaldo) : "");

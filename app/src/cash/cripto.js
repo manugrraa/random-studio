@@ -70,8 +70,17 @@ export async function abrirCaja(cabecera, secreto, porCodigo) {
 export async function cambiarPin(cabecera, clave, pinNuevo) {
   const cruda = new Uint8Array(await sutil().exportKey("raw", clave));
   const sal = azar(16);
-  return { ...cabecera, iter: ITER, pinCambio: Date.now(), pin: { sal: aB64(sal), ...(await cifrarCon(await derivar(pinNuevo, sal, ITER), cruda)) } };
+  return { ...cabecera, pinCambio: Date.now(), pin: { sal: aB64(sal), ...(await cifrarCon(await derivar(pinNuevo, sal, cabecera.iter || ITER), cruda)) } };
 }
+
+/** Un código de recuperación nuevo (el de antes deja de valer): { cabecera, recuperacion }. «pinCambio» hace que gane en todos los equipos. */
+export async function cambiarCodigo(cabecera, clave) {
+  const cruda = new Uint8Array(await sutil().exportKey("raw", clave)), sal = azar(16), recuperacion = nuevoCodigoRecuperacion();
+  const rec = { sal: aB64(sal), ...(await cifrarCon(await derivar(limpiaCodigo(recuperacion), sal, cabecera.iter || ITER), cruda)) };
+  return { cabecera: { ...cabecera, pinCambio: Date.now(), rec }, recuperacion };
+}
+/** Resumen de un texto, para saber si cambió sin guardar el texto (los avisos llevan nombres e importes). */
+export async function resumen(t) { return aB64(await sutil().digest("SHA-256", enc.encode(String(t)))); }
 
 export async function cifrarDatos(clave, obj) {
   const c = await comprimir(enc.encode(JSON.stringify(obj)));

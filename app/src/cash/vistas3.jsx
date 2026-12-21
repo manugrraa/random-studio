@@ -8,7 +8,7 @@ import { Boton, Campo, Chips, Cifra, Entrada, ROJO, ROJO_SUAVE, Selector, Tarjet
 const { useState, useEffect } = React;
 const { euros, hoy } = M;
 const may = (t) => String(t || "").charAt(0).toUpperCase() + String(t || "").slice(1);
-const aNum = (t) => Math.round(Number(String(t || "").replace(/\./g, "").replace(",", ".")) * 100) / 100;
+const aNum = (t) => M.cent(M.aEuros(t));
 
 function Barra({ pct, color }) {
   return <div style={{ height: 8, borderRadius: 6, background: "var(--card-2)", overflow: "hidden" }}>
@@ -86,7 +86,7 @@ function EditarHucha({ hucha, cambiar, onCerrar }) {
   const nueva = !hucha.id;
   const [f, setF] = useState({ nombre: "", emoji: "🐷", fecha: "", ...hucha, metaTxt: hucha.meta ? String(hucha.meta).replace(".", ",") : "" });
   const poner = (k, x) => setF(o => ({ ...o, [k]: x }));
-  const guardar = () => { const { metaTxt, ...r } = f; cambiar(e => M.poner(e, "huchas", { ...r, nombre: f.nombre.trim(), meta: aNum(metaTxt), aportes: f.aportes || [] }), nueva ? "🐷 Hucha creada" : "Hucha guardada"); onCerrar(); };
+  const guardar = () => { const { metaTxt, ...r } = f; cambiar(e => M.poner(e, "huchas", { ...r, nombre: f.nombre.trim(), meta: aNum(metaTxt), aportes: ((e.huchas || []).find(x => x.id === hucha.id) || f).aportes || [] }), nueva ? "🐷 Hucha creada" : "Hucha guardada"); onCerrar(); };
   return (
     <Ventana titulo={nueva ? "Nueva hucha" : f.nombre} onCerrar={onCerrar}>
       <Campo etiqueta="Para qué"><Entrada autoFocus={nueva} value={f.nombre} placeholder="Moto, viaje, ordenador…" onChange={e => poner("nombre", e.target.value)} /></Campo>
@@ -105,7 +105,7 @@ function EditarHucha({ hucha, cambiar, onCerrar }) {
 function Aportar({ hucha, cambiar, onCerrar }) {
   const [t, setT] = useState(""), [sacar, setSacar] = useState(false);
   const ok = aNum(t) > 0;
-  const guardar = () => { cambiar(e => M.poner(e, "huchas", { ...hucha, aportes: [...(hucha.aportes || []), { fecha: hoy(), importe: sacar ? -aNum(t) : aNum(t) }] }), sacar ? "Sacado de la hucha" : "🐷 Apartado en «" + hucha.nombre + "»"); onCerrar(); };
+  const guardar = () => { cambiar(e => { const h = (e.huchas || []).find(x => x.id === hucha.id) || hucha; return M.poner(e, "huchas", { ...h, aportes: [...(h.aportes || []), { id: M.nuevoId(), fecha: hoy(), importe: sacar ? -aNum(t) : aNum(t) }] }); }, sacar ? "Sacado de la hucha" : "🐷 Apartado en «" + hucha.nombre + "»"); onCerrar(); };
   return (
     <Ventana titulo={hucha.emoji + " " + hucha.nombre} onCerrar={onCerrar}>
       <div style={{ display: "flex", gap: 8 }}><Boton tipo={!sacar ? "verde" : "normal"} style={{ flex: 1 }} onClick={() => setSacar(false)}>Apartar</Boton><Boton tipo={sacar ? "rojo" : "normal"} style={{ flex: 1 }} onClick={() => setSacar(true)}>Sacar</Boton></div>

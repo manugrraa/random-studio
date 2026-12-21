@@ -5,7 +5,7 @@ const { useState, useEffect, useRef, useCallback, useLayoutEffect } = React;
 
 export const VERDE = "#22C55E", VERDE_SUAVE = "rgba(34,197,94,0.12)", ROJO = "#F87171", ROJO_SUAVE = "rgba(248,113,113,0.12)";
 export const colorImporte = (n) => n > 0 ? VERDE : n < 0 ? ROJO : "var(--text-2)";
-export const conSigno = (n, oculto) => oculto ? "•••• €" : (n > 0 ? "+" : n < 0 ? "−" : "") + euros(Math.abs(n));
+export const conSigno = (n, oculto) => oculto ? "•••• €" : Math.abs(n) < 0.005 ? euros(0) : (n > 0 ? "+" : n < 0 ? "−" : "") + euros(Math.abs(n));
 
 export function Logo({ tam = 22 }) {
   return <span style={{ fontFamily: "Sora, Inter, sans-serif", fontWeight: 800, fontSize: tam, letterSpacing: -0.5, whiteSpace: "nowrap" }}>
@@ -30,14 +30,16 @@ export function Boton({ children, onClick, tipo = "normal", disabled, style, tit
 
 export function Ventana({ titulo, onCerrar, children, ancho = 480 }) {
   useEffect(() => { const h = (e) => { if (e.key === "Escape") onCerrar(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onCerrar]);
+  // solo cierra si se pulsa Y se suelta en el fondo: seleccionar un texto arrastrando hasta fuera cerraba la ventana y se perdía lo escrito
+  const enFondo = useRef(false);
   return (
-    <div onClick={onCerrar} style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} className="rc-fondo-ventana">
-      <div onClick={e => e.stopPropagation()} className="rc-ventana"
+    <div onPointerDown={e => { enFondo.current = e.target === e.currentTarget; }} onClick={e => { if (enFondo.current && e.target === e.currentTarget) onCerrar(); }} style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} className="rc-fondo-ventana">
+      <div role="dialog" aria-modal="true" aria-label={typeof titulo === "string" ? titulo : undefined} className="rc-ventana"
         style={{ width: "min(" + ancho + "px, 100%)", maxHeight: "92dvh", overflow: "auto", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: "20px 20px 0 0",
           padding: "18px 18px calc(18px + env(safe-area-inset-bottom, 0px))", display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", alignItems: "center" }}>
           <b style={{ fontSize: 17, flex: 1 }}>{titulo}</b>
-          <button onClick={onCerrar} style={{ fontSize: 18, color: "var(--text-3)", padding: 4 }} title="Cerrar">✕</button>
+          <button onClick={onCerrar} style={{ fontSize: 18, color: "var(--text-3)", padding: 4 }} title="Cerrar" aria-label="Cerrar">✕</button>
         </div>
         {children}
       </div>

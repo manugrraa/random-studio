@@ -139,8 +139,8 @@ export function Balance({ est, oculto, abrirSub, abrirMov }) {
           <div key={m.mes} style={{ display: "grid", gridTemplateColumns: "48px 1fr auto", gap: 10, alignItems: "center" }}>
             <span style={{ fontSize: 12.5, color: "var(--text-2)", fontWeight: 700 }}>{may(M.nombreMes(m.mes))}</span>
             <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-              <span style={{ height: 7, borderRadius: 4, background: VERDE, width: Math.max(2, m.entra / mx * 100) + "%" }} title={"Entró " + euros(m.entra)} />
-              <span style={{ height: 7, borderRadius: 4, background: ROJO, width: Math.max(2, m.sale / mx * 100) + "%" }} title={"Salió " + euros(m.sale)} />
+              <span style={{ height: 7, borderRadius: 4, background: VERDE, width: Math.max(2, m.entra / mx * 100) + "%" }} title={"Entró " + euros(m.entra, oculto)} />
+              <span style={{ height: 7, borderRadius: 4, background: ROJO, width: Math.max(2, m.sale / mx * 100) + "%" }} title={"Salió " + euros(m.sale, oculto)} />
             </span>
             <b style={{ fontSize: 13.5, color: m.neto >= 0 ? VERDE : ROJO, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{signo(m.neto)}</b>
           </div>))}

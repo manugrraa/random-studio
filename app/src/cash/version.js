@@ -1,0 +1,8 @@
+/* La versión propia de RandomCash (22-12; desde el 10-12 él quiere «dividir las versiones de cada apartado»). Reglas X.Y.Z como
+ * en el Studio: X = cambio muy grande, Y = algo nuevo, Z = retocar o arreglar. La del paquete (`package.json`) sigue siendo la del
+ * Studio, que es quien lo publica. Cada vez que cambie algo de RandomCash se suma aquí (la más nueva arriba). */
+export const HISTORIAL = [
+  { v: "1.1.0", studio: "ronda del 22-12", fecha: "22-12", que: "Revisión entera: el móvil y el PC a la vez ya no doblan los movimientos ni se pisan cambios, renovar el permiso del BBVA no duplica la cuenta, el Excel no repite lo que ya leyó el banco, lo borrado no vuelve, 12.50 con el punto del PC son 12,50 €, el PIN nuevo no se deshace desde otro equipo y copia de seguridad (10 días y en archivo)" },
+  { v: "1.0.0", studio: "4.32.4", fecha: "1-12", que: "Punto de partida: todo lo anterior salió dentro de las versiones del Studio (manuales/randomcash.md)" },
+];
+export const VERSION_CASH = HISTORIAL[0].v;
