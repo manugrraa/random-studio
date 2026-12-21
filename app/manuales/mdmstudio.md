@@ -304,6 +304,10 @@ darte la orden… para responderle usas Sonnet, pero para hacer lo que te pida u
   que basta con subirlas) y `studio_maggi_guardar` guarda su decisión (mensaje con `por: "claudie"`). Si en 15 min no
   guarda, otro equipo lo vuelve a coger. Si Dani escribe mientras tanto, pasa a `respondido` y la respuesta vieja no se
   guarda.
+- **(0.23.1) Criterio de producto.** Maggi y Claudie deciden ellas: si un pedido mejora la app, encargo; si no encaja tal
+  cual (o choca con una regla fija), le proponen con tacto una alternativa que lo complemente (`pregunta`). Ya no se usa
+  «manu» al contestar ni se nombra a nadie como quien decide; si una tarea lo pone por un fallo técnico, en la app sale
+  «Maggi lo está estudiando» y solo lleva nota. Reglas en `manuales/maggi-respuestas.md`.
 - `maggi-mdm-responder` queda de **reserva**: cada 30 min y solo lo que lleve más de 30 min sin respuesta.
 
 ## 7 ter. Las ideas de cada negocio (0.19.0, pedido por Dani en sus reportes del 21-12)
@@ -425,6 +429,7 @@ con guion o de listas: coches que más se rompen, eso es una lista».
   recomienda una más larga.
 
 ## Historial
+- 21-12-2026: 0.23.1 (Studio 4.174.1). Criterio de producto al contestar reportes; «Esperando a Manu» → «Maggi lo está estudiando».
 - 21-12-2026: 0.23.0 (Studio 4.174.0). Ideas sin pulir / pulidas, «Archivo» → «Usadas» (también en el negocio) e ideas de lista (ver §7 quinquies). Hecho por Maggi automático (reporte r14ce63mrdldi).
 - 21-12-2026: 0.22.0 (Studio 4.173.0, Worker 71bf468a; lleva también lo de Claudie). Día de grabación por semana, «¿Grabasteis?» y Grabadas / Subidas / Sin subir (ver §7 quater). Hecho por Maggi automático (reporte r2ovyucd67wj3).
 - 21-12-2026: 0.21.0 (Studio 4.172.0, Worker 8706c97a). Responde Claudie desde RandomStudio; Maggi de reserva (ver §7 bis-b).
