@@ -14,7 +14,7 @@ import { Captacion, CiudadBuscador, EstadoChip, urlRed, useProspectos, vencido }
 import { FASES, FichaVideo, Ideas, PreguntaPublicar, Videos, faseDe, fechaCorta, negociosDeVista, porConfirmar, tarde, useContenido, sumar } from "./contenido";
 import { Calendario, EnlaceCalendario, grabacionesDeVista, useGrabaciones, ESTADOS_GRAB } from "./calendario";
 import { HISTORIAL, VERSION_MDM } from "./version";
-import { IdeasNegocio } from "./ideas_negocio";   // (0.19.0) las ideas de cada negocio por semanas (Dani)
+import { IdeasNegocio, PreguntaGrabado, porGrabar } from "./ideas_negocio";   // (0.19.0) las ideas de cada negocio por semanas (Dani)
 import { RedesSociales, RedesLectura, redesIniciales, redesParaGuardar, columnasDeRedes, redDe } from "./redes";
 import { Reportes, Tareas, TareasInicio, useReportes, useTareas } from "./trabajo";
 import { direccionesNeg, textoDir, useBorradorDe, Recuperado, useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
@@ -59,10 +59,22 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
   // toca el aviso en sí, se abre la pregunta)
   const [preguntar, setPreguntar] = useState(null);
   const [abrirReporte, setAbrirReporte] = useState(null);   // (0.18.0) al tocar el aviso de un reporte nuevo: mdm.html?reporte=<id>
+  const [preguntarGrab, setPreguntarGrab] = useState(null);   // (0.22.0) «<negocio>:<lunes>»
   useEffect(() => {
     const leerUrl = async (url) => {
       const q = new URL(url, location.href).searchParams, id = q.get("publicar"), r = q.get("r");
       const rep = q.get("reporte");
+      // (0.22.0) «¿Grabasteis?»: mdm.html?grabado=<negocio>:<lunes>&r=si|no (con «Sí» o «No» se responde solo)
+      const grabado = q.get("grabado");
+      if (grabado) {
+        if (new URL(url, location.href).href === location.href) { const l = new URL(location.href); l.searchParams.delete("grabado"); l.searchParams.delete("r"); history.replaceState(null, "", l.pathname + l.search + l.hash); }
+        if (r === "si" || r === "no") {
+          try { const x = await api("semana_grabada", { id: grabado, si: r === "si" }); cont.ponSemana(x.semana); (x.videos || []).forEach(v => cont.ponVideo(v));
+            aviso(r === "si" ? (x.videos.length ? x.videos.length + (x.videos.length === 1 ? " idea pasa" : " ideas pasan") + " a grabadas" : "Apuntado como grabado") : "Apuntado: no se grabó"); }
+          catch (e) { aviso(e.message); }
+        } else setPreguntarGrab(grabado);
+        return;
+      }
       if (rep) {
         if (new URL(url, location.href).href === location.href) { const l = new URL(location.href); l.searchParams.delete("reporte"); history.replaceState(null, "", l.pathname + l.search + l.hash); }
         setSec("reportes"); setAbrirReporte(rep); reportes.cargar(); return;
@@ -88,6 +100,13 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
         {(datos.negocios.find(n => n.id === vPreg.negocio) || {}).nombre} · {vPreg.fecha_subida ? fechaCorta(vPreg.fecha_subida) : "sin día"}{vPreg.fase === "publicado" ? " · ya está publicado" : ""}</div></div>
       {vPreg.fase !== "publicado" && <PreguntaPublicar v={vPreg} cont={cont} aviso={aviso} grande onHecho={() => setPreguntar(null)} />}
       <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Si no se publicó, pasa al siguiente día de subida de ese negocio y lo que ya estaba programado detrás se corre un día.</div>
+    </div></Ventana>;
+  const mGrab = preguntarGrab && /^(.+):(\d{4}-\d{2}-\d{2})$/.exec(preguntarGrab), negGrab = mGrab && datos.negocios.find(n => n.id === mGrab[1]);
+  const ventanaGrab = mGrab && <Ventana titulo="¿Grabasteis?" onCerrar={() => setPreguntarGrab(null)} ancho={440}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ fontSize: 14.5, lineHeight: 1.45 }}><b>{negGrab ? negGrab.nombre : "Negocio"}</b><div style={{ color: "var(--text-3)", fontSize: 13, marginTop: 3 }}>Semana del {fechaCorta(mGrab[2])}</div></div>
+      <PreguntaGrabado negocio={mGrab[1]} semana={mGrab[2]} cont={cont} aviso={aviso} grande onHecho={() => setPreguntarGrab(null)} />
+      <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Con «Sí», todas las ideas de esa semana pasan a Grabadas.</div>
     </div></Ventana>;
   const p = { datos, setDatos, recargar, yo, admin, aviso, vista: vistaOk, setSec, pc, cont, grab, tareas, reportes, abrirReporte, setAbrirReporte };
   const cuerpo = actual === "calendario" ? <Calendario {...p} /> : actual === "tareas" ? <Tareas {...p} /> : actual === "reportes" ? <Reportes {...p} /> : actual === "videos" ? <Videos {...p} /> : actual === "ideas" ? <Ideas {...p} /> : actual === "captacion" ? <Captacion {...p} /> : actual === "negocios" ? <Negocios {...p} />
@@ -117,7 +136,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
         {cuerpo}
       </div>
     </main>
-    {ventanaPreg}{pieToast}
+    {ventanaPreg}{ventanaGrab}{pieToast}
   </div>;
 
   return <div style={{ minHeight: "100dvh", background: "var(--bg, #09090B)", color: "var(--text)", fontFamily: "Inter, system-ui, sans-serif" }}>
@@ -127,7 +146,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
       <LogoMarca tam={30} /><Logo tam={16} /><div style={{ flex: 1 }} />{selector}
     </header>
     <main style={{ padding: "14px 14px calc(96px + env(safe-area-inset-bottom, 0px))" }}>{cuerpo}</main>
-    {ventanaPreg}
+    {ventanaPreg}{ventanaGrab}
     <nav style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "rgba(12,12,14,.96)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)",
       borderTop: "1px solid var(--border)", display: "flex", padding: "6px 6px calc(6px + env(safe-area-inset-bottom, 0px))" }}>
       {barra.map(s => { const on = s.id === actual || (s.id === "mas" && enMas);
@@ -172,6 +191,7 @@ function SelectorVista({ datos, vista, setVista }) {
 }
 
 /* ---------------------------------------------------------------- Inicio */
+const lunesIso = (f) => { const d = new Date(f + "T12:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 function lunesDe(f) { const d = new Date(f); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; }
 function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) {
   const negocios = negociosDeVista(datos, vista);
@@ -257,6 +277,19 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
         {FASES.map(f => <span key={f.id} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><span style={{ width: 7, height: 7, borderRadius: "50%", background: f.c }} />{f.n}</span>)}</div>}
       <div style={{ marginTop: 10 }}><button onClick={() => setSec("videos")} style={ENLACE_TXT}>Ver el plan de vídeos</button></div>
     </Tarjeta>
+    {(() => { const ps = porGrabar(cont, idsNeg);   // (0.22.0) por si el aviso al móvil no llegó
+      if (!ps.length) return null;
+      return <Tarjeta style={{ borderColor: "rgba(250,204,21,.45)" }}>
+        <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 4 }}>¿Grabasteis?</div>
+        <div style={{ fontSize: 12.5, color: "var(--text-3)", marginBottom: 10, lineHeight: 1.45 }}>Con «Sí», todas las ideas de esa semana pasan a Grabadas.</div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {ps.slice(0, 6).map(sm => { const n = datos.negocios.find(x => x.id === sm.negocio);
+            const nIdeas = videos.filter(v => v.negocio === sm.negocio && (v.fecha_subida ? lunesIso(v.fecha_subida) : v.semana) === sm.semana && (v.fase === "idea" || v.fase === "guion")).length;
+            return <div key={sm.id} style={{ display: "flex", flexDirection: "column", gap: 8, padding: "10px 11px", borderRadius: 11, border: "1px solid var(--border)", background: "rgba(255,255,255,.025)" }}>
+              <div><div style={{ fontWeight: 700, fontSize: 14 }}>{n ? n.nombre : "Negocio"}</div>
+                <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>Grabación del {fechaCorta(sm.dia_grabacion)} · {nIdeas === 1 ? "1 idea" : nIdeas + " ideas"}</div></div>
+              <PreguntaGrabado negocio={sm.negocio} semana={sm.semana} cont={cont} aviso={aviso} /></div>; })}
+        </div></Tarjeta>; })()}
     {sinConfirmar.length > 0 && <Tarjeta style={{ borderColor: "rgba(250,204,21,.45)" }}>
       <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 4 }}>¿Se ha publicado?</div>
       <div style={{ fontSize: 12.5, color: "var(--text-3)", marginBottom: 10, lineHeight: 1.45 }}>Si no, pasa al siguiente día de subida y lo programado detrás se corre un día.</div>

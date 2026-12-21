@@ -322,6 +322,28 @@ darte la orden… para responderle usas Sonnet, pero para hacer lo que te pida u
 - Reportes: chips **Pendientes / Hechos / Todos**; hecho = `maggi='hecho'`. Manu: «los reportes que estén ya revisados y
   corregidos, que los marques como hechos». Siempre que cierre uno, `para_maggi=true, maggi='hecho'` y su nota.
 
+## 7 quater. Día de grabación, «¿Grabasteis?» y subidas (0.22.0, pedido por Dani en su reporte del 21-12)
+
+Dani: «semana del 21 al 28 marco como día de grabación el 22, ese día me llega notificación grabasteis, digo que sí y
+entonces todas pasan a grabadas; luego siempre a final de la semana yo podré poner estas como subidas o no subidas… dentro
+del negocio apartado de ideas grabadas, subidas, sin subir, por si se nos queda alguna atrás y Manu pueda verlo».
+- Tabla `mdm_semanas` (id = `<negocio>:<lunes>`, negocio, semana, dia_grabacion, aviso_grabar, respuesta si|no,
+  respuesta_fecha, respuesta_por; RLS sin políticas). `contenido` la devuelve (`semanas`, desde hace 12 semanas).
+- Ficha del negocio › Ideas › Por semanas: tarjeta «Día de grabación» (7 días de esa semana; tocar otra vez lo quita).
+  Acción `semana_guardar`. Cambiar el día vuelve a dejar pendiente el aviso.
+- Aviso: `avisarGrabaciones()` (api/mdm.js) va dentro de `avisarPublicaciones()` (reloj de 15 min, sin tocar worker.mjs):
+  el día de grabación desde las 19:00 (o hasta 2 días después), una vez, a quien ve el negocio; botones Sí/No;
+  url `mdm.html?grabado=<negocio>:<lunes>` (con `&r=si|no` responde solo). En Inicio sale la tarjeta «¿Grabasteis?» si
+  nadie ha contestado, y en la propia semana también.
+- `semana_grabada { id | negocio+semana, si }`: sí = los vídeos de esa semana (por `fecha_subida` o `semana`) en idea/guion
+  pasan a «Grabado» (historial con nota «¿Grabasteis? sí»). No = solo se apunta. Nunca se marcan grabadas antes a mano
+  desde aquí (la fase a mano de la ficha del vídeo sigue como estaba).
+- `video_subida { id, subida: si|no|null }` = columna `mdm_videos.subida` (+ `subida_fecha`, `subida_por`). **No cambia la
+  fase**: «Subido» como fase sigue pidiendo la revisión de Manu (0.8.3).
+- Apartados: Por semanas · En espera · **Grabadas** (grabado/montado/revisado sin marca) · **Subidas** (subido/publicado o
+  marca «si») · **Sin subir** (marca «no», con «Ya subida») · Anteriores. «Hechas» pasa a llamarse «Subidas».
+- En Ideas (general) siguen los filtros por negocio de la 0.19.0.
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -384,6 +406,7 @@ darte la orden… para responderle usas Sonnet, pero para hacer lo que te pida u
   recomienda una más larga.
 
 ## Historial
+- 21-12-2026: 0.22.0 (Studio 4.173.0, Worker 71bf468a; lleva también lo de Claudie). Día de grabación por semana, «¿Grabasteis?» y Grabadas / Subidas / Sin subir (ver §7 quater). Hecho por Maggi automático (reporte r2ovyucd67wj3).
 - 21-12-2026: 0.21.0 (Studio 4.172.0, Worker 8706c97a). Responde Claudie desde RandomStudio; Maggi de reserva (ver §7 bis-b).
 - 21-12-2026: 0.20.0 (Studio 4.171.0, Worker 794e020d). Maggi automático: Sonnet responde, Opus hace (ver §7 bis-b).
 - 21-12-2026: 0.19.0 (Studio 4.170.0, Worker 8011ebfd). Ideas por negocio y semana, tarifa, filtros de ideas y reportes hechos (ver §7 ter).

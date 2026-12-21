@@ -70,8 +70,8 @@ export function PreguntaPublicar({ v, cont, aviso, onHecho, grande }) {
 
 /** Ideas y vídeos de todo MDM Studio (lo comparten Inicio, Ideas y Vídeos). */
 export function useContenido() {
-  const [c, setC] = useState({ ideas: null, videos: null, hoy: iso(new Date()) }), [error, setError] = useState("");
-  const cargar = useCallback(() => api("contenido").then(r => { setC({ ideas: r.ideas, videos: r.videos, hoy: r.hoy || iso(new Date()) }); setError(""); })
+  const [c, setC] = useState({ ideas: null, videos: null, semanas: [], hoy: iso(new Date()) }), [error, setError] = useState("");
+  const cargar = useCallback(() => api("contenido").then(r => { setC({ ideas: r.ideas, videos: r.videos, semanas: r.semanas || [], hoy: r.hoy || iso(new Date()) }); setError(""); })
     .catch(e => setError(e.message)), []);
   useEffect(() => { cargar(); }, [cargar]);
   useAlVolver(cargar);
@@ -80,6 +80,8 @@ export function useContenido() {
   const ponVideo = (v) => setC(x => ({ ...x, videos: x.videos.some(y => y.id === v.id) ? x.videos.map(y => y.id === v.id ? v : y) : [...x.videos, v] }));
   const quitaVideo = (id) => setC(x => ({ ...x, videos: x.videos.filter(y => y.id !== id) }));
   const ponVideos = (vs) => setC(x => ({ ...x, videos: vs }));
+  // (0.22.0) la semana de un negocio con su día de grabación y la respuesta a «¿Grabasteis?»
+  const ponSemana = (s) => s && setC(x => ({ ...x, semanas: (x.semanas || []).some(y => y.id === s.id) ? x.semanas.map(y => y.id === s.id ? s : y) : [...(x.semanas || []), s] }));
   // (0.12) las ideas cuyo guion se está escribiendo ahora mismo: se recogen solas en cuanto está (cada 5 s, hasta 3 min)
   const escribiendo = (c.ideas || []).filter(i => libretoReciente(i.libreto)).map(i => i.id).slice(0, 4).join(",");
   useEffect(() => {
@@ -87,7 +89,7 @@ export function useContenido() {
     const t = setInterval(() => { for (const id of escribiendo.split(",")) api("idea_ver", { id }).then(r => { if (r.idea && !libretoReciente(r.idea.libreto)) ponIdea(r.idea); }).catch(() => {}); }, 5000);
     return () => clearInterval(t);
   }, [escribiendo]);
-  return { ...c, error, cargar, ponIdea, quitaIdea, ponVideo, quitaVideo, ponVideos };
+  return { ...c, error, cargar, ponIdea, quitaIdea, ponVideo, quitaVideo, ponVideos, ponSemana };
 }
 /** Los negocios de la vista elegida (General y Mío: todos los que ve). */
 export const negociosDeVista = (datos, vista) => vista === "general" || vista === "mio" ? datos.negocios : datos.negocios.filter(n => n.id === vista);

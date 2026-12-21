@@ -183,7 +183,7 @@ export function instalar() {
           d.negocios.push({ id, nombre: x.nombre, orden: d.negocios.length, nicho: b.nicho || null, contacto: x.contacto || "", telefono: x.telefono || "", direccion: x.direccion || "", ciudad: x.ciudad || "", color: null, dias_subida: b.dias_subida || [], notas: x.notas || "", ven: [] });
           x.estado = "cerrado"; x.negocio_id = id; return fin({ id, negocios: negocios(), prospectos: zf(d) }); }
         case "contenido": { d.ideas = d.ideas || []; d.videos = d.videos || []; const ns = new Set(negocios().map(n => n.nicho)), ids = new Set(negocios().map(n => n.id));
-          return { success: true, ideas: admin ? d.ideas : d.ideas.filter(i => !i.nicho || ns.has(i.nicho)), videos: d.videos.filter(v => ids.has(v.negocio)), hoy: hoyF() }; }
+          return { success: true, ideas: admin ? d.ideas : d.ideas.filter(i => !i.nicho || ns.has(i.nicho)), videos: d.videos.filter(v => ids.has(v.negocio)), semanas: (d.semanas || []).filter(x => ids.has(x.negocio)), hoy: hoyF() }; }
         case "idea_guardar": { const ahora = new Date().toISOString(); let i = b.id && d.ideas.find(x => x.id === b.id);
           if (!i) { if (String(b.titulo || "").trim().length < 2) throw fallo("Ponle un título a la idea"); i = { id: "i" + Math.random().toString(36).slice(2, 9), origen: "manual", creada_por: yo.id, creado: ahora, estado: "aprobada", etiquetas: [] }; d.ideas.push(i); }
           const antes = i.estado;
@@ -234,6 +234,23 @@ export function instalar() {
           const cambios = [[v, nueva]]; let u = nueva; for (const x of detras) { if (x.fecha_subida > u) break; u = sig(u); cambios.push([x, u]); }
           for (const [x, a] of cambios) { x.historial.push({ fecha: ahora, quien: yo.id, nota: (x === v ? "no se publicó: " : "corrido por otro: ") + x.fecha_subida.slice(8) + "/" + x.fecha_subida.slice(5, 7) + " → " + a.slice(8) + "/" + a.slice(5, 7) }); x.fecha_subida = a; }
           v.pospuesto = (v.pospuesto || 0) + 1; return fin({ videos: cambios.map(c => c[0]) }); }
+        // (0.22.0) el día de grabación de cada semana, «¿Grabasteis?» y «Subida / No subida» (como api/mdm.js)
+        case "semana_guardar": { d.semanas = d.semanas || []; if (!negocios().some(n => n.id === b.negocio)) throw fallo("No tienes acceso a ese negocio", 403);
+          const id = b.negocio + ":" + b.semana; let x = d.semanas.find(y => y.id === id);
+          if (!x) { x = { id, negocio: b.negocio, semana: b.semana }; d.semanas.push(x); }
+          if (x.dia_grabacion !== (b.dia_grabacion || null)) { x.aviso_grabar = null; if (x.respuesta !== "si") x.respuesta = null; }
+          x.dia_grabacion = b.dia_grabacion || null; return fin({ semana: x }); }
+        case "semana_grabada": { d.semanas = d.semanas || []; let neg = b.negocio, sem = b.semana; if (b.id) { const m = /^(.+):(\d{4}-\d{2}-\d{2})$/.exec(b.id); neg = m[1]; sem = m[2]; }
+          const id = neg + ":" + sem, ahora = new Date().toISOString(); let x = d.semanas.find(y => y.id === id);
+          if (!x) { x = { id, negocio: neg, semana: sem, dia_grabacion: null }; d.semanas.push(x); }
+          x.respuesta = b.si ? "si" : "no"; x.respuesta_fecha = ahora; x.respuesta_por = yo.id;
+          const lun = (f) => { const t = new Date(f + "T12:00:00"); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
+          const vs = b.si ? d.videos.filter(v => v.negocio === neg && ["idea", "guion"].includes(v.fase) && (v.fecha_subida ? lun(v.fecha_subida) : v.semana) === sem) : [];
+          for (const v of vs) { v.historial = v.historial || []; v.historial.push({ fecha: ahora, quien: yo.id, de: v.fase, a: "grabado", nota: "¿Grabasteis? sí" }); v.fase = "grabado"; }
+          return fin({ semana: x, videos: vs }); }
+        case "video_subida": { const v = d.videos.find(x => x.id === b.id); if (!v) throw fallo("Ese vídeo ya no existe", 404);
+          if (["idea", "guion"].includes(v.fase)) throw fallo("Todavía no está grabada");
+          v.subida = b.subida === "si" || b.subida === "no" ? b.subida : null; v.subida_fecha = v.subida ? new Date().toISOString() : null; return fin({ video: v }); }
         case "push_clave": return { success: true, clave: null };
         // (0.8.13) lo bajado con el Convertidor (en el servidor de verdad sale de su lista en /api/datos)
         case "candidatos": { if (b.negocio !== "reachit-telepizzajaen") return { success: true, candidatos: [] };
