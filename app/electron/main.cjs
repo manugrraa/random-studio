@@ -956,6 +956,8 @@ function abrirEditor(req) {
     if ((!mainWindow || mainWindow.isDestroyed()) && !Object.keys(appWins).length && !process.env.STUDIO_CAPTURA) app.quit(); });   // (4.95.0) abierto solo con --app=editor
   return editorWin;
 }
+// (21-12) si el RandomEditor está abierto: los clips bajados de Drive no se borran mientras se puede estar editando
+ipcMain.handle("editor-abierto", async () => !!(editorWin && !editorWin.isDestroyed()));
 ipcMain.handle("editor-abrir", async (e, req) => {
   const w = abrirEditor(req);
   // (4.44.0) el RandomEditor trabaja con el perfil de la ventana que lo abre (la principal o la segunda)

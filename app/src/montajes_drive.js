@@ -59,6 +59,33 @@ const limpio = (s) => String(s || "").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").
 /** Los nombres (sin extensión) de los vídeos de las carpetas de montaje: la subida suelta de terminados no los toca. */
 export const mp4sDe = (est) => new Set((est && est.carpetas || []).filter(c => c.resultado && c.resultado.mp4).map(c => sinExt(nombreDe(c.resultado.mp4))));
 
+/* (21-12, 4.167.0) Él: «quizás debes descargarte los clips temporalmente y, cuando suba el vídeo exportado al Drive, que se
+ * borren los clips de mi almacenamiento». Cuando ESTE equipo sube a Drive el vídeo de una carpeta (montado o retocado en el
+ * RandomEditor), sus clips bajados de Drive se apuntan aquí y se borran del PC (de Drive, nunca) en cuanto el RandomEditor
+ * esté cerrado (abierto, puede estar editándolo todavía). «Editar en el RandomEditor» los vuelve a bajar si hacen falta. */
+const LIMPIAR = "rs_limpiar_clips";
+const leerLimpiar = () => { try { return JSON.parse(localStorage.getItem(LIMPIAR) || "{}") || {}; } catch (e) { return {}; } };
+const ponerLimpiar = (o) => { try { localStorage.setItem(LIMPIAR, JSON.stringify(o)); } catch (e) {} };
+export function apuntarLimpieza(perfil, c) {
+  if (!c || !(c.clips || []).length) return;
+  const o = leerLimpiar(); o[perfil + ":" + c.id] = { perfil, id: c.id, nombre: c.nombre || "", clips: c.clips, desde: new Date().toISOString() }; ponerLimpiar(o);
+}
+/** Borra los clips bajados de las carpetas ya subidas de este negocio, si el RandomEditor no está abierto. */
+export async function limpiarSubidos(perfil, anotar) {
+  const fs = window.studioFS, o = leerLimpiar();
+  const mias = Object.entries(o).filter(([, x]) => x && x.perfil === perfil);
+  if (!mias.length || !fs || !fs.colaVistoBueno) return;
+  try { if (fs.editorAbierto && await fs.editorAbierto()) return; } catch (e) { return; }
+  for (const [k, x] of mias) {
+    try {
+      const r = await fs.colaVistoBueno(perfil, x.nombre, x.clips, "subido a Drive");
+      if (r && r.n && anotar) anotar("montajes: «" + x.nombre + "» ya está en Drive: borrados del PC sus " + r.n + " clips bajados (" + r.mb + " MB)");
+    } catch (e) { continue; }
+    delete o[k];
+  }
+  ponerLimpiar(o);
+}
+
 const _buscado = {};        // carpeta → cuándo se buscó en los terminados (una vez cada 10 min por equipo, hasta encontrarla)
 const _fases = {};          // negocio → { cuando, fases }
 async function fasesMdm(n) {
@@ -80,6 +107,7 @@ export async function sincronizarMontajes(n, token, est, ayudas) {
   const { yo, cambiarCarpeta, anotar } = ayudas;
   const salida = est.salida && est.salida.tipo === "drive" && est.salida.id ? est.salida : null;
   const montadas = (est.carpetas || []).filter(c => c.estado === "montado" && c.resultado && c.resultado.mp4);
+  await limpiarSubidos(n.id, anotar);
   if (!montadas.length) return est;
 
   // 1) lo que dice MDM Studio: revisado / subido / publicado allí cuenta aquí
@@ -137,6 +165,7 @@ export async function sincronizarMontajes(n, token, est, ayudas) {
         est = await cambiarCarpeta(c.id, { video: { id: x.id, mini: x.mini, carpeta: x.carpeta, tam: x.tam, mtime: x.mtime, archivo: x.archivo, en: aFinal ? "terminados" : "revisar", fecha: ahora, equipo: yo },
           ...(aFinal ? { subido: ahora, revisado: c.revisado || ahora } : {}) });
         anotar("montajes: «" + c.nombre + "» subido a Drive" + (aFinal ? " › " + salida.nombre : " (por revisar)"));
+        apuntarLimpieza(n.id, c);
         if (aFinal) await alSubir(n, c, salida);
         continue;
       }

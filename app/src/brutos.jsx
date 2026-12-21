@@ -213,6 +213,10 @@ export function BrutosView({ toast }) {
   const enPC = !!(window.studioFS && window.studioFS.brutosEstado);
   const [dias, setDias] = useState(null);
   const [raiz, setRaiz] = useState("");
+  // (21-12, él: «al editar los vídeos de las empresas que están en el Drive… se ponen todos los clips en el panel de clips,
+  // pero no carga ninguno») con los brutos en Drive, `raiz` es el rótulo «Drive · <carpeta>», no una carpeta del PC: los
+  // clips se bajan a la carpeta de brutos del perfil EN ESTE PC, y el editor tiene que buscarlos ahí
+  const [raizPc, setRaizPc] = useState("");
   const [est, setEst] = useState({ descartados: [], carpetas: [] });
   const [sel, setSel] = useState(new Set());
   const [abierta, setAbierta] = useState(null);           // id de la carpeta abierta a la derecha
@@ -250,7 +254,7 @@ export function BrutosView({ toast }) {
   const estRef = useRef(est); estRef.current = est;
   const leerEstado = async () => {
     const local = enPC ? await window.studioFS.brutosEstado() : null;
-    if (local && local.raiz) setRaiz(local.raiz);
+    if (local && local.raiz) { setRaiz(local.raiz); setRaizPc(local.raiz); }
     if (!negocio) { if (local && local.estado) setEst(local.estado); return local; }
     try {
       const nube = await nubeLeer();
@@ -589,7 +593,7 @@ export function BrutosView({ toast }) {
   };
   // los clips de una carpeta de montaje, con su ruta en este PC, nombre, duración y miniatura (los que Brutos ya tiene)
   const clipsDeCarpeta = (c) => {
-    const base = String(raiz || "").replace(/[\\/]+$/, "");
+    const base = String(raizPc || raiz || "").replace(/[\\/]+$/, "");
     const archivos = c.clips.map(r => base + "\\" + String(r).replace(/\//g, "\\"));
     const clips = c.clips.map((r, i) => { const b = porRel[r] || {}; return { ruta: archivos[i], nombre: b.nombre || String(r).split("/").pop().replace(/\.[^.]+$/, ""), dur: b.dur, mini: b.mini }; });
     return { archivos, clips };
@@ -597,7 +601,7 @@ export function BrutosView({ toast }) {
   // (4.23.2) montarla a mano en el RandomEditor, sin IA: sus clips en orden en un proyecto nuevo (o el suyo, si ya existe)
   const montarEnEditor = async (c) => {
     if (!c.clips.length) { toast("La carpeta está vacía"); return; }
-    if (!raiz) { toast("Elige antes la carpeta de brutos"); return; }
+    if (!(raizPc || raiz)) { toast("Elige antes la carpeta de brutos"); return; }
     if (!(await bajarClips(c))) return;
     const { archivos } = clipsDeCarpeta(c);
     const nombre = c.editor || (perfil + " - " + (c.titulo || c.nombre || "Sin título")).replace(/[<>:"/\\|?*]/g, "").trim();
@@ -949,7 +953,7 @@ export function BrutosView({ toast }) {
                     </span>); })}
                   {c.clips.length > 8 && <span style={{ fontSize: 11, color: "var(--text-3)", alignSelf: "center" }}>+{c.clips.length - 8}</span>}
                 </div>}
-                {abiertaEsta && <DetalleCarpeta c={c} mdm={mdm} negocio={negocio} salida={salida} marcarRevisado={marcarRevisado} verMontaje={verMontaje} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} clipsDeCarpeta={enPC && raiz ? clipsDeCarpeta : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio || enPC ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
+                {abiertaEsta && <DetalleCarpeta c={c} mdm={mdm} negocio={negocio} salida={salida} marcarRevisado={marcarRevisado} verMontaje={verMontaje} porRel={porRel} montarEnEditor={enPC ? montarEnEditor : null} clipsDeCarpeta={enPC && (raizPc || raiz) ? clipsDeCarpeta : null} bajarClips={negocio && enPC ? bajarClips : null} traerProyecto={negocio && enPC ? traerProyecto : null} toast={toast} nombres={est.nombres || {}} ponerCar={ponerCar} montar={montar} preparando={preparando} aCola={negocio || enPC ? mandarACola : null} enPC={enPC} ocupado={ocupado} montando={montando === c.id}
                   subirDrive={subirDrive} drive={drive} subiendo={subiendo && subiendo.id === c.id ? subiendo : null} setViendo={setViendo}
                   quitar={async () => { if (window.confirm(`¿Quitar la carpeta «${c.nombre}»? Los brutos y el vídeo montado no se borran.`)) { await cambiar({ tipo: "quitar-carpeta", id: c.id }); setAbierta(null); } }} />}
               </div>);
@@ -999,7 +1003,9 @@ function DetalleCarpeta({ c, mdm, negocio, salida, marcarRevisado, verMontaje, p
     if (bajando) return;
     setBajando(true);
     try {
-      if (enPc && enPc.faltan > 0 && bajarClips) { const ok = await bajarClips(c); mirarPc(); if (!ok) return; }
+      // (21-12) se mira ahora, no lo de cuando se abrió la carpeta: tras subirse el vídeo a Drive sus clips se borran del PC
+      const ahoraPc = bajarClips && window.studioFS.colaClipsPc ? await window.studioFS.colaClipsPc(perfilActual(), c.clips).catch(() => enPc) : enPc;
+      if (ahoraPc && ahoraPc.faltan > 0 && bajarClips) { const ok = await bajarClips(c); mirarPc(); if (!ok) return; }
       const nombre = traerProyecto ? await traerProyecto(c) : r.proyecto;   // (4.47.7) el del equipo que lo montó
       if (!nombre) return;
       // (18-12, él: «cuando le dé a editar una carpeta de montaje, que se cree también la carpeta en Clips con todos los clips

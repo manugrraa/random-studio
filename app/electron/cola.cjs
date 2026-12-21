@@ -240,9 +240,9 @@ ipcMain.handle("cola-clips-pc", async (e, perfil, rels) => {
   return { faltan, bajados, mb: Math.round(mb) };
 });
 /** Visto bueno: borra del PC los clips de la carpeta que se bajaron de Drive (de Drive no se borra nada). */
-ipcMain.handle("cola-visto-bueno", async (e, perfil, nombre, rels) => {
+ipcMain.handle("cola-visto-bueno", async (e, perfil, nombre, rels, motivo) => {
   const r = borrarBajados(perfil, (Array.isArray(rels) ? rels : []).map(rel => ({ rel })));
-  try { require("./registro.cjs").anotar("cola", "visto bueno a «" + nombre + "»: borrados del PC " + r.n + " clips bajados de Drive (" + r.mb + " MB)"); } catch (x) {}
+  try { require("./registro.cjs").anotar("cola", (motivo || "visto bueno") + " a «" + nombre + "»: borrados del PC " + r.n + " clips bajados de Drive (" + r.mb + " MB)"); } catch (x) {}
   return { ok: true, ...r };
 });
 

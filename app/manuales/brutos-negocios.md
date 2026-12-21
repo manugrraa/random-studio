@@ -369,3 +369,21 @@ la hora… así le digo "ya está subido", como si lo acabase de editar ese día
   exportó (`rds_salida_prog`, `salida_drive.js` `progLeer/progPoner`), porque el vídeo solo está en ese disco; la
   subida de fondo (`subirNegocio`, cada minuto) sube solo lo que ya tiene su hora cumplida. «Subir los N nuevos» sigue
   siendo a mano.
+
+## Editar desde Drive: clips de quita y pon (21-12, 4.167.0)
+Él: «al editar los vídeos de las empresas que están en el Drive se ponen todos los clips en el panel de clips, pero no carga
+ninguno… quizás debes descargártelos temporalmente y cuando suba el vídeo exportado al Drive que se borren los clips de mi
+almacenamiento».
+- **Por qué no cargaban.** Con los brutos en Drive, `raiz` en Brutos es el rótulo «Drive · <carpeta>» (para enseñarlo), y
+  `clipsDeCarpeta` montaba las rutas con él: «Drive · …\Diciembre 14\IMG_1794.MOV». Los clips sí se bajaban, a la carpeta
+  de brutos del perfil en el PC (`brutosDe(carpetasDe())`, en Carental «E:\A Trabajos\Carental La Carlota\Recursos\Brutos»).
+  Ahora Brutos guarda aparte `raizPc` (la de `brutosEstado()`) y las rutas del editor salen de ella.
+- **«Editar en el RandomEditor»** mira en ese momento (no al abrir la carpeta) si faltan clips en el PC, y si faltan los baja
+  de Drive antes de abrir el editor.
+- **Se borran al subir.** Cuando ESTE equipo sube a Drive el vídeo de una carpeta (montado, o retocado y vuelto a exportar),
+  la carpeta se apunta (`apuntarLimpieza`, localStorage `rs_limpiar_clips`) y en la vuelta de la cola (cada minuto,
+  `limpiarSubidos` en `montajes_drive.js`) se borran del PC sus clips bajados de Drive, solo los que apuntó
+  `bajados_cola.json` (nunca brutos que ya estaban en el PC; de Drive, nada). Mientras el RandomEditor esté abierto
+  (`editor-abierto`) espera: puede estar editándolo aún. Queda en el registro: «subido a Drive a «…»: borrados del PC…».
+- **Desde el móvil**, «Exportar» vuelve a bajar antes los clips que falten (`clipsEnDrive` + `colaBajarClips`).
+- El botón «Visto bueno · borrar sus clips del PC» sigue para borrarlos a mano antes de que se suba.

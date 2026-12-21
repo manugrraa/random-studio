@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   redElegirDestino: (nombre) => ipcRenderer.invoke("red-elegir-destino", nombre),
   // v3.14: el RandomEditor en su propia ventana
   abrirEditor: (req) => ipcRenderer.invoke("editor-abrir", req || {}),
+  editorAbierto: () => ipcRenderer.invoke("editor-abierto"),
   abrirCash: () => ipcRenderer.invoke("cash-abrir"),
   abrirFit: () => ipcRenderer.invoke("fit-abrir"),
   abrirMdm: () => ipcRenderer.invoke("mdm-abrir"),     // (10-12) MDM Studio en su ventana     // (1-12) RandomFit en su ventana   // (30-11) RandomCash en su ventana
@@ -273,7 +274,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   onMovilGuardado: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("movil-guardado", f); return () => ipcRenderer.removeListener("movil-guardado", f); },
   onEditorMovilCambio: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("editor-movil-cambio", f); return () => ipcRenderer.removeListener("editor-movil-cambio", f); },
   colaClipsPc: (perfil, rels) => ipcRenderer.invoke("cola-clips-pc", perfil, rels),              // (4.23.1) clips de una carpeta en este PC
-  colaVistoBueno: (perfil, nombre, rels) => ipcRenderer.invoke("cola-visto-bueno", perfil, nombre, rels),
+  colaVistoBueno: (perfil, nombre, rels, motivo) => ipcRenderer.invoke("cola-visto-bueno", perfil, nombre, rels, motivo),
   colaBajarClips: (perfil, token, items) => ipcRenderer.invoke("cola-bajar-clips", perfil, token, items),   // (4.48.1) para el RandomEditor del móvil   // (29-11) ReachIt: bajar los clips de una carpeta antes de montarla
   brutosDriveCarpeta: (token, perfil) => ipcRenderer.invoke("brutos-drive-carpeta", token, perfil),
   terminadosLista: () => ipcRenderer.invoke("terminados-lista"),

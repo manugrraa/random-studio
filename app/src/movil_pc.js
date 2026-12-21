@@ -182,6 +182,15 @@ async function exportar(perfil, e) {
     if (Date.now() - ultimo > 15000) { ultimo = Date.now(); poner({ estado: d.subida ? "subiendo" : "exportando", frac: Math.round(frac * 100) / 100, paso }).catch(() => {}); }
   });
   try {
+    // (21-12) los clips bajados de Drive se borran del PC al subir el vídeo: si faltan, se vuelven a bajar antes de exportar
+    if (tipoPerfil(perfil) === "negocio" && fs().colaBajarClips) {
+      const x = await clipsEnDrive(perfil, nombre).catch(() => null);
+      if (x && x.items.length) {
+        await poner({ estado: "preparando", frac: 0, paso: "Bajando los clips de Drive" });
+        const b = await fs().colaBajarClips(perfil, x.token, x.items).catch(e => ({ error: e.message }));
+        if (!b || !b.ok) { await poner({ estado: "error", error: "No se pudieron bajar los clips de Drive: " + ((b && b.error) || "error") }); return; }
+      }
+    }
     await poner({ estado: "exportando", frac: 0, paso: "Exportando" });
     const r = await fs().movilExportar(perfil, nombre);
     if (!r || !r.ok) { await poner({ estado: "error", error: (r && r.error) || "No se pudo exportar" }); anotar("exportar «" + nombre + "» falló: " + (r && r.error)); return; }
