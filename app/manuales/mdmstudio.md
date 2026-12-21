@@ -296,6 +296,15 @@ darte la orden… para responderle usas Sonnet, pero para hacer lo que te pida u
 - Cualquier mensaje nuevo en el reporte lo vuelve a poner en `respondido` (salvo `trabajando`). Avisos al autor (reloj del
   Worker, 15 min): pregunta, encargo («Maggi se pone con tu reporte») y hecho. A Manu ya no le llega cada respuesta.
 - Sin la app de Claude abierta en el PC, las tareas no corren (se ponen al día al abrirla).
+- **(0.21.0) Responde Claudie.** Manu: «que responda Claudie… tenéis que compartir la misma neurona… así tú, Maggi, tienes
+  más uso… tira de la misma API que ya está la clave puesta». El RandomStudio de un equipo con la cuenta «claudie»
+  (Ordenador) mira cada 2 min (`studio_puente.js › vueltaMaggi`): `studio_maggi_reclamar` aparta un reporte
+  (`maggi='leyendo'`), le pasa a Claude Sonnet (`claude-maggi-mdm` en electron/claude.cjs: SOLO «claudie», sin
+  herramientas) este manual y **`manuales/maggi-respuestas.md`** (las reglas de responder; se leen de GitHub main, así
+  que basta con subirlas) y `studio_maggi_guardar` guarda su decisión (mensaje con `por: "claudie"`). Si en 15 min no
+  guarda, otro equipo lo vuelve a coger. Si Dani escribe mientras tanto, pasa a `respondido` y la respuesta vieja no se
+  guarda.
+- `maggi-mdm-responder` queda de **reserva**: cada 30 min y solo lo que lleve más de 30 min sin respuesta.
 
 ## 7 ter. Las ideas de cada negocio (0.19.0, pedido por Dani en sus reportes del 21-12)
 
@@ -375,6 +384,7 @@ darte la orden… para responderle usas Sonnet, pero para hacer lo que te pida u
   recomienda una más larga.
 
 ## Historial
+- 21-12-2026: 0.21.0 (Studio 4.172.0, Worker 8706c97a). Responde Claudie desde RandomStudio; Maggi de reserva (ver §7 bis-b).
 - 21-12-2026: 0.20.0 (Studio 4.171.0, Worker 794e020d). Maggi automático: Sonnet responde, Opus hace (ver §7 bis-b).
 - 21-12-2026: 0.19.0 (Studio 4.170.0, Worker 8011ebfd). Ideas por negocio y semana, tarifa, filtros de ideas y reportes hechos (ver §7 ter).
 - 21-12-2026: 0.18.0 (Studio 4.169.0, Worker 5cf19d43). Avisos de reportes nuevos, preguntas de Maggi y avisos al autor (ver §7).

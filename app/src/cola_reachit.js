@@ -403,5 +403,5 @@ export function iniciarCola() {
   vuelta = setInterval(darVuelta, 60000);
   setTimeout(darVuelta, 15000);                 // la primera vuelta al poco de abrir, no al minuto
   // (MDM Studio 0.6) y las tandas de ideas de Claude de MDM (lunes y jueves)
-  import("./mdm/studio_puente").then(m => m.iniciarIdeasMdm()).catch(() => {});
+  import("./mdm/studio_puente").then(m => { m.iniciarIdeasMdm(); m.iniciarMaggiMdm(); }).catch(() => {});   // (MDM 0.21.0) y Claudie contesta los reportes
 }

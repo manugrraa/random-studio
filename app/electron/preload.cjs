@@ -142,6 +142,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   segundaEstado: () => ipcRenderer.invoke("segunda-estado"),
   onPerfilPrincipal: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("perfil-principal", f); return () => ipcRenderer.removeListener("perfil-principal", f); },
   claude: (prompt, opts) => ipcRenderer.invoke("claude-generar", prompt, opts),
+  claudeMaggiMdmListo: () => ipcRenderer.invoke("claude-maggi-mdm-listo"),            // (MDM 0.21.0) Claudie responde los reportes
+  claudeMaggiMdm: (prompt, sistema) => ipcRenderer.invoke("claude-maggi-mdm", prompt, sistema),
   claudeDisponible: () => ipcRenderer.invoke("claude-disponible"),
   claudeComprobar: (forzar) => ipcRenderer.invoke("claude-comprobar", forzar),
   claudeToken: (token) => ipcRenderer.invoke("claude-token", token),

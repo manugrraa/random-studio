@@ -251,6 +251,24 @@ ipcMain.handle("claude-generar", async (e, prompt, opts) => {
   catch (x) { return { ok: false, error: x.message }; }
 });
 ipcMain.handle("claude-disponible", async () => ({ ok: !!exeClaude() }));
+/* (MDM Studio 0.21.0, 21-12) Manu: «que responda Claudie… así tú, Maggi, tienes más uso… tira de la misma API que ya está la
+ * clave puesta». Las respuestas a los reportes de MDM Studio salen SOLO de la cuenta «claudie» de este equipo (Sonnet, sin
+ * herramientas: solo contesta). Sin esa cuenta (o sin límite ahora mismo) no se hace nada: nunca cae en otra cuenta. */
+const CUENTA_MAGGI_MDM = "claudie", MODELO_MAGGI_MDM = "claude-sonnet-5-5";
+function maggiMdmListo() {
+  if (!exeClaude()) return { ok: false, error: "No hay Claude Code en este equipo" };
+  if (!tokenDe(CUENTA_MAGGI_MDM)) return { ok: false, error: "Este equipo no tiene la cuenta «claudie»" };
+  const hasta = Number((leerCfg().limites || {})[CUENTA_MAGGI_MDM]) || 0;
+  if (hasta > Date.now()) return { ok: false, error: "«claudie» sin límite hasta " + new Date(hasta).toLocaleTimeString("es-ES") };
+  return { ok: true };
+}
+ipcMain.handle("claude-maggi-mdm-listo", async () => maggiMdmListo());
+ipcMain.handle("claude-maggi-mdm", async (e, prompt, sistema) => {
+  const l = maggiMdmListo();
+  if (!l.ok) return l;
+  try { return { ok: true, texto: await generar(String(prompt || ""), { sistema: String(sistema || ""), cuenta: CUENTA_MAGGI_MDM, modelo: MODELO_MAGGI_MDM, herramientas: false, segundos: 240 }) }; }
+  catch (x) { return { ok: false, error: x.message }; }
+});
 ipcMain.handle("claude-comprobar", async (e, forzar) => comprobar(!!forzar));
 /** Guarda (o quita, con token vacío) el permiso de una cuenta en este equipo. */
 function guardarCuenta(nombre, token) {

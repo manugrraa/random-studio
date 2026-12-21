@@ -206,7 +206,7 @@ const estadoMaggi = (r) => r.maggi === "hecho" ? ["Hecho por Maggi", VERDE] : r.
   : r.maggi === "respondido" ? ["Respondido · Maggi lo mira", AMARILLO] : r.maggi === "visto" ? ["Maggi lo está mirando", AMARILLO]
   // (0.20.0) Maggi automático: entendido y en cola · haciéndolo · esperando a que decida Manu
   : r.maggi === "encargo" ? ["Maggi se pone con ello", AMARILLO] : r.maggi === "trabajando" ? ["Maggi lo está haciendo", AMARILLO]
-  : r.maggi === "manu" ? ["Esperando a Manu", "#F472B6"] : r.maggi === "no_es" ? ["Sin nada para Maggi", "#71717A"] : ["Pendiente de Maggi", MAGGI];
+  : r.maggi === "leyendo" ? ["Maggi lo está leyendo", AMARILLO] : r.maggi === "manu" ? ["Esperando a Manu", "#F472B6"] : r.maggi === "no_es" ? ["Sin nada para Maggi", "#71717A"] : ["Pendiente de Maggi", MAGGI];
 /* (0.18.0, 21-12) Manu: «mi compañero a veces se explica mal, entonces si tienes alguna duda se la debes de preguntar y que
  * te responda». La conversación del reporte: Maggi pregunta (le llega un aviso al autor) y el autor responde aquí (le llega
  * a Manu, que se lo dice a Maggi). */
