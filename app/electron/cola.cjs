@@ -18,13 +18,13 @@ const clonkit = require("./clonkit.cjs");
 let enMarcha = null;           // { perfil, id, inicio, paso }
 let clasificando = null;       // (18-12) { perfil, inicio, paso }: clasificar los clips nuevos de un día (uno cada vez, nunca a la vez que un montaje)
 // (30-11) el python del montaje: sin tope ni limpieza se quedaba colgado para siempre (o huérfano al cerrar la app)
-let procMontar = null;
+let procMontar = null, procClasificar = null;
 const TOPE_MONTAR = 2 * 3600000;
 const matarArbol = (p, sincrono) => { try { if (p && p.pid) require("child_process")[sincrono ? "spawnSync" : "spawn"]("taskkill", ["/PID", String(p.pid), "/T", "/F"], { windowsHide: true, ...(sincrono ? { timeout: 8000 } : {}) }); } catch (e) {} };
-app.on("before-quit", () => { if (procMontar) matarArbol(procMontar, true); });
+app.on("before-quit", () => { for (const p of [procMontar, procClasificar]) if (p) matarArbol(p, true); });   // (22-12) y el de clasificar, que seguía solo
 
 const leerJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { return d; } };
-const escribirJson = (f, j) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(j, null, 1)); };
+const { escribirJson } = require("./json_seguro.cjs");   // (22-12) de golpe: un corte de luz no lo deja a medias
 const estadoArchivo = (perfil) => path.join(carpetas.carpetasDe(perfil).trabajo, "brutos", "estado.json");
 
 // (30-11, él: «si hace falta descargarse los clips para montarlos, te los descargas, los montas y cuando esté montado
@@ -65,10 +65,13 @@ async function bajar(perfil, token, items, alPaso) {
     const r = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(it.id) + "?alt=media&supportsAllDrives=true", { headers: { Authorization: "Bearer " + token } });
     if (!r.ok || !r.body) throw new Error("Drive " + r.status + " al bajar " + it.rel);
     const tmp = destino + ".bajando", out = fs.createWriteStream(tmp), lector = r.body.getReader();
+    // (22-12) si el disco falla a media bajada (lleno, desconectado), se para con su error: antes se esperaba para siempre a
+    // que el archivo «siguiera» y la cola se quedaba en «bajando» hasta reiniciar la app
+    const roto = new Promise((ok, mal) => out.once("error", mal)); roto.catch(() => {});
     try {
-      for (;;) { const { done, value } = await lector.read(); if (done) break; if (!out.write(Buffer.from(value))) await new Promise(ok => out.once("drain", ok)); }
-      await new Promise((ok, mal) => out.end(err => err ? mal(err) : ok()));
-    } catch (x) { try { out.destroy(); fs.unlinkSync(tmp); } catch (y) {} throw x; }   // (30-11) sin restos «.bajando»
+      for (;;) { const { done, value } = await lector.read(); if (done) break; if (!out.write(Buffer.from(value))) await Promise.race([new Promise(ok => out.once("drain", ok)), roto]); }
+      await Promise.race([new Promise((ok, mal) => out.end(err => err ? mal(err) : ok())), roto]);
+    } catch (x) { try { lector.cancel().catch(() => {}); } catch (y) {} try { out.destroy(); fs.unlinkSync(tmp); } catch (y) {} throw x; }   // (30-11) sin restos «.bajando»
     fs.renameSync(tmp, destino);
     apuntarBajado(perfil, destino);
   }
@@ -193,6 +196,7 @@ ipcMain.handle("cola-clasificar", async (e, perfil, perfilNombre, token, items, 
     let errClon = "", err = "";
     const codigo = await new Promise((ok) => {
       const p = spawn("python", [path.join(CLON_DIR, "clon.py"), "clasificar", fe, fsal], { cwd: CLON_DIR, env, windowsHide: true });
+      procClasificar = p;
       const tope = setTimeout(() => matarArbol(p), 45 * 60000);
       p.stdout.on("data", d => { for (const l of String(d).trim().split(/\r?\n/)) { try {
         const j = JSON.parse(l);
@@ -200,8 +204,9 @@ ipcMain.handle("cola-clasificar", async (e, perfil, perfilNombre, token, items, 
         if (j.detalle) paso(j.detalle + (j.total ? " (" + (Number(j.hechos) + 1) + "/" + j.total + ")" : ""));
       } catch (x) {} } });
       p.stderr.on("data", d => { err = (err + String(d)).slice(-2000); });
-      p.on("close", (c) => { clearTimeout(tope); ok(c); });
-      p.on("error", () => { clearTimeout(tope); ok(-1); });
+      const fin = (c) => { clearTimeout(tope); if (procClasificar === p) procClasificar = null; ok(c); };
+      p.on("close", fin);
+      p.on("error", () => fin(-1));
     });
     const salida = leerJson(fsal, null);
     if (codigo !== 0 || !salida) {

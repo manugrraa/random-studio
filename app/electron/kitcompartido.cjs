@@ -30,7 +30,7 @@ const FUERA = /(^|\/)(__pycache__|\.git|node_modules)(\/|$)|\.pyc$/;
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 const shaArchivo = (f) => { try { return sha(fs.readFileSync(f)); } catch (e) { return null; } };
 const leerJson = (p, def) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch (e) { return def; } };
-const escribirJson = (p, v) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(v, null, 1)); };
+const { escribirJson } = require("./json_seguro.cjs");   // (22-12) de golpe: un corte de luz no lo deja a medias
 const sello = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
 
 const estadoF = (R) => path.join(R, "estudio", "_base", "kit_compartido.json");
@@ -79,7 +79,12 @@ function cambios(R, alcance) {
   const actual = listar(R, alcance), comun = base(R);
   const cambiados = [], borrados = [];
   for (const [rel, x] of Object.entries(actual)) if (!comun[rel] || comun[rel].sha !== x.sha) cambiados.push({ rel, sha: x.sha, ts: x.ts });
-  for (const rel of Object.keys(comun)) if (!actual[rel] && TEXTO.test(rel)) borrados.push(rel);
+  // (22-12) «borrado» = de verdad no está. Un archivo que otro programa tenía abierto en ese instante (antivirus, un editor)
+  // no se podía leer, contaba como borrado, viajaba así al portátil y allí se apartaba del kit de TODOS los equipos
+  for (const rel of Object.keys(comun)) if (!actual[rel] && TEXTO.test(rel) && !fs.existsSync(path.join(R, rel))) borrados.push(rel);
+  // y si de golpe falta una parte grande del kit (una carpeta que no se lee, un disco a medias), no se reparte el borrado
+  const total = Object.keys(comun).length;
+  if (borrados.length > 40 && borrados.length > total * 0.25) return { cambiados, borrados: [], sospechosos: borrados.length };
   return { cambiados, borrados };
 }
 function huella(c) {

@@ -22,7 +22,7 @@ const MIN_SEG = 20 * 60;
 
 const existe = (p) => { try { return fs.existsSync(p); } catch (e) { return false; } };
 const leerJson = (p, d) => { try { return JSON.parse(fs.readFileSync(p, "utf-8").replace(/^﻿/, "")); } catch (e) { return d; } };
-const escribirJson = (p, v) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(v, null, 1), "utf-8"); };
+const { escribirJson } = require("./json_seguro.cjs");   // (22-12) de golpe: un corte de luz no lo deja a medias
 const tituloArchivo = (t) => String(t || "").trim().replace(/!+$/, "!");
 const nnValido = (nn) => { if (!/^\d{2}$/.test(String(nn))) throw new Error("recopilación no válida"); return String(nn); };
 const carpetaRec = (nn) => path.join(recDir(), nnValido(nn));

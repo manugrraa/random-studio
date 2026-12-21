@@ -536,7 +536,8 @@ ipcMain.handle("rh-yt-canal-publico", async (e, canal) => {
       for (const k in x) andar(x[k]);
     };
     andar(d.contents || d);
-    return { ok: true, videos, completo: !/"continuationCommand"/.test(JSON.stringify(d.contents || {})) };
+    // (22-12) la página da 100 como mucho y ya no avisa de que hay más: con 100 no se puede decir que esté entera
+    return { ok: true, videos, completo: videos.length < 100 && !/"continuationCommand"/.test(JSON.stringify(d.contents || {})) };
   } catch (x) { return { ok: false, error: x.message }; }
 });
 ipcMain.handle("rh-yt-archivos", async (e, nombre) => {
@@ -770,7 +771,7 @@ ipcMain.handle("historias-abrir", async (e, id, que) => {
 const estudioDir = () => path.join(raiz(), "estudio");
 // (v3.51) hasta: la última etapa que se trabaja ("" = todas). Manu, 4-11: «para los días que solo quiera hacer hasta las voces»
 const AJ_DEF = { revisar: { guion: true, voces: true, animatic: true }, avanzarSolo: true, driveAuto: true, equipoDePaso: false, hasta: "" };
-const escribirJson = (p, v) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(v, null, 1)); };
+const { escribirJson } = require("./json_seguro.cjs");   // (22-12) de golpe: un corte de luz no lo deja a medias
 function ajustes() {
   const a = leerJson(path.join(estudioDir(), "ajustes.json"), {});
   return { ...AJ_DEF, ...a, revisar: { ...AJ_DEF.revisar, ...(a.revisar || {}) } };
@@ -865,7 +866,11 @@ function faltanCifras(c) {
   try {
     const nn = numDe(path.basename(c));
     const g = fs.readdirSync(path.join(raiz(), "guiones")).find(n => n.startsWith("historia-" + nn + "-") && n.endsWith(".md"));
-    return !!g && /contadores\.py|cifras? sobre la cabeza/i.test(leer(path.join(raiz(), "guiones", g), ""));
+    const txt = g ? leer(path.join(raiz(), "guiones", g), "") : "";
+    // (22-12, Claudie, la 106) un guion que dice «Contador: NO… (nada de cifras sobre la cabeza)» no las lleva: se repetía
+    // la etapa Escribir pidiendo un contadores.py que no hacía falta
+    if (/contador(es)?\**\s*:\s*\**\s*no\b/i.test(txt)) return false;
+    return /contadores\.py|cifras? sobre la cabeza/i.test(txt);
   } catch (e) { return false; }
 }
 const todasFotos = (c) => { const ps = planos(c); return ps.length > 0 && ps.every(p => existe(path.join(c, "planos_fotos", p.id + ".png"))); };
@@ -1327,7 +1332,17 @@ ipcMain.handle("estudio-relevo-recibir", async (e, id, token, archivo, md5) => {
   const f = path.join(relevoDir(), "recibido-" + id + ".tgz");
   try {
     fs.mkdirSync(relevoDir(), { recursive: true });
-    await drive.bajar(token, archivo, f, md5 || null);
+    try { await drive.bajar(token, archivo, f, md5 || null); }
+    catch (x) {
+      // (22-12, la 84 y la 86) la copia se había vuelto a subir (otra etapa) y el pedido llevaba aún la huella de la anterior:
+      // se daba por mala y la historia se quedaba «fallida». Vale la que hay ahora en Drive, comprobada con SU huella
+      if (!/no es id[ée]ntica/i.test(x.message || "")) throw x;
+      const r = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(archivo) + "?fields=md5Checksum&supportsAllDrives=true", { headers: { Authorization: "Bearer " + token } });
+      const ahora = r.ok ? (await r.json()).md5Checksum : null;
+      if (!ahora || ahora === md5) throw x;
+      await drive.bajar(token, archivo, f, ahora);
+      registro.anotar("relevo", "la copia de " + id + " era más nueva que la apuntada en el pedido: se usa la nueva");
+    }
     // (v3.42) se abre en un temporal y solo si va bien se aparta la copia local y se mueve la nueva a su sitio
     const tmp = path.join(relevoDir(), "tmp-" + id);
     fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
@@ -1996,6 +2011,8 @@ const subiendo = new Set();
 ipcMain.handle("estudio-drive-subir", async (e, id, token, perfilNombre, que) => {
   const c = carpetaDe(id), t = titulo(c), sender = e.sender, clave = id + ":" + que;
   if (subiendo.has(clave)) return { ok: false, error: "Ya se está subiendo" };
+  // (22-12) sin título, la «carpeta del Short» sería la de TODAS las entregas: ni se sube ni (equipo de paso) se borra
+  if (que === "short" && !tituloArchivo(t).trim()) return { ok: false, error: "La historia no tiene título todavía" };
   const base = ["RandomStudio", String(perfilNombre || "RandomHistorias"), "Historias"];
   let archivos, partes;
   if (que === "short") {
