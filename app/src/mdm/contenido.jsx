@@ -9,7 +9,7 @@
  *  - «Revisado» lo marca solo Manu (el servidor lo rechaza a los demás). */
 import React from "react";
 import { api, leerPdf } from "./api";
-import { AsignarIdea } from "./ideas_negocio";   // (0.19.0)
+import { AsignarIdea, asignarVarias, semanaTxt } from "./ideas_negocio";   // (0.19.0; 0.25.0 asignarVarias para «Añadir PDF» del negocio)
 import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoParaGuardar, libretoPendiente, libretoReciente, libretoTexto, libretoVacio } from "./guion";   // (0.12)
 import { useBorradorDe, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
@@ -746,7 +746,7 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
         {rejilla(g.xs)}</div>)}
     {i && <FichaIdea idea={i} datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => setAbierta(null)} />}
     {nueva && <FichaIdea idea={{ nicho, titulo: "", estado: "aprobada", pulida: false, tipo: "guion" }} nueva datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => setNueva(false)} />}
-    {conPdf && <IdeasDePdf nichos={nichosVisibles} nichoInicial={nicho} aviso={aviso} cont={cont} onCerrar={() => setConPdf(false)}
+    {conPdf && <IdeasDePdf nichos={nichosVisibles} nichoInicial={nicho} aviso={aviso} cont={cont} datos={datos} onCerrar={() => setConPdf(false)}
       onGuardadas={(n) => { ponNicho(n); ponPest("carrete"); }} />}
   </div>;
 }
@@ -756,11 +756,22 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
  * PDF y el servidor lo lee y lo separa por ideas (título, gancho, guion y formato copiados del PDF tal cual). Aquí se
  * revisan: cada una se marca «Está bien» (o se cambia antes), o «Todas están bien», y van al carrete de ese nicho.
  * Lo leído se queda en este dispositivo hasta guardarlo o descartarlo (si se cierra a medias, se recupera). */
-const K_PDF = "rmdm_pdf_pendiente";
+/* (0.25.0, 21-12) Dani: «cuando le dé añadir idea me vas a poder también poner el añadir PDF… que leas todas las ideas del
+ * PDF las añada… en el historial de todas en el apartado de ideas» y «si te paso el pdf entre ya pulidas todas las ideas…
+ * si te las meto desde el negocio en la semana tal pues ya se asignan a esta». Con `neg` (ficha del negocio): el nicho es el
+ * del negocio, las ideas entran ya pulidas y se asignan a ese negocio, a la semana `semana` (lunes) o en espera (null).
+ * Lo leído guarda también negocio y semana, así que si se reabre a medias (también desde Ideas) sigue yendo al negocio. */
+export const K_PDF = "rmdm_pdf_pendiente";
 const normT = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-function IdeasDePdf({ nichos, nichoInicial, aviso, cont, onCerrar, onGuardadas }) {
+export function IdeasDePdf({ nichos, nichoInicial, aviso, cont, datos, neg: negProp, semana: semProp, onCerrar, onGuardadas }) {
   const guardado = useMemo(() => { try { return JSON.parse(localStorage.getItem(K_PDF) || "null"); } catch (e) { return null; } }, []);
-  const [nicho, setNicho] = useState(() => (guardado && guardado.nicho) || (nichos.some(n => n.id === nichoInicial) ? nichoInicial : (nichos[0] || {}).id || ""));
+  // (0.25.0) el negocio y la semana: los de lo que quedó a medias, o los de la ficha desde la que se abre
+  const negId = guardado ? guardado.negocio || null : negProp ? negProp.id : null;
+  const neg = negId ? (negProp && negProp.id === negId ? negProp : ((datos && datos.negocios) || []).find(n => n.id === negId) || null) : null;
+  const semDestino = guardado ? guardado.semana || null : negProp ? semProp || null : null;
+  const nichoNeg = neg && neg.nicho && nichos.some(n => n.id === neg.nicho) ? neg.nicho : "";
+  const [nicho, setNicho] = useState(() => (guardado && guardado.nicho) || nichoNeg || (nichos.some(n => n.id === nichoInicial) ? nichoInicial : (nichos[0] || {}).id || ""));
+  const destinoTxt = neg ? neg.nombre + (semDestino ? ", " + semanaTxt(semDestino, cont.hoy).toLowerCase() : ", en espera") : "";
   const [archivo, setArchivo] = useState(null);
   const [leido, setLeido] = useState(guardado);   // { pdf, nicho, ideas, ok: [bool], como, avisos }
   const [paso, setPaso] = useState(""), [error, setError] = useState(""), [abierta, setAbierta] = useState(-1), [editando, setEditando] = useState(-1);
@@ -770,7 +781,7 @@ function IdeasDePdf({ nichos, nichoInicial, aviso, cont, onCerrar, onGuardadas }
     setError(""); setPaso("leyendo");
     try { const r = await leerPdf(archivo);
       if (!r.ideas || !r.ideas.length) throw new Error("No he encontrado ideas en ese PDF");
-      pon({ pdf: archivo.name, nicho, como: r.como, avisos: r.avisos || [], ideas: r.ideas, ok: r.ideas.map(() => false) }); setAbierta(-1); }
+      pon({ pdf: archivo.name, nicho, como: r.como, avisos: r.avisos || [], ideas: r.ideas, ok: r.ideas.map(() => false), ...(neg ? { negocio: neg.id, semana: semDestino } : {}) }); setAbierta(-1); }
     catch (e) { setError(e.message); }
     setPaso("");
   };
@@ -780,23 +791,29 @@ function IdeasDePdf({ nichos, nichoInicial, aviso, cont, onCerrar, onGuardadas }
     if (!lista.length) return setError("Marca al menos una idea con «Está bien»");
     setError(""); setPaso("guardando");
     try {
-      const r = await api("ideas_pdf_guardar", { nicho: leido.nicho, pdf: leido.pdf, ideas: lista.map(({ original, ...x }) => x) });
+      const r = await api("ideas_pdf_guardar", { nicho: leido.nicho, pdf: leido.pdf, ideas: lista.map(({ original, ...x }) => x), ...(neg ? { pulida: true } : {}) });
       (r.ideas || []).forEach(i => cont.ponIdea(i));
       try { localStorage.removeItem(K_PDF); } catch (e) {}
       const n = (r.ideas || []).length, rep = (r.repetidas || []).length;
-      aviso(n ? n + (n === 1 ? " idea al carrete" : " ideas al carrete") + (rep ? " (" + rep + " ya estaba" + (rep === 1 ? "" : "n") + ")" : "") : "Ya estaban todas en el carrete");
+      const repTxt = rep ? " (" + rep + " ya estaba" + (rep === 1 ? "" : "n") + " en el carrete" + (neg ? ": asígnala" + (rep === 1 ? "" : "s") + " con «Añadir idea»" : "") + ")" : "";
+      if (neg && n) {   // (0.25.0) ya pulidas: al negocio, a esa semana o en espera
+        const a = await asignarVarias({ cont, neg, ideas: r.ideas, semana: semDestino });
+        aviso(n + (n === 1 ? " idea pulida" : " ideas pulidas") + " para " + destinoTxt + (a.sinDia ? " (" + a.sinDia + " sin día: no queda día de subida libre)" : "") + (a.fallos ? ". " + a.fallos + " no se pudo asignar: está en Ideas" : "") + repTxt);
+      } else aviso(n ? n + (n === 1 ? " idea al carrete" : " ideas al carrete") + repTxt : "Ya estaban todas en el carrete");
       onGuardadas && onGuardadas(leido.nicho); onCerrar();
     } catch (e) { setError(e.message); setPaso(""); }
   };
   const nombreNicho = (id) => (nichos.find(n => n.id === id) || {}).nombre || "";
 
   // 1) elegir el nicho y el PDF
-  if (!leido) return <Ventana titulo="Ideas desde un PDF" onCerrar={onCerrar} ancho={560}
+  if (!leido) return <Ventana titulo={neg ? "Añadir PDF · " + neg.nombre : "Ideas desde un PDF"} onCerrar={onCerrar} ancho={560}
     pie={<Boton tipo="amarillo" disabled={!archivo || !nicho || paso === "leyendo"} onClick={leer} style={{ width: "100%" }}>{paso === "leyendo" ? "Leyendo el PDF…" : "Leer el PDF"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>Sube el PDF con las ideas que te ha dado Claude, traiga las que traiga. Lo leo, lo separo idea por idea y te las enseño para que digas cuáles van al carrete. Hasta entonces no se guarda nada.</div>
-      <Campo etiqueta="Nicho de estas ideas"><Selector value={nicho} onChange={e => setNicho(e.target.value)}>
-        {!nicho && <option value="">Elige el nicho</option>}{nichos.map(n => <option key={n.id} value={n.id}>{n.nombre}</option>)}</Selector></Campo>
+      <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>{neg
+        ? <>Sube el PDF con las ideas, traiga las que traiga. Lo leo, lo separo idea por idea y te las enseño. Al guardarlas entran <b>ya pulidas</b>, salen en Ideas y se quedan en <b>{destinoTxt}</b>. Hasta entonces no se guarda nada.</>
+        : "Sube el PDF con las ideas que te ha dado Claude, traiga las que traiga. Lo leo, lo separo idea por idea y te las enseño para que digas cuáles van al carrete. Hasta entonces no se guarda nada."}</div>
+      {!nichoNeg && <Campo etiqueta="Nicho de estas ideas"><Selector value={nicho} onChange={e => setNicho(e.target.value)}>
+        {!nicho && <option value="">Elige el nicho</option>}{nichos.map(n => <option key={n.id} value={n.id}>{n.nombre}</option>)}</Selector></Campo>}
       <label style={{ display: "flex", alignItems: "center", gap: 12, padding: "16px 14px", borderRadius: 12, border: "1.5px dashed " + (archivo ? AMARILLO : "var(--border)"), cursor: "pointer", background: archivo ? AMARILLO_SUAVE : "transparent" }}>
         <Ic n="archivo" tam={24} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -816,14 +833,15 @@ function IdeasDePdf({ nichos, nichoInicial, aviso, cont, onCerrar, onGuardadas }
   const marca = (k, v) => pon({ ...leido, ok: leido.ok.map((x, j) => j === k ? v : x) });
   const quita = (k) => pon({ ...leido, ideas: leido.ideas.filter((x, j) => j !== k), ok: leido.ok.filter((x, j) => j !== k) });
   const n = leido.ideas.length;
-  return <Ventana titulo={"Ideas del PDF · " + nombreNicho(leido.nicho)} onCerrar={onCerrar} ancho={640}
+  return <Ventana titulo={"Ideas del PDF · " + (neg ? neg.nombre : nombreNicho(leido.nicho))} onCerrar={onCerrar} ancho={640}
     pie={<div style={{ display: "flex", gap: 8, flexWrap: "wrap", width: "100%" }}>
-      <Boton tipo="amarillo" icono="check" disabled={!!paso || !n} onClick={() => guardar(true)} style={{ flex: "1 1 200px" }}>{paso === "guardando" ? "Guardando…" : n === 1 ? "Está bien: al carrete" : "Todas están bien (" + n + ")"}</Boton>
+      <Boton tipo="amarillo" icono="check" disabled={!!paso || !n} onClick={() => guardar(true)} style={{ flex: "1 1 200px" }}>{paso === "guardando" ? "Guardando…" : n === 1 ? (neg ? "Está bien: añadirla" : "Está bien: al carrete") : "Todas están bien (" + n + ")"}</Boton>
       {n > 1 && <Boton disabled={!!paso || !marcadas} onClick={() => guardar(false)} style={{ flex: "1 1 200px" }}>Guardar las marcadas ({marcadas})</Boton>}
     </div>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>
-        {n === 1 ? "He encontrado 1 idea" : "He encontrado " + n + " ideas"} en «{leido.pdf}». Revísalas: marca «Está bien» en las que valgan (o cámbialas antes) y guarda; las que no marques no se guardan.</div>
+        {n === 1 ? "He encontrado 1 idea" : "He encontrado " + n + " ideas"} en «{leido.pdf}». Revísalas: marca «Está bien» en las que valgan (o cámbialas antes) y guarda; las que no marques no se guardan.
+        {neg ? " Entran ya pulidas y se quedan en " + destinoTxt + "." : ""}</div>
       {leido.como === "una" && n === 1 && <Aviso>No he visto varias ideas separadas: sale todo como una sola. Si eran varias, puedes copiarlas a mano con «Idea».</Aviso>}
       {(leido.avisos || []).map((a, k) => <Aviso key={k}>{a}</Aviso>)}
       {leido.ideas.map((x, k) => { const ok = leido.ok[k], repe = ya.has(normT(x.titulo)), ver = abierta === k, ed = editando === k;

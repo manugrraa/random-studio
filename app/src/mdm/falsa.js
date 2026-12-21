@@ -200,7 +200,7 @@ export function instalar() {
           const ya = new Set(d.ideas.map(i => nt(i.titulo))), nuevas = [], repetidas = [];
           for (const x of b.ideas || []) { if (ya.has(nt(x.titulo))) { repetidas.push(x.titulo); continue; } ya.add(nt(x.titulo));
             nuevas.push({ id: "i" + Math.random().toString(36).slice(2, 10), nicho: b.nicho, titulo: x.titulo, gancho: x.gancho || null, guion: x.guion || null, formato: x.formato || null,
-              a_camara: !!x.a_camara, referencia: null, etiquetas: ["pdf"], origen: "pdf", estado: "aprobada", creada_por: yo.id,
+              a_camara: !!x.a_camara, referencia: null, etiquetas: ["pdf"], origen: "pdf", estado: "aprobada", creada_por: yo.id, ...(b.pulida ? { pulida: true, tipo: "guion" } : {}),
               notas: [x.notas, b.pdf ? "Del PDF «" + b.pdf + "»." : ""].filter(Boolean).join("\n\n") || null, creado: ahora, actualizado: ahora, libreto: { pendiente: true, desde: ahora, intentos: 0 } }); }
           d.ideas.push(...nuevas); nuevas.forEach((x, k) => guionFalso(x.id, 3000 + k * 2000)); return fin({ ideas: nuevas, repetidas }); }
         case "idea_borrar": if (d.videos.some(v => v.idea === b.id)) throw fallo("Ya se ha usado en algún vídeo: archívala en vez de borrarla", 409); d.ideas = d.ideas.filter(x => x.id !== b.id); return fin();

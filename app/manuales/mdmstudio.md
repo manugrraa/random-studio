@@ -365,7 +365,22 @@ con guion o de listas: coches que más se rompen, eso es una lista».
   Ficha de la idea: «Pulido» (Sin pulir / Pulida) y «Tipo de idea» (Guion / Lista); con Lista, `EditorLista` (añadir,
   quitar, subir y bajar) en vez del guion por personajes. «Asignar a un negocio» y «Añadir idea…» del negocio solo con
   pulidas. Ficha del negocio › Ideas: apartado «Usadas» (todos sus vídeos con idea). El contador «x de y usadas» cuenta pulidas.
-- NO hecho: que Dani mande un PDF con la idea ya pulida y Maggi la lea (puede implicar IA, que Dani no puede usar): lo decide Manu.
+- (Hecho en la 0.25.0, ver §7 sexies: «Añadir PDF» en la ficha del negocio, con el mismo lector de PDF que Dani ya usaba en Ideas.)
+
+## 7 sexies. «Añadir PDF» en la ficha del negocio (0.25.0, pedido por Dani en su reporte del 21-12)
+
+Dani: «cuando le dé añadir idea me vas a poder también poner el añadir PDF, que leas todas las ideas del PDF las añada y además se las
+añada ya en el historial de todas en el apartado de ideas» y «si te paso el pdf entre ya pulidas… si te las meto desde el negocio en la
+semana tal pues ya se asignan a esta».
+- Ficha del negocio › Ideas › Por semanas o En espera: botón «Añadir PDF» junto a «Añadir idea». Abre el mismo `IdeasDePdf` de la 0.10
+  (contenido.jsx, ahora exportado) con `neg` y `semana` (el lunes que se está mirando, o null = en espera). El nicho es el del negocio
+  (sin selector si lo tiene). No es un botón de IA nuevo: Dani ya tenía «PDF» en Ideas con el mismo lector.
+- Al guardar: `ideas_pdf_guardar` con `pulida: true` (servidor: las filas llevan `pulida: true, tipo: "guion"`); después
+  `asignarVarias` (ideas_negocio.jsx) las asigna una a una con `asignarIdea`, llevando la cuenta de los días ya cogidos: cada una en el
+  siguiente día de subida libre de esa semana y, si no quedan, en la semana sin día. Las de título repetido no se crean ni se asignan
+  (el aviso lo dice: «asígnalas con Añadir idea»).
+- Lo leído a medias (`rmdm_pdf_pendiente`) guarda `negocio` y `semana`: se reabre solo en la ficha de ese negocio, y si se reabre desde
+  Ideas sigue yendo a ese negocio.
 
 ## 8. Permisos
 
@@ -429,6 +444,7 @@ con guion o de listas: coches que más se rompen, eso es una lista».
   recomienda una más larga.
 
 ## Historial
+- 21-12-2026: 0.25.0 (Studio 4.176.0). Dani: «añadir PDF» en la ficha del negocio: las ideas del PDF entran ya pulidas y se asignan a la semana que se mira o a «En espera» (ver §7 sexies). Servidor: `ideas_pdf_guardar` acepta `pulida`. Hecho por Maggi automático (reporte ropobbs07h4sn).
 - 21-12-2026: 0.24.0 (Studio 4.175.0). Dani: «la ficha que se vea más grande… responsivo… siempre con una X». La ficha del negocio (`FichaNegocio`) lleva la marca `.rmdm-grande` y `CSS_FICHA_GRANDE` (MdmApp.jsx, con `:has()`, sin tocar la Ventana de Fit): en PC centrada, min(1100px, 94vw) × 92vh; en móvil (≤820 px) pantalla entera; X en círculo de 42 px. Hecho por Maggi automático (reporte rg4bo9v7fkoi8).
 - 21-12-2026: 0.23.1 (Studio 4.174.1). Criterio de producto al contestar reportes; «Esperando a Manu» → «Maggi lo está estudiando».
 - 21-12-2026: 0.23.0 (Studio 4.174.0). Ideas sin pulir / pulidas, «Archivo» → «Usadas» (también en el negocio) e ideas de lista (ver §7 quinquies). Hecho por Maggi automático (reporte r14ce63mrdldi).

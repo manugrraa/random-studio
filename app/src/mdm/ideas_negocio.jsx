@@ -14,7 +14,7 @@
  * ideas usadas… este apartado también estará en negocio»: solo se eligen pulidas, y el negocio tiene su apartado «Usadas». */
 import React from "react";
 import { api } from "./api";
-import { Chip, FaseChip, FichaVideo, deIso, fechaCorta, iso, lunes, sumar } from "./contenido";
+import { Chip, FaseChip, FichaVideo, IdeasDePdf, K_PDF, deIso, fechaCorta, iso, lunes, sumar } from "./contenido";
 import { AMARILLO, Aviso, Boton, Entrada, Tarjeta, Ventana, VERDE } from "./ui";
 const { useState, useMemo } = React;
 
@@ -134,17 +134,29 @@ export function TextoUsos({ cont, datos, ideaId, negId, max = 2 }) {
   </div>;
 }
 /** Asigna una idea a un negocio: para la semana `semana` (lunes) en su primer día de subida libre, o en espera (null). */
-export async function asignarIdea({ cont, neg, idea, semana }) {
+export async function asignarIdea({ cont, neg, idea, semana, ocupados: ocupadosYa }) {
   if (!semana) { const r = await api("video_guardar", { negocio: neg.id, idea: idea.id }); cont.ponVideo(r.video); return { v: r.video, txt: "En espera para " + neg.nombre }; }
-  const ocupados = new Set((cont.videos || []).filter(v => v.negocio === neg.id && v.fecha_subida).map(v => v.fecha_subida));
+  // (0.25.0) `ocupadosYa`: al asignar varias seguidas, los días que ya han cogido las anteriores (cont.videos aún no los tiene)
+  const ocupados = ocupadosYa || new Set((cont.videos || []).filter(v => v.negocio === neg.id && v.fecha_subida).map(v => v.fecha_subida));
   const libres = Array.from({ length: 7 }, (_, i) => sumar(semana, i)).filter(f => f >= cont.hoy && (neg.dias_subida || []).includes(deIso(f).getDay()) && !ocupados.has(f));
   for (const f of libres) {
-    try { const r = await api("video_guardar", { negocio: neg.id, idea: idea.id, fecha_subida: f, semana }); cont.ponVideo(r.video); return { v: r.video, txt: neg.nombre + ": " + fechaCorta(f) }; }
+    try { const r = await api("video_guardar", { negocio: neg.id, idea: idea.id, fecha_subida: f, semana }); cont.ponVideo(r.video); ocupados.add(f); return { v: r.video, txt: neg.nombre + ": " + fechaCorta(f) }; }
     catch (e) { if (e.status !== 409 && !/3 días/.test(e.message)) throw e; }   // la misma idea en otro negocio a menos de 3 días: el siguiente día libre
   }
   const r = await api("video_guardar", { negocio: neg.id, idea: idea.id, semana });
   cont.ponVideo(r.video);
   return { v: r.video, txt: neg.nombre + ": " + semanaTxt(semana, cont.hoy).toLowerCase() + ", sin día (no queda un día de subida libre)" };
+}
+/** (0.25.0) Varias ideas seguidas al mismo negocio (las del «Añadir PDF»): cada una en el siguiente día de subida libre de
+ * esa semana; si no quedan, en la semana sin día. Con `semana` null, todas en espera. */
+export async function asignarVarias({ cont, neg, ideas, semana }) {
+  const ocupados = new Set((cont.videos || []).filter(v => v.negocio === neg.id && v.fecha_subida).map(v => v.fecha_subida));
+  let sinDia = 0, fallos = 0;
+  for (const idea of ideas) {
+    try { const r = await asignarIdea({ cont, neg, idea, semana, ocupados }); if (semana && !r.v.fecha_subida) sinDia++; }
+    catch (e) { fallos++; }
+  }
+  return { sinDia, fallos };
 }
 /** En la ficha de una idea: «Asignar a un negocio», para esta semana, la que viene o en espera. */
 export function AsignarIdea({ idea, datos, cont, aviso }) {
@@ -216,6 +228,8 @@ function FilaVideo({ v, neg, datos, cont, onAbrir, acciones }) {
 export function IdeasNegocio({ neg, datos, admin, cont, aviso }) {
   const esta = lunes(cont.hoy);
   const [modo, setModo] = useState("semana"), [semana, setSemana] = useState(esta), [eligiendo, setEligiendo] = useState(null), [abierto, setAbierto] = useState(null);
+  // (0.25.0) «Añadir PDF»: "espera" o el lunes de la semana. Si quedó uno a medias de este negocio, se reabre solo.
+  const [conPdf, setConPdf] = useState(() => { try { const g = JSON.parse(localStorage.getItem(K_PDF) || "null"); return g && g.negocio === neg.id ? (g.semana || "espera") : null; } catch (e) { return null; } });
   if (!cont.videos || !cont.ideas) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{cont.error || "Cargando…"}</div>;
   const vs = cont.videos.filter(v => v.negocio === neg.id);
   const porSemana = vs.filter(v => semanaDe(v) === semana).sort((a, b) => String(a.fecha_subida || "9").localeCompare(String(b.fecha_subida || "9")));
@@ -263,7 +277,10 @@ export function IdeasNegocio({ neg, datos, admin, cont, aviso }) {
           : modo === "semana" && !hecha(v) && v.fase === "idea" ? <Boton peque tipo="nada" onClick={() => mover(v, null)}>A espera</Boton>
           : (modo === "grabadas" || modo === "sinsubir" || (modo === "hechas" && !hecha(v))) && !hecha(v) ? <MarcaSubida v={v} cont={cont} aviso={aviso} /> : null} />)}</div>
     {(modo === "semana" || modo === "espera") && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-      <Boton peque tipo="amarillo" icono="mas" onClick={() => setEligiendo(modo === "semana" ? semana : "espera")}>{modo === "semana" ? "Añadir idea a esta semana" : "Añadir idea en espera"}</Boton></div>}
+      <Boton peque tipo="amarillo" icono="mas" onClick={() => setEligiendo(modo === "semana" ? semana : "espera")}>{modo === "semana" ? "Añadir idea a esta semana" : "Añadir idea en espera"}</Boton>
+      <Boton peque icono="archivo" onClick={() => setConPdf(modo === "semana" ? semana : "espera")} title="Todas las ideas de un PDF, ya pulidas">Añadir PDF</Boton></div>}
+    {conPdf && <IdeasDePdf nichos={(datos.nichos || []).filter(n => admin || datos.negocios.some(x => x.nicho === n.id))} aviso={aviso} cont={cont} datos={datos} neg={neg} semana={conPdf === "espera" ? null : conPdf} onCerrar={() => setConPdf(null)}
+      onGuardadas={() => { if (conPdf === "espera") setModo("espera"); else { setModo("semana"); setSemana(conPdf); } }} />}
     {eligiendo && <ElegirIdea neg={neg} datos={datos} cont={cont} titulo={eligiendo === "espera" ? "Idea en espera para " + neg.nombre : neg.nombre + " · " + semanaTxt(eligiendo, cont.hoy).toLowerCase()}
       onCerrar={() => setEligiendo(null)} onElegir={async (i) => { const r = await asignarIdea({ cont, neg, idea: i, semana: eligiendo === "espera" ? null : eligiendo }); aviso(r.txt); setEligiendo(null); }} />}
     {abierto && cont.videos.find(v => v.id === abierto) && <FichaVideo v={cont.videos.find(v => v.id === abierto)} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setAbierto(null)} />}
