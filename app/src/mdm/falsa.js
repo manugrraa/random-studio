@@ -20,8 +20,8 @@ const base = () => ({
     { id: "p2", nombre: "Talleres Hermanos López", tipo: "taller", lat: 37.7861, lon: -3.7769, direccion: "", ciudad: "Jaén", telefono: "", web: "", osm: null, fuente: "manual", estado: "esperando", lleva: "dueno", proximo_paso: "Volver a llamar", proximo_fecha: "2026-12-12", contacto: "", notas: "", nicho: null, negocio_id: null, historial: [], creado: "2026-12-09T10:00:00Z", creado_por: "dueno", actualizado: "2026-12-09T12:00:00Z" },
   ],
   ideas: [
-    ...["Audi Q3", "Mercedes A180", "Motor Renault", "Discos oxidados", "Coches a la carta", "GTI", "Black Friday", "300€ al mes"].map((t, i) => ({ id: "icar" + i, nicho: "compraventa", titulo: t, gancho: null, guion: null, formato: null, a_camara: false, referencia: null, etiquetas: [], origen: "carental", estado: "aprobada", notas: null, creada_por: "dueno", creado: "2026-11-2" + i + "T12:00:00Z" })),
-    { id: "inueva1", nicho: "compraventa", titulo: "Coche de 3.000 € vs de 30.000 €", gancho: "¿Cuál te llevarías?", guion: "Dos coches juntos, se enseña cada detalle y al final el precio.", formato: "Comparativa", a_camara: true, referencia: null, etiquetas: ["precio"], origen: "manual", estado: "aprobada", notas: null, creada_por: "dueno", creado: "2026-12-05T12:00:00Z" },
+    ...["Audi Q3", "Mercedes A180", "Motor Renault", "Discos oxidados", "Coches a la carta", "GTI", "Black Friday", "300€ al mes"].map((t, i) => ({ id: "icar" + i, nicho: "compraventa", titulo: t, gancho: null, guion: null, formato: null, a_camara: false, referencia: null, etiquetas: [], origen: "carental", estado: "aprobada", pulida: true, notas: null, creada_por: "dueno", creado: "2026-11-2" + i + "T12:00:00Z" })),
+    { id: "inueva1", nicho: "compraventa", titulo: "Coche de 3.000 € vs de 30.000 €", gancho: "¿Cuál te llevarías?", guion: "Dos coches juntos, se enseña cada detalle y al final el precio.", formato: "Comparativa", a_camara: true, referencia: null, etiquetas: ["precio"], origen: "manual", estado: "aprobada", pulida: true, notas: null, creada_por: "dueno", creado: "2026-12-05T12:00:00Z" },
     { id: "inueva2", nicho: "compraventa", titulo: "Lo que nadie mira al comprar un coche usado", gancho: null, guion: null, formato: "Lista o top", a_camara: true, referencia: null, etiquetas: [], origen: "manual", estado: "aprobada", notas: null, creada_por: "udani", creado: "2026-12-06T12:00:00Z" },
     { id: "iprop1", nicho: "compraventa", titulo: "Adivina el kilometraje", gancho: "Si aciertas, te invitamos a un café", guion: null, formato: "Tendencia o audio viral", a_camara: true, referencia: null, etiquetas: [], origen: "claude", estado: "propuesta", notas: null, creada_por: null, creado: "2026-12-07T07:00:00Z" },
     { id: "ipiz1", nicho: "restauracion", titulo: "La pizza más cargada del menú", gancho: null, guion: null, formato: null, a_camara: false, referencia: null, etiquetas: [], origen: "manual", estado: "aprobada", notas: null, creada_por: "dueno", creado: "2026-12-07T12:00:00Z" },
@@ -46,7 +46,7 @@ const hoyF = () => { const d = new Date(); return d.getFullYear() + "-" + String
 const nF = (f) => { const [y, m, d] = String(f).split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000); };
 function candidatasF(neg, fecha, ideas, videos) {   // la misma regla que el servidor (api/mdm.js › candidatas)
   const propias = videos.filter(v => v.negocio === neg.id && v.idea), ajenas = videos.filter(v => v.negocio !== neg.id && v.idea && v.fecha_subida), sal = new Set(neg.saltadas || []);
-  return ideas.filter(i => i.estado === "aprobada" && (!neg.nicho || !i.nicho || i.nicho === neg.nicho)).map(i => {
+  return ideas.filter(i => i.estado === "aprobada" && i.pulida && (!neg.nicho || !i.nicho || i.nicho === neg.nicho)).map(i => {
     const usos = propias.filter(v => v.idea === i.id).length + (sal.has(i.id) ? 1 : 0); let dist = Infinity;
     if (fecha) for (const v of ajenas) if (v.idea === i.id) dist = Math.min(dist, Math.abs(nF(v.fecha_subida) - nF(fecha)));
     return { idea: i, usos, dist }; }).filter(c => c.dist >= 3).sort((a, b) => a.usos - b.usos || (a.dist >= 30 ? 0 : 1) - (b.dist >= 30 ? 0 : 1) || (a.dist >= 30 ? 0 : b.dist - a.dist) || String(a.idea.creado).localeCompare(String(b.idea.creado)));
@@ -187,7 +187,7 @@ export function instalar() {
         case "idea_guardar": { const ahora = new Date().toISOString(); let i = b.id && d.ideas.find(x => x.id === b.id);
           if (!i) { if (String(b.titulo || "").trim().length < 2) throw fallo("Ponle un título a la idea"); i = { id: "i" + Math.random().toString(36).slice(2, 9), origen: "manual", creada_por: yo.id, creado: ahora, estado: "aprobada", etiquetas: [] }; d.ideas.push(i); }
           const antes = i.estado;
-          for (const k of ["nicho", "titulo", "gancho", "guion", "formato", "a_camara", "referencia", "etiquetas", "notas", "estado", "libreto"]) if (k in b) i[k] = b[k] === "" ? null : b[k];
+          for (const k of ["nicho", "titulo", "gancho", "guion", "formato", "a_camara", "referencia", "etiquetas", "notas", "estado", "libreto", "pulida", "tipo", "lista"]) if (k in b) i[k] = b[k] === "" ? null : b[k];
           // (0.12) se apunta o se aprueba sin guion por personajes → «pendiente» y a los 3 s, uno de prueba
           const listo = i.libreto && Array.isArray(i.libreto.partes) && i.libreto.partes.length;
           if (b.rehacer_guion || (i.estado === "aprobada" && !listo && !(i.libreto && i.libreto.pendiente) && (!b.id || antes !== "aprobada"))) { i.libreto = { pendiente: true, desde: ahora, intentos: 0 }; guionFalso(i.id, 3000); }
@@ -209,6 +209,8 @@ export function instalar() {
         case "video_guardar": { const ahora = new Date().toISOString(); let v = b.id && d.videos.find(x => x.id === b.id);
           const negId = v ? v.negocio : b.negocio; if (!negocios().some(n => n.id === negId)) throw fallo("No tienes acceso a ese negocio", 403);
           const idea = "idea" in b ? b.idea : v && v.idea, fecha = "fecha_subida" in b ? b.fecha_subida : v && v.fecha_subida;
+          // (0.23.0) como el servidor: una idea sin pulir no se asigna
+          if (b.idea && (!v || v.idea !== b.idea)) { const ii = d.ideas.find(x => x.id === b.idea); if (ii && !ii.pulida) throw fallo("«" + ii.titulo + "» está sin pulir: márcala como pulida antes de asignarla", 409); }
           if (idea && fecha) { const cerca = d.videos.find(x => x.idea === idea && x.negocio !== negId && x.fecha_subida && Math.abs(nF(x.fecha_subida) - nF(fecha)) < 3);
             if (cerca) throw fallo("Esa idea sale en otro negocio el " + cerca.fecha_subida.split("-").reverse().join("/") + ": tiene que haber 3 días como mínimo", 409); }
           if (b.fase === "revisado" && !admin && (!v || v.fase !== "revisado")) throw fallo("«Revisado» lo marca Manu", 403);

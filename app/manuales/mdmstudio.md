@@ -344,6 +344,25 @@ del negocio apartado de ideas grabadas, subidas, sin subir, por si se nos queda 
   marca «si») · **Sin subir** (marca «no», con «Ya subida») · Anteriores. «Hechas» pasa a llamarse «Subidas».
 - En Ideas (general) siguen los filtros por negocio de la 0.19.0.
 
+## 7 quinquies. Ideas pulidas y sin pulir, Usadas e ideas de lista (0.23.0, pedido por Dani en su reporte del 21-12)
+
+Dani: «las ideas del carrete quiero que sean las ideas que no están pulidas… vas a poner pulidas, sin pulir dentro de todas. Y
+usadas y sin usar… Una idea no pulida no puede estar ni sin usar ni usar. Esa idea no se puede asignar hasta que no esté
+pulida», «en vez de ideas archivo, pones ideas usadas… este apartado también estará en negocio» y «tiene que haber dos cosas,
+con guion o de listas: coches que más se rompen, eso es una lista».
+- Supabase (migración `mdm_ideas_pulida_tipo_lista`): `mdm_ideas.pulida` (bool; null/false = sin pulir), `tipo` (guion|lista;
+  null = guion) y `lista` (jsonb, los elementos en orden). Al salir, las 12 ideas ya usadas en algún vídeo (las de Carental)
+  se marcaron pulidas; las demás quedaron sin pulir. Las nuevas (a mano, de Claude o del PDF) entran sin pulir.
+- Servidor: `candidatas()` solo coge pulidas (afecta a «Siguiente idea», «Cambiar» idea y «Rellenar huecos»);
+  `video_guardar` rechaza (409) asignar una idea sin pulir (un vídeo que ya la tenía se puede seguir guardando);
+  `idea_guardar` acepta `pulida`, `tipo`, `lista` y no deja volver a sin pulir una idea ya usada.
+- App: Ideas › Carrete con los chips Todas · Sin pulir · Pulidas · Sin usar · Usadas (estos dos, solo pulidas). La pestaña
+  «Archivo» es «Usadas» (ideas usadas en algún negocio) con el filtro «Descartadas» (descartadas o archivadas sin usar).
+  Ficha de la idea: «Pulido» (Sin pulir / Pulida) y «Tipo de idea» (Guion / Lista); con Lista, `EditorLista` (añadir,
+  quitar, subir y bajar) en vez del guion por personajes. «Asignar a un negocio» y «Añadir idea…» del negocio solo con
+  pulidas. Ficha del negocio › Ideas: apartado «Usadas» (todos sus vídeos con idea). El contador «x de y usadas» cuenta pulidas.
+- NO hecho: que Dani mande un PDF con la idea ya pulida y Maggi la lea (puede implicar IA, que Dani no puede usar): lo decide Manu.
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -406,6 +425,7 @@ del negocio apartado de ideas grabadas, subidas, sin subir, por si se nos queda 
   recomienda una más larga.
 
 ## Historial
+- 21-12-2026: 0.23.0 (Studio 4.174.0). Ideas sin pulir / pulidas, «Archivo» → «Usadas» (también en el negocio) e ideas de lista (ver §7 quinquies). Hecho por Maggi automático (reporte r14ce63mrdldi).
 - 21-12-2026: 0.22.0 (Studio 4.173.0, Worker 71bf468a; lleva también lo de Claudie). Día de grabación por semana, «¿Grabasteis?» y Grabadas / Subidas / Sin subir (ver §7 quater). Hecho por Maggi automático (reporte r2ovyucd67wj3).
 - 21-12-2026: 0.21.0 (Studio 4.172.0, Worker 8706c97a). Responde Claudie desde RandomStudio; Maggi de reserva (ver §7 bis-b).
 - 21-12-2026: 0.20.0 (Studio 4.171.0, Worker 794e020d). Maggi automático: Sonnet responde, Opus hace (ver §7 bis-b).
