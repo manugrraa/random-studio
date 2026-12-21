@@ -28,6 +28,17 @@ function useAncho() {
 }
 const guardado = (k, def) => { try { return localStorage.getItem(k) || def; } catch (e) { return def; } };
 
+// (0.24.0, 21-12) Dani: «cuando le doy clic al negocio por favor la ficha que se vea más grande que se ve muy chica en el
+// ordenador y en móvil intenta que sea responsivo y que se vea grande siempre con una X para que se vaya». La ficha del
+// negocio lleva la marca .rmdm-grande: en el ordenador, ventana centrada de min(1100px, 94vw) por 92vh con scroll dentro; en
+// el móvil, la pantalla entera. La X va en un círculo para que se vea. Solo con :has(), sin tocar la Ventana de RandomFit.
+const CSS_FICHA_GRANDE = `.rf-fondo-ventana:has(.rmdm-grande) .rf-ventana button[title="Cerrar"]{width:42px;height:42px;min-width:42px;min-height:42px;border-radius:50%;
+background:var(--card);border:1px solid var(--border);display:inline-grid;place-items:center;padding:0;margin:-4px -4px -4px 0;color:var(--text);cursor:pointer}
+@media (min-width:821px){.rf-fondo-ventana:has(.rmdm-grande){align-items:center!important;padding:3vh 3vw!important}
+.rf-fondo-ventana:has(.rmdm-grande) .rf-ventana{width:min(1100px,94vw)!important;height:92vh!important;max-height:92vh!important;border-radius:18px!important}
+.rf-fondo-ventana:has(.rmdm-grande) .rf-ventana>div{padding-left:28px!important;padding-right:28px!important}}
+@media (max-width:820px){.rf-fondo-ventana:has(.rmdm-grande){padding-top:env(safe-area-inset-top,0px)}
+.rf-fondo-ventana:has(.rmdm-grande) .rf-ventana{width:100%!important;height:100%!important;max-height:100%!important;border-radius:0!important;border-left:0!important;border-right:0!important}}`;
 // (0.7.2, 10-12) él, con foto del iPhone: el «Día de subida» de «Vídeo para subir» se salía por la derecha. Safari da a los
 // campos de fecha y hora un ancho mínimo propio (y más alto y centrado) e ignora width:100%. Aquí se igualan a los demás campos.
 const CSS_IOS = `input[type=date],input[type=time],input[type=datetime-local]{-webkit-appearance:none;appearance:none;display:block;
@@ -36,7 +47,8 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 input[type=datetime-local]::-webkit-date-and-time-value{text-align:left;margin:0;min-height:1.25em}
 input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.8);cursor:pointer}
 @media (pointer:coarse){.leaflet-touch .leaflet-bar a{width:40px;height:40px;line-height:40px;font-size:20px}
-button[title="Cerrar"]{min-width:42px;min-height:42px;display:inline-grid;place-items:center;margin:-6px -6px -6px 0}}`;
+button[title="Cerrar"]{min-width:42px;min-height:42px;display:inline-grid;place-items:center;margin:-6px -6px -6px 0}}
+${CSS_FICHA_GRANDE}`;
 
 export function MdmApp({ datos, setDatos, recargar, onSalir }) {
   useAlVolver(recargar);   // (0.8.3) los negocios, el equipo y los permisos, al día al volver a la app
@@ -466,8 +478,8 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, cont, onCerrar }) {
     {cols.instagram && <a href={urlRed("instagram", cols.instagram)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="instagram">Instagram</Boton></a>}
     {cols.tiktok && <a href={urlRed("tiktok", cols.tiktok)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="tiktok">TikTok</Boton></a>}
     {otrasRedes.map((r, i) => <a key={i} href={r.enlace} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono={redDe(r.red).ic}>{r.red === "otra" ? (r.nombre || "Red") : redDe(r.red).n}</Boton></a>)}</div>;
-  if (!admin) return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={520}>
-    {pestanas}{pest === "ideas" ? ideas : <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+  if (!admin) return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={1100}>
+    <span className="rmdm-grande" hidden />{pestanas}{pest === "ideas" ? ideas : <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       {neg.tarifa && <Fila t="Tarifa">{neg.tarifa}</Fila>}
       <Fila t="Nicho">{(datos.nichos.find(x => x.id === neg.nicho) || {}).nombre || "Sin nicho"}</Fila>
       <Fila t="Días de subida"><Dias dias={neg.dias_subida} /></Fila>
@@ -478,9 +490,9 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, cont, onCerrar }) {
       {atajos}
       {neg.notas && <Fila t="Notas"><div style={{ whiteSpace: "pre-wrap" }}>{neg.notas}</div></Fila>}
     </div>}</Ventana>;
-  return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={560}
+  return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={1100}
     pie={pest === "datos" ? <Boton tipo="amarillo" onClick={guardar} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton> : null}>
-    {pestanas}{pest === "ideas" ? ideas : <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
+    <span className="rmdm-grande" hidden />{pestanas}{pest === "ideas" ? ideas : <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
       <Recuperado borr={borr} />
       <Campo etiqueta="Nombre"><Entrada value={f.nombre} onChange={e => pon("nombre", e.target.value)} /></Campo>
       <Campo etiqueta="Nicho" ayuda="Los negocios del mismo nicho comparten el carrete de ideas."><Selector value={f.nicho} onChange={e => pon("nicho", e.target.value)}>

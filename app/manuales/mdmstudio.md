@@ -429,6 +429,7 @@ con guion o de listas: coches que más se rompen, eso es una lista».
   recomienda una más larga.
 
 ## Historial
+- 21-12-2026: 0.24.0 (Studio 4.175.0). Dani: «la ficha que se vea más grande… responsivo… siempre con una X». La ficha del negocio (`FichaNegocio`) lleva la marca `.rmdm-grande` y `CSS_FICHA_GRANDE` (MdmApp.jsx, con `:has()`, sin tocar la Ventana de Fit): en PC centrada, min(1100px, 94vw) × 92vh; en móvil (≤820 px) pantalla entera; X en círculo de 42 px. Hecho por Maggi automático (reporte rg4bo9v7fkoi8).
 - 21-12-2026: 0.23.1 (Studio 4.174.1). Criterio de producto al contestar reportes; «Esperando a Manu» → «Maggi lo está estudiando».
 - 21-12-2026: 0.23.0 (Studio 4.174.0). Ideas sin pulir / pulidas, «Archivo» → «Usadas» (también en el negocio) e ideas de lista (ver §7 quinquies). Hecho por Maggi automático (reporte r14ce63mrdldi).
 - 21-12-2026: 0.22.0 (Studio 4.173.0, Worker 71bf468a; lleva también lo de Claudie). Día de grabación por semana, «¿Grabasteis?» y Grabadas / Subidas / Sin subir (ver §7 quater). Hecho por Maggi automático (reporte r2ovyucd67wj3).
