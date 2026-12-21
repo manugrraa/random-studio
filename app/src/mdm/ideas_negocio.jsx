@@ -1,0 +1,172 @@
+/* MDM Studio 0.19.0 (21-12-2026): las ideas de cada negocio, por semanas. Lo pidió Dani en sus reportes:
+ *  - «Cuando le das a Carental, que se abra una ficha en el que te dé la opción de semana, esta semana, semana siguiente,
+ *    que pueda filtrar las semanas, que te dé la opción de añadir ideas a esa semana… que esté la tarifa y que ponga ideas
+ *    de la semana y el número de ideas. Si ha contratado 5, pues 5».
+ *  - «Si esa idea se comparte en una misma semana o en una semana anterior, que ponga esta idea se utilizó, por ejemplo,
+ *    en compraventa Sevilla hace 14 días… para saber que no reutilizamos».
+ *  - «Puedes asignar una idea a un negocio y tienes que decir para qué semana lo quieres o ponerlo en espera… en la ficha
+ *    del negocio ves ideas en espera… y un apartado de ideas ya hechas».
+ * Una idea asignada a un negocio es un vídeo suyo (mdm_videos), como siempre: con día si cabe en un día de subida libre de
+ * esa semana, o solo con `semana` (el lunes) si no; «en espera» = sin día ni semana. Hechas = subidas o publicadas.
+ * Las ideas por semana que tiene contratadas = sus días de subida. */
+import React from "react";
+import { api } from "./api";
+import { Chip, FaseChip, FichaVideo, deIso, fechaCorta, iso, lunes, sumar } from "./contenido";
+import { AMARILLO, Aviso, Boton, Entrada, Tarjeta, Ventana, VERDE } from "./ui";
+const { useState, useMemo } = React;
+
+const NARANJA = "#FB923C";
+export const semanaDe = (v) => v.fecha_subida ? lunes(v.fecha_subida) : v.semana || null;
+export const hecha = (v) => v.fase === "subido" || v.fase === "publicado";
+const diaN = (f) => Math.round(deIso(f).getTime() / 864e5);
+/** El día que cuenta de un vídeo: el de subida, o el lunes de su semana, o el día en que se asignó. */
+const fechaUso = (v) => v.fecha_subida || v.semana || String(v.creado || "").slice(0, 10) || null;
+export const cuandoTxt = (f, hoy) => {
+  if (!f) return "";
+  const n = diaN(hoy) - diaN(f);
+  return n === 0 ? "hoy" : n === 1 ? "ayer" : n === -1 ? "mañana" : n > 0 ? "hace " + n + " días" : "dentro de " + (-n) + " días";
+};
+export const semanaTxt = (l, hoy) => {
+  const esta = lunes(hoy);
+  if (l === esta) return "Esta semana";
+  if (l === sumar(esta, 7)) return "Semana que viene";
+  if (l === sumar(esta, -7)) return "Semana pasada";
+  return "Semana del " + deIso(l).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+};
+/** Dónde más se ha usado (o se va a usar) una idea, sin contar este negocio: lo más reciente primero. */
+export function otrosUsos(cont, datos, ideaId, negId) {
+  return (cont.videos || []).filter(v => v.idea === ideaId && v.negocio !== negId).map(v => ({ v, neg: datos.negocios.find(n => n.id === v.negocio), f: fechaUso(v) }))
+    .sort((a, b) => String(b.f).localeCompare(String(a.f)));
+}
+export function TextoUsos({ cont, datos, ideaId, negId, max = 2 }) {
+  const us = otrosUsos(cont, datos, ideaId, negId);
+  if (!us.length) return null;
+  return <div style={{ fontSize: 12, color: NARANJA, lineHeight: 1.4 }}>
+    {us.slice(0, max).map((u, i) => <div key={i}>Se {u.f && u.f > cont.hoy ? "va a usar" : "usó"} en {u.neg ? u.neg.nombre : "otro negocio"}{u.f ? " " + cuandoTxt(u.f, cont.hoy) : ""}{u.v.fecha_subida ? "" : u.v.semana ? " (sin día)" : " (en espera)"}</div>)}
+    {us.length > max && <div>y en {us.length - max} sitio{us.length - max > 1 ? "s" : ""} más</div>}
+  </div>;
+}
+/** Asigna una idea a un negocio: para la semana `semana` (lunes) en su primer día de subida libre, o en espera (null). */
+export async function asignarIdea({ cont, neg, idea, semana }) {
+  if (!semana) { const r = await api("video_guardar", { negocio: neg.id, idea: idea.id }); cont.ponVideo(r.video); return { v: r.video, txt: "En espera para " + neg.nombre }; }
+  const ocupados = new Set((cont.videos || []).filter(v => v.negocio === neg.id && v.fecha_subida).map(v => v.fecha_subida));
+  const libres = Array.from({ length: 7 }, (_, i) => sumar(semana, i)).filter(f => f >= cont.hoy && (neg.dias_subida || []).includes(deIso(f).getDay()) && !ocupados.has(f));
+  for (const f of libres) {
+    try { const r = await api("video_guardar", { negocio: neg.id, idea: idea.id, fecha_subida: f, semana }); cont.ponVideo(r.video); return { v: r.video, txt: neg.nombre + ": " + fechaCorta(f) }; }
+    catch (e) { if (e.status !== 409 && !/3 días/.test(e.message)) throw e; }   // la misma idea en otro negocio a menos de 3 días: el siguiente día libre
+  }
+  const r = await api("video_guardar", { negocio: neg.id, idea: idea.id, semana });
+  cont.ponVideo(r.video);
+  return { v: r.video, txt: neg.nombre + ": " + semanaTxt(semana, cont.hoy).toLowerCase() + ", sin día (no queda un día de subida libre)" };
+}
+/** En la ficha de una idea: «Asignar a un negocio», para esta semana, la que viene o en espera. */
+export function AsignarIdea({ idea, datos, cont, aviso }) {
+  const negs = datos.negocios.filter(n => !idea.nicho || !n.nicho || n.nicho === idea.nicho);
+  const [negId, setNegId] = useState(() => (negs[0] || {}).id || ""), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  if (!negs.length || idea.estado !== "aprobada") return null;
+  const neg = negs.find(n => n.id === negId) || negs[0];
+  const esta = lunes(cont.hoy);
+  const hacer = async (semana) => {
+    setOcupado(true); setError("");
+    try { const r = await asignarIdea({ cont, neg, idea, semana }); aviso(r.txt); } catch (e) { setError(e.message); }
+    setOcupado(false);
+  };
+  const aqui = (cont.videos || []).filter(v => v.idea === idea.id && v.negocio === neg.id);
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+    <div style={{ fontWeight: 800, fontSize: 14 }}>Asignar a un negocio</div>
+    {negs.length > 1 && <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>{negs.map(n => <Chip key={n.id} on={n.id === neg.id} c={n.color || AMARILLO} onClick={() => setNegId(n.id)}>{n.nombre}</Chip>)}</div>}
+    {aqui.length > 0 && <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>Ya está en {neg.nombre}: {aqui.map(v => v.fecha_subida ? fechaCorta(v.fecha_subida) : v.semana ? semanaTxt(v.semana, cont.hoy).toLowerCase() : "en espera").join(", ")}</div>}
+    <TextoUsos cont={cont} datos={datos} ideaId={idea.id} negId={neg.id} max={3} />
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      <Boton peque tipo="amarillo" disabled={ocupado} onClick={() => hacer(esta)}>Esta semana</Boton>
+      <Boton peque disabled={ocupado} onClick={() => hacer(sumar(esta, 7))}>Semana que viene</Boton>
+      <Boton peque tipo="nada" disabled={ocupado} onClick={() => hacer(null)}>En espera</Boton>
+    </div>
+    {error && <Aviso tipo="error">{error}</Aviso>}
+  </div>;
+}
+/** Elegir una idea del carrete para un negocio: las que no ha usado primero, con dónde más se ha usado. */
+function ElegirIdea({ neg, datos, cont, titulo, onElegir, onCerrar }) {
+  const [q, setQ] = useState(""), [solo, setSolo] = useState(true), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const usosAqui = useMemo(() => { const m = new Map(); for (const v of cont.videos || []) if (v.negocio === neg.id && v.idea) { const f = fechaUso(v); if (!m.has(v.idea) || String(f) > String(m.get(v.idea))) m.set(v.idea, f); } return m; }, [cont.videos, neg.id]);
+  const lista = (cont.ideas || []).filter(i => i.estado === "aprobada" && (!neg.nicho || !i.nicho || i.nicho === neg.nicho))
+    .filter(i => !solo || !usosAqui.has(i.id))
+    .filter(i => !q.trim() || (i.titulo + " " + (i.gancho || "")).toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => (usosAqui.has(a.id) ? 1 : 0) - (usosAqui.has(b.id) ? 1 : 0) || (otrosUsos(cont, datos, a.id, neg.id).length - otrosUsos(cont, datos, b.id, neg.id).length));
+  const elegir = async (i) => { setOcupado(true); setError(""); try { await onElegir(i); } catch (e) { setError(e.message); setOcupado(false); } };
+  return <Ventana titulo={titulo} onCerrar={onCerrar} ancho={520}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+        <Chip on={solo} onClick={() => setSolo(true)}>Sin usar en {neg.nombre}</Chip><Chip on={!solo} onClick={() => setSolo(false)}>Todas</Chip></div>
+      <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar ideas" style={{ padding: "9px 11px", fontSize: 16 }} />
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      {!lista.length && <div style={{ fontSize: 13.5, color: "var(--text-3)", lineHeight: 1.5 }}>{solo ? "No quedan ideas sin usar en " + neg.nombre + ". Toca «Todas» o apunta ideas nuevas en Ideas." : "No hay ideas en el carrete de su nicho."}</div>}
+      {lista.map(i => <button key={i.id} type="button" disabled={ocupado} onClick={() => elegir(i)} style={{ textAlign: "left", padding: "10px 12px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card)",
+        color: "var(--text)", cursor: ocupado ? "wait" : "pointer", fontFamily: "inherit", display: "flex", flexDirection: "column", gap: 4 }}>
+        <div style={{ fontWeight: 800, fontSize: 14 }}>{i.titulo}</div>
+        <div style={{ fontSize: 12, color: usosAqui.has(i.id) ? "var(--text-3)" : VERDE }}>{usosAqui.has(i.id) ? "Usada en " + neg.nombre + " " + cuandoTxt(usosAqui.get(i.id), cont.hoy) : "Sin usar en " + neg.nombre}</div>
+        <TextoUsos cont={cont} datos={datos} ideaId={i.id} negId={neg.id} />
+      </button>)}
+    </div></Ventana>;
+}
+function FilaVideo({ v, neg, datos, cont, onAbrir, acciones }) {
+  return <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 11px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card)" }}>
+    <button type="button" onClick={() => onAbrir(v)} style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
+      <div style={{ fontWeight: 800, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.titulo}</div>
+      <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 2 }}>{v.fecha_subida ? fechaCorta(v.fecha_subida) : v.semana ? "Sin día" : "En espera"}</div>
+      {v.idea && <TextoUsos cont={cont} datos={datos} ideaId={v.idea} negId={neg.id} max={1} />}
+    </button>
+    {acciones}
+    <FaseChip id={v.fase} peque />
+  </div>;
+}
+/** La sección «Ideas» de la ficha de un negocio. */
+export function IdeasNegocio({ neg, datos, admin, cont, aviso }) {
+  const esta = lunes(cont.hoy);
+  const [modo, setModo] = useState("semana"), [semana, setSemana] = useState(esta), [eligiendo, setEligiendo] = useState(null), [abierto, setAbierto] = useState(null);
+  if (!cont.videos || !cont.ideas) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{cont.error || "Cargando…"}</div>;
+  const vs = cont.videos.filter(v => v.negocio === neg.id);
+  const porSemana = vs.filter(v => semanaDe(v) === semana).sort((a, b) => String(a.fecha_subida || "9").localeCompare(String(b.fecha_subida || "9")));
+  const espera = vs.filter(v => !semanaDe(v) && !hecha(v));
+  const hechas = vs.filter(hecha).sort((a, b) => String(fechaUso(b)).localeCompare(String(fechaUso(a))));
+  const anteriores = vs.filter(v => semanaDe(v) && semanaDe(v) < esta).sort((a, b) => String(semanaDe(b)).localeCompare(String(semanaDe(a))));
+  const contratadas = (neg.dias_subida || []).length;
+  const mover = async (v, sem) => {
+    try { const r = await api("video_guardar", { id: v.id, semana: sem, ...(sem ? {} : { fecha_subida: null }) }); cont.ponVideo(r.video); aviso(sem ? "A " + semanaTxt(sem, cont.hoy).toLowerCase() + " (ponle el día en el vídeo)" : "En espera"); }
+    catch (e) { aviso(e.message); }
+  };
+  const lista = modo === "semana" ? porSemana : modo === "espera" ? espera : modo === "hechas" ? hechas : anteriores;
+  return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <Tarjeta pad={12}>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13.5 }}>
+        <div><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700 }}>Tarifa</div><div style={{ fontWeight: 800 }}>{neg.tarifa || (admin ? "Sin poner (en Datos)" : "Sin poner")}</div></div>
+        <div><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700 }}>Contratadas</div><div style={{ fontWeight: 800 }}>{contratadas ? contratadas + " ideas a la semana" : "Sin días de subida"}</div></div>
+      </div></Tarjeta>
+    <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+      {[["semana", "Por semanas"], ["espera", "En espera · " + espera.length], ["anteriores", "Anteriores"], ["hechas", "Hechas · " + hechas.length]].map(([id, n]) => <Chip key={id} on={modo === id} onClick={() => setModo(id)}>{n}</Chip>)}</div>
+    {modo === "semana" && <>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <Boton peque tipo="nada" onClick={() => setSemana(sumar(semana, -7))} aria-label="Semana anterior">‹</Boton>
+        <div style={{ flex: 1, textAlign: "center" }}><div style={{ fontWeight: 800, fontSize: 15 }}>{semanaTxt(semana, cont.hoy)}</div>
+          <div style={{ fontSize: 12, color: "var(--text-3)" }}>{fechaCorta(semana)} – {fechaCorta(sumar(semana, 6))}</div></div>
+        <Boton peque tipo="nada" onClick={() => setSemana(sumar(semana, 7))} aria-label="Semana siguiente">›</Boton></div>
+      <div style={{ display: "flex", gap: 5, flexWrap: "wrap", justifyContent: "center" }}>
+        <Chip on={semana === esta} onClick={() => setSemana(esta)}>Esta semana</Chip><Chip on={semana === sumar(esta, 7)} onClick={() => setSemana(sumar(esta, 7))}>Semana que viene</Chip></div>
+      <div>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}><b style={{ fontSize: 14 }}>Ideas de la semana</b>
+          <span style={{ fontSize: 13, fontWeight: 800, color: contratadas && porSemana.length >= contratadas ? VERDE : AMARILLO }}>{porSemana.length}{contratadas ? " de " + contratadas : ""}</span></div>
+        {contratadas > 0 && <div style={{ height: 5, borderRadius: 3, background: "rgba(255,255,255,.08)", marginTop: 6, overflow: "hidden" }}>
+          <div style={{ height: "100%", width: Math.min(100, porSemana.length / contratadas * 100) + "%", background: porSemana.length >= contratadas ? VERDE : AMARILLO }} /></div>}
+      </div></>}
+    {!lista.length && <div style={{ fontSize: 13.5, color: "var(--text-3)" }}>{modo === "semana" ? "Ninguna idea para esta semana todavía." : modo === "espera" ? "No hay ideas en espera." : modo === "hechas" ? "Aún no hay ninguna subida." : "Nada en semanas anteriores."}</div>}
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      {lista.map(v => <FilaVideo key={v.id} v={v} neg={neg} datos={datos} cont={cont} onAbrir={x => setAbierto(x.id)}
+        acciones={modo === "espera" ? <Boton peque tipo="nada" onClick={() => mover(v, esta)}>A esta semana</Boton>
+          : modo === "semana" && !hecha(v) && v.fase === "idea" ? <Boton peque tipo="nada" onClick={() => mover(v, null)}>A espera</Boton> : null} />)}</div>
+    {(modo === "semana" || modo === "espera") && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      <Boton peque tipo="amarillo" icono="mas" onClick={() => setEligiendo(modo === "semana" ? semana : "espera")}>{modo === "semana" ? "Añadir idea a esta semana" : "Añadir idea en espera"}</Boton></div>}
+    {eligiendo && <ElegirIdea neg={neg} datos={datos} cont={cont} titulo={eligiendo === "espera" ? "Idea en espera para " + neg.nombre : neg.nombre + " · " + semanaTxt(eligiendo, cont.hoy).toLowerCase()}
+      onCerrar={() => setEligiendo(null)} onElegir={async (i) => { const r = await asignarIdea({ cont, neg, idea: i, semana: eligiendo === "espera" ? null : eligiendo }); aviso(r.txt); setEligiendo(null); }} />}
+    {abierto && cont.videos.find(v => v.id === abierto) && <FichaVideo v={cont.videos.find(v => v.id === abierto)} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setAbierto(null)} />}
+  </div>;
+}

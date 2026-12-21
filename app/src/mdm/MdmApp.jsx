@@ -14,6 +14,7 @@ import { Captacion, CiudadBuscador, EstadoChip, urlRed, useProspectos, vencido }
 import { FASES, FichaVideo, Ideas, PreguntaPublicar, Videos, faseDe, fechaCorta, negociosDeVista, porConfirmar, tarde, useContenido, sumar } from "./contenido";
 import { Calendario, EnlaceCalendario, grabacionesDeVista, useGrabaciones, ESTADOS_GRAB } from "./calendario";
 import { HISTORIAL, VERSION_MDM } from "./version";
+import { IdeasNegocio } from "./ideas_negocio";   // (0.19.0) las ideas de cada negocio por semanas (Dani)
 import { RedesSociales, RedesLectura, redesIniciales, redesParaGuardar, columnasDeRedes, redDe } from "./redes";
 import { Reportes, Tareas, TareasInicio, useReportes, useTareas } from "./trabajo";
 import { direccionesNeg, textoDir, useBorradorDe, Recuperado, useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
@@ -307,7 +308,7 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
 }
 
 /* ---------------------------------------------------------------- Negocios */
-function Negocios({ datos, setDatos, admin, aviso, vista }) {
+function Negocios({ datos, setDatos, admin, aviso, vista, cont }) {
   const [abierto, setAbierto] = useState(null), [nuevo, setNuevo] = useState(false);
   const lista = vista === "general" || vista === "mio" ? datos.negocios : datos.negocios.filter(n => n.id === vista);
   const nicho = (id) => (datos.nichos.find(x => x.id === id) || {}).nombre;
@@ -339,7 +340,7 @@ function Negocios({ datos, setDatos, admin, aviso, vista }) {
       </Tarjeta></div>)}
     </div>
     {admin && <Nichos datos={datos} setDatos={setDatos} aviso={aviso} />}
-    {neg && <FichaNegocio neg={neg} datos={datos} setDatos={setDatos} admin={admin} aviso={aviso} onCerrar={() => setAbierto(null)} />}
+    {neg && <FichaNegocio neg={neg} datos={datos} setDatos={setDatos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setAbierto(null)} />}
     {nuevo && <NuevoNegocio datos={datos} setDatos={setDatos} aviso={aviso} onCerrar={() => setNuevo(false)} onCreado={(id) => { setNuevo(false); setAbierto(id); }} />}
   </div>;
 }
@@ -397,10 +398,16 @@ function NuevoNegocio({ datos, setDatos, aviso, onCerrar, onCreado }) {
     </div>
   </Ventana>;
 }
-function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
+function FichaNegocio({ neg, datos, setDatos, admin, aviso, cont, onCerrar }) {
+  // (0.19.0) Dani: «cuando le das a Carental, que se abra una ficha… con las semanas, la tarifa y las ideas». Primero las ideas.
+  const [pest, setPest] = useState("ideas");
+  const pestanas = <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>{[["ideas", "Ideas"], ["datos", "Datos del negocio"]].map(([id, n]) =>
+    <button key={id} type="button" onClick={() => setPest(id)} style={{ flex: 1, minHeight: 38, borderRadius: 10, fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: "inherit",
+      background: pest === id ? AMARILLO_SUAVE : "transparent", color: pest === id ? AMARILLO : "var(--text-2)", border: "1px solid " + (pest === id ? AMARILLO : "var(--border)") }}>{n}</button>)}</div>;
+  const ideas = cont && <IdeasNegocio neg={neg} datos={datos} admin={admin} cont={cont} aviso={aviso} />;
   const [f, setF] = useState(() => ({ nombre: neg.nombre, nicho: neg.nicho || "", color: neg.color || "", dias_subida: neg.dias_subida || [], contacto: neg.contacto, telefono: neg.telefono,
     direcciones: (direccionesNeg(neg).length ? direccionesNeg(neg) : [{ nombre: "", direccion: "", ciudad: "" }]).map(d => ({ ...d })), web: neg.web || "", redes: redesIniciales(neg), notas: neg.notas, ven: neg.ven || [],
-    plan_modo: neg.plan_modo === "manual" ? "manual" : "auto", temas: { ...(neg.temas || {}) }, hora_publicar: neg.hora_publicar || "13:00" }));
+    plan_modo: neg.plan_modo === "manual" ? "manual" : "auto", temas: { ...(neg.temas || {}) }, hora_publicar: neg.hora_publicar || "13:00", tarifa: neg.tarifa || "" }));
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const borr = useBorradorDe("rmdm_borrador_ficha_negocio_" + neg.id, f, setF);   // (0.8.10)
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
@@ -426,8 +433,9 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
     {cols.instagram && <a href={urlRed("instagram", cols.instagram)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="instagram">Instagram</Boton></a>}
     {cols.tiktok && <a href={urlRed("tiktok", cols.tiktok)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono="tiktok">TikTok</Boton></a>}
     {otrasRedes.map((r, i) => <a key={i} href={r.enlace} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque icono={redDe(r.red).ic}>{r.red === "otra" ? (r.nombre || "Red") : redDe(r.red).n}</Boton></a>)}</div>;
-  if (!admin) return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={460}>
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+  if (!admin) return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={520}>
+    {pestanas}{pest === "ideas" ? ideas : <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {neg.tarifa && <Fila t="Tarifa">{neg.tarifa}</Fila>}
       <Fila t="Nicho">{(datos.nichos.find(x => x.id === neg.nicho) || {}).nombre || "Sin nicho"}</Fila>
       <Fila t="Días de subida"><Dias dias={neg.dias_subida} /></Fila>
       {DIAS.filter(d => (neg.dias_subida || []).includes(d.d) && (neg.temas || {})[d.d]).map(d => <Fila key={d.d} t={d.n}>{neg.temas[d.d]}</Fila>)}
@@ -436,16 +444,17 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
       {!!(neg.redes || []).length && <Fila t="Redes sociales"><RedesLectura lista={neg.redes} /></Fila>}
       {atajos}
       {neg.notas && <Fila t="Notas"><div style={{ whiteSpace: "pre-wrap" }}>{neg.notas}</div></Fila>}
-    </div></Ventana>;
-  return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={520}
-    pie={<Boton tipo="amarillo" onClick={guardar} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
-    <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
+    </div>}</Ventana>;
+  return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={560}
+    pie={pest === "datos" ? <Boton tipo="amarillo" onClick={guardar} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton> : null}>
+    {pestanas}{pest === "ideas" ? ideas : <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
       <Recuperado borr={borr} />
       <Campo etiqueta="Nombre"><Entrada value={f.nombre} onChange={e => pon("nombre", e.target.value)} /></Campo>
       <Campo etiqueta="Nicho" ayuda="Los negocios del mismo nicho comparten el carrete de ideas."><Selector value={f.nicho} onChange={e => pon("nicho", e.target.value)}>
         <option value="">Sin nicho</option>{datos.nichos.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</Selector></Campo>
       <Grupo etiqueta="Días de subida" ayuda={f.dias_subida.length ? f.dias_subida.length + " vídeos a la semana: " + DIAS.filter(x => f.dias_subida.includes(x.d)).map(x => x.n.toLowerCase()).join(", ") : "Toca los días en que se sube un vídeo."}>
         <Dias dias={f.dias_subida} onCambio={v => pon("dias_subida", v)} tam={36} /></Grupo>
+      <Campo etiqueta="Tarifa" ayuda="Lo que tiene contratado (sale en sus Ideas). Las ideas a la semana son sus días de subida."><Entrada value={f.tarifa || ""} onChange={e => pon("tarifa", e.target.value)} placeholder="Pack 5 vídeos a la semana · 450 € al mes" /></Campo>
       <PlanNegocio f={f} pon={pon} />
       <Grupo etiqueta="Color"><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {COLORES.map(c => <button key={c} type="button" onClick={() => pon("color", c)} aria-label={c} style={{ width: 36, height: 36, borderRadius: "50%", background: c, cursor: "pointer",
@@ -468,7 +477,7 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, onCerrar }) {
             <Interruptor si={f.ven.includes(u.id)} onCambio={si => pon("ven", si ? [...f.ven, u.id] : f.ven.filter(x => x !== u.id))} /></div>)}
         </div></Grupo>
       {error && <Aviso tipo="error">{error}</Aviso>}
-    </div>
+    </div>}
   </Ventana>;
 }
 function Fila({ t, children }) {

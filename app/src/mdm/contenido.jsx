@@ -9,6 +9,7 @@
  *  - «Revisado» lo marca solo Manu (el servidor lo rechaza a los demás). */
 import React from "react";
 import { api, leerPdf } from "./api";
+import { AsignarIdea } from "./ideas_negocio";   // (0.19.0)
 import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoParaGuardar, libretoPendiente, libretoReciente, libretoTexto, libretoVacio } from "./guion";   // (0.12)
 import { useBorradorDe, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
@@ -396,7 +397,8 @@ function SinDia({ videos, negocios, onAbrir, multi }) {
       {videos.map(v => { const neg = negocios.find(n => n.id === v.negocio);
         return <button key={v.id} type="button" onClick={() => onAbrir(v.id)} style={{ display: "flex", alignItems: "center", gap: 8, textAlign: "left", padding: "8px 10px", borderRadius: 10, border: "1px solid var(--border)", background: "transparent", color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
           {multi && neg && <span style={{ width: 8, height: 8, borderRadius: "50%", background: neg.color || "#A1A1AA", flex: "none" }} />}
-          <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.titulo}</span><FaseChip id={v.fase} peque /></button>; })}
+          <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.titulo}</span>
+          <span style={{ fontSize: 11.5, color: "var(--text-3)", flex: "none" }}>{v.semana ? "semana del " + fechaCorta(v.semana) : "en espera"}</span><FaseChip id={v.fase} peque /></button>; })}
     </div></Tarjeta>;
 }
 function PorFases({ negocios, videos, cont, pc, onAbrir, multi }) {
@@ -653,6 +655,8 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   useEffect(() => { if (nicho && !nichosVisibles.some(n => n.id === nicho)) setNicho((nichosVisibles[0] || {}).id || ""); }, [datos.nichos]);
   useEffect(() => { if (negVista && negVista.nicho) setNicho(negVista.nicho); }, [vista]);
   const [q, setQ] = useState(""), [abierta, setAbierta] = useState(null), [nueva, setNueva] = useState(false);
+  // (0.19.0) Dani: «ideas usadas, ideas no usadas en ideas porfa, filtro importante» y «ideas solo de Carental, ideas según los negocios»
+  const [uso, setUso] = useState("todas"), [negF, setNegF] = useState("");
   const [conPdf, setConPdf] = useState(() => !!guardadoLS(K_PDF, null));   // (0.10) si quedó un PDF a medias, se reabre
   const ponPest = (p) => { setPest(p); guardaLS("rmdm_ideas_pest", p); };
   const ponNicho = (n) => { setNicho(n); guardaLS("rmdm_ideas_nicho", n); };
@@ -662,7 +666,11 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   // en «Todos», salen en secciones: una por nicho.
   const propuestas = cont.ideas.filter(i => i.estado === "propuesta");
   const dePest = pest === "carrete" ? cont.ideas.filter(i => i.estado === "aprobada") : pest === "revisar" ? propuestas : cont.ideas.filter(i => i.estado === "descartada" || i.estado === "archivada");
+  const negSel = negF && datos.negocios.find(n => n.id === negF);
+  const usada = (id) => (cont.videos || []).some(v => v.idea === id && (!negSel || v.negocio === negSel.id));
   const lista = dePest.filter(i => !nicho || i.nicho === nicho || !i.nicho)
+    .filter(i => !negSel || !negSel.nicho || !i.nicho || i.nicho === negSel.nicho)
+    .filter(i => pest !== "carrete" || uso === "todas" || (uso === "usadas") === usada(i.id))
     .filter(i => !q.trim() || (i.titulo + " " + (i.gancho || "") + " " + (i.etiquetas || []).join(" ")).toLowerCase().includes(q.trim().toLowerCase()));
   const negsNicho = datos.negocios.filter(n => n.nicho === nicho);
   const usoDe = (id) => (cont.videos || []).filter(v => v.idea === id);
@@ -699,6 +707,13 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
     {nichosVisibles.length > 1 && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
       <Chip on={!nicho} onClick={() => ponNicho("")}>Todos · {dePest.length}</Chip>
       {nichosVisibles.map(n => <Chip key={n.id} on={nicho === n.id} onClick={() => ponNicho(n.id)}>{n.nombre} · {dePest.filter(i => i.nicho === n.id).length}</Chip>)}</div>}
+    {pest === "carrete" && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
+      {(nicho ? negsNicho : datos.negocios).length > 0 && <>
+        <Chip on={!negF} onClick={() => setNegF("")}>Todos los negocios</Chip>
+        {(nicho ? negsNicho : datos.negocios).map(n => <Chip key={n.id} on={negF === n.id} c={n.color || AMARILLO} onClick={() => setNegF(negF === n.id ? "" : n.id)}>{n.nombre}</Chip>)}
+        <span style={{ width: 1, background: "var(--border)", margin: "0 4px", flex: "none" }} /></>}
+      {[["todas", "Todas"], ["sin", negSel ? "Sin usar en " + negSel.nombre : "Sin usar"], ["usadas", negSel ? "De " + negSel.nombre : "Usadas"]].map(([id, n]) => <Chip key={id} on={uso === id} c={id === "sin" ? VERDE : AMARILLO} onClick={() => setUso(id)}>{n}</Chip>)}
+    </div>}
     {pest === "carrete" && negsNicho.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8 }}>
       {negsNicho.map(n => { const vu = vuelta(cont, n);
         return <Tarjeta key={n.id} pad={11}>
@@ -901,6 +916,7 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
           return <div key={v.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-2)" }}>
             <span style={{ width: 8, height: 8, borderRadius: "50%", background: (n && n.color) || "#A1A1AA" }} />{n ? n.nombre : "Otro negocio"} · {v.fecha_subida ? fechaCorta(v.fecha_subida) : "sin día"}<span style={{ marginLeft: "auto" }}><FaseChip id={v.fase} peque /></span></div>; })}
       </div>}
+      {!nueva && <AsignarIdea idea={idea} datos={datos} cont={cont} aviso={aviso} />}
       {!nueva && idea.origen === "carental" && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Importada de los vídeos ya hechos de Carental.</div>}
       {!nueva && (admin || idea.creada_por === yo.id) && !us.length && <div><Boton peque tipo="peligro" icono="basura" onClick={borrar}>Borrar</Boton></div>}
       {error && <Aviso tipo="error">{error}</Aviso>}

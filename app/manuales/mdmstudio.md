@@ -279,6 +279,22 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
 - Tabla `mdm_prospectos` (id, nombre, tipo, lat/lon, dirección, teléfono, web, fuente `osm|google|manual`, estado,
   quién lo lleva, próximo paso, notas e historial).
 
+## 7 ter. Las ideas de cada negocio (0.19.0, pedido por Dani en sus reportes del 21-12)
+
+- La ficha de un negocio (Negocios › tocar uno) abre en **Ideas** (`src/mdm/ideas_negocio.jsx`); los datos van en la
+  otra pestaña, «Datos del negocio». Arriba: la **tarifa** (`mdm_negocios.tarifa`, texto que pone Manu) y las ideas
+  contratadas a la semana = sus días de subida.
+- Filtros: **Por semanas** (‹ › y «Esta semana» / «Semana que viene», con «Ideas de la semana: N de M»), **En espera**,
+  **Anteriores** y **Hechas** (subidas o publicadas).
+- Asignar = crear su vídeo (`mdm_videos`): para una semana, en el primer día de subida libre de esa semana (si la regla
+  de los 3 días lo impide, el siguiente); si no queda ninguno, solo con `semana` (el lunes, sin día). **En espera** = sin
+  día ni semana. Se asigna desde la ficha del negocio («Añadir idea…», con las no usadas por ese negocio primero) o desde
+  la ficha de la idea («Asignar a un negocio»).
+- Dónde más se usó: en naranja, «Se usó en Compraventa Sevilla hace 14 días» (o «se va a usar… dentro de N días»).
+- En Ideas › Carrete: chips por negocio y «Todas / Sin usar / Usadas» («Sin usar en Carental / De Carental» con un negocio).
+- Reportes: chips **Pendientes / Hechos / Todos**; hecho = `maggi='hecho'`. Manu: «los reportes que estén ya revisados y
+  corregidos, que los marques como hechos». Siempre que cierre uno, `para_maggi=true, maggi='hecho'` y su nota.
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -341,6 +357,7 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
   recomienda una más larga.
 
 ## Historial
+- 21-12-2026: 0.19.0 (Studio 4.170.0, Worker 8011ebfd). Ideas por negocio y semana, tarifa, filtros de ideas y reportes hechos (ver §7 ter).
 - 21-12-2026: 0.18.0 (Studio 4.169.0, Worker 5cf19d43). Avisos de reportes nuevos, preguntas de Maggi y avisos al autor (ver §7).
 - 21-12-2026: 0.17.0 (Studio 4.168.0, Worker 8940b7b4). Reportes «Para Maggi» y con fotos (ver §7).
 - 18-12-2026: 0.16.0 (Studio 4.162.0), él: «la idea en MDM Studio quiero que la dividas por nicho… y que se puedan filtrar por nicho». En Ideas (`contenido.jsx` › `Ideas`), los chips de nicho salen en las tres pestañas (también en «Por revisar», que antes lo mezclaba todo), con «Todos» y el número de ideas de cada uno. En «Todos» la lista va en secciones, una por nicho, y al final «Para todos los nichos» (las que no tienen nicho). El nicho elegido se guarda (`rmdm_ideas_nicho`, «» = Todos, ya válido también para quien no es administrador).

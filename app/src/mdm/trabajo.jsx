@@ -295,16 +295,22 @@ function FotosReporte({ r, puede, reportes, setError }) {
 
 export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes, abrirReporte, setAbrirReporte }) {
   const [nuevo, setNuevo] = useState(false), [abierto, setAbierto] = useState(null), [soloMaggi, setSoloMaggi] = useState(false);
+  // (0.19.0) Manu: «los reportes que estén ya revisados y corregidos, que los marques como hechos». Los hechos se apartan.
+  const [cuales, setCuales] = useState("pendientes");
   // (0.18.0) desde el aviso del móvil: se abre ese reporte en cuanto está en la lista
   useEffect(() => { if (abrirReporte && reportes.lista && reportes.lista.some(x => x.id === abrirReporte)) { setAbierto(abrirReporte); setAbrirReporte && setAbrirReporte(null); } }, [abrirReporte, reportes.lista]);
   if (!reportes.lista) return <ErrorCarga error={reportes.error} onReintentar={reportes.cargar} />;
-  const lista = reportes.lista.filter(r => vista === "general" ? true : vista === "mio" ? r.autor === yo.id : r.negocio === vista).filter(r => !soloMaggi || r.para_maggi);
+  const lista0 = reportes.lista.filter(r => vista === "general" ? true : vista === "mio" ? r.autor === yo.id : r.negocio === vista).filter(r => !soloMaggi || r.para_maggi);
+  const nHechos = lista0.filter(x => x.maggi === "hecho").length;
+  const lista = lista0.filter(x => cuales === "todos" ? true : cuales === "hechos" ? x.maggi === "hecho" : x.maggi !== "hecho");
   const r = abierto && reportes.lista.find(x => x.id === abierto);
   return <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 820 }}>
     <Titulo accion={<Boton peque tipo="amarillo" icono="mas" onClick={() => setNuevo(true)}>Reporte</Boton>}>Reportes</Titulo>
     <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.45 }}>Cuenta cómo fue una grabación, una reunión o una visita: escríbelo, díctalo, graba un audio o pon fotos. Los audios se pasan a texto solos y, si son largos, se resumen. Lo que haya que cambiar o arreglar en la app, márcalo «Para Maggi».</div>
-    <div style={{ display: "flex", gap: 6 }}><Chip on={soloMaggi} c={MAGGI} onClick={() => setSoloMaggi(!soloMaggi)}>Solo «Para Maggi»</Chip></div>
-    {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>Todavía no hay reportes.</div></Tarjeta>}
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {[["pendientes", "Pendientes · " + (lista0.length - nHechos)], ["hechos", "Hechos · " + nHechos], ["todos", "Todos"]].map(([id, n]) => <Chip key={id} on={cuales === id} c={id === "hechos" ? VERDE : AMARILLO} onClick={() => setCuales(id)}>{n}</Chip>)}
+      <Chip on={soloMaggi} c={MAGGI} onClick={() => setSoloMaggi(!soloMaggi)}>Solo «Para Maggi»</Chip></div>
+    {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>{cuales === "pendientes" && lista0.length ? "No queda ningún reporte pendiente." : cuales === "hechos" ? "Ninguno marcado como hecho todavía." : "Todavía no hay reportes."}</div></Tarjeta>}
     <div style={{ display: "grid", gridTemplateColumns: pc ? "repeat(auto-fill, minmax(320px, 1fr))" : "1fr", gap: 8 }}>
       {lista.map(x => { const n = x.negocio && datos.negocios.find(y => y.id === x.negocio), u = datos.equipo.find(y => y.id === x.autor) || {};
         const txt = x.resumen || x.texto || x.transcripcion || "";

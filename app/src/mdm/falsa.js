@@ -134,7 +134,7 @@ export function instalar() {
         case "mi_clave": if (d.claves[yo.id] && yo.id !== "dueno" && b.actual !== d.claves[yo.id].clave) throw fallo("La contraseña actual no es esa");
           if (String(b.nueva || "").length < 4) throw fallo("La contraseña tiene que tener al menos 4 caracteres"); d.claves[yo.id] = { clave: b.nueva, fallos: 0, cambiado: new Date().toISOString(), debil: b.nueva.length < 8 }; return fin();
         case "negocio_guardar": { soloAdmin(); const n = d.negocios.find(x => x.id === b.id); if (!n) throw fallo("Ese negocio no es de MDM", 404);
-          for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "web", "instagram", "tiktok", "redes", "color", "dias_subida", "notas", "ven", "plan_modo", "temas", "hora_publicar"]) if (k in b) n[k] = b[k];
+          for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "web", "instagram", "tiktok", "redes", "color", "dias_subida", "notas", "ven", "plan_modo", "temas", "hora_publicar", "tarifa"]) if (k in b) n[k] = b[k];
           if (Array.isArray(b.direcciones)) { n.direcciones = b.direcciones.map(x => ({ nombre: x.nombre || "", direccion: x.direccion || "", ciudad: x.ciudad || "" })).filter(x => x.direccion || x.ciudad); n.direccion = n.direcciones[0] ? n.direcciones[0].direccion : ""; n.ciudad = n.direcciones[0] ? n.direcciones[0].ciudad : ""; }
           if (b.nombre && b.nombre.trim().length >= 2) n.nombre = b.nombre.trim(); return fin({ negocios: negocios() }); }
         case "negocios_ordenar": { soloAdmin(); const ids = b.ids || []; d.negocios.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id)); d.negocios.forEach((n, i) => { n.orden = i; }); return fin({ negocios: negocios() }); }
@@ -216,7 +216,7 @@ export function instalar() {
           if (b.fase && b.fase !== v.fase) { v.historial.push({ fecha: ahora, quien: yo.id, de: v.fase, a: b.fase }); v.fase = b.fase; }
           if ("idea" in b) { v.idea = b.idea || null; const i = d.ideas.find(x => x.id === b.idea); if (i && !b.titulo) v.titulo = i.titulo; }
           if (b.titulo) v.titulo = b.titulo;
-          for (const k of ["fecha_subida", "enlace", "notas", "hora"]) if (k in b) v[k] = b[k] || null;
+          for (const k of ["fecha_subida", "enlace", "notas", "hora", "semana"]) if (k in b) v[k] = b[k] || null;
           if ("tipo" in b) v.tipo = b.tipo === "foto" ? "foto" : "video";
           if ("descripcion" in b) v.descripcion = b.descripcion || null;
           if (b.convertido && !v.convertido) v.convertido = b.convertido;

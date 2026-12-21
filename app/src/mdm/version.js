@@ -4,6 +4,7 @@
  * MDM Studio se suma aquí (la más nueva arriba). `studio` = la versión del Studio con la que salió.
  * Plan y fases: manuales/mdmstudio.md. */
 export const HISTORIAL = [
+  { v: "0.19.0", studio: "4.170.0", fecha: "21-12", que: "Lo que pidió Dani: la ficha de cada negocio abre en sus Ideas, por semanas (esta, la que viene, anteriores), con la tarifa y «Ideas de la semana: 3 de 5», en espera y hechas. Asignar una idea a un negocio para esta semana, la que viene o en espera, con aviso de dónde más se ha usado y hace cuánto. En Ideas, filtros por negocio y usadas / sin usar. Reportes: pendientes y hechos por separado." },
   { v: "0.18.0", studio: "4.169.0", fecha: "21-12", que: "Avisos de los reportes: a Manu le llega cada reporte nuevo (Ajustes › Avisos en el móvil › Reportes nuevos) y al tocarlo se abre. Maggi puede preguntar dudas en el propio reporte; al autor le llega un aviso cuando Maggi pregunta y cuando lo soluciona, y contesta ahí mismo." },
   { v: "0.17.0", studio: "4.168.0", fecha: "21-12", que: "Reportes con fotos (hasta 10, de la galería o la cámara) y «Para Maggi»: los cambios o fallos de la app que hace Maggi, con su estado (pendiente, mirándolo, hecho) y una nota de lo que hizo." },
   { v: "0.16.0", studio: "4.162.0", fecha: "18-12", que: "Ideas por nicho: en Carrete, Por revisar y Archivo eliges «Todos» o un nicho (RIVALS, Compraventa de coches, Restauración…), cada uno con cuántas ideas tiene. En «Todos» salen separadas, una sección por nicho." },
