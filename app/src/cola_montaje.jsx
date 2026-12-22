@@ -139,10 +139,10 @@ export function ColaMontaje({ est, negocio, cambiar, mandarACola, toast, enPC })
             <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.nombre}</div>
             <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{c.clips.length} clip{c.clips.length === 1 ? "" : "s"} · {activos.length ? (empiezaEn[i] < 30 ? "empieza ya" : "empieza en unos " + min(empiezaEn[i])) + " · tarda unos " + min(mediaSegundos(est, c.clips.length)) : "esperando a que un equipo la monte"}</div>
           </div>
-          <button disabled={i === 0} onClick={() => mover(i, "primero")} title="Ponerla la primera" style={{ ...boton, opacity: i === 0 ? .4 : 1 }}>⤒</button>
+          <div className="cola-mandos"><button disabled={i === 0} onClick={() => mover(i, "primero")} title="Ponerla la primera" style={{ ...boton, opacity: i === 0 ? .4 : 1 }}>⤒</button>
           <button disabled={i === 0} onClick={() => mover(i, "arriba")} title="Subir" style={{ ...boton, opacity: i === 0 ? .4 : 1 }}>↑</button>
           <button disabled={i === esperando.length - 1} onClick={() => mover(i, "abajo")} title="Bajar" style={{ ...boton, opacity: i === esperando.length - 1 ? .4 : 1 }}>↓</button>
-          <button onClick={() => quitar(c)} style={{ ...boton, color: "var(--red)", borderColor: "rgba(248,113,113,.35)" }}>Quitar</button>
+          <button onClick={() => quitar(c)} style={{ ...boton, color: "var(--red)", borderColor: "rgba(248,113,113,.35)" }}>Quitar</button></div>
         </div>))}
 
       {fallidas.length > 0 && <>
