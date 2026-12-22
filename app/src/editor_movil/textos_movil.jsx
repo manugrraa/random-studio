@@ -325,25 +325,25 @@ export const ESTILOS_TEXTOS = `
 .tm-meter{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .tm-tipo{display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--border);background:var(--card);border-radius:14px;padding:12px 8px;min-height:96px}
 .tm-tipo:active{background:var(--card-2)}
-.tm-tipo small{font-size:11px;color:var(--text-3);text-align:center;line-height:1.3}
+.tm-tipo small{font-size:12px;color:var(--text-3);text-align:center;line-height:1.3}
 .tm-muestra{font-size:24px;color:#fff;line-height:1.1}
-.tm-sec{font-size:11px;font-weight:800;letter-spacing:.4px;color:var(--text-3);text-transform:uppercase;margin-bottom:-4px}
+.tm-sec{font-size:12px;font-weight:800;letter-spacing:.4px;color:var(--text-3);text-transform:uppercase;margin-bottom:-4px}
 .tm-pre{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tm-escribir{display:flex;align-items:center;gap:10px;justify-content:space-between;width:100%;border:1px solid var(--border-gold);background:var(--gold-soft);border-radius:12px;padding:10px 12px;font-size:15px;font-weight:700;min-height:46px;text-align:left}
 .tm-escribir span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tm-escribir svg{width:18px;height:18px;flex:none}
 .tm-pest{position:sticky;top:-2px;z-index:1;background:var(--bg-2);padding:4px 0}
 .tm-colores{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.tm-col{width:34px;height:34px;border-radius:50%;border:2px solid var(--border);padding:0;flex:none;position:relative}
+.tm-col{width:40px;height:40px;border-radius:50%;border:2px solid var(--border);padding:0;flex:none;position:relative}
 .tm-col.on{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold)}
 .tm-col-mas{display:grid;place-items:center;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);color:#fff;font-weight:900;font-size:18px;text-shadow:0 1px 2px #000;overflow:hidden}
 .tm-col-mas input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
 .tm-plantillas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.tm-pl{display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);background:var(--card);border-radius:12px;padding:6px;font-size:12px;font-weight:650;text-align:left}
+.tm-pl{display:flex;flex-direction:column;gap:5px;border:1px solid var(--border);background:var(--card);border-radius:12px;padding:6px;font-size:13px;font-weight:650;text-align:left}
 .tm-pl.on{border-color:var(--gold);background:var(--gold-soft);color:var(--gold) !important}
 .tm-pl-muestra{height:46px;border-radius:8px;background:repeating-linear-gradient(45deg,#1b1b1b 0 10px,#222 10px 20px);display:grid;place-items:center;overflow:hidden}
 .tm-palabras{display:flex;flex-wrap:wrap;gap:6px}
-.tm-palabra{border:1px solid var(--border);background:var(--card);border-radius:9px;padding:6px 10px;font-size:14px;font-weight:700;min-height:36px}
+.tm-palabra{border:1px solid var(--border);background:var(--card);border-radius:9px;padding:6px 13px;font-size:15px;font-weight:700;min-height:44px}
 .tm-palabra.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
 .tm-punto{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .tm-guion{font-size:16px;line-height:2;color:var(--text-2);user-select:none;-webkit-user-select:none;max-height:30dvh;overflow-y:auto;padding-bottom:6px}

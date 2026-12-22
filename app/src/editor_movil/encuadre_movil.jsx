@@ -312,15 +312,15 @@ export const ESTILOS_ENCUADRE = `
 .em3-guia.v{top:0;bottom:0;border-left:1px solid #f472b6}
 .em3-guia.h{left:0;right:0;border-top:1px solid #f472b6}
 .em3-prop{display:flex;flex-direction:column;gap:6px}
-.em3-rombo{width:30px;height:26px;margin-right:8px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text-3) !important;font-size:13px;vertical-align:middle}
+.em3-rombo{width:44px;height:36px;margin-right:8px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text-3) !important;font-size:13px;vertical-align:middle}
 .em3-rombo.algo{color:#b9a35a !important}
 .em3-rombo.on{color:#111 !important;background:var(--gold);border-color:var(--gold)}
 .em3-rombo:disabled{opacity:.35}
 .em3-curvas{align-items:center}
-.em3-curvas span{font-size:12px;color:var(--text-3);margin-right:2px}
-.em3-curvas .hm-chip{padding:5px 10px;min-height:30px;font-size:12px}
+.em3-curvas span{font-size:13px;color:var(--text-3);margin-right:2px}
+.em3-curvas .hm-chip{padding:6px 12px;min-height:40px;font-size:13px}
 .em3-rejilla{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.em3-rejilla .hm-chip{padding:7px 4px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.em3-rejilla .hm-chip{padding:7px 4px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hm-boton.suave{background:var(--card);border-color:var(--border)}
 .hm-boton:disabled{opacity:.45}
 `;

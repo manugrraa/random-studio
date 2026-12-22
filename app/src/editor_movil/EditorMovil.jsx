@@ -749,7 +749,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
       </div>
     ) : (
       <div className="em-herr">
-        <Boton icono={I.seleccion} texto="Editar" onClick={op.elegirBajo} apagado={!hayBajo}/>
+        <Boton icono={I.seleccion} texto="Editar" onClick={op.elegirBajo} apagado={!todosC.some(c => reloj.t >= c.en - 1e-6 && reloj.t < fin(c) - 1e-6 && !pistaDe(c).bloqueada)}/>
         <Boton icono={I.dividir} texto="Dividir" onClick={op.dividir} apagado={!hayBajo}/>
         <Boton icono={I.izq} texto="Quitar antes" onClick={() => op.lado(true)} apagado={!hayBajo}/>
         <Boton icono={I.der} texto="Quitar después" onClick={() => op.lado(false)} apagado={!hayBajo}/>
@@ -815,9 +815,9 @@ const filasDe = (p) => !p ? [] : [
   ...p.pistas.filter(pi => pi.tipo === "audio"),
 ].filter(pi => pi.clips.length || pi.id === "v1");
 function Tiempo({ reloj, fps }) {
-  const el = useRef(null);
-  useEffect(() => reloj.oir(t => { if (el.current) el.current.textContent = tcLargo(t, fps); }), [reloj, fps]);
-  return <span ref={el} className="em-tiempo">{tcLargo(reloj.t, fps)}</span>;
+  const el = useRef(null), txt = (t) => tcLargo(t, fps).replace(/^00:/, "");          // (sin las horas: en el móvil no caben)
+  useEffect(() => reloj.oir(t => { if (el.current) el.current.textContent = txt(t); }), [reloj, fps]);
+  return <span ref={el} className="em-tiempo">{txt(reloj.t)}</span>;
 }
 
 /* ============================== la línea de tiempo táctil ============================== */
@@ -1136,43 +1136,43 @@ const ESTILOS = `
   padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);font-family:Inter,system-ui,sans-serif;-webkit-user-select:none;user-select:none}
 .em-raiz button{font:inherit;color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .em-lista,.em-editor{flex:1;display:flex;flex-direction:column;min-height:0}
-.em-cab{display:flex;align-items:center;gap:4px;height:52px;padding:0 6px;border-bottom:1px solid var(--border);flex:none;background:var(--bg-2)}
+.em-cab{display:flex;align-items:center;gap:4px;height:56px;padding:0 6px;border-bottom:1px solid var(--border);flex:none;background:var(--bg-2)}
 .em-titulo{flex:1;min-width:0;font-weight:800;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
-.em-titulo span{display:block;font-weight:500;font-size:11.5px;color:var(--text-3)}
-.em-titulo.pequeno{font-size:14.5px}
-.em-ico{width:42px;height:42px;display:grid;place-items:center;border:none;background:none;border-radius:10px;flex:none}
+.em-titulo span{display:block;font-weight:500;font-size:12.5px;color:var(--text-3)}
+.em-titulo.pequeno{font-size:15px}
+.em-ico{width:44px;height:44px;display:grid;place-items:center;border:none;background:none;border-radius:10px;flex:none}
 .em-ico:active{background:var(--card-2)}
 .em-ico:disabled{opacity:.3}
-.em-guardar{border:1px solid var(--gold);background:transparent;color:var(--gold);font-weight:800;font-size:13.5px;padding:8px 9px;border-radius:10px;margin-left:2px;flex:none}
+.em-guardar{border:1px solid var(--gold);background:transparent;color:var(--gold);font-weight:800;font-size:14px;padding:0 11px;height:44px;border-radius:12px;margin-left:2px;flex:none}
 .em-guardar:disabled{opacity:.6}
-.em-exportar{border:none;background:var(--gold);color:#111 !important;font-weight:800;font-size:13.5px;padding:9px 10px;border-radius:10px;margin-left:4px;flex:none}
+.em-exportar{border:none;background:var(--gold);color:#111 !important;font-weight:800;font-size:14px;padding:0 13px;height:44px;border-radius:12px;margin-left:4px;flex:none}
 .em-pcs{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px 0}
-.em-pc{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2);background:var(--card);border:1px solid var(--border);border-radius:20px;padding:4px 10px}
+.em-pc{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2);background:var(--card);border:1px solid var(--border);border-radius:20px;padding:4px 10px}
 .em-pc i{width:8px;height:8px;border-radius:50%;background:var(--text-3)}
 .em-pc.vivo i{background:var(--green)}
 .em-scroll{flex:1;overflow-y:auto;padding:10px 12px calc(20px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
 .em-vacio{color:var(--text-3);font-size:14px;line-height:1.5;text-align:center;padding:40px 18px}
 .em-vacio b{display:block;color:var(--text);font-size:16px;margin-bottom:6px}
-.em-aviso{background:var(--gold-soft);border:1px solid var(--border-gold);color:var(--text);font-size:13px;line-height:1.4;border-radius:10px;padding:9px 12px;margin:8px 10px}
+.em-aviso{background:var(--gold-soft);border:1px solid var(--border-gold);color:var(--text);font-size:14px;line-height:1.4;border-radius:12px;padding:10px 12px;margin:8px 10px}
 .em-aviso.mal{background:rgba(248,113,113,.1);border-color:rgba(248,113,113,.4)}
 .em-aviso-bot{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-.em-aviso-bot button{background:var(--bg-2);border:1px solid var(--border);color:var(--text);border-radius:9px;padding:8px 12px;font-size:13px;font-weight:650}
+.em-aviso-bot button{background:var(--bg-2);border:1px solid var(--border);color:var(--text);border-radius:11px;padding:0 14px;min-height:44px;font-size:14px;font-weight:650}
 .em-tarjeta{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:10px;margin-bottom:10px}
 .em-tarjeta:active{background:var(--card-hover)}
 .em-mini{width:54px;height:96px;border-radius:8px;background:#000 center/cover no-repeat;flex:none}
 .em-mini.ancha{width:96px;height:54px}
 .em-tdatos{min-width:0;flex:1}
-.em-tnombre{font-weight:700;font-size:15px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.em-tsub{color:var(--text-3);font-size:12px;margin-top:3px}
+.em-tnombre{font-weight:700;font-size:16px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.em-tsub{color:var(--text-3);font-size:13px;margin-top:3px}
 .em-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
-.em-chip{font-size:11px;font-weight:600;padding:2px 8px;border-radius:12px;background:var(--card-2);color:var(--text-2)}
+.em-chip{font-size:12px;font-weight:600;padding:3px 9px;border-radius:12px;background:var(--card-2);color:var(--text-2)}
 .em-chip.oro{background:var(--gold-soft);color:var(--gold)}
 .em-chip.verde{background:rgba(74,222,128,.12);color:var(--green)}
 .em-chip.rojo{background:rgba(248,113,113,.12);color:var(--red)}
 .em-centro{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}
 .em-cargando-nombre{font-weight:800;font-size:17px}
 .em-cargando-sub{color:var(--text-2);font-size:13px}
-.em-cargando-nota{color:var(--text-3);font-size:12px;max-width:300px;line-height:1.4}
+.em-cargando-nota{color:var(--text-3);font-size:13px;max-width:300px;line-height:1.4}
 .em-barra{width:100%;max-width:320px;height:6px;border-radius:4px;background:var(--card-2);overflow:hidden}
 .em-barra i{display:block;height:100%;background:var(--gold);transition:width .3s}
 .em-btn{border:1px solid var(--border-2);background:var(--card);border-radius:12px;padding:12px 18px;font-weight:700;font-size:15px;width:100%;max-width:340px}
@@ -1180,19 +1180,20 @@ const ESTILOS = `
 .em-btn.suave{border:none;background:none;color:var(--text-3) !important;font-weight:500}
 .em-btn:disabled{opacity:.5}
 .em-visor{position:relative;flex:1 1 0;min-height:160px;display:flex;align-items:center;justify-content:center;background:#000;padding:6px 0;overflow:hidden}
-.em-transporte{display:flex;align-items:center;gap:2px;height:46px;padding:0 8px;flex:none;border-bottom:1px solid var(--border)}
+.em-transporte{display:flex;align-items:center;gap:0;height:50px;padding:0 8px;flex:none;border-bottom:1px solid var(--border)}
 .em-tiempo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:var(--gold)}
 .em-total{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--text-3)}
 .em-tiempos{display:flex;flex-direction:column;line-height:1.25;flex:none;min-width:66px}
 .em-hueco{flex:1}
-.em-transporte .em-ico{width:40px}
-.em-play{width:46px;height:40px;border:none;border-radius:12px;background:var(--card-2);display:grid;place-items:center;margin:0 2px;flex:none}
+.em-transporte .em-ico{width:44px}
+@media (max-width:380px){.em-transporte .em-ico{width:38px}.em-cab{gap:0}}
+.em-play{width:50px;height:44px;border:none;border-radius:12px;background:var(--card-2);display:grid;place-items:center;margin:0 2px;flex:none}
 .em-linea{position:relative;flex:none;height:clamp(190px,34dvh,330px);background:var(--track)}
 .em-linea.baja{height:clamp(110px,16dvh,150px)}
 .em-lcaja{position:absolute;inset:0;overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .em-lcaja::-webkit-scrollbar{display:none}
 .em-regla{position:sticky;top:0;height:20px;z-index:3;background:var(--track)}
-.em-regla span{position:absolute;top:3px;font-size:10px;color:var(--text-3);transform:translateX(-50%);white-space:nowrap}
+.em-regla span{position:absolute;top:2px;font-size:11px;color:var(--text-3);transform:translateX(-50%);white-space:nowrap}
 .em-regla span::before{content:"";position:absolute;left:50%;top:13px;width:1px;height:4px;background:var(--text-3)}
 .em-vara{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4);pointer-events:none;z-index:5}
 .em-clip{position:absolute;border-radius:7px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
@@ -1209,8 +1210,8 @@ const ESTILOS = `
 .em-visor.completa{position:fixed;inset:0;z-index:3050;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
 .em-salir-completa{position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border:none;border-radius:22px;background:rgba(0,0,0,.55);color:#fff !important;display:grid;place-items:center;z-index:2}
 .em-cuadro{position:absolute;top:0;bottom:0;background-repeat:no-repeat;border-right:1px solid rgba(0,0,0,.35)}
-.em-cnombre{position:absolute;left:5px;bottom:2px;font-size:10px;color:rgba(255,255,255,.85);text-shadow:0 1px 2px #000;white-space:nowrap;pointer-events:none;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis}
-.em-ctexto{position:absolute;left:6px;right:4px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.em-cnombre{position:absolute;left:5px;bottom:2px;font-size:11px;color:rgba(255,255,255,.85);text-shadow:0 1px 2px #000;white-space:nowrap;pointer-events:none;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis}
+.em-ctexto{position:absolute;left:6px;right:4px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .em-onda{position:absolute;left:0;top:0;pointer-events:none}
 .em-mudo{position:absolute;right:4px;top:2px;color:#fff;opacity:.8;transform:scale(.7)}
 .em-asa{position:absolute;width:18px;z-index:4;touch-action:none;display:grid;place-items:center;background:var(--gold);border-radius:6px}
@@ -1219,8 +1220,8 @@ const ESTILOS = `
 .em-asa i{width:3px;height:40%;border-radius:2px;background:#111}
 .em-herr{flex:none;display:flex;gap:2px;overflow-x:auto;padding:6px 6px calc(8px + env(safe-area-inset-bottom));background:var(--bg-2);border-top:1px solid var(--border);scrollbar-width:none}
 .em-herr::-webkit-scrollbar{display:none}
-.em-hb{flex:none;width:68px;display:flex;flex-direction:column;align-items:center;gap:4px;border:none;background:none;border-radius:12px;padding:7px 2px;font-size:10.5px !important;line-height:1.15;color:var(--text) !important}
-.em-hb svg{width:22px;height:22px}
+.em-hb{flex:none;width:74px;min-height:62px;display:flex;flex-direction:column;align-items:center;gap:4px;border:none;background:none;border-radius:12px;padding:7px 2px;font-size:12px !important;line-height:1.15;color:var(--text) !important}
+.em-hb svg{width:24px;height:24px}
 .em-hb:active{background:var(--card-2)}
 .em-hb.apagado{opacity:.35}
 .em-hb span{text-align:center;min-height:2.3em}
@@ -1228,7 +1229,7 @@ const ESTILOS = `
 .em-hoja{width:100%;max-height:88dvh;overflow-y:auto;background:var(--bg-2);border-radius:18px 18px 0 0;padding:6px 16px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;align-items:center}
 .em-hoja-cab{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:17px}
 .em-hoja-pc{width:100%}
-.em-hoja-txt{font-size:13px;color:var(--text-2);line-height:1.45;width:100%}
+.em-hoja-txt{font-size:14.5px;color:var(--text-2);line-height:1.45;width:100%}
 .em-estado{width:100%;display:flex;flex-direction:column;gap:8px;align-items:center;font-size:14px}
 .em-estado .em-barra{max-width:none}
 .em-ok{color:var(--green);font-weight:800;font-size:16px}

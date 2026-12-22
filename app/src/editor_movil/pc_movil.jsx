@@ -189,12 +189,12 @@ export const ESTILOS_PC = `
 .pc-lista{display:flex;flex-direction:column;gap:6px}
 .pc-fila{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--border);background:var(--card);border-radius:12px;padding:8px 12px;min-height:44px}
 .pc-fila b{font-size:14px}
-.pc-fila small{font-size:12px;color:var(--text-3)}
+.pc-fila small{font-size:13px;color:var(--text-3)}
 .pc-fila.on{border-color:var(--gold);background:var(--gold-soft)}
 .pc-cats{max-height:88px;overflow-y:auto}
 .pc-son{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);padding:6px 0}
 .pc-son>div{flex:1;min-width:0;display:flex;flex-direction:column}
 .pc-son b{font-size:13.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pc-son small{font-size:11.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pc-son .hm-chip{flex:none;padding:6px 11px;min-height:34px;font-size:12.5px}
+.pc-son small{font-size:12.5px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-son .hm-chip{flex:none;padding:6px 14px;min-height:44px;font-size:13.5px}
 `;

@@ -153,9 +153,9 @@ export const ESTILOS_NUEVO = `
 .nv-lista{display:flex;flex-direction:column;gap:8px;max-height:38dvh;overflow-y:auto}
 .nv-fila{display:flex;align-items:center;gap:4px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:6px}
 .nv-fila video{width:40px;height:62px;border-radius:7px;background:#000;object-fit:cover;flex:none}
-.nv-datos{flex:1;min-width:0;padding:0 6px;font-size:13px}
+.nv-datos{flex:1;min-width:0;padding:0 6px;font-size:14px}
 .nv-datos b{display:block;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nv-datos span{color:var(--text-3);font-size:12px}
+.nv-datos span{color:var(--text-3);font-size:13px}
 .nv-nombre{width:100%;box-sizing:border-box;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--border-2);background:var(--bg);color:var(--text);-webkit-user-select:text;user-select:text}
 .em-nuevo{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:1px dashed var(--border-gold);background:var(--gold-soft);color:var(--gold) !important;border-radius:14px;padding:14px;margin-bottom:10px;font-weight:750;font-size:15px}
 .em-buscar{width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--text);margin-bottom:10px;-webkit-user-select:text;user-select:text}
