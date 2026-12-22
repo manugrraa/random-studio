@@ -509,9 +509,9 @@ Se calcula en el móvil con las notas que ya llegan. Las notas a ciegas no cuent
    ```powershell
    npx wrangler@4.169.1 r2 bucket create randomfood-fotos
    ```
-3. Despliega el Worker:
+3. Despliega el Worker (hace falta commit antes; ver 0.21.0):
    ```powershell
-   npx wrangler@4.169.1 deploy --config "E:\A RdeRandom\RandomStudio\rderandom-backend\cloudflare\wrangler.toml"
+   node "E:\A RdeRandom\RandomStudio\rderandom-backend\tools\desplegar.mjs"
    ```
 4. Si el OAuth de Google sigue en modo «Testing», añade el correo de Claudia como usuario de prueba.
 
@@ -555,6 +555,30 @@ rabo de toro (el filtro lo vio como algo sexual) y con «no se ha podido verific
 Él: «no me gusta que haya tanta cosa en el perfil hasta llegar a las publicaciones… que salga lo de tus ideas, pero que al
 pulsar te lleve a otra ventana y ahí puedas ver todas las ideas». En el perfil propio, `BotonIdeas` (una fila: «Tus ideas»,
 «N por hacer · M hechas», flecha) abre una `Ventana` con el `Ideas` de siempre (filtros, Apuntar idea). La ficha de la
-idea y «Nueva idea» se abren encima de esa ventana. Las ideas de los grupos siguen en la ficha del grupo. Prueba WebKit
+idea y «Nueva idea» se abren encima de esa ventana. (Desde la 0.21.0, las de los grupos también van en su ventana.) Prueba WebKit
 `pruebas/perfil_ideas.mjs`: bien.
 
+## 0.21.0 (22-12) — Análisis a fondo y repaso del móvil
+
+**Subir con mala cobertura.** `api.js`: `subirFoto` hace hasta 4 intentos por versión (espera 1,5/4/9 s, o a que vuelva la red) y recuerda lo ya subido. Cada formulario crea un `nuevo_id` (`idPublicacion()`, 12 letras) y el servidor, si ya existe, actualiza esa publicación en vez de crear otra y no repite los avisos. `useFotos` (en `subir.jsx`, también en `ideas.jsx`) lleva las fotos y pregunta antes de cerrar con algo a medias. `leerPrecio` distingue vacío de «no se entiende».
+
+**Enlaces de foto con firma.** El servidor añade `s` a cada foto `{id,w,h}` (`firmarFotos`) y `urlFoto(f, peque)` la pone en `?s=`. Vale de 7 a 14 días. `food_fotos.mjs` responde 403 a una firma mala o caducada.
+- **Falta un paso:** `EXIGIR_FIRMA = false` deja pasar los enlaces sin firma, porque la app publicada (0.20.1) aún no firma. Unos días después de publicar la 0.21.0, ponerlo en `true` y desplegar. Hasta entonces, un enlace antiguo sin firma sigue enseñando la foto.
+- Toda foto nueva se pinta con `urlFoto(objeto)`, nunca con el id suelto.
+
+**Entrar.** Se guarda el último `yo` (`rfo_yo`) y la app abre con él mientras lo confirma por detrás. Sin red: pantalla «No se ha podido conectar» con Reintentar; la llave del iPhone no se gasta si falla la red. Con la app cerrada del todo y sin red, la página no llega a cargar: eso depende de `sw.js` (común).
+
+**Si algo falla al pintarse.** `SiFalla` (`ui.jsx`): una publicación rara enseña «Esta publicación no se puede enseñar ahora» y el resto sigue; una pestaña, un aviso con «Volver a abrir». Antes se quedaba la app entera en negro.
+
+**Servidor.** Al irse la última persona de un grupo, sus publicaciones se archivan y las ideas pasan a su dueño; al borrar una cuenta, la corona pasa a otra persona, las medias se recalculan y las fotos se borran de R2 (lo hace el servidor, no la app). Lo de alguien rechazado deja de verse (se puede deshacer). Un bloqueado no puede invitarte ni ponerte en «Hecho por».
+
+**Móvil.**
+- Los errores de un formulario salen encima de los botones (`Pie`), no al final, donde no se veían.
+- `Seg`: ninguna opción se corta («Coci…», «Con aprobac…»). Lleva `minHeight: 48`: sin él, dentro de una ventana se aplasta.
+- `.rfo-toque`: agranda la zona de toque sin cambiar el dibujo (Seguir, Responder, Borrar, Para ti, Fotos/Mapa…).
+- Grupo: con más de 4 personas salen 3 y «Ver a los N»; las ideas, en una fila que abre su ventana (`BotonIdeas`), como en el perfil.
+- Nueva comida: 7 etiquetas y «Ver más». Tarjeta: con 4 o más que puntúan, 2 y «+N».
+
+**Pruebas** (`Herramientas`): servidor en memoria, `pruebas-food/pruebas.mjs` (43); app en WebKit, `playwright/pruebas/ronda_021.mjs` (28), `ronda_021b.mjs` y `movil_food.mjs <carpeta> [ancho alto]`, que recorre las pantallas con capturas y avisa de lo que se sale o es pequeño.
+
+**Desplegar el servidor.** Ahora `rderandom-backend` tiene git local: commit de los archivos propios y `node tools/desplegar.mjs`. Nunca `wrangler deploy` a mano.

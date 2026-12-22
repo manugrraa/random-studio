@@ -45,7 +45,7 @@ function SeguirRapido({ uid, estado, onSeguido, peque }) {
   if (estado !== "no") return <span style={{ flex: "none", padding: 0, fontSize: peque ? 12 : 13, fontWeight: 700, color: "var(--text-3)" }}>{estado === "pendiente" ? "Pedido" : "Siguiendo"}</span>;
   const seguir = async (e) => { e.stopPropagation(); if (ocupado) return; setOcupado(true);
     try { const r = await api("seguir", { id: uid, si: true }); onSeguido && onSeguido(uid, r.estado || "si"); } catch (x) { window.alert(x.message); } setOcupado(false); };
-  return <button type="button" onClick={seguir} disabled={ocupado} style={{ flex: "none", padding: 0, fontSize: peque ? 12 : 13, fontWeight: 800, color: ROJO, cursor: "pointer", opacity: ocupado ? .5 : 1 }}>Seguir</button>;
+  return <button type="button" onClick={seguir} disabled={ocupado} className="rfo-toque" style={{ flex: "none", padding: 0, fontSize: peque ? 12 : 13, fontWeight: 800, color: ROJO, cursor: "pointer", opacity: ocupado ? .5 : 1 }}>Seguir</button>;
 }
 
 export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil, onGrupo, onPonerNota, esAdmin, sigoA, onSeguido }) {
@@ -74,6 +74,9 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
   const puedoSeguir = !!sigoA && !!u && c.usuario_id !== yo.id;
   // (4.76.0) plato combinado: la portada y luego la foto de cada comida (la misma foto puede salir más de una vez)
   const partes = partesDe(c), vista = fotosVista(c), pista = useRef(null);
+  // (Food 0.21.0) en un grupo de 4 o más, las notas de cada uno se salían de la tarjeta en el móvil: caben 2 o 3 y «+N»
+  const tope = window.innerWidth < 385 ? 2 : window.innerWidth < 620 ? 3 : 5, orden = [...c.puntuadores].sort((a, b) => c.han_puntuado.includes(b) - c.han_puntuado.includes(a));
+  const caben = orden.slice(0, orden.length <= tope ? tope : tope === 3 ? 2 : tope);
   const enVista = vista[Math.min(foto, vista.length - 1)] || vista[0];
   const notaBola = partes && enVista && enVista.parte ? ((c.partes_media || {})[enVista.parte.id] ?? null) : c.nota_media;
   const fotosVisor = vista.map(v => v.foto).filter(Boolean);
@@ -86,7 +89,8 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
       <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column" }}>
         {g ? <>
           <b role="button" onClick={() => onGrupo && onGrupo(g.id)} style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer" }}>{g.nombre}</b>
-          <span style={{ fontSize: 12, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>subido por <Arroba u={u} onPerfil={onPerfil} tam={12} color="var(--text-2)" />{puedoSeguir && <>·<SeguirRapido uid={c.usuario_id} estado={sigoA(c.usuario_id)} onSeguido={onSeguido} peque /></>} · {fechaCorta(c.fecha)}</span>
+          <span style={{ fontSize: 12, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 4, minWidth: 0, whiteSpace: "nowrap" }}><span style={{ flex: "none" }}>subido por</span><Arroba u={u} onPerfil={onPerfil} tam={12} color="var(--text-2)" />{puedoSeguir && <><span>·</span><SeguirRapido uid={c.usuario_id} estado={sigoA(c.usuario_id)} onSeguido={onSeguido} peque /></>}</span>
+          <span style={{ fontSize: 12, color: "var(--text-3)" }}>{fechaCorta(c.fecha)}</span>
         </> : <>
           <span style={{ minWidth: 0, display: "flex", alignItems: "center" }}><span role="button" onClick={() => onPerfil(c.usuario_id)} style={{ cursor: "pointer", minWidth: 0, display: "flex" }}><Nombre u={u} tam={14} /></span>
             {puedoSeguir && <><span style={{ color: "var(--text-3)", padding: "0 6px", flex: "none" }}>·</span><SeguirRapido uid={c.usuario_id} estado={sigoA(c.usuario_id)} onSeguido={onSeguido} /></>}</span>
@@ -129,16 +133,17 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
       {/* (Food 0.16.0) Él: «la flecha que está al lado del botón de guardar, la quitaría»: la ficha se abre tocando la descripción */}
       {copiado && <Aviso texto={copiado} onFin={() => setCopiado("")} />}
       <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", paddingRight: 6 }}>
-        {c.puntuadores.slice(0, 5).map(p => { const n = c.notas.find(x => x.usuario_id === p), ya = c.han_puntuado.includes(p);
+        {caben.map(p => { const n = c.notas.find(x => x.usuario_id === p), ya = c.han_puntuado.includes(p);
           return <button type="button" key={p} onClick={() => setHoja(true)} aria-label={"Nota de " + ((us[p] && (us[p].nombre || us[p].usuario)) || "alguien") + ": " + (n ? fmtNota(n.nota) : ya ? "a ciegas" : "aún no ha puntuado")} style={{ display: "flex", alignItems: "center", gap: 3, marginLeft: 8, padding: 0, minHeight: 32 }}>
             <Avatar u={us[p]} tam={22} style={{ opacity: ya ? 1 : .45 }} />
             <b style={{ fontSize: 12.5, color: n ? colorNota(n.nota) : "var(--text-3)", fontVariantNumeric: "tabular-nums" }}>{n ? fmtNota(n.nota) : ya ? "?" : "—"}</b></button>; })}
+        {c.puntuadores.length > caben.length && <button type="button" onClick={() => setHoja(true)} aria-label={"Ver las notas de los " + c.puntuadores.length} style={{ marginLeft: 8, padding: 0, minHeight: 32, fontSize: 12.5, fontWeight: 800, color: "var(--text-2)" }}>+{c.puntuadores.length - caben.length}</button>}
       </div>
     </div>
     <div style={{ padding: "0 14px 12px", display: "flex", flexDirection: "column", gap: 5 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 13.5 }}>
         {like.n != null && like.n > 0 && <b>{like.n === 1 ? "1 me gusta" : like.n + " me gusta"}</b>}
-        {c.a_ciegas && <button type="button" onClick={() => onPonerNota ? onPonerNota(c) : onAbrir()} style={{ fontSize: 12.5, fontWeight: 800, color: ROJO, padding: 0 }}>Te falta tu nota</button>}
+        {c.a_ciegas && <button type="button" onClick={() => onPonerNota ? onPonerNota(c) : onAbrir()} className="rfo-toque" style={{ fontSize: 12.5, fontWeight: 800, color: ROJO, padding: 0 }}>Te falta tu nota</button>}
         {!c.a_ciegas && desacuerdo(c.notas) && <span style={{ fontSize: 12.5, fontWeight: 800, color: "#FBBF24" }}>¡No estáis de acuerdo!</span>}
         {r1 && <span style={{ fontSize: 11, fontWeight: 900, padding: "2px 7px", borderRadius: 6, border: "1.5px solid " + r1.color, color: r1.color, textTransform: "uppercase" }}>{r1.nombre}</span>}
       </div>
@@ -148,7 +153,7 @@ export function TarjetaComida({ c, us, grupos, gruposInfo, yo, onAbrir, onPerfil
       {!c.texto && <button type="button" onClick={onAbrir} style={{ alignSelf: "flex-start", fontSize: 13, color: "var(--text-3)", padding: "5px 0", textAlign: "left" }}>Ver la publicación completa</button>}
       <LineaEtiquetas tags={c.etiquetas} tam={13} />
       {c.comentarios_cerrados ? <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>Comentarios desactivados</span>
-        : !coms && <button type="button" onClick={() => setComs(true)} style={{ fontSize: 13, color: "var(--text-3)", padding: "5px 0", textAlign: "left" }}>{c.comentarios ? (c.comentarios === 1 ? "Ver el comentario" : "Ver los " + c.comentarios + " comentarios") : "Añade un comentario…"}</button>}
+        : !coms && <button type="button" onClick={() => setComs(true)} className="rfo-toque" style={{ fontSize: 13, color: "var(--text-3)", padding: "5px 0", textAlign: "left" }}>{c.comentarios ? (c.comentarios === 1 ? "Ver el comentario" : "Ver los " + c.comentarios + " comentarios") : "Añade un comentario…"}</button>}
       {coms && <ComentariosEnLinea c={c} yo={yo} onPerfil={onPerfil} esAdmin={esAdmin} onCerrar={() => setComs(false)} />}
     </div>
     {visor != null && <Visor fotos={fotosVisor} inicio={visor} titulo={c.plato} onCerrar={() => setVisor(null)} />}
@@ -304,12 +309,12 @@ export function Visor({ fotos, inicio = 0, titulo, onCerrar }) {
   return createPortal(<div role="dialog" aria-label={titulo || "Foto"} className="rf-fondo-ventana" style={{ position: "fixed", inset: 0, zIndex: 1200, background: "#000", overflow: "hidden", touchAction: zoom ? "none" : "pan-x" }}
     onTouchStart={e => { y0.current = zoom || e.touches.length > 1 ? null : e.touches[0].clientY; }} onTouchMove={e => { if (y0.current != null && !zoom && e.touches.length === 1) setDy(Math.max(0, e.touches[0].clientY - y0.current)); }}
     onTouchEnd={() => { if (dy > 110) onCerrar(); else setDy(0); y0.current = null; }}>
-    {f && <img src={f.vista || urlFoto(f.id, true)} alt="" aria-hidden style={{ position: "absolute", inset: -40, width: "calc(100% + 80px)", height: "calc(100% + 80px)", objectFit: "cover", filter: "blur(28px) brightness(.38) saturate(1.2)", transform: "scale(1.1)" }} />}
+    {f && <img src={f.vista || urlFoto(f, true)} alt="" aria-hidden style={{ position: "absolute", inset: -40, width: "calc(100% + 80px)", height: "calc(100% + 80px)", objectFit: "cover", filter: "blur(28px) brightness(.38) saturate(1.2)", transform: "scale(1.1)" }} />}
     <div style={{ position: "absolute", inset: 0, background: "rgba(0,0,0," + Math.max(0.1, 0.35 - dy / 900) + ")" }} />
     <div ref={ref} className="rfo-carrusel" onScroll={e => setK(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
       style={{ position: "absolute", inset: 0, overflowX: zoom ? "hidden" : undefined, transform: "translateY(" + dy + "px) scale(" + (1 - dy / 1600) + ")", transition: dy ? "none" : "transform .2s" }}>
       {fotos.map((x, i) => <div key={i + ":" + x.id} onClick={(e) => { if (e.target === e.currentTarget && !zoom) onCerrar(); }} style={{ flex: "0 0 100%", height: "100%", scrollSnapAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", padding: "env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)", boxSizing: "border-box" }}>
-        <ZoomFoto src={x.vista || urlFoto(x.id)} alt={titulo || ""} onZoom={i === k ? setZoom : undefined} onFondo={onCerrar} /></div>)}
+        <ZoomFoto src={x.vista || urlFoto(x)} alt={titulo || ""} onZoom={i === k ? setZoom : undefined} onFondo={onCerrar} /></div>)}
     </div>
     {/* (4.74.0) X para salir. (Food 0.16.0) Él: «en la esquina superior derecha pon una X… la gente suele ser diestra… el pulgar». Blanca, para que se vea. */}
     <button type="button" onClick={onCerrar} onTouchStart={e => e.stopPropagation()} aria-label="Cerrar" style={{ position: "absolute", zIndex: 2, top: "calc(10px + env(safe-area-inset-top,0px))", right: "calc(12px + env(safe-area-inset-right,0px))", width: 48, height: 48, borderRadius: "50%", background: "#fff", border: "none", color: "#0A0A0C", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 16px rgba(0,0,0,.5)" }}><Ic n="x" tam={24} grueso={2.8} /></button>
@@ -371,11 +376,12 @@ function ComentariosEnLinea({ c, yo, onPerfil, esAdmin, onCerrar }) {
   const cargar = () => api("comida", { id: c.id }).then(r => setD({ comentarios: r.comentarios, usuarios: r.usuarios, puedo: r.comida.puedo_comentar })).catch(e => setError(e.message));
   useEffect(() => { cargar(); }, [c.id]);
   const us = (d && d.usuarios) || {};
+  const enviandoYa = useRef(false);
   const enviar = async () => {
-    if (!texto.trim()) return;
-    setEnviando(true); setError("");
+    if (!texto.trim() || enviandoYa.current) return;   // (Food 0.21.0) dos Intro seguidos mandaban el comentario dos veces
+    enviandoYa.current = true; setEnviando(true); setError("");
     try { await api("comentar", { id: c.id, texto: texto.trim(), respuesta_a: resp ? resp.id : undefined }); setTexto(""); setResp(null); setTodos(true); await cargar(); } catch (e) { setError(e.message); }
-    setEnviando(false);
+    enviandoYa.current = false; setEnviando(false);
   };
   const likeCom = async (m) => {
     const si = !m.megusta;
@@ -383,7 +389,7 @@ function ComentariosEnLinea({ c, yo, onPerfil, esAdmin, onCerrar }) {
     try { await api("like_comentario", { cid: m.id, si }); } catch (e) { cargar(); }
   };
   const responder = (m) => { setResp(m); const u = us[m.usuario_id]; if (u && u.usuario && !texto.trim()) setTexto("@" + u.usuario + " "); const el = caja.current; if (el) el.focus(); };
-  const borrar = async (m) => { await api("borrar_comentario", { cid: m.id }).catch(() => {}); cargar(); };
+  const borrar = async (m) => { setError(""); try { await api("borrar_comentario", { cid: m.id }); } catch (e) { setError("No se ha borrado. " + e.message); } cargar(); };
   if (!d) return <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{error || "Cargando comentarios…"}</span>;
   const principales = d.comentarios.filter(m => !m.respuesta_a), visibles = todos ? principales : principales.slice(-3);
   const puedeBorrar = (m) => m.usuario_id === yo.id || c.usuario_id === yo.id || esAdmin;

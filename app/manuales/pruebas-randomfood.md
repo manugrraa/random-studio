@@ -100,16 +100,14 @@ Fuentes:
 - **Suscripción push reasignable.** Una suscripción que ya es de otra cuenta se la queda quien la registra. Es lo normal cuando en el mismo móvil se cambia de cuenta, y la dirección de push es un secreto que no se puede adivinar.
 - **Saber si un usuario existe.** Al registrarse, «ese usuario ya lo tiene otra persona» lo dice siempre (como Instagram). Al entrar, el mensaje es el mismo para usuario inexistente y contraseña mala. Antes había algo de diferencia de tiempo (219 frente a 355 ms).
 
-### Pendiente (recomendado, no hecho en esta versión)
+### Pendiente
 
-- **Fotos antes de publicar.**
-  - Una foto se sirve desde que se sube, antes del filtro (auditoría I1). Con su enlace se podría usar R2 como alojamiento sin moderar.
-  - No hay limpieza de fotos huérfanas.
-  - Propuesta: marcar la foto como revisada y servir a los demás solo las revisadas.
-- **Consumo de Supabase** al abrir la app (I6): unas 30 consultas y cientos de filas. Es rendimiento, no seguridad, pero importa con más gente.
-- **Rechazar a alguien** no oculta lo que ya publicó (I10).
-- **Un bloqueado aún puede invitarte a un grupo o etiquetarte** en «hecho por». No llega el push, pero sale en «Por responder».
-- **Zoom con dos dedos.** `index.html` lleva `user-scalable=no` (WCAG 1.4.4). Lo comparte todo el Studio, así que no se ha tocado. El Safari del iPhone lo ignora, pero Android no.
+Revisado el 22-12 (0.21.0).
+
+- **Hecho:** rechazar a alguien ya oculta lo suyo; un bloqueado ya no puede invitarte ni etiquetarte; abrir la app hace 3 consultas menos; las fotos llevan enlace firmado que caduca.
+- **A medias, exigir la firma:** hasta poner `EXIGIR_FIRMA = true` (unos días después de publicar la 0.21.0), una foto se sirve también sin firma, incluso antes de pasar el filtro.
+- **Fotos huérfanas:** no hay limpieza. Queda alguna si se sube la foto, el guardado se rechaza y se cierra el formulario. Limpiarlas borra para siempre: espera decisión.
+- **Zoom con dos dedos.** `index.html` lleva `user-scalable=no` (WCAG 1.4.4), común a todo el Studio.
 - **Textos sin moderar** (plato, comentarios, bio): se limpian los caracteres, pero no se revisa lo que dicen.
 
 ---

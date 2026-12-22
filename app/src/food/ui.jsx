@@ -82,17 +82,42 @@ export function Boton({ children, onClick, tipo = "normal", disabled, style, tit
     style={{ ...t, borderRadius: 999, padding: peque ? "7px 13px" : "12px 18px", minHeight: peque ? 36 : 44, fontSize: peque ? 13 : 14.5, fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? .5 : 1, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, ...style }}>
     {icono && <Ic n={icono} tam={peque ? 15 : 17} />}{children}</button>;
 }
+/** (Food 0.21.0) El pie de un formulario con su error ENCIMA de los botones: al final del formulario quedaba fuera de la
+ *  pantalla, y al darle a «Subir» sin foto (o sin conexión) parecía que no pasaba nada. */
+export function Pie({ error, children }) {
+  return <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", minWidth: 0 }}>
+    {error && <div role="alert" style={{ fontSize: 13.5, color: "#F87171", fontWeight: 600, lineHeight: 1.4, textAlign: "center" }}>{error}</div>}
+    <div style={{ display: "flex", gap: 8 }}>{children}</div></div>;
+}
+/** (Food 0.21.0) Si algo falla al pintarse, solo falla esa parte: una publicación rara no deja la app entera en negro.
+ *  modo: «tarjeta» (una del Inicio), «pantalla» (una pestaña) o «app» (todo). */
+export class SiFalla extends React.Component {
+  constructor(p) { super(p); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(e) { try { console.error("RandomFood:", e); } catch (x) {} }
+  render() {
+    const e = this.state.error, { modo, children } = this.props;
+    if (!e) return children;
+    if (modo === "tarjeta") return <div style={{ padding: "14px 16px", borderRadius: 18, background: "var(--card)", border: "1px solid var(--border)", fontSize: 13.5, color: "var(--text-3)" }}>Esta publicación no se puede enseñar ahora.</div>;
+    return <div role="alert" style={{ minHeight: modo === "app" ? "100dvh" : 260, boxSizing: "border-box", padding: 24, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, textAlign: "center", color: "var(--text)" }}>
+      <LogoMarca tam={56} />
+      <b style={{ fontSize: 17 }}>Esta pantalla ha fallado</b>
+      <span style={{ fontSize: 14, color: "var(--text-2)", maxWidth: 320, lineHeight: 1.5 }}>Lo que ya habías subido está a salvo. Si se repite, avisa con esta frase:</span>
+      <span style={{ fontSize: 12.5, color: "var(--text-3)", maxWidth: 320, overflowWrap: "anywhere" }}>{String(e.message || e).slice(0, 160)}</span>
+      <Boton tipo="rojo" onClick={() => location.reload()}>Volver a abrir</Boton></div>;
+  }
+}
 /** Botones de una sola elección. */
 export function Seg({ opciones, valor, onCambio, envolver }) {
-  return <div style={{ display: "flex", gap: 4, background: "rgba(255,255,255,.05)", border: "1px solid rgba(255,255,255,.07)", borderRadius: envolver ? 18 : 999, padding: 4, ...(envolver ? { flexWrap: "wrap" } : {}) }}>
-    {opciones.map(o => { const on = o.id === valor; return <button key={o.id} type="button" onClick={() => onCambio(o.id)}
-      style={{ flex: "1 1 0", minWidth: 0, minHeight: 36, borderRadius: 999, padding: "7px 8px", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+  return <div role="group" style={{ display: "flex", gap: 4, background: "rgba(255,255,255,.05)", border: "1px solid rgba(255,255,255,.07)", borderRadius: envolver ? 18 : 999, padding: 4, ...(envolver ? { flexWrap: "wrap" } : { overflowX: "auto", scrollbarWidth: "none", minHeight: 48, boxSizing: "border-box" }) }}>
+    {opciones.map(o => { const on = o.id === valor; return <button key={o.id} type="button" aria-pressed={on} onClick={() => onCambio(o.id)}
+      style={{ flex: "1 1 0", minWidth: "max-content", minHeight: 38, borderRadius: 999, padding: "7px 8px", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
         background: on ? "rgba(255,255,255,.11)" : "transparent", color: on ? "var(--text)" : "var(--text-2)", boxShadow: on ? "inset 0 .5px 0 rgba(255,255,255,.16)" : "none" }}>{o.icono && <Ic n={o.icono} tam={15} />}<span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{o.nombre}</span></button>; })}
   </div>;
 }
 /** Una etiqueta que se enciende al tocarla. */
 export function Chip({ on, children, onClick, color = ROJO, icono }) {
-  return <button type="button" onClick={onClick} style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34, padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", flex: "none",
+  return <button type="button" aria-pressed={onClick && on != null ? !!on : undefined} onClick={onClick} style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 34, padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", flex: "none",
     border: "1px solid " + (on ? color + "73" : "rgba(255,255,255,.1)"), background: on ? color + "24" : "rgba(255,255,255,.05)", color: on ? color : "var(--text-2)" }}>{icono && <Ic n={icono} tam={14} />}{children}</button>;
 }
 export function Vacio({ texto, children, icono = "tenedor" }) {
@@ -132,9 +157,15 @@ export function NotaGrande({ nota, sub, tam = 120 }) {
 }
 /** Una foto de comida (la pequeña mientras carga la grande, si hace falta). */
 export function Foto({ foto, peque, style, onClick, alt = "" }) {
-  const [mal, setMal] = useState(false);
+  /* (Food 0.21.0) con mala cobertura, una foto que fallaba se quedaba gris hasta cerrar la app. Ahora lo intenta 2 veces más
+   * (a los 2 y a los 6 s), al volver la conexión, y si cambia la foto o su firma. */
+  const [mal, setMal] = useState(false), [vez, setVez] = useState(0), t = useRef(null);
+  const src = foto ? foto.vista || urlFoto(foto, peque) : "";
+  useEffect(() => { setMal(false); setVez(0); return () => clearTimeout(t.current); }, [src]);
+  useEffect(() => { if (!mal) return; const f = () => { setVez(v => v + 1); setMal(false); }; window.addEventListener("online", f); return () => window.removeEventListener("online", f); }, [mal]);
+  const fallo = () => { setMal(true); clearTimeout(t.current); if (vez < 2) t.current = setTimeout(() => { setVez(v => v + 1); setMal(false); }, vez ? 6000 : 2000); };
   if (!foto || mal) return <div onClick={onClick} style={{ background: "linear-gradient(135deg,#27272a,#18181b)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)", ...style }}><Ic n="camara" tam={26} grueso={1.6} /></div>;
-  return <img src={foto.vista || urlFoto(foto.id, peque)} alt={alt} loading="lazy" decoding="async" onError={() => setMal(true)} onClick={onClick}
+  return <img key={vez} src={src} alt={alt} loading="lazy" decoding="async" onError={fallo} onClick={onClick}
     style={{ objectFit: "cover", display: "block", background: "#18181b", ...style }} />;
 }
 // (9-12) con hora (comentarios, reportes) se mira el día EN ESPAÑA, no el de UTC (a las 00:30 salía «Ayer»)

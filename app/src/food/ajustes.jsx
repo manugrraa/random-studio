@@ -4,9 +4,9 @@
  *  «en el perfil, Seguir y al lado Avisarme cuando suba» · «descripción y enlaces (Instagram, YouTube, X, teléfono…)». */
 import { HISTORIAL, VERSION_FOOD } from "./version";
 import React from "react";
-import { api, borrarFotos } from "./api";
+import { api } from "./api";
 import { Avatar, Nombre } from "./avatar";
-import { Boton, Campo, Entrada, Ic, LogoMarca, ROJO, Seg, Vacio, Ventana } from "./ui";
+import { Boton, Campo, Entrada, Ic, LogoMarca, ROJO, Seg, Vacio, Ventana, estiloInput } from "./ui";
 import { CONTACTO, LEGAL } from "./legal";
 import { TarjetaPush } from "./avisos";
 import { MisReportes } from "./reportes";
@@ -63,7 +63,7 @@ export function ListaSeguidores({ id, lista, propio, onCerrar, onPerfil }) {
   const [gente, setGente] = useState(null), [error, setError] = useState("");
   const cargar = () => api("seguidores", { id, lista }).then(r => setGente(r.gente)).catch(e => setError(e.message));
   useEffect(() => { cargar(); }, [id, lista]);
-  const quitar = async (p) => { if (!window.confirm("¿Quitar a " + (p.nombre || "@" + p.usuario) + " de tus seguidores? No se le avisa.")) return; await api("seguir_responder", { id: p.id, si: false }).catch(() => {}); cargar(); };
+  const quitar = async (p) => { if (!window.confirm("¿Quitar a " + (p.nombre || "@" + p.usuario) + " de tus seguidores? No se le avisa.")) return; setError(""); try { await api("seguir_responder", { id: p.id, si: false }); cargar(); } catch (e) { setError("No se ha quitado. " + e.message); } };
   return <Ventana titulo={lista === "siguiendo" ? "Siguiendo" : "Seguidores"} onCerrar={onCerrar} ancho={440}>
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
     {gente && !gente.length && <span style={{ fontSize: 13.5, color: "var(--text-3)" }}>{lista === "siguiendo" ? "Aún no sigue a nadie." : "Aún no tiene seguidores."}</span>}
@@ -111,9 +111,9 @@ export function EditorEnlaces({ valor, onCambio }) {
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
     {(valor || []).map((e, i) => <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", borderRadius: 10, background: "var(--card)", border: "1px solid var(--border)" }}>
       <IconoRed tipo={e.tipo} /><span style={{ flex: 1, minWidth: 0, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{(REDES.find(x => x.id === e.tipo) || {}).nombre}: {e.valor}</span>
-      <button type="button" aria-label="Quitar" onClick={() => onCambio(valor.filter((_, k) => k !== i))} style={{ color: "var(--text-3)", padding: 4 }}><Ic n="x" tam={15} /></button></div>)}
+      <button type="button" aria-label="Quitar" onClick={() => onCambio(valor.filter((_, k) => k !== i))} className="rfo-toque" style={{ color: "var(--text-3)", padding: 4 }}><Ic n="x" tam={15} /></button></div>)}
     {(valor || []).length < 6 && <>
-      <select value={tipo} onChange={e => setTipo(e.target.value)} style={{ height: 42, borderRadius: 11, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)", padding: "0 10px", fontSize: 15 }}>
+      <select value={tipo} onChange={e => setTipo(e.target.value)} aria-label="Tipo de enlace" style={{ ...estiloInput, height: 44, padding: "0 34px 0 12px", WebkitAppearance: "none", appearance: "none", background: "var(--card) url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239A9AA2' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E\") no-repeat right 12px center" }}>
         {REDES.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select>
       <div style={{ display: "flex", gap: 8 }}><Entrada value={v} placeholder={r.pista} autoCapitalize="none" inputMode={tipo === "telefono" ? "tel" : tipo === "web" ? "url" : "text"} onChange={e => setV(e.target.value)} onKeyDown={e => { if (e.key === "Enter") poner(); }} />
         <Boton peque disabled={!v.trim()} onClick={poner}>Añadir</Boton></div>
@@ -133,8 +133,8 @@ const AVISOS_TXT = [
   ["etiquetas", "Etiquetas «hecho por»", "Cuando dicen que un plato lo hiciste tú"],
 ];
 function Interruptor({ on, onCambio, disabled }) {
-  return <button type="button" role="switch" aria-checked={!!on} disabled={disabled} onClick={() => onCambio(!on)}
-    style={{ width: 48, height: 28, borderRadius: 14, flex: "none", position: "relative", background: on ? "linear-gradient(180deg,#FF6250,#EE3B2D)" : "rgba(255,255,255,.14)", transition: "background .15s", opacity: disabled ? .5 : 1 }}>
+  return <button type="button" role="switch" aria-checked={!!on} disabled={disabled} onClick={() => onCambio(!on)} className="rfo-toque"
+    style={{ width: 48, height: 28, borderRadius: 14, flex: "none", background: on ? "linear-gradient(180deg,#FF6250,#EE3B2D)" : "rgba(255,255,255,.14)", transition: "background .15s", opacity: disabled ? .5 : 1 }}>
     <span style={{ position: "absolute", top: 3, left: on ? 23 : 3, width: 22, height: 22, borderRadius: "50%", background: "#fff", transition: "left .15s", boxShadow: "0 1px 4px rgba(0,0,0,.4)" }} /></button>;
 }
 const Fila = ({ titulo, sub, children, onClick }) => <div onClick={onClick} role={onClick ? "button" : undefined} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 2px", borderBottom: "1px solid var(--border)", cursor: onClick ? "pointer" : undefined }}>
@@ -180,12 +180,12 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
     try { const r = await api("ajustes_guardar", cambio); setOk("Guardado"); setTimeout(() => setOk(""), 1500); if (cambio.privado != null) onYo && onYo({ ...yo, privado: r.privado }); }
     catch (e) { setError(e.message); setA(antes); }
   };
-  const desbloquear = async (p) => { await api("bloquear", { id: p.id, si: false }).catch(() => {}); setA(x => ({ ...x, bloqueados: x.bloqueados.filter(b => b.id !== p.id) })); };
+  const desbloquear = async (p) => { setError(""); try { await api("bloquear", { id: p.id, si: false }); } catch (e) { return setError("No se ha desbloqueado. " + e.message); } setA(x => ({ ...x, bloqueados: x.bloqueados.filter(b => b.id !== p.id) })); };
   const aj = (a && a.ajustes) || {}, av = aj.avisos || {};
   const atras = PADRE[pag];
   const volver = () => { if (pag === "guardados" && carpeta) setCarpeta(null); else setPag(atras); };
   const titulo = <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-    {atras && <button type="button" aria-label="Atrás" onClick={volver} style={{ padding: "2px 6px 2px 0", color: "var(--text)" }}><Ic n="izq" tam={22} /></button>}
+    {atras && <button type="button" aria-label="Atrás" onClick={volver} className="rfo-toque" style={{ padding: "2px 6px 2px 0", color: "var(--text)" }}><Ic n="izq" tam={22} /></button>}
     <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{pag === "guardados" && carpeta ? carpeta.nombre : TITULOS[pag] || "Ajustes"}</span></span>;
   const esperar = !a && ["config", "avisos", "bloqueadas"].includes(pag);
   const Legal = pag.startsWith("legal_") ? LEGAL[pag.slice(6)].C : null;
@@ -278,12 +278,13 @@ export function Ajustes({ yo, onCerrar, onYo, onSalir, onEditar, archivo, nArchi
 }
 
 function BorrarCuenta({ onCerrar, onHecho }) {
-  const [t, setT] = useState(""), [error, setError] = useState("");
-  const borrar = async () => { try { const r = await api("borrar_cuenta", { confirmar: "BORRAR" }); await borrarFotos(r.fotos); onHecho(); } catch (e) { setError(e.message); } };
+  const [t, setT] = useState(""), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
+  // (Food 0.21.0) las fotos las borra el servidor: la app ya no podía (al borrar la cuenta, su sesión deja de valer)
+  const borrar = async () => { setOcupado(true); setError(""); try { await api("borrar_cuenta", { confirmar: "BORRAR" }); onHecho(); } catch (e) { setError(e.message); setOcupado(false); } };
   return <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: 12, border: "1px solid rgba(248,113,113,.4)" }}>
     <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>Se borra tu perfil, tus comidas, tus fotos y tus notas. No se puede deshacer. Escribe BORRAR:</span>
     <Entrada value={t} onChange={e => setT(e.target.value)} autoCapitalize="characters" />
-    <div style={{ display: "flex", gap: 8 }}><Boton peque onClick={onCerrar}>Cancelar</Boton><Boton peque tipo="peligro" disabled={t !== "BORRAR"} onClick={borrar}>Borrar mi cuenta</Boton></div>
+    <div style={{ display: "flex", gap: 8 }}><Boton peque disabled={ocupado} onClick={onCerrar}>Cancelar</Boton><Boton peque tipo="peligro" disabled={t !== "BORRAR" || ocupado} onClick={borrar}>{ocupado ? "Borrando…" : "Borrar mi cuenta"}</Boton></div>
     {error && <span style={{ fontSize: 13, color: "#F87171" }}>{error}</span>}
   </div>;
 }

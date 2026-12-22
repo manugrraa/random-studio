@@ -12,7 +12,7 @@
  *    food.html no lleva manifiesto en el iPhone, así que «Añadir a pantalla de inicio» guarda esa dirección; la primera vez
  *    que se abre el icono, la app cambia la llave por la sesión (usarLlave). */
 import React from "react";
-import { api, cuenta, falsa } from "./api";
+import { api, cuenta, enJson, falsa, pedir, yoGuardar } from "./api";
 import { Boton, Ic, ROJO, Ventana } from "./ui";
 const { useState, useEffect } = React;
 
@@ -43,21 +43,25 @@ function usePuedeInstalar() {
 // (Food 0.17.0) la sesión que da una llave o un código: la de Google (refresh_token) o la de usuario y contraseña (rfs_…)
 const sesionGuardable = (x) => x.refresh_token ? { access_token: null, refresh_token: x.refresh_token, expires_at: 0 } : { access_token: x.access_token };
 /** Al arrancar: si la dirección trae ?llave=…, se cambia por la sesión (la primera vez que se abre el icono del iPhone).
- *  Devuelve true si ha entrado con ella. La llave se quita de la dirección siempre. */
+ *  Devuelve true si ha entrado con ella. La llave se quita de la dirección siempre.
+ *  (Food 0.21.0) Sin conexión, la llave se perdía y salía la pantalla de entrar: ahora se guarda para «Reintentar» y
+ *  devuelve "red". Con la sesión ya abierta (también la de usuario y contraseña) no se gasta. */
+let llavePendiente = null;
 export async function usarLlave() {
-  const q = new URLSearchParams(location.search), llave = q.get("llave");
+  const q = new URLSearchParams(location.search), llave = q.get("llave") || llavePendiente;
   if (!llave) return false;
-  q.delete("llave");
-  try { history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); } catch (e) {}
-  if (falsa() || (cuenta() && cuenta().refresh_token)) return false;
+  llavePendiente = null;
+  if (q.has("llave")) { q.delete("llave"); try { history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); } catch (e) {} }
+  if (falsa() || cuenta()) return false;
   try {
     const { YT_BACKEND } = await import("../datos");
-    const r = await fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "llave_canjear", llave }), signal: AbortSignal.timeout(20000) });
-    const j = await r.json().catch(() => ({}));
+    const r = await pedir(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "llave_canjear", llave }) }, 20000);
+    if (r.status >= 500) { llavePendiente = llave; return "red"; }
+    const j = await enJson(r);
     if (!r.ok || !j.sesion || !(j.sesion.refresh_token || j.sesion.access_token)) return false;
-    localStorage.setItem("rfo_cuenta", JSON.stringify(sesionGuardable(j.sesion)));
+    yoGuardar(null); localStorage.setItem("rfo_cuenta", JSON.stringify(sesionGuardable(j.sesion)));
     return true;
-  } catch (e) { return false; }
+  } catch (e) { if (!e.red) return false; llavePendiente = llave; return "red"; }
 }
 
 /** En Safari: pone la llave en la dirección para que el icono entre solo. */
@@ -89,10 +93,10 @@ export function llaveAutomatica() {
 /** (4.73.0) Entrar con el código de 8 letras que se ve en otro sitio con la sesión abierta (≡ › Conectar la app del icono). */
 export async function usarCodigo(codigo) {
   const { YT_BACKEND } = await import("../datos");
-  const r = await fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "codigo_canjear", codigo }), signal: AbortSignal.timeout(20000) });
-  const j = await r.json().catch(() => ({}));
+  const r = await pedir(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accion: "codigo_canjear", codigo }) }, 20000);
+  const j = await enJson(r);
   if (!r.ok || !j.sesion || !(j.sesion.refresh_token || j.sesion.access_token)) throw new Error(j.error || "No se pudo entrar con ese código");
-  localStorage.setItem("rfo_cuenta", JSON.stringify(sesionGuardable(j.sesion)));
+  yoGuardar(null); localStorage.setItem("rfo_cuenta", JSON.stringify(sesionGuardable(j.sesion)));
 }
 
 /** (4.73.0) ≡ › Conectar la app del icono: el código para entrar sin contraseña en el icono o en otro dispositivo. */

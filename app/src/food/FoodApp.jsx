@@ -15,7 +15,7 @@ import React from "react";
 import { api, cacheGuardar, cacheLeer, salir as salirCuenta, borrarFotos, modoAdmin } from "./api";
 import { TIPOS, colorNota, cuantos, desacuerdo, esTop, fmtNota, repetirDe, tipoDe } from "./criterios";
 import { Avatar, EditorAvatar, Nombre, Verificado } from "./avatar";
-import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, PantallaCarga, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros, TirarParaActualizar } from "./ui";
+import { BolaNota, Boton, Campo, Chip, Entrada, Foto, Ic, Logo, NotaGrande, PantallaCarga, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, euros, TirarParaActualizar, Pie, SiFalla } from "./ui";
 import { MisReportes, AdminReportes, Denunciar } from "./reportes";
 import { Subir } from "./subir";
 import { FichaComida, HechoPor } from "./comida";
@@ -62,6 +62,8 @@ html.rfo-html :is(button,a,[role=button],[tabindex]):focus-visible{outline:2px s
 .rfo-abajo .punto{position:absolute;top:1px;left:calc(50% + 6px);border:2px solid #19191D;min-width:16px;height:16px;border-radius:8px;background:${ROJO};color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .rfo-app img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
 .rfo-celda{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.rfo-toque{position:relative}
+.rfo-toque::after{content:"";position:absolute;inset:-11px -7px}
 .rfo-rejilla{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 @media(min-width:620px){.rfo-rejilla{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .rfo-filtros{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
@@ -110,15 +112,19 @@ export function FoodApp({ yo, onYo, onSalir }) {
    * gusta y se recarga, no salta todo. */
   const tirada = useRef({ t: Math.random().toString(36).slice(2, 10), antes: [] }), ultimoPara = useRef([]), oculto = useRef(0);
   const nuevaTirada = () => { tirada.current = { t: Math.random().toString(36).slice(2, 10), antes: ultimoPara.current.slice(0, 8) }; };
+  const turno = useRef(0), puesto = useRef(0), ultima = useRef(0);   // (Food 0.21.0) una carga vieja que llega tarde no pisa a la nueva
   const cargar = useCallback(async () => {
+    const n = ++turno.current; ultima.current = Date.now();
     try {
       const [r, ri] = await Promise.all([api("comidas", { tirada: tirada.current.t, arriba: tirada.current.antes }), api("ideas").catch(() => null)]);
+      if (n < puesto.current) return;
+      puesto.current = n;
       if (r.para_ti) ultimoPara.current = r.para_ti;
       setDatos(prev => { const d = { comidas: r.comidas, para_ti: r.para_ti || null, sigo: r.sigo || [], pedidos: r.pedidos || [], sigo_grupos: r.sigo_grupos || [], seguidores_grupos: r.seguidores_grupos || {}, grupos: r.grupos, usuarios: { ...(ri ? ri.usuarios : {}), ...r.usuarios }, ideas: ri ? ri.ideas : prev.ideas || [], solicitudes: r.solicitudes || [], sin_leer: r.sin_leer || 0, etiquetas_pendientes: r.etiquetas_pendientes || 0,
         seguir_pendientes: r.seguir_pendientes || 0, por_aprobar: r.por_aprobar || 0, grupos_info: r.grupos_info || {}, privado: !!r.privado }; cacheGuardar(d); return d; });
       setError("");
     }
-    catch (e) { if (e.sesion) return onSalir(); setError(e.message || String(e)); }
+    catch (e) { if (e.sesion) return onSalir(); if (n === turno.current) { ultima.current = 0; setError(e.message || String(e)); } }
     setCargando(false);
     setTimeout(() => setCarga(false), Math.max(0, 700 - (Date.now() - t0.current)));
     if (esAdmin) api("admin_resumen").then(r => setPendAdmin((r.resumen.pendientes || 0) + (r.resumen.reportes || 0) + (r.resumen.revision || 0))).catch(() => {});
@@ -128,10 +134,13 @@ export function FoodApp({ yo, onYo, onSalir }) {
     const v = () => {
       if (document.visibilityState !== "visible") { oculto.current = Date.now(); return; }
       if (oculto.current && Date.now() - oculto.current > 10 * 60000) nuevaTirada();
+      // (Food 0.21.0) volver de elegir una foto o de contestar un mensaje no recarga todo si se acaba de cargar
+      else if (Date.now() - ultima.current < 60000) return;
       cargar();
     };
-    document.addEventListener("visibilitychange", v);
-    return () => document.removeEventListener("visibilitychange", v);
+    const red = () => { if (!ultima.current) cargar(); };   // vuelve la conexión y lo último había fallado
+    document.addEventListener("visibilitychange", v); window.addEventListener("online", red);
+    return () => { document.removeEventListener("visibilitychange", v); window.removeEventListener("online", red); };
   }, [cargar]);
   useEffect(() => { const s = document.querySelector("[data-scroll-app]"); if (s) s.scrollTop = 0; }, [vista]);
   // sin conexión, la pantalla de carga no se queda para siempre: a los 6 s, lo guardado de la última vez
@@ -189,7 +198,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
       <Logo tam={21} />
       <span style={{ flex: 1 }} />
       {cargando && <span style={{ fontSize: 12, color: "var(--text-3)" }}>Actualizando…</span>}
-      <button type="button" aria-label="Avisos" onClick={() => setAvisos(true)} className="rfo-campana">
+      <button type="button" aria-label={numCampana ? "Avisos, " + numCampana + (porResponder ? " por responder" : " sin leer") : "Avisos"} onClick={() => setAvisos(true)} className="rfo-campana">
         <Ic n="campana" tam={21} />
         {numCampana > 0 && <span style={{ position: "absolute", top: -3, right: -4, minWidth: 17, height: 17, borderRadius: 9, background: ROJO, color: "#fff", fontSize: 10.5, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px", border: "2px solid #0A0A0C" }}>{numCampana > 9 ? "9+" : numCampana}</span>}
       </button>
@@ -197,17 +206,18 @@ export function FoodApp({ yo, onYo, onSalir }) {
     </header>
     <main className="rfo-scroll" data-scroll-app><div className="rfo-cuerpo">
       <TirarParaActualizar onActualizar={actualizar} />
-      {error && <div style={{ fontSize: 13, color: "#F87171", padding: "8px 12px", borderRadius: 10, background: "rgba(248,113,113,.1)" }}>{error}</div>}
-      <React.Fragment key={refresco}>
+      {error && <div role="alert" style={{ fontSize: 13, color: "#F87171", padding: "8px 12px", borderRadius: 10, background: "rgba(248,113,113,.1)", display: "flex", alignItems: "center", gap: 10 }}>
+        <span style={{ flex: 1, lineHeight: 1.45 }}>{error}{datos.comidas.length ? " Mientras, ves lo último que se cargó." : ""}</span><Boton peque disabled={cargando} onClick={() => { setCargando(true); cargar(); }}>Reintentar</Boton></div>}
+      <SiFalla key={refresco + vista} modo="pantalla">
       {vista === "inicio" && <Inicio {...comun} pendientes={pendientes} pestana={pestana} setPestana={setPestana} />}
       {vista === "registro" && <Registro {...comun} />}
       {vista === "grupos" && <Grupos {...comun} recargar={cargar} onAbrirAvisos={() => setAvisos(true)} grupoIr={grupoIr} onGrupoIr={() => setGrupoIr(null)} onVerGrupo={setGrupoVer} />}
       {vista === "perfil" && <Perfil {...comun} id={yoU.id} propio onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} esAdmin={esAdmin} puedeAdmin={puedeAdmin} modo={modo} onModo={cambiarModo} />}
       {vista === "admin" && esAdmin && <Admin dueno={!!yo.dueno} yoId={yo.usuario.id} onCambio={cargar} />}
-      </React.Fragment>
+      </SiFalla>
     </div></main>
     <nav className="rfo-abajo">
-      {vistas.map(v => <button key={v.id} type="button" className={(vista === v.id ? "on " : "") + (v.id === "subir" ? "subir" : "")} onClick={() => ir(v.id)} aria-label={v.nombre}>
+      {vistas.map(v => <button key={v.id} type="button" className={(vista === v.id ? "on " : "") + (v.id === "subir" ? "subir" : "")} onClick={() => ir(v.id)} aria-label={v.nombre + (v.id === "inicio" && pendientes.length ? ", " + pendientes.length + " sin tu nota" : "")} aria-current={vista === v.id ? "page" : undefined}>
         {v.id === "subir" ? <span className="mas"><Ic n="mas" tam={22} grueso={2.6} /></span> : <Ic n={v.icono} tam={22} />}
         {v.id !== "subir" && <span>{v.nombre}</span>}
         {v.id === "inicio" && pendientes.length > 0 && <span className="punto">{pendientes.length}</span>}
@@ -251,7 +261,7 @@ function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmi
   // (Food 0.16.0) también lo de los grupos que sigues
   const siguiendo = useMemo(() => { const s = new Set(datos.sigo || []), sg = new Set(datos.sigo_grupos || []); return lista.filter(c => s.has(c.usuario_id) || (c.grupo_id && sg.has(c.grupo_id))).sort(porSubida); }, [lista, datos.sigo, datos.sigo_grupos]);
   const pestanas = <div className="rfo-pestanas">
-    {[["parati", "Para ti"], ["siguiendo", "Siguiendo"]].map(([id, t]) => <button key={id} type="button" onClick={() => setPestana(id)} className={pestana === id ? "on" : ""}>{t}</button>)}
+    {[["parati", "Para ti"], ["siguiendo", "Siguiendo"]].map(([id, t]) => <button key={id} type="button" aria-pressed={pestana === id} onClick={() => setPestana(id)} className={"rfo-toque" + (pestana === id ? " on" : "")}>{t}</button>)}
   </div>;
   if (!lista.length) return <>
     {pestanas}
@@ -268,7 +278,7 @@ function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmi
         <div style={{ fontSize: 13, color: "var(--text-2)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pendientes[0].plato}{pendientes.length > 1 ? " y " + (pendientes.length - 1) + " más" : ""}</div></div>
       <Ic n="der" color={ROJO} /></button>}
     {!ver.length && <Vacio icono="perfil" texto={(datos.sigo || []).length || (datos.sigo_grupos || []).length ? "La gente que sigues aún no ha subido nada." : "Aún no sigues a nadie. Entra en un perfil y dale a «Seguir»: lo que suba saldrá aquí, por orden."} />}
-    {ver.map(c => <TarjetaComida key={c.id} c={c} sigoA={sigoA} onSeguido={(uid, e) => setSeguidos(s => ({ ...s, [uid]: e }))} us={datos.usuarios} grupos={datos.grupos} gruposInfo={datos.grupos_info} yo={yo} esAdmin={esAdmin} onAbrir={() => abrir(c)} onPonerNota={() => abrir(c)} onPerfil={setPerfilDe} onGrupo={onGrupo} />)}
+    {ver.map(c => <SiFalla key={c.id} modo="tarjeta"><TarjetaComida c={c} sigoA={sigoA} onSeguido={(uid, e) => setSeguidos(s => ({ ...s, [uid]: e }))} us={datos.usuarios} grupos={datos.grupos} gruposInfo={datos.grupos_info} yo={yo} esAdmin={esAdmin} onAbrir={() => abrir(c)} onPonerNota={() => abrir(c)} onPerfil={setPerfilDe} onGrupo={onGrupo} /></SiFalla>)}
     {/* (4.80.0) Él: «al final del feed… "Ya lo has visto todo"». */}
     {ver.length > 0 && <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "26px 10px 34px", textAlign: "center" }}>
       <span style={{ width: 58, height: 58, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", border: "2.5px solid " + ROJO }}><Ic n="check" tam={28} color={ROJO} grueso={2.6} /></span>
@@ -283,10 +293,13 @@ function Inicio({ datos, yo, abrir, ir, pendientes, setPerfilDe, onGrupo, esAdmi
 function Ruleta({ comidas, onCerrar, onAbrir }) {
   const [donde, setDonde] = useState("todo"), [minimo, setMinimo] = useState(8), [sale, setSale] = useState(null), [girando, setGirando] = useState(false);
   const bolsa = comidas.filter(c => !c.a_ciegas && c.nota_media != null && c.nota_media >= minimo && (donde === "todo" || (donde === "casa" ? c.tipo === "casa" : c.tipo !== "casa")) && !c.notas.some(n => n.repetir === "no"));
+  const giro = useRef(null);
+  useEffect(() => () => clearInterval(giro.current), []);
   const girar = () => {
     if (!bolsa.length) return;
     setGirando(true); let i = 0;
-    const t = setInterval(() => { setSale(bolsa[Math.floor(Math.random() * bolsa.length)]); if (++i > 14) { clearInterval(t); setGirando(false); } }, 90);
+    clearInterval(giro.current);
+    giro.current = setInterval(() => { setSale(bolsa[Math.floor(Math.random() * bolsa.length)]); if (++i > 14) { clearInterval(giro.current); setGirando(false); } }, 90);
   };
   return <Ventana titulo="¿Qué comemos hoy?" onCerrar={onCerrar} ancho={460} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cerrar</Boton><Boton tipo="rojo" icono="dado" disabled={!bolsa.length || girando} onClick={girar} style={{ flex: 2 }}>{sale ? "Otra vez" : "Girar"}</Boton></>}>
     <span style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, color: "var(--text-2)" }}><Ic n="dado" tam={22} color="#FACC15" />La ruleta elige entre lo mejor que habéis probado</span>
@@ -322,7 +335,7 @@ function Registro({ datos, yo, abrir, abrirIdea }) {
   return <>
     <div style={{ display: "flex", gap: 8 }}>
       <div style={{ position: "relative", flex: 1 }}><span style={{ position: "absolute", left: 11, top: 13, color: "var(--text-3)" }}><Ic n="buscar" tam={18} /></span>
-        <Entrada value={f.q || ""} placeholder="Buscar plato, sitio o etiqueta" onChange={e => poner("q", e.target.value)} style={{ paddingLeft: 38 }} /></div>
+        <Entrada value={f.q || ""} placeholder="Buscar" aria-label="Buscar plato, sitio o etiqueta" enterKeyHint="search" onChange={e => poner("q", e.target.value)} style={{ paddingLeft: 38 }} /></div>
       {/* (4.79.0) él: «entre busca plato… y el filtro de lo último… un dado… el dado dorado… al pulsarlo salga… qué comemos hoy» */}
       <button type="button" onClick={() => setRuleta(true)} aria-label="¿Qué comemos hoy?" title="¿Qué comemos hoy?" style={{ flex: "none", width: 46, height: 46, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
         background: "linear-gradient(145deg, rgba(250,204,21,.22), rgba(250,204,21,.08))", border: "1px solid rgba(250,204,21,.55)", color: "#FACC15", boxShadow: "0 0 18px rgba(250,204,21,.18)" }}><Ic n="dado" tam={24} grueso={2.2} /></button>
@@ -341,7 +354,7 @@ function Registro({ datos, yo, abrir, abrirIdea }) {
       <span><b style={{ color: "var(--text)" }}>{lista.length}</b> {lista.length === 1 ? "comida" : "comidas"}</span>
       {media != null && <span>· media <b style={{ color: colorNota(media) }}>{fmtNota(media)}</b></span>}
       <span style={{ marginLeft: "auto", display: "flex", gap: 2, padding: 2, borderRadius: 9, background: "var(--card)", border: "1px solid var(--border)" }}>
-        {[["fotos", "registro", "Fotos"], ["mapa", "pin", "Mapa"]].map(([id, ic, t]) => <button key={id} type="button" onClick={() => poner("vista", id)} aria-label={t}
+        {[["fotos", "registro", "Fotos"], ["mapa", "pin", "Mapa"]].map(([id, ic, t]) => <button key={id} type="button" onClick={() => poner("vista", id)} className="rfo-toque" aria-label={t} aria-pressed={(f.vista || "fotos") === id}
           style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 9px", borderRadius: 7, fontSize: 12.5, fontWeight: 800, background: (f.vista || "fotos") === id ? "rgba(255,77,61,.14)" : "transparent", color: (f.vista || "fotos") === id ? ROJO : "var(--text-3)" }}><Ic n={ic} tam={14} />{t}</button>)}
       </span>
       {algo && <button type="button" onClick={() => { setF({ orden, vista: f.vista }); try { localStorage.setItem("rfo_filtros", JSON.stringify({ orden, vista: f.vista })); } catch (e) {} }} style={{ color: ROJO, fontWeight: 700, fontSize: 13 }}>Quitar</button>}
@@ -413,14 +426,14 @@ function Grupos({ datos, yo, abrir, recargar, setPerfilDe, abrirIdea, nuevaIdea,
   </>;
 }
 function BuscarGente({ excluir, onElegir, boton = "Invitar" }) {
-  const [q, setQ] = useState(""), [gente, setGente] = useState([]);
-  useEffect(() => { const t = setTimeout(() => api("gente", { q }).then(r => setGente(r.gente)).catch(() => {}), q ? 350 : 0); return () => clearTimeout(t); }, [q]);
-  const lista = gente.filter(p => !excluir.includes(p.id));
+  const [q, setQ] = useState(""), [gente, setGente] = useState(null), [error, setError] = useState("");
+  useEffect(() => { let vale = true; const t = setTimeout(() => api("gente", { q }).then(r => { if (vale) { setGente(r.gente); setError(""); } }).catch(e => vale && setError(e.message)), q ? 350 : 0); return () => { vale = false; clearTimeout(t); }; }, [q]);
+  const lista = (gente || []).filter(p => !excluir.includes(p.id));
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
     <Entrada value={q} placeholder="Buscar por nombre o @usuario" autoCapitalize="none" onChange={e => setQ(e.target.value)} />
     {lista.slice(0, 8).map(p => <button key={p.id} type="button" onClick={() => onElegir(p)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", minHeight: 48, borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left", color: "var(--text)" }}>
       <Avatar u={p} tam={32} /><Nombre u={p} tam={14} conUsuario /><span style={{ marginLeft: "auto", color: ROJO, fontWeight: 800, fontSize: 13 }}>{boton}</span></button>)}
-    {!lista.length && <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{q ? "Nadie con ese nombre." : "No hay más gente aprobada todavía."}</span>}
+    {!lista.length && <span style={{ fontSize: 12.5, color: error ? "#F87171" : "var(--text-3)" }}>{error ? error : !gente ? "Buscando…" : q ? "Nadie con ese nombre." : "No hay más gente aprobada todavía."}</span>}
   </div>;
 }
 function EditarGrupo({ g, onCerrar, onHecho, yo, esAdmin, usuarios }) {
@@ -436,16 +449,16 @@ function EditarGrupo({ g, onCerrar, onHecho, yo, esAdmin, usuarios }) {
     catch (e) { setError(e.message); setOcupado(false); }
   };
   return <Ventana titulo={g ? "Ajustes del grupo" : "Nuevo grupo"} onCerrar={onCerrar} ancho={500}
-    pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado || !nombre.trim()} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Guardando…" : g ? "Guardar" : "Crear grupo"}</Boton></>}>
+    pie={<Pie error={error}><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado || !nombre.trim()} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Guardando…" : g ? "Guardar" : "Crear grupo"}</Boton></Pie>}>
     {soyAdmin && <Seg opciones={[{ id: "grupo", nombre: "Grupo", icono: "grupos" }, { id: "permisos", nombre: "Acceso y permisos", icono: "candado" }]} valor={parte} onCambio={setParte} />}
     {parte === "grupo" || !soyAdmin ? <>
       {puedoEditar ? <>
         <Campo etiqueta="Nombre"><Entrada value={nombre} maxLength={40} placeholder="Manu y Claudia" onChange={e => setNombre(e.target.value)} /></Campo>
         <Campo etiqueta="Icono"><EditorIcono valor={icono} onCambio={setIcono} g={{ ...(g || { id: "nuevo", miembros: [yo.id, ...miembros.map(m => m.id)] }) }} usuarios={{ ...(usuarios || {}), [yo.id]: yo, ...Object.fromEntries(miembros.map(m => [m.id, m])) }} /></Campo>
-        <Campo etiqueta="Color"><div style={{ display: "flex", gap: 6, justifyContent: "space-between" }}>{COLORES_GRUPO.map(c => <button key={c} type="button" aria-label={c} onClick={() => setColor(c)} style={{ width: 34, height: 34, flex: "none", borderRadius: "50%", background: c, border: color === c ? "3px solid #fff" : "2px solid transparent" }} />)}</div></Campo>
+        <Campo etiqueta="Color"><div style={{ display: "flex", gap: 6, justifyContent: "space-between" }}>{COLORES_GRUPO.map(c => <button key={c} type="button" aria-label={"Color " + (COLORES_GRUPO.indexOf(c) + 1)} aria-pressed={color === c} onClick={() => setColor(c)} style={{ width: 34, height: 34, flex: "none", borderRadius: "50%", background: c, border: color === c ? "3px solid #fff" : "2px solid transparent" }} />)}</div></Campo>
       </> : <span style={{ fontSize: 13, color: "var(--text-3)" }}>En este grupo, el nombre, el icono y el color los cambian los administradores.</span>}
       {!g && <Campo etiqueta="¿A quién invitas?">
-        {miembros.map(m => <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar u={m} tam={30} /><Nombre u={m} tam={14} /><button type="button" onClick={() => setMiembros(x => x.filter(y => y.id !== m.id))} style={{ marginLeft: "auto", color: "var(--text-3)", padding: 6 }}><Ic n="x" tam={16} /></button></div>)}
+        {miembros.map(m => <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar u={m} tam={30} /><Nombre u={m} tam={14} /><button type="button" aria-label={"Quitar a " + (m.nombre || "@" + m.usuario)} onClick={() => setMiembros(x => x.filter(y => y.id !== m.id))} style={{ marginLeft: "auto", color: "var(--text-3)", padding: 6 }}><Ic n="x" tam={16} /></button></div>)}
         <BuscarGente excluir={[yo.id, ...miembros.map(m => m.id)]} onElegir={(p) => setMiembros(x => [...x, p])} />
         <span style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Les llega una invitación y entran cuando la aceptan.</span>
       </Campo>}
@@ -464,7 +477,6 @@ function EditarGrupo({ g, onCerrar, onHecho, yo, esAdmin, usuarios }) {
       </Campo>)}
       <span style={{ fontSize: 12, color: "var(--text-3)", lineHeight: 1.45 }}>Los administradores (corona) pueden hacer de todo. El creador lleva la corona dorada y a él no se le puede echar ni quitar.</span>
     </>}
-    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </Ventana>;
 }
 function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirIdea, nuevaIdea, esAdmin }) {
@@ -477,15 +489,16 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirId
   const con = cs.filter(c => c.nota_media != null), m = con.length ? con.reduce((s, c) => s + c.nota_media, 0) / con.length : null;
   const top = [...con].sort((a, b) => b.nota_media - a.nota_media).slice(0, 3);
   const falta = cs.filter(c => c.me_toca && !c.mia);
-  const accion = async (a, d) => { setError(""); setMenuDe(null); try { await api(a, { id: g.id, ...d }); recargar(); } catch (e) { setError(e.message); } };
+  const accion = async (a, d) => { setError(""); setMenuDe(null); try { await api(a, { id: g.id, ...d }); recargar(); return true; } catch (e) { setError(e.message); return false; } };
   const aprobar = async (c, si) => { setError(""); try { await api("grupo_aprobar", { id: c.id, si }); recargar(); } catch (e) { setError(e.message); } };
+  const [todos, setTodos] = useState(false), [verIdeas, setVerIdeas] = useState(false);
   const ordenados = [...g.miembros].sort((a, b) => (a === g.creado_por ? -1 : b === g.creado_por ? 1 : 0) || ((g.admins || []).includes(b) - (g.admins || []).includes(a)));
   return <Ventana titulo={g.nombre} onCerrar={onCerrar} ancho={600}>
     <div style={{ display: "flex", alignItems: "center", gap: 16, justifyContent: "center" }}>
       <IconoGrupo g={g} usuarios={datos.usuarios} tam={84} />
       <NotaGrande nota={m} tam={100} sub={con.length ? "Media de " + con.length + (con.length === 1 ? " comida" : " comidas") : "Aún sin notas"} />
     </div>
-    <span style={{ fontSize: 12.5, color: "var(--text-3)", display: "flex", alignItems: "center", gap: 6, justifyContent: "center", flexWrap: "wrap", textAlign: "center" }}><Ic n={g.visible === "publico" ? "mundo" : "candado"} tam={13} />{TXT_VISIBLE[g.visible || "privado"]} · {TXT_ACCESO[g.acceso || "solicitud"].split(":")[0]}</span>
+    <span style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.5, textAlign: "center" }}><span style={{ display: "inline-block", verticalAlign: "-2px", marginRight: 6 }}><Ic n={g.visible === "publico" ? "mundo" : "candado"} tam={13} /></span>{TXT_VISIBLE[g.visible || "privado"]} · {TXT_ACCESO[g.acceso || "solicitud"].split(":")[0]}</span>
     <Cifras miembros={g.miembros.length} seguidores={(datos.seguidores_grupos || {})[g.id] || 0} />
     {/* (Food 0.18.3) él: «los miembros de un grupo también deben poder seguir a ese grupo… yo quiero poder seguirlo». Sus fotos salen en «Siguiendo». */}
     <SeguirMiGrupo g={g} sigo={(datos.sigo_grupos || []).includes(g.id)} onCambio={recargar} />
@@ -506,35 +519,41 @@ function FichaGrupo({ g, datos, yo, abrir, onCerrar, recargar, onPerfil, abrirId
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", alignItems: "center" }}><b style={{ fontSize: 14, flex: 1 }}>Gente ({g.miembros.length})</b>
         {puedeEn(g, yo.id, "invitar", esAdmin) && <Boton peque icono="invitar" onClick={() => setMeter(!meter)}>Invitar</Boton>}</div>
-      {meter && <BuscarGente excluir={[...g.miembros, ...invitados.map(s => s.usuario_id)]} onElegir={(p) => { setMeter(false); setAviso("Invitación enviada a " + (p.nombre || "@" + p.usuario) + ". Entrará cuando la acepte."); accion("grupo_invitar", { usuario_id: p.id }); }} />}
+      {meter && <BuscarGente excluir={[...g.miembros, ...invitados.map(s => s.usuario_id)]} onElegir={async (p) => { setMeter(false); setAviso(""); if (await accion("grupo_invitar", { usuario_id: p.id })) setAviso("Invitación enviada a " + (p.nombre || "@" + p.usuario) + ". Entrará cuando la acepte."); }} />}
       {aviso && <span style={{ fontSize: 12.5, color: "#4ADE80" }}>{aviso}</span>}
+      {error && <span role="alert" style={{ fontSize: 12.5, color: "#F87171" }}>{error}</span>}
       {piden.map(s => <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 8, borderRadius: 12, background: "rgba(255,77,61,.08)", border: "1px solid rgba(255,77,61,.35)" }}>
         <Avatar u={datos.usuarios[s.usuario_id]} tam={34} onClick={() => onPerfil(s.usuario_id)} /><div style={{ minWidth: 0, flex: 1 }}><Nombre u={datos.usuarios[s.usuario_id]} tam={14} /><div style={{ fontSize: 12, color: "var(--text-3)" }}>Quiere entrar</div></div>
         <Boton peque tipo="rojo" onClick={() => responder(s, true)}>Aceptar</Boton><Boton peque tipo="nada" onClick={() => responder(s, false)}>No</Boton></div>)}
-      {ordenados.map(id => { const u = datos.usuarios[id], esCreador = id === g.creado_por, esAd = esAdminDe(g, id);
+      {(todos || ordenados.length <= 4 ? ordenados : ordenados.slice(0, 3)).map(id => { const u = datos.usuarios[id], esCreador = id === g.creado_por, esAd = esAdminDe(g, id);
         return <div key={id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <Avatar u={u} tam={34} onClick={() => onPerfil(id)} />
             <div style={{ minWidth: 0, flex: 1, display: "flex", alignItems: "center", gap: 6 }}><Nombre u={u} tam={14} conUsuario /><Corona g={g} uid={id} tam={16} /></div>
             {esCreador ? <span style={{ fontSize: 11.5, color: "#FACC15", fontWeight: 700 }}>Creador</span> : esAd ? <span style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700 }}>Admin</span> : null}
-            {soyAdmin && id !== yo.id && (!esCreador || esAdmin) && <button type="button" aria-label="Opciones" onClick={() => setMenuDe(menuDe === id ? null : id)} style={{ padding: "4px 8px", fontWeight: 900, color: "var(--text-2)" }}>···</button>}
+            {soyAdmin && id !== yo.id && (!esCreador || esAdmin) && <button type="button" aria-label="Opciones" onClick={() => setMenuDe(menuDe === id ? null : id)} style={{ minWidth: 44, minHeight: 40, fontWeight: 900, color: "var(--text-2)" }}>···</button>}
           </div>
           {menuDe === id && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", paddingLeft: 44 }}>
             <Boton peque icono="corona" onClick={() => accion("grupo_rol", { usuario_id: id, admin: !esAd })}>{esAd ? "Quitar admin" : "Hacer admin"}</Boton>
             <Boton peque tipo="peligro" onClick={() => accion("grupo_sacar", { usuario_id: id })}>Sacar del grupo</Boton></div>}
         </div>; })}
+      {!todos && ordenados.length > 4 && <button type="button" onClick={() => setTodos(true)} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 44, padding: 0, color: "var(--text-2)", fontSize: 13.5, fontWeight: 700, textAlign: "left" }}>
+        <span style={{ display: "flex" }}>{ordenados.slice(3, 7).map((id, i) => <span key={id} style={{ marginLeft: i ? -12 : 0, display: "flex" }}><Avatar u={datos.usuarios[id]} tam={30} /></span>)}</span>
+        <span style={{ flex: 1 }}>Ver a los {ordenados.length}</span><Ic n="der" tam={18} color="var(--text-3)" /></button>}
       {invitados.map(s => <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 10, opacity: .75 }}>
         <Avatar u={datos.usuarios[s.usuario_id]} tam={34} onClick={() => onPerfil(s.usuario_id)} /><div style={{ minWidth: 0, flex: 1 }}><Nombre u={datos.usuarios[s.usuario_id]} tam={14} /><div style={{ fontSize: 12, color: "var(--text-3)" }}>Invitación enviada</div></div>
         {(s.de_id === yo.id || soyAdmin) && <Boton peque tipo="nada" onClick={() => responder(s, false)}>Cancelar</Boton>}</div>)}
     </div>
-    <Ideas ideas={(datos.ideas || []).filter(i => i.grupo_id === g.id)} usuarios={datos.usuarios} titulo="Ideas del grupo" onNueva={puedeEn(g, yo.id, "ideas", esAdmin) ? nuevaIdea : null} onAbrir={abrirIdea}
-      vacio="Apuntad aquí lo que queréis cocinar o probar: una captura, un reel de Instagram, un sitio… y cuando lo hagáis, le dais a «Cocinar idea»." />
+    <BotonIdeas ideas={(datos.ideas || []).filter(i => i.grupo_id === g.id)} titulo="Ideas del grupo" vacio="Lo que queréis cocinar o probar" onAbrir={() => setVerIdeas(true)} />
+    {verIdeas && <Ventana titulo="Ideas del grupo" onCerrar={() => setVerIdeas(false)} ancho={620}>
+    <Ideas ideas={(datos.ideas || []).filter(i => i.grupo_id === g.id)} usuarios={datos.usuarios} titulo="Lo que queréis hacer" onNueva={puedeEn(g, yo.id, "ideas", esAdmin) ? nuevaIdea : null} onAbrir={abrirIdea}
+      vacio="Apuntad aquí lo que queréis cocinar o probar: una captura, un reel de Instagram, un sitio… y cuando lo hagáis, le dais a «Cocinar idea»." /></Ventana>}
     {cs.length > 0 && <div className="rfo-rejilla">{cs.map(c => <button key={c.id} type="button" onClick={() => abrir(c)} style={{ position: "relative", aspectRatio: "1", borderRadius: 10, overflow: "hidden", padding: 0 }}>
       <Foto foto={c.fotos[0]} peque style={{ width: "100%", height: "100%" }} /><span style={{ position: "absolute", top: 4, right: 4 }}><BolaNota nota={c.nota_media} tam={32} oculta={c.a_ciegas} /></span></button>)}</div>}
     {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       <Boton peque icono="ajustes" onClick={() => setEditar(true)}>{soyAdmin ? "Ajustes del grupo" : "Nombre e icono"}</Boton>
-      {salir ? <><Boton peque tipo="peligro" onClick={() => { accion("grupo_sacar", { usuario_id: yo.id }); onCerrar(); }}>Sí, salir</Boton><Boton peque onClick={() => setSalir(false)}>No</Boton></>
+      {salir ? <><Boton peque tipo="peligro" onClick={async () => { if (await accion("grupo_sacar", { usuario_id: yo.id })) onCerrar(); }}>Sí, salir</Boton><Boton peque onClick={() => setSalir(false)}>No</Boton></>
         : <Boton peque tipo="peligro" icono="salir" onClick={() => setSalir(true)}>Salir del grupo</Boton>}
       {esAdmin && <BorrarGrupoAdmin g={g} onHecho={() => { onCerrar(); recargar(); }} />}
     </div>
@@ -665,13 +684,13 @@ function Compatibilidad({ g, cs, usuarios, abrir }) {
 
 /* ───────────── Perfil ───────────── */
 /** (Food 0.20.1) «Tus ideas» en el perfil: una sola fila que abre la ventana con todas. */
-function BotonIdeas({ ideas, onAbrir }) {
+function BotonIdeas({ ideas, onAbrir, titulo = "Tus ideas", vacio = "Lo que te apetece cocinar o probar algún día" }) {
   const pend = ideas.filter(i => !i.comida_id).length, hechas = ideas.length - pend;
   return <button type="button" onClick={onAbrir} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", textAlign: "left", color: "var(--text)", width: "100%" }}>
     <span style={{ width: 38, height: 38, flex: "none", borderRadius: 12, background: "rgba(250,204,21,.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="idea" tam={20} color="#FACC15" /></span>
     <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-      <b style={{ fontSize: 15 }}>Tus ideas</b>
-      <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{ideas.length ? pend + " por hacer" + (hechas ? " · " + hechas + (hechas === 1 ? " hecha" : " hechas") : "") : "Lo que te apetece cocinar o probar algún día"}</span>
+      <b style={{ fontSize: 15 }}>{titulo}</b>
+      <span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{ideas.length ? pend + " por hacer" + (hechas ? " · " + hechas + (hechas === 1 ? " hecha" : " hechas") : "") : vacio}</span>
     </span>
     <Ic n="der" tam={18} color="var(--text-3)" />
   </button>;
@@ -681,7 +700,7 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
   const [n, setN] = useState(0), [verIdeas, setVerIdeas] = useState(false);
   const misIdeas = (datos.ideas || []).filter(i => !i.grupo_id && i.usuario_id === yo.id);
   // (9-12) el perfil de cualquiera (también el mío, para los contadores de seguidores) viene del servidor
-  useEffect(() => { api("perfil_de", { id }).then(setOtro).catch(() => setOtro({ error: true })); }, [id, n]);
+  useEffect(() => { let vale = true; api("perfil_de", { id }).then(x => vale && setOtro(x)).catch(() => vale && setOtro(o => o && !o.error && o.perfil && o.perfil.id === id ? o : { error: true })); return () => { vale = false; }; }, [id, n]);
   const u = propio ? { ...yo, ...((otro && otro.perfil) || {}), ...yo } : (otro && otro.perfil) || datos.usuarios[id];
   const todas = propio ? datos.comidas.filter(c => c.usuario_id === id) : ((otro && otro.comidas) || []);
   const subidas = todas.filter(c => !c.archivada && c.aprobada !== false && (c.moderacion || "ok") === "ok");
@@ -703,7 +722,7 @@ function Perfil({ datos, yo, id, propio, abrir, onYo, onSalir, esAdmin, abrirIde
   const fijadasC = idsFij.map(x => subidas.find(c => c.id === x)).filter(Boolean);
   const subidasOrden = [...fijadasC, ...subidas.filter(c => !idsFij.includes(c.id))];
   const [ordenar, setOrdenar] = useState(false), [vistazo, setVistazo] = useState(null);
-  const bloquear = async (si) => { if (si && !window.confirm("¿Bloquear a " + ((u && (u.nombre || "@" + u.usuario)) || "esta cuenta") + "? No verá lo tuyo, no te seguirá ni te comentará. No se le avisa.")) return; setMenu(false); await api("bloquear", { id, si }).catch(() => {}); setN(x => x + 1); };
+  const bloquear = async (si) => { if (si && !window.confirm("¿Bloquear a " + ((u && (u.nombre || "@" + u.usuario)) || "esta cuenta") + "? No verá lo tuyo, no te seguirá ni te comentará. No se le avisa.")) return; setMenu(false); try { await api("bloquear", { id, si }); } catch (e) { window.alert((si ? "No se ha bloqueado. " : "No se ha desbloqueado. ") + e.message); } setN(x => x + 1); };
   // (4.79.0) modo admin: borrar la cuenta de otra persona (con todo lo suyo)
   const borrarCuenta = async () => {
     setMenu(false);
@@ -836,7 +855,7 @@ function OrdenarFijadas({ cs, onCerrar, onHecho }) {
   };
   const soltar = () => { a.current = null; setArr(null); };
   const guardar = async () => { setOcupado(true); setError(""); try { const r = await api("fijar", { ids: orden.map(c => c.id) }); onHecho(r.usuario); } catch (e) { setError(e.message); setOcupado(false); } };
-  return <Ventana titulo="Ordenar fijadas" onCerrar={onCerrar} ancho={440} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Guardando…" : "Guardar el orden"}</Boton></>}>
+  return <Ventana titulo="Ordenar fijadas" onCerrar={onCerrar} ancho={440} pie={<Pie error={error}><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Guardando…" : "Guardar el orden"}</Boton></Pie>}>
     <span style={{ fontSize: 13, color: "var(--text-3)" }}>Arrastra para cambiar el orden. La primera sale arriba a la izquierda.</span>
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       {orden.map((c, i) => { const en = arr && arr.i === i;
@@ -850,14 +869,13 @@ function OrdenarFijadas({ cs, onCerrar, onHecho }) {
           <Ic n="agarrar" tam={22} grueso={3.2} color="var(--text-3)" />
         </div>; })}
     </div>
-    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </Ventana>;
 }
 function EditarPerfil({ u, de, onCerrar, onHecho }) {
   const [nombre, setNombre] = useState(u.nombre || ""), [usuario, setUsuario] = useState(u.usuario || ""), [bio, setBio] = useState(u.bio || ""), [avatar, setAvatar] = useState(u.avatar || null), [enlaces, setEnlaces] = useState(u.enlaces || []);
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [conAvatar, setConAvatar] = useState(false);
   const guardar = async () => { setOcupado(true); setError(""); try { const r = await api("perfil_guardar", { nombre: nombre.trim(), usuario, bio, avatar, enlaces, ...(de ? { de } : {}) }); onHecho(r.usuario); } catch (e) { setError(e.message); setOcupado(false); } };
-  return <Ventana titulo={de ? "Editar perfil (admin)" : "Editar perfil"} onCerrar={onCerrar} ancho={540} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado || !nombre.trim() || !/^[a-z0-9_.]{3,20}$/.test(usuario)} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Comprobando…" : "Guardar"}</Boton></>}>
+  return <Ventana titulo={de ? "Editar perfil (admin)" : "Editar perfil"} onCerrar={onCerrar} ancho={540} pie={<Pie error={error}><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado || !nombre.trim() || !/^[a-z0-9_.]{3,20}$/.test(usuario)} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Comprobando…" : "Guardar"}</Boton></Pie>}>
     {/* (10-12, 4.75.0) Él: «en editar perfil… debe haber un botón para editar el avatar… al lado del avatar, y luego ya
         que cuando le das… te salga lo de al azar»; primero nombre, usuario, descripción y enlaces. Se guarda con el perfil. */}
     <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -871,7 +889,6 @@ function EditarPerfil({ u, de, onCerrar, onHecho }) {
     <Campo etiqueta="Nombre de usuario"><Entrada value={usuario} maxLength={20} autoCapitalize="none" autoCorrect="off" onChange={e => setUsuario(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, ""))} /></Campo>
     <Campo etiqueta="Descripción (opcional)"><textarea value={bio} maxLength={160} rows={3} placeholder="Fan de la pizza con piña…" onChange={e => setBio(e.target.value)} style={{ ...estiloInput, resize: "vertical" }} /></Campo>
     <Campo etiqueta="Enlaces (opcional)"><EditorEnlaces valor={enlaces} onCambio={setEnlaces} /></Campo>
-    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </Ventana>;
 }
 

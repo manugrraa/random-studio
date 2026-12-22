@@ -5,8 +5,8 @@
  *  3. Pendiente: «en cuanto te acepten, entras» (se comprueba al volver a la app y cada 30 s mientras se mira).
  *  4. Aprobado: la app. Manu entra con su Google (rderandom22@gmail.com) y ya es el dueño. */
 import React from "react";
-import { api, canjear, cuenta, entrarConClave, entrarGoogle, salir } from "./api";
-import { Boton, Campo, Entrada, Logo, LogoMarca, PantallaCarga, ROJO, Seg } from "./ui";
+import { api, canjear, cuenta, entrarConClave, entrarGoogle, salir, yoGuardar, yoLeer } from "./api";
+import { Boton, Campo, Entrada, Logo, LogoMarca, PantallaCarga, ROJO, Seg, SiFalla } from "./ui";
 import { EditorAvatar, avatarAlAzar } from "./avatar";
 import { FoodApp } from "./FoodApp";
 import { usarLlave, usarCodigo } from "./instalar";
@@ -15,20 +15,37 @@ const { useState, useEffect } = React;
 const pantalla = { minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, padding: "calc(24px + env(safe-area-inset-top, 0px)) 22px calc(24px + env(safe-area-inset-bottom, 0px))", background: "var(--bg, #09090B)", textAlign: "center", fontFamily: "Inter, system-ui, sans-serif", color: "var(--text)", boxSizing: "border-box" };
 
 export function FoodEntrada({ codigo }) {
-  const [fase, setFase] = useState("cargando");   // cargando | entrar | perfil | pendiente | rechazado | dentro
-  const [yo, setYo] = useState(null), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
+  const [fase, setFase] = useState("cargando");   // cargando | sinred | entrar | perfil | pendiente | rechazado | dentro
+  const [yo, setYo0] = useState(null), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
+  const setYo = (y) => { setYo0(y); if (y) yoGuardar(y); };
   const mirar = async () => {
     try {
-      const r = await api("yo");
+      const r = await api("yo"); setError("");
       setYo(r);
       const u = r.usuario;
       // (Food 0.17.0) quien se registra con usuario y contraseña ya tiene @usuario pero aún no avatar: también pasa por el perfil
       setFase(!u.usuario || (!u.avatar && String(u.id).startsWith("c")) ? "perfil" : u.estado === "aprobado" ? "dentro" : u.estado === "rechazado" ? "rechazado" : "pendiente");
     } catch (e) {
       if (e.sesion || e.codigo === 401) { salir(); setFase("entrar"); }
-      else { setError(e.message || String(e)); setFase(f => f === "cargando" ? "entrar" : f); }
+      // (Food 0.21.0) sin conexión y con la sesión guardada salía la pantalla de entrar, como si te hubiera echado
+      else { setError(e.message || String(e)); setFase(f => f === "cargando" ? (cuenta() ? "sinred" : "entrar") : f); }
     }
   };
+  /* (Food 0.21.0) Con la sesión guardada se abre al momento con lo de la última vez (antes: preguntar quién eres, esperar, y
+   * luego pedir el feed) y el servidor lo confirma por detrás; así también abre sin conexión, con lo último que cargó. */
+  const arrancar = async () => {
+    setError(""); setFase("cargando");
+    const ll = await usarLlave();
+    if (!cuenta()) { if (ll === "red") setError("No hay conexión. Comprueba el wifi o los datos y prueba otra vez."); return setFase(ll === "red" ? "sinred" : "entrar"); }
+    const y = yoLeer();
+    if (y && y.usuario && y.usuario.usuario && y.usuario.estado === "aprobado") { setYo0(y); setFase("dentro"); }
+    mirar();
+  };
+  useEffect(() => {
+    if (fase !== "sinred") return;
+    window.addEventListener("online", arrancar);
+    return () => window.removeEventListener("online", arrancar);
+  }, [fase]);
   useEffect(() => {
     document.title = "RandomFood";
     // (4.79.0) un enlace compartido (?abrir=c:<id>) se recuerda mientras se entra con Google (que vuelve sin él)
@@ -41,7 +58,7 @@ export function FoodEntrada({ codigo }) {
     const aFood = () => { if (!window.__rfoHtml && !(window.studioFS) && !import.meta.env.DEV) { location.replace(location.pathname.replace(/[^/]*$/, "food.html")); return true; } return false; };
     if (codigo && social) { setOcupado(true); canjear(codigo).then(() => { if (!aFood()) mirar(); }).catch(e => { setError(e.message); setFase("entrar"); }).finally(() => setOcupado(false)); return; }
     // (9-12) el icono del iPhone, la primera vez: entra con la llave que dejó Safari (food/instalar.jsx)
-    usarLlave().then(() => { if (cuenta()) mirar(); else setFase("entrar"); });
+    arrancar();
   }, []);
   useEffect(() => {
     if (fase !== "pendiente") return;
@@ -56,10 +73,19 @@ export function FoodEntrada({ codigo }) {
     catch (e) { setError(e.message || String(e)); }
     setOcupado(false);
   };
-  const fuera = () => { salir(); setYo(null); setFase("entrar"); };
+  const fuera = () => { salir(); setYo0(null); setFase("entrar"); };
 
   if (fase === "cargando") return <PantallaCarga />;
-  if (fase === "dentro") return <FoodApp yo={yo} onYo={setYo} onSalir={fuera} />;
+  if (fase === "sinred") return (
+    <div style={pantalla} role="alert">
+      <LogoMarca tam={84} />
+      <Logo tam={30} />
+      <div style={{ fontSize: 17, fontWeight: 800 }}>No se ha podido conectar</div>
+      <div style={{ fontSize: 14.5, color: "var(--text-2)", maxWidth: 320, lineHeight: 1.55 }}>{error}{cuenta() ? " Tu sesión sigue guardada." : ""}</div>
+      <Boton tipo="rojo" icono="refrescar" onClick={arrancar}>Reintentar</Boton>
+      {!cuenta() && <button onClick={() => { setError(""); setFase("entrar"); }} style={{ fontSize: 13, color: "#8E8E96", textDecoration: "underline", padding: 8 }}>Entrar de otra forma</button>}
+    </div>);
+  if (fase === "dentro") return <SiFalla modo="app"><FoodApp yo={yo} onYo={setYo} onSalir={fuera} /></SiFalla>;
   if (fase === "perfil") return <CrearPerfil yo={yo} onListo={(u) => { setYo({ ...yo, usuario: u }); setFase(u.estado === "aprobado" ? "dentro" : "pendiente"); }} onSalir={fuera} />;
   if (fase === "pendiente" || fase === "rechazado") return (
     <div style={pantalla}>

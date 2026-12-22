@@ -276,7 +276,8 @@ export function TarjetaPush() {
 /** Grupos para descubrir: todos. (Food 0.18.0) De los privados solo se ve el número de miembros y se puede pedir seguirlos. */
 export function DescubrirGrupos({ onCambio, onVer }) {
   const [q, setQ] = useState(""), [r, setR] = useState(null), [ocupado, setOcupado] = useState(""), [error, setError] = useState(""), [n, setN] = useState(0);
-  useEffect(() => { const t = setTimeout(() => api("grupos_buscar", { q }).then(setR).catch(e => setError(e.message)), q ? 350 : 0); return () => clearTimeout(t); }, [q, n]);
+  // (Food 0.21.0) si una búsqueda vieja contesta después que la nueva, no la pisa
+  useEffect(() => { let vale = true; const t = setTimeout(() => api("grupos_buscar", { q }).then(x => vale && setR(x)).catch(e => vale && setError(e.message)), q ? 350 : 0); return () => { vale = false; clearTimeout(t); }; }, [q, n]);
   const pedir = async (g) => { setOcupado(g.id); setError(""); try { await api("grupo_pedir", { id: g.id }); setN(x => x + 1); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
   const cancelar = async (g) => { setOcupado(g.id); setError(""); try { await api("solicitud_responder", { sid: g.sid, si: false }); setN(x => x + 1); onCambio(); } catch (e) { setError(e.message); } setOcupado(""); };
   // (Food 0.16.0) seguir un grupo público: sus fotos salen en «Siguiendo»

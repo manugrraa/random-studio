@@ -5,12 +5,62 @@
  *  - Quién lo ve: el grupo (por defecto, el último usado), todos o solo yo.
  *  - Tu nota: un deslizador de 0 a 10 por criterio (de medio en medio), con la nota que va saliendo. */
 import React from "react";
-import { api, borrarFotos, buscarSitios, prepararFoto, sitiosCerca, subirFoto } from "./api";
+import { api, borrarFotos, buscarSitios, idPublicacion, prepararFoto, sitiosCerca, subirFoto } from "./api";
 import { ETIQUETAS, MAX_ETIQUETAS, SUPERS, hashtagsDe, limpiaEtiqueta, REPETIR, TIPOS, TITULO_COMBINADO, colorNota, criteriosDe, criteriosIniciales, fmtNota, fraseNota, notaDe, notaFila, partesDe } from "./criterios";
-import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Ventana, estiloInput, hoyISO, toque } from "./ui";
+import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Ventana, estiloInput, hoyISO, toque, Pie } from "./ui";
 import { Avatar, Nombre } from "./avatar";
 import { IconoGrupo } from "./icono";
 const { useState, useEffect, useRef } = React;
+
+/** (Food 0.21.0) Lo común de los formularios con fotos (Subir y EditarIdea):
+ *  - `fotos` con ponFotos(): siempre se parte de lo que hay AHORA (quitar una foto mientras se preparaba otra la devolvía).
+ *  - `preparando`: mientras se comprimen, no se puede subir (se subía sin las que faltaban).
+ *  - `cerrar()`: si hay algo escrito, pregunta antes; y si se cierra sin guardar, borra del servidor las fotos ya subidas.
+ *  - `subirTodas()`: las sube con el avance en el botón y con reintentos. */
+export function useFotos({ iniciales, sucio, pregunta, onCerrar }) {
+  const [fotos, set] = useState(iniciales), ahora = useRef(fotos), [preparando, setPreparando] = useState(0);
+  const vistas = useRef([]), subidas = useRef(new Set()), intento = useRef(false), vivo = useRef(true);
+  useEffect(() => { vivo.current = true; return () => { vivo.current = false; vistas.current.forEach(v => URL.revokeObjectURL(v)); }; }, []);
+  const ponFotos = (v) => { const n = typeof v === "function" ? v(ahora.current) : v; ahora.current = n; set(n); return n; };
+  /** Prepara los archivos de uno en uno y llama a `poner(foto)` con cada uno. Devuelve el último error (o ""). */
+  const preparar = async (archivos, poner) => {
+    let error = "";
+    setPreparando(n => n + archivos.length);
+    for (const a of archivos) {
+      try { const p = await prepararFoto(a); if (vivo.current) { vistas.current.push(p.vista); poner(p); } else URL.revokeObjectURL(p.vista); } catch (e) { error = e.message || String(e); }
+      setPreparando(n => n - 1);
+    }
+    return error;
+  };
+  const subirTodas = async (lista, onTexto) => {
+    const listas = [];
+    for (let i = 0; i < lista.length; i++) {
+      const f = lista[i], t = "Subiendo foto" + (lista.length > 1 ? " " + (i + 1) + " de " + lista.length : "") + "…";
+      if (!f.grande) { listas.push({ id: f.id, w: f.w, h: f.h }); continue; }
+      onTexto(t); subidas.current.add(f.id);
+      listas.push(await subirFoto(f, () => onTexto("Mala cobertura, reintentando…")));
+    }
+    return listas;
+  };
+  /** Desde aquí puede estar guardada aunque se corte: ya no se borra ninguna foto al cerrar. */
+  const vaAGuardar = () => { intento.current = true; };
+  const guardada = (listas) => { const usa = new Set(listas.map(f => f.id)), sobran = [...subidas.current].filter(id => !usa.has(id)); if (sobran.length) borrarFotos(sobran); };
+  const cerrar = () => {
+    if (sucio(ahora.current) && !window.confirm(pregunta)) return;
+    if (!intento.current && subidas.current.size) borrarFotos([...subidas.current]);
+    onCerrar();
+  };
+  return { fotos, ahora, ponFotos, preparando, preparar, subirTodas, vaAGuardar, guardada, cerrar };
+}
+/** (Food 0.21.0) El precio como se escribe aquí: «12,50», «12.50», «1.250» o «1.250,50». null = vacío, NaN = no se entiende. */
+export function leerPrecio(t) {
+  let s = String(t || "").trim().replace(/\s|€/g, "");
+  if (!s) return null;
+  if (s.includes(",") && s.includes(".")) s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
+  else s = s.replace(",", ".");
+  return /^\d*\.?\d*$/.test(s) && /\d/.test(s) ? Number(s) : NaN;
+}
 
 /** Los deslizadores de la nota (también se usan en «Poner mi nota»). */
 export function Deslizadores({ tipo, valor, onCambio, sinCabecera }) {
@@ -84,20 +134,20 @@ export function PonerNota({ comida, mia, onCerrar, onHecho }) {
   const [cr, setCr] = useState(() => ({ ...criteriosIniciales(comida.tipo), ...((mia && mia.criterios) || {}) }));
   const [repetir, setRepetir] = useState(mia ? mia.repetir : null), [comentario, setComentario] = useState((mia && mia.comentario) || "");
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
+  const cerrar = () => { if (!ocupado && (comentario.trim() === ((mia && mia.comentario) || "").trim() || window.confirm("¿Salir sin guardar tu nota? Se pierde lo que has escrito."))) onCerrar(); };
   const guardar = async () => {
     setOcupado(true); setError("");
     if (partes && !Object.keys(crP).length) { setOcupado(false); return setError("Pon la nota de al menos una de las comidas"); }
     try { await api("nota_guardar", partes ? { id: comida.id, partes: crP, repetir, comentario } : { id: comida.id, criterios: cr, repetir, comentario }); onHecho(); }
     catch (e) { setError(e.message || String(e)); setOcupado(false); }
   };
-  return <Ventana titulo={(mia ? "Cambiar mi nota · " : "Mi nota · ") + comida.plato} onCerrar={onCerrar} ancho={520}
-    pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Guardando…" : "Guardar mi nota"}</Boton></>}>
+  return <Ventana titulo={(mia ? "Cambiar mi nota · " : "Mi nota · ") + comida.plato} onCerrar={cerrar} ancho={520}
+    pie={<Pie error={error}><Boton disabled={ocupado} onClick={cerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado} onClick={guardar} style={{ flex: 2 }}>{ocupado ? "Guardando…" : "Guardar mi nota"}</Boton></Pie>}>
     {partes ? <NotasPorComida tipo={comida.tipo} partes={partes} valor={crP} onCambio={setCrP} abrirPrimera={!mia}
         fotoDe={(p) => (comida.fotos || []).find(f => f.id === p.foto) || (comida.fotos || [])[0]} />
       : <Deslizadores tipo={comida.tipo} valor={cr} onCambio={setCr} />}
     <Repetir valor={repetir} onCambio={setRepetir} />
     <Campo etiqueta="Un comentario (opcional)"><textarea value={comentario} maxLength={500} rows={2} onChange={e => setComentario(e.target.value)} placeholder="Lo mejor, lo peor…" style={{ ...estiloInput, resize: "vertical" }} /></Campo>
-    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
   </Ventana>;
 }
 
@@ -106,29 +156,31 @@ const estiloSuper = { display: "inline-flex", alignItems: "center", gap: 6, minH
   border: "1px solid rgba(255,255,255,.1)", background: "rgba(255,255,255,.05)", color: "var(--text-2)", touchAction: "manipulation", WebkitTapHighlightColor: "transparent" };
 export function BuscarSitio({ valor, onCambio, tipo }) {
   const [texto, setTexto] = useState(""), [res, setRes] = useState([]), [estado, setEstado] = useState(""), [cerca, setCerca] = useState(null);
-  const t = useRef(null);
+  const t = useRef(null), turno = useRef(0);   // (Food 0.21.0) una búsqueda que contesta tarde no pisa a la nueva ni a lo elegido
   useEffect(() => {
-    clearTimeout(t.current);
-    if (tipo === "super" || texto.trim().length < 3) { setRes([]); return; }
+    clearTimeout(t.current); const n = ++turno.current;
+    if (tipo === "super" || texto.trim().length < 3) { setRes([]); setEstado(""); return; }
     t.current = setTimeout(async () => {
       setEstado("Buscando…");
-      try { const r = await buscarSitios(texto.trim(), cerca); setRes(r); setEstado(r.length ? "" : "No sale nada: escríbelo tal cual y usa «Poner este nombre»."); }
-      catch (e) { setEstado(e.message); }
+      try { const r = await buscarSitios(texto.trim(), cerca); if (n !== turno.current) return; setRes(r); setEstado(r.length ? "" : "No sale nada: escríbelo tal cual y usa «Poner este nombre»."); }
+      catch (e) { if (n === turno.current) setEstado("El buscador de sitios no responde: escribe el nombre y dale a «Poner»."); }
     }, 750);
     return () => clearTimeout(t.current);
   }, [texto]);
   // (9-12) elegir: se cancela la búsqueda en marcha (si no, su resultado podía volver a pintar la lista) y se cierra el teclado
   // (Food 0.16.1) el click que llega justo después de elegir cae en «Cambiar» (aparece en el mismo sitio) y lo deshacía
   const elegidoEn = useRef(0);
-  const elegirSitio = (s) => { elegidoEn.current = Date.now(); clearTimeout(t.current); setRes([]); setTexto(""); setEstado(""); try { document.activeElement && document.activeElement.blur(); } catch (e) {} onCambio(s); };
+  const elegirSitio = (s) => { elegidoEn.current = Date.now(); clearTimeout(t.current); turno.current++; setRes([]); setTexto(""); setEstado(""); try { document.activeElement && document.activeElement.blur(); } catch (e) {} onCambio(s); };
   const aqui = () => {
     if (!navigator.geolocation) return setEstado("Este dispositivo no deja saber dónde estás");
+    clearTimeout(t.current); const n = ++turno.current;
     setEstado("Mirando dónde estás…");
     navigator.geolocation.getCurrentPosition(async (p) => {
       const c = { lat: p.coords.latitude, lon: p.coords.longitude }; setCerca(c);
-      try { const r = await sitiosCerca(c.lat, c.lon); setRes(r); setEstado(r.length ? "Sitios a tu alrededor:" : "No hay bares ni restaurantes apuntados en el mapa a tu lado: búscalo por su nombre."); }
-      catch (e) { setEstado(e.message); }
-    }, (e) => setEstado(e.code === 1 ? "Sin permiso para saber dónde estás (actívalo en los ajustes del navegador)" : "No se pudo saber dónde estás"), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+      if (n !== turno.current) return;
+      try { const r = await sitiosCerca(c.lat, c.lon); if (n !== turno.current) return; setRes(r); setEstado(r.length ? "Sitios a tu alrededor:" : "No hay bares ni restaurantes apuntados en el mapa a tu lado: búscalo por su nombre."); }
+      catch (e) { if (n === turno.current) setEstado("Ahora no se pueden buscar los sitios de alrededor: escribe el nombre."); }
+    }, (e) => n === turno.current && setEstado(e.code === 1 ? "Sin permiso para saber dónde estás (actívalo en los ajustes del navegador)" : "No se pudo saber dónde estás"), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   };
   if (valor) return <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 12px", borderRadius: 12, background: "var(--card)", border: "1px solid var(--border)" }}>
     <Ic n={tipo === "super" ? "super" : "pin"} color={ROJO} />
@@ -166,7 +218,7 @@ export function BuscarSitio({ valor, onCambio, tipo }) {
  *  suelto. valor = { id } | { nombre } | null. */
 function QuienLoHizo({ valor, onCambio, yo, miembros, usuarios }) {
   const [otra, setOtra] = useState(false), [q, setQ] = useState(""), [gente, setGente] = useState([]), [extra, setExtra] = useState({});
-  useEffect(() => { if (!otra) return; const t = setTimeout(() => api("gente", { q }).then(r => setGente(r.gente)).catch(() => {}), q ? 350 : 0); return () => clearTimeout(t); }, [q, otra]);
+  useEffect(() => { if (!otra) return; let vale = true; const t = setTimeout(() => api("gente", { q }).then(r => vale && setGente(r.gente)).catch(() => {}), q ? 350 : 0); return () => { vale = false; clearTimeout(t); }; }, [q, otra]);
   const us = { ...usuarios, ...extra, [yo.id]: yo };
   const fijos = [yo.id, ...miembros.filter(x => x !== yo.id)];
   const esFijo = valor && valor.id && fijos.includes(valor.id);
@@ -222,10 +274,10 @@ function ComidasDelCombinado({ fotos, partes, fotoDe, onPartes, onPedirFoto, onE
       <input value={p.titulo} maxLength={80} placeholder={"Comida " + (i + 1) + ": su nombre"} onChange={e => { const t = e.target.value; onPartes(ps => ps.map(x => x.id === p.id ? { ...x, titulo: t } : x)); }}
         style={{ ...estiloInput, flex: 1, minWidth: 0, height: 44, padding: "0 10px" }} />
       <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: "none" }}>
-        <button type="button" disabled={i === 0} onClick={() => onMover(i, -1)} aria-label="Subir" style={{ ...botonPeque, height: 24, opacity: i === 0 ? .35 : 1 }}><Ic n="arriba" tam={16} /></button>
-        <button type="button" disabled={i === partes.length - 1} onClick={() => onMover(i, 1)} aria-label="Bajar" style={{ ...botonPeque, height: 24, opacity: i === partes.length - 1 ? .35 : 1 }}><Ic n="abajo" tam={16} /></button>
+        <button type="button" disabled={i === 0} onClick={() => onMover(i, -1)} aria-label="Subir" style={{ ...botonPeque, width: 40, height: 32, opacity: i === 0 ? .35 : 1 }}><Ic n="arriba" tam={16} /></button>
+        <button type="button" disabled={i === partes.length - 1} onClick={() => onMover(i, 1)} aria-label="Bajar" style={{ ...botonPeque, width: 40, height: 32, opacity: i === partes.length - 1 ? .35 : 1 }}><Ic n="abajo" tam={16} /></button>
       </div>
-      <button type="button" onClick={() => onQuitar(p.id)} aria-label="Quitar comida" style={{ ...botonPeque, width: 30, border: "none", background: "transparent", color: "var(--text-3)" }}><Ic n="x" tam={17} /></button>
+      <button type="button" onClick={() => onQuitar(p.id)} aria-label="Quitar comida" style={{ ...botonPeque, width: 34, height: 44, border: "none", background: "transparent", color: "var(--text-3)" }}><Ic n="x" tam={17} /></button>
     </div>)}
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {partes.length < 12 && !lleno && <Boton peque icono="camara" onClick={() => onPedirFoto("nueva")}>Añadir comidas con foto</Boton>}
@@ -240,7 +292,7 @@ function ComidasDelCombinado({ fotos, partes, fotoDe, onPartes, onPedirFoto, onE
 export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHecho }) {
   const editar = !!comida;
   if (!comida && idea) comida = { _deIdea: true, tipo: idea.tipo, plato: idea.titulo, sitio: idea.sitio, etiquetas: idea.etiquetas || [], ...(idea.grupo_id ? { visibilidad: "grupo", grupo_id: idea.grupo_id } : {}) };
-  const [fotos, setFotos] = useState(() => (comida && comida.fotos) || []);
+  const [nuevoId] = useState(idPublicacion);
   const [tipo, setTipo] = useState((comida && comida.tipo) || "bar");
   const [crInicial] = useState(() => criteriosIniciales((comida && comida.tipo) || "bar"));
   const [plato, setPlato] = useState((comida && comida.plato) || "");
@@ -271,6 +323,7 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   const [conNota, setConNota] = useState(!editar);
   const [repetir, setRepetir] = useState(null);
   const [nueva, setNueva] = useState("");
+  const [masTags, setMasTags] = useState(false);
   const crearEtiqueta = () => { const t = limpiaEtiqueta(nueva); if (!t) return; setEtiquetas(x => [...new Set([...x, t])].slice(0, MAX_ETIQUETAS)); setNueva(""); };
   const [ocupado, setOcupado] = useState(""), [error, setError] = useState("");
   // (4.76.0) PLATO COMBINADO. Él: «una foto con varias comidas… se llamará plato combinado (podrás cambiarlo: buffet
@@ -279,8 +332,16 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   // comida apunta a una de las fotos (o a ninguna = usa la portada). Las fotos que no usa nadie se quitan solas.
   const combinadoAntes = !!partesDe(comida);
   const [combinado, setCombinado] = useState(combinadoAntes);
-  const [partes, setPartes] = useState(() => (partesDe(comida) || []).map(p => ({ ...p })));
+  const [partes, setPartes0] = useState(() => (partesDe(comida) || []).map(p => ({ ...p }))), partesAhora = useRef(partes);
+  const setPartes = (v) => { const n = typeof v === "function" ? v(partesAhora.current) : v; partesAhora.current = n; setPartes0(n); };
   const [crP, setCrP] = useState({});
+  // lo escrito, para preguntar antes de cerrar (el tipo, el día y el grupo no cuentan: no cuesta nada volver a ponerlos)
+  const huella = (fs) => JSON.stringify([fs.map(f => f.id), plato.trim(), sitio, precio, texto.trim(), etiquetas, hechoPor, partes.map(p => [p.titulo, p.foto])]);
+  const deInicio = useRef(null);
+  const F = useFotos({ iniciales: () => (comida && comida.fotos) || [], sucio: (fs) => deInicio.current !== huella(fs), onCerrar,
+    pregunta: editar ? "¿Salir sin guardar? Se pierden los cambios." : "¿Salir sin subirla? Se pierde lo que has puesto." });
+  const { fotos, ponFotos: setFotos, preparando } = F;
+  if (deInicio.current == null) deInicio.current = huella(fotos);
   const [eligiendo, setEligiendo] = useState(null);   // "portada" | id de una comida: la ventana para elegir su foto
   const destino = useRef(null);                       // para qué es la foto que se está eligiendo en el móvil
   const input = useRef(null);
@@ -300,29 +361,27 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   const elegir = async (lista) => {
     setError("");
     const dst = destino.current; destino.current = null;
-    const usadas = combinado ? podar(fotos, partes).length : fotos.length;
+    const usadas = (combinado ? podar(fotos, partes).length : fotos.length) + preparando;
     const hueco = Math.max(0, maxFotos - usadas);
     const archivos = Array.from(lista || []).slice(0, dst && dst !== "nueva" ? 1 : hueco);
     if (input.current) input.current.value = "";
     if (lista && lista.length > archivos.length) setError(combinado ? "Caben 13 fotos como mucho (la portada y 12 comidas)" : "Caben 4 fotos como mucho");
-    let fs = combinado ? podar(fotos, partes) : fotos, ps = partes;
-    for (const f of archivos) {
-      try {
-        const p = await prepararFoto(f);
-        if (!combinado) { fs = [...fs, p]; setFotos(fs); continue; }
-        if (!fs.length) { fs = [p]; setFotos(fs); continue; }   // la primera es la portada
-        fs = [...fs, p];
-        if (dst === "portada") fs = [p, ...fs.slice(0, -1)];
-        else if (dst && dst !== "nueva") ps = ps.map(x => x.id === dst ? { ...x, foto: p.id } : x);
-        else { const hueca = ps.find(x => !x.foto);   // primero, las comidas que aún no tienen foto
-          ps = hueca ? ps.map(x => x === hueca ? { ...x, foto: p.id } : x) : [...ps, { id: idParte(), titulo: "", foto: p.id }]; }
-        fs = podar(fs, ps); setFotos(fs); setPartes(ps);
-      } catch (e) { setError(e.message); }
-    }
+    const mal = await F.preparar(archivos, (p) => {
+      if (!combinado) { setFotos(x => [...x, p]); return; }
+      let ps = partesAhora.current, fs = podar(F.ahora.current, ps);
+      if (!fs.length) { setFotos([p]); return; }   // la primera es la portada
+      fs = [...fs, p];
+      if (dst === "portada") fs = [p, ...fs.slice(0, -1)];
+      else if (dst && dst !== "nueva") ps = ps.map(x => x.id === dst ? { ...x, foto: p.id } : x);
+      else { const hueca = ps.find(x => !x.foto);   // primero, las comidas que aún no tienen foto
+        ps = hueca ? ps.map(x => x === hueca ? { ...x, foto: p.id } : x) : [...ps, { id: idParte(), titulo: "", foto: p.id }]; }
+      setFotos(podar(fs, ps)); setPartes(ps);
+    });
+    if (mal) setError(mal);
   };
   const pedirFoto = (dst) => { destino.current = dst; setEligiendo(null); if (input.current) { input.current.multiple = !dst || dst === "nueva"; input.current.click(); } };
   const ponerCombinado = (si) => {
-    if (si === combinado) return;
+    if (si === combinado || preparando) return;
     setError("");
     if (si) {
       const ps = fotos.slice(1).map(f => ({ id: idParte(), titulo: "", foto: f.id }));
@@ -342,6 +401,9 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   const ordenarPorNota = () => setPartes(ps => ps.map((p, i) => ({ p, i, n: notaParte(p) })).sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.i - b.i).map(x => x.p));
   const subir = async () => {
     setError("");
+    if (preparando) return;
+    const precioN = tipo === "casa" ? null : leerPrecio(precio);
+    if (Number.isNaN(precioN)) return setError("El precio no se entiende: escríbelo como 12,50");
     if (!fotos.length) return setError(combinado ? "Falta la foto de portada" : "Falta la foto");
     if (!plato.trim()) return setError(combinado ? "Ponle un nombre (por ejemplo, «Plato combinado» o «Buffet libre»)" : "Escribe qué es (el plato)");
     const ps = combinado ? partes.map(p => ({ id: p.id, titulo: String(p.titulo || "").trim().slice(0, 80), foto: fotos.some(f => f.id === p.foto) ? p.foto : fotos[0].id })) : null;
@@ -361,28 +423,25 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
     }
     const fotosFinal = combinado ? podar(fotos, ps) : fotos;
     try {
-      const listas = [];
-      for (let i = 0; i < fotosFinal.length; i++) {
-        const f = fotosFinal[i];
-        if (f.grande) { setOcupado("Subiendo foto " + (i + 1) + " de " + fotosFinal.length + "…"); listas.push(await subirFoto(f)); }
-        else listas.push({ id: f.id, w: f.w, h: f.h });
-      }
-      setOcupado("Guardando…");
-      const r = await api("comida_guardar", { id: editar ? comida.id : undefined, tipo, plato: plato.trim(), sitio, fecha, precio: tipo === "casa" ? null : precio.replace(",", "."), etiquetas: [...new Set([...etiquetas, ...hashtagsDe(texto)])].slice(0, MAX_ETIQUETAS), texto, grupo_id: grupoFinal, sin_comentarios: sinComentarios, fotos: listas,
+      setOcupado("Subiendo…");
+      const listas = await F.subirTodas(fotosFinal, setOcupado);
+      setOcupado("Guardando…"); F.vaAGuardar();
+      const r = await api("comida_guardar", { id: editar ? comida.id : undefined, nuevo_id: editar ? undefined : nuevoId, tipo, plato: plato.trim(), sitio, fecha, precio: precioN, etiquetas: [...new Set([...etiquetas, ...hashtagsDe(texto)])].slice(0, MAX_ETIQUETAS), texto, grupo_id: grupoFinal, sin_comentarios: sinComentarios, fotos: listas,
         partes: ps || [],
         puntuan: grupoFinal && puntuan !== "grupo" ? puntuan : null, puntuan_ids: grupoFinal && puntuan === "elegidos" ? puntuanIds : null,
         hecho_por: (tipo === "casa" || tipo === "super") && hechoPor ? hechoPor : null,
         mi_nota: conNota ? (ps ? { partes: crFinal, repetir } : { criterios: cr, repetir }) : undefined, idea_id: !editar && idea ? idea.id : undefined });
-      if (r.quitadas && r.quitadas.length) borrarFotos(r.quitadas);
+      F.guardada(listas);   // las que se quitan de la publicación las borra el servidor; aquí, las subidas que al final no van
       try { if (grupoFinal) localStorage.setItem("rfo_grupo", grupoFinal); } catch (e) {}
       // (Food 0.20.0) si el filtro la para, no hay aviso aquí: se abre su ficha, que lo explica y tiene el botón Apelar
       if (!r.en_revision && !r.parada && r.aprobada === false) window.alert("Enviada. En este grupo, un administrador la aprueba antes de que se publique.");
       onHecho(r.id);
     } catch (e) { setError(e.message || String(e)); setOcupado(""); }
   };
-  const tags = [...new Set([...ETIQUETAS, ...etiquetas])];
-  return <Ventana titulo={editar ? "Cambiar la comida" : idea ? "Cocinar idea" : "Nueva comida"} onCerrar={() => { if (!ocupado) onCerrar(); }} ancho={560}
-    pie={<><Boton onClick={onCerrar} disabled={!!ocupado} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={!!ocupado} onClick={subir} style={{ flex: 2 }}>{ocupado || (editar ? "Guardar" : "Subir")}</Boton></>}>
+  // (Food 0.21.0) en el móvil las 20 etiquetas alejaban la nota: salen 7 y las que lleves puestas; el resto, con «Ver más»
+  const tags = [...new Set([...ETIQUETAS, ...etiquetas])], tagsAVista = masTags ? tags : tags.filter((t, i) => i < 7 || etiquetas.includes(t));
+  return <Ventana titulo={editar ? "Cambiar la comida" : idea ? "Cocinar idea" : "Nueva comida"} onCerrar={() => { if (!ocupado) F.cerrar(); }} ancho={560}
+    pie={<Pie error={error}><Boton onClick={F.cerrar} disabled={!!ocupado} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={!!ocupado || preparando > 0} onClick={subir} style={{ flex: 2 }}>{ocupado || (preparando > 0 && (preparando === 1 ? "Preparando la foto…" : "Preparando fotos…")) || (editar ? "Guardar" : "Subir")}</Boton></Pie>}>
     {idea && !editar && <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 12, background: "rgba(250,204,21,.08)", border: "1px solid rgba(250,204,21,.3)" }}>
       {idea.fotos && idea.fotos[0] ? <Foto foto={idea.fotos[0]} peque style={{ width: 42, height: 42, borderRadius: 9, flex: "none" }} /> : <Ic n="idea" tam={22} color="#FACC15" />}
       <span style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.4 }}>Sube la foto de <b style={{ color: "var(--text)" }}>cómo os ha quedado</b> y ponle nota. La idea quedará como hecha.</span>
@@ -424,7 +483,8 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         escribas en las notas también cuentan al guardar. Al tocarlas en una publicación se abre su página. */}
     <Campo etiqueta={"Etiquetas" + (etiquetas.length ? " (" + etiquetas.length + "/" + MAX_ETIQUETAS + ")" : "")} ayuda="Elige o crea las tuyas. Los #hashtags que escribas en las notas también cuentan.">
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {tags.map(t => <Chip key={t} on={etiquetas.includes(t)} onClick={() => setEtiquetas(x => x.includes(t) ? x.filter(y => y !== t) : x.length >= MAX_ETIQUETAS ? x : [...x, t])}>#{t}</Chip>)}
+        {tagsAVista.map(t => <Chip key={t} on={etiquetas.includes(t)} onClick={() => setEtiquetas(x => x.includes(t) ? x.filter(y => y !== t) : x.length >= MAX_ETIQUETAS ? x : [...x, t])}>#{t}</Chip>)}
+        {!masTags && <Chip icono="mas" onClick={() => setMasTags(true)}>Ver más</Chip>}
       </div>
       <div style={{ display: "flex", gap: 8 }}><Entrada value={nueva} maxLength={25} placeholder="#nueva" onChange={e => setNueva(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && limpiaEtiqueta(nueva)) { e.preventDefault(); crearEtiqueta(); } }} />
         <Boton peque disabled={!limpiaEtiqueta(nueva)} onClick={crearEtiqueta}>Crear</Boton></div>
@@ -454,7 +514,6 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
       {conNota && <>{combinado ? <NotasPorComida tipo={tipo} partes={partes} fotoDe={fotoDe} valor={crP} onCambio={setCrP} /> : <Deslizadores tipo={tipo} valor={cr} onCambio={setCr} />}
         <Repetir valor={repetir} onCambio={setRepetir} /></>}
     </div>}
-    {error && <div style={{ fontSize: 13.5, color: "#F87171", fontWeight: 600 }}>{error}</div>}
   </Ventana>;
 }
 

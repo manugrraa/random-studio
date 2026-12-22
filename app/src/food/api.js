@@ -13,23 +13,38 @@ const leer = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null")
 const escribir = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 export const falsa = () => import.meta.env.DEV && typeof window !== "undefined" && window.__foodApiFalsa;
 
+/* (Food 0.21.0) MALA COBERTURA. Los fallos de red salían en inglés («Failed to fetch», «Load failed», «signal timed out»).
+ * pedir() es el fetch de RandomFood: con tiempo máximo y con el error en cristiano (e.red = true: se puede reintentar). */
+const errorRed = (e) => {
+  const tarde = e && (e.name === "TimeoutError" || e.name === "AbortError");
+  return Object.assign(new Error(tarde ? "La conexión va muy lenta y no ha dado tiempo. Prueba otra vez." : "No hay conexión. Comprueba el wifi o los datos y prueba otra vez."), { red: true });
+};
+export async function pedir(url, opciones, ms) {
+  try { return await fetch(url, { ...opciones, signal: AbortSignal.timeout(ms) }); } catch (e) { throw errorRed(e); }
+}
+/** La respuesta en JSON. Si llegó bien pero se cortó a medias, es un fallo de red (no «Error 200»). */
+export async function enJson(r) { try { return await r.json(); } catch (e) { if (r.ok) throw errorRed(e); return {}; } }
+
 export const cuenta = () => falsa() ? falsa().cuenta() : leer(K_CUENTA);
+/** (Food 0.21.0) Quién soy, de la última vez: la app se abre al momento (y sin conexión) mientras el servidor lo confirma. */
+export const yoLeer = () => falsa() ? null : leer("rfo_yo");
+export const yoGuardar = (y) => { if (!falsa()) escribir("rfo_yo", y); };
 export function salir() {
   // (Food 0.17.0) la sesión de usuario y contraseña también se borra en el servidor (sin esperar)
   const t = leer(K_CUENTA);
   if (t && String(t.access_token || "").startsWith("rfs_")) fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + t.access_token },
     body: JSON.stringify({ accion: "sesion_cerrar" }), keepalive: true }).catch(() => {});
   if (falsa()) { try { localStorage.removeItem("rfo_falsa_dentro"); localStorage.removeItem("rfo_falsa_yo"); } catch (e) {} }
-  escribir(K_CUENTA, null); try { localStorage.removeItem("rfo_cache"); } catch (e) {}
+  escribir(K_CUENTA, null); yoGuardar(null); try { localStorage.removeItem("rfo_cache"); } catch (e) {}
 }
 /** (Food 0.17.0) Entrar o registrarse con usuario y contraseña. La sesión que da el servidor no caduca («rfs_…»). */
 export async function entrarConClave({ usuario, clave, nuevo }) {
   if (falsa()) return falsa().entrarClave({ usuario, clave, nuevo });
-  const r = await fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ accion: nuevo ? "registro" : "entrar", usuario, clave }), signal: AbortSignal.timeout(25000) });
-  const j = await r.json().catch(() => ({}));
+  const r = await pedir(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accion: nuevo ? "registro" : "entrar", usuario, clave }) }, 25000);
+  const j = await enJson(r);
   if (!r.ok || !j.success || !j.sesion || !j.sesion.access_token) throw Object.assign(new Error(j.error || "No se pudo entrar (error " + r.status + ")"), { codigo: r.status });
-  escribir(K_CUENTA, { access_token: j.sesion.access_token });
+  yoGuardar(null); escribir(K_CUENTA, { access_token: j.sesion.access_token });
   return j.sesion;
 }
 
@@ -46,44 +61,62 @@ export async function canjear(code) {
   const t = await ytCanjear(code);
   if (!t || !t.access_token) throw new Error("No se pudo completar el inicio de sesión con Google");
   if (t.baneado) throw new Error("Acceso bloqueado");
-  escribir(K_CUENTA, t);
+  yoGuardar(null); escribir(K_CUENTA, t);
   return t;
 }
+let renovando = null;   // (Food 0.21.0) al abrir salen varias peticiones a la vez: la sesión se renueva UNA vez para todas
 export async function token() {
   const t = leer(K_CUENTA);
   if (!t) return null;
   if (t.expires_at && t.expires_at - Date.now() > 60000) return t.access_token;
   if (!t.refresh_token) return t.access_token;
-  const r = await fetch(YT_BACKEND + "/api/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: t.refresh_token }), signal: AbortSignal.timeout(20000) });
-  const j = await r.json().catch(() => ({}));
+  if (!renovando) renovando = renovar(t).finally(() => { renovando = null; });
+  return renovando;
+}
+async function renovar(t) {
+  const r = await pedir(YT_BACKEND + "/api/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken: t.refresh_token }) }, 20000);
+  const j = await enJson(r);
   if (!r.ok || !j.access_token) { if (r.status === 401) { salir(); throw Object.assign(new Error("La sesión de Google caducó: vuelve a entrar"), { sesion: true }); } return t.access_token; }
   const n = { ...t, access_token: j.access_token, expires_at: Date.now() + (j.expires_in || 3600) * 1000 };
-  escribir(K_CUENTA, n);
+  // si mientras tanto se ha salido (o entrado con otra cuenta), no se pisa
+  const ahora = leer(K_CUENTA);
+  if (ahora && ahora.refresh_token === t.refresh_token) escribir(K_CUENTA, n);
   return n.access_token;
 }
 
 /** Una petición a /api/food. */
 /** (4.79.0) ¿Está puesto el modo admin? (el interruptor de Ajustes; sin él, un admin es una cuenta normal) */
 export const modoAdmin = () => { try { return localStorage.getItem("rfo_modo_admin") === "1"; } catch (e) { return false; } };
+// (Food 0.21.0) lo que pasa por el filtro de fotos puede tardar ~25 s en el servidor: cortar a los 25 s daba error con la
+// publicación ya subida (y al repetir, salía dos veces)
+const LENTAS = new Set(["comida_guardar", "idea_guardar", "perfil_guardar", "borrar_cuenta", "admin_borrar_cuenta"]);
 export async function api(accion, datos = {}) {
   if (modoAdmin()) datos = { ...datos, modo_admin: true };
   if (falsa()) return falsa().api(accion, datos);
   const tk = await token();
-  const r = await fetch(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json", ...(tk ? { Authorization: "Bearer " + tk } : {}) },
-    body: JSON.stringify({ accion, ...datos }), signal: AbortSignal.timeout(25000) });
-  const j = await r.json().catch(() => ({}));
+  const r = await pedir(YT_BACKEND + "/api/food", { method: "POST", headers: { "Content-Type": "application/json", ...(tk ? { Authorization: "Bearer " + tk } : {}) },
+    body: JSON.stringify({ accion, ...datos }) }, LENTAS.has(accion) ? 90000 : 25000);
+  const j = await enJson(r);
   if (!r.ok || !j.success) throw Object.assign(new Error(j.error || ("Error " + r.status)), { codigo: r.status, sesion: !!j.sesion });
   return j;
 }
 
-export const urlFoto = (id, peque) => falsa() ? falsa().urlFoto(id, peque) : YT_BACKEND + "/api/food/foto/" + id + (peque ? "_p" : "") + ".jpg";
+/** (Food 0.21.0) La dirección de una foto, con la firma que manda el servidor en f.s: caduca a las 1-2 semanas y sin ella no
+ *  vale adivinar ni reenviar el enlace. Las listas llegan ya con la firma al día. */
+export const urlFoto = (f, peque) => falsa() ? falsa().urlFoto(f.id, peque) : YT_BACKEND + "/api/food/foto/" + f.id + (peque ? "_p" : "") + ".jpg" + (f.s ? "?s=" + f.s : "");
 
-const idNuevo = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), b => (b % 36).toString(36)).join("");
+const alAzar = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => (b % 36).toString(36)).join("");
+const idNuevo = () => alAzar(20);
+/** (Food 0.21.0) El id de una publicación nueva lo pone la app al abrir el formulario: si se corta y se repite, el servidor
+ *  ve que es la misma y no la publica dos veces. */
+export const idPublicacion = () => alAzar(12);
+const esHeic = (a) => /hei[cf]/i.test(a.type || "") || /\.hei[cf]$/i.test(a.name || "");
 function cargarImagen(archivo) {
   return new Promise((ok, mal) => {
     const url = URL.createObjectURL(archivo), img = new Image();
     img.onload = () => ok({ img, fin: () => URL.revokeObjectURL(url) });
-    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error("Esa imagen no se puede abrir (prueba con otra o hazle una captura)")); };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error(esHeic(archivo) ? "Esa foto está en HEIC (el formato del iPhone) y este navegador no lo abre. Hazle una captura y sube la captura, o súbela desde el iPhone."
+      : /^video\//.test(archivo.type || "") ? "Eso es un vídeo: aquí solo van fotos." : "Esa imagen no se puede abrir (prueba con otra o hazle una captura)")); };
     img.src = url;
   });
 }
@@ -91,8 +124,11 @@ function aJpeg(img, lado, calidad) {
   const w0 = img.naturalWidth, h0 = img.naturalHeight, k = Math.min(1, lado / Math.max(w0, h0));
   const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
   const c = document.createElement("canvas"); c.width = w; c.height = h;
-  const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, w, h);
-  return new Promise((ok, mal) => c.toBlob(b => b ? ok({ blob: b, w, h }) : mal(new Error("No se pudo preparar la foto")), "image/jpeg", calidad));
+  const x = c.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, w, h);   // un PNG transparente salía con el fondo negro
+  x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, w, h);
+  // el lienzo se vacía al acabar: el iPhone tiene un tope de memoria y con varias fotos grandes las siguientes salían en negro
+  return new Promise((ok, mal) => c.toBlob(b => { c.width = c.height = 0; b ? ok({ blob: b, w, h }) : mal(new Error("No se pudo preparar la foto")); }, "image/jpeg", calidad));
 }
 /** Comprime la foto (la grande y la pequeña). Devuelve { id, w, h, grande, peque, vista } sin subir nada. */
 export async function prepararFoto(archivo) {
@@ -102,14 +138,32 @@ export async function prepararFoto(archivo) {
     return { id: idNuevo(), w: g.w, h: g.h, grande: g.blob, peque: p.blob, vista: URL.createObjectURL(p.blob) };
   } finally { fin(); }
 }
-/** Sube una foto preparada (las dos versiones). */
-export async function subirFoto(f) {
+const ESPERAS = [1500, 4000, 9000];
+/** Espera antes de reintentar. Si el móvil dice que no hay conexión, hasta que vuelva (30 s como mucho). */
+const esperaRed = (ms) => new Promise(ok => setTimeout(() => {
+  if (navigator.onLine !== false) return ok();
+  const fin = () => { clearTimeout(t); window.removeEventListener("online", fin); ok(); };
+  const t = setTimeout(fin, 30000); window.addEventListener("online", fin);
+}, ms));
+/** Sube una foto preparada (las dos versiones). (Food 0.21.0) Con mala cobertura lo intenta 4 veces por versión y no
+ *  repite lo que ya está subido (f.hechas), tampoco si se le vuelve a dar a «Subir». onReintento(n) avisa a la pantalla. */
+export async function subirFoto(f, onReintento) {
   if (falsa()) return falsa().subirFoto(f);
-  const tk = await token();
+  f.hechas = f.hechas || {};
   for (const [sufijo, blob] of [["", f.grande], ["_p", f.peque]]) {
-    const r = await fetch(YT_BACKEND + "/api/food/foto/" + f.id + sufijo + ".jpg", { method: "PUT", headers: { "Content-Type": "image/jpeg", Authorization: "Bearer " + tk }, body: blob, signal: AbortSignal.timeout(60000) });
-    // (Food 0.19.0) 409 = ya estaba subida (un reintento tras un corte): el servidor ya no deja pisar una foto
-    if (!r.ok && r.status !== 409) throw new Error(r.status === 503 ? "Las fotos aún no están activadas en el servidor (falta R2)" : "No se pudo subir la foto (" + r.status + ")");
+    for (let n = 0; !f.hechas[sufijo]; n++) {
+      let r = null, fallo;
+      try {
+        const tk = await token();
+        r = await pedir(YT_BACKEND + "/api/food/foto/" + f.id + sufijo + ".jpg", { method: "PUT", headers: { "Content-Type": "image/jpeg", Authorization: "Bearer " + tk }, body: blob }, 60000);
+      } catch (e) { if (!e.red) throw e; fallo = e; }
+      // (Food 0.19.0) 409 = ya estaba subida (un reintento tras un corte): el servidor ya no deja pisar una foto
+      if (r && (r.ok || r.status === 409)) { f.hechas[sufijo] = true; break; }
+      if (r) fallo = new Error(r.status === 503 ? "Las fotos aún no están activadas en el servidor (falta R2)" : r.status === 401 ? "La sesión ha caducado: sal y vuelve a entrar" : r.status === 429 ? "Has subido muchas fotos seguidas. Espera un poco y dale otra vez." : "No se pudo subir la foto (" + r.status + ")");
+      if (n >= ESPERAS.length || (r && r.status < 500)) throw fallo;
+      if (onReintento) onReintento(n + 1);
+      await esperaRed(ESPERAS[n]);
+    }
   }
   return { id: f.id, w: f.w, h: f.h };
 }

@@ -321,6 +321,8 @@ function resolver(db, yo, accion, b) {
       return { comida: v, comentarios: cms.map(x => ({ ...x, likes: cl.filter(l => l.cid === x.id).length, megusta: cl.some(l => l.cid === x.id && l.usuario_id === yo) })), usuarios: usuarios([...v.puntuadores, ...cms.map(x => x.usuario_id), v.usuario_id, v.hecho_por_id]), grupos_info: gInfo([c.grupo_id]) }; }
     case "comida_archivar": { const c = db.comidas.find(x => x.id === b.id); if (!c || (c.usuario_id !== yo && !esAdminApp)) err("Solo quien la subió puede archivarla"); c.archivada = !!b.si; return { archivada: !!b.si }; }
     case "comida_guardar": {
+      // (Food 0.21.0) la misma publicación mandada dos veces (nuevo_id): se actualiza, no se repite
+      if (!b.id && b.nuevo_id && db.comidas.some(x => x.id === b.nuevo_id && x.usuario_id === yo)) b = { ...b, id: b.nuevo_id };
       if (!b.fotos || !b.fotos.length) err("Falta la foto");
       // (4.76.0) plato combinado: 2 o más comidas con nombre; su foto tiene que ser una de las del plato
       const combinado = Array.isArray(b.partes) && b.partes.length > 0;
@@ -343,7 +345,7 @@ function resolver(db, yo, accion, b) {
       // filtro de fotos de mentira: un plato que se llame «prueba filtro» se para para revisar
       // (Food 0.20.0) en la de pruebas: «prueba filtro» en el nombre = el filtro la para; «prueba error» = el filtro no pudo mirarla
       const modF = b.id ? null : /prueba filtro/i.test(b.plato || "") ? "parada" : /prueba error/i.test(b.plato || "") ? "revisar" : null, parada = !!modF;
-      if (id) Object.assign(db.comidas.find(x => x.id === id), fila); else { id = nuevoId(); db.comidas.push({ id, archivada: false, aprobada: true, moderacion: modF || "ok", moderacion_motivo: modF === "parada" ? "sexual (60%): posible contenido no permitido" : modF ? "el filtro no pudo comprobarla" : null, ...fila, idea_id: b.idea_id || null, creado: new Date().toISOString(), nota_media: null, n_notas: 0 });
+      if (id) Object.assign(db.comidas.find(x => x.id === id), fila); else { id = b.nuevo_id || nuevoId(); db.comidas.push({ id, archivada: false, aprobada: true, moderacion: modF || "ok", moderacion_motivo: modF === "parada" ? "sexual (60%): posible contenido no permitido" : modF ? "el filtro no pudo comprobarla" : null, ...fila, idea_id: b.idea_id || null, creado: new Date().toISOString(), nota_media: null, n_notas: 0 });
         const idea = b.idea_id && db.ideas.find(i => i.id === b.idea_id); if (idea) Object.assign(idea, { comida_id: id, cocinada_por: yo }); }
       if (fila.partes === undefined) fila.partes = vieja.partes || null;   // una app antigua no manda partes: se quedan
       if (b.mi_nota && !ajena) { const cr = fila.partes ? { partes: b.mi_nota.partes || {} } : b.mi_nota.criterios, nota = notaFila(cr, b.tipo, fila.partes);
@@ -369,10 +371,11 @@ function resolver(db, yo, accion, b) {
           return { ...i, comida: c ? { nota_media: ciegas ? null : c.nota_media, a_ciegas: !!ciegas, foto: c.fotos[0] } : null }; });
       return { ideas: is, grupos: gs, usuarios: usuarios([...is.map(i => i.usuario_id), ...gs.flatMap(g => g.miembros), yo]) }; }
     case "idea_guardar": { if (!b.titulo) err("Ponle un nombre a la idea");
+      if (!b.id && b.nuevo_id && db.ideas.some(x => x.id === b.nuevo_id && x.usuario_id === yo)) b = { ...b, id: b.nuevo_id };
       const g = b.grupo_id && db.grupos.find(x => x.id === b.grupo_id); if (g && !puede(g, "ideas")) err("En este grupo solo apuntan ideas los administradores");
       const fila = { tipo: b.tipo || "casa", titulo: b.titulo, texto: b.texto || null, fotos: b.fotos || [], sitio: b.sitio || null, grupo_id: b.grupo_id || null, etiquetas: b.etiquetas || [] };
       const modI = b.id ? null : /prueba filtro/i.test(b.titulo) ? "parada" : /prueba error/i.test(b.titulo) ? "revisar" : null;
-      let id = b.id; if (id) Object.assign(db.ideas.find(x => x.id === id), fila); else { id = nuevoId(); db.ideas.push({ id, usuario_id: yo, ...fila, comida_id: null, creado: new Date().toISOString(), moderacion: modI || "ok", moderacion_motivo: modI ? "sexual (60%): posible contenido no permitido" : null }); }
+      let id = b.id; if (id) Object.assign(db.ideas.find(x => x.id === id), fila); else { id = b.nuevo_id || nuevoId(); db.ideas.push({ id, usuario_id: yo, ...fila, comida_id: null, creado: new Date().toISOString(), moderacion: modI || "ok", moderacion_motivo: modI ? "sexual (60%): posible contenido no permitido" : null }); }
       if (modI === "parada") avisar([yo], { tipo: "moderacion_parada", de_id: null, idea_id: id, texto: b.titulo });
       return { id, quitadas: [], parada: modI === "parada", en_revision: modI === "revisar" }; }
     case "apelar": { const x = (b.idea ? db.ideas : db.comidas).find(y => y.id === b.id && y.usuario_id === yo); if (!x) err("No existe");

@@ -67,11 +67,12 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
     setD(x => ({ ...x, comida: { ...x.comida, megusta: si, likes: x.comida.likes == null ? null : x.comida.likes + (si ? 1 : -1) } }));
     try { await api("like", { id: c.id, si }); onCambio && onCambio(); } catch (e) { cargar(); }
   };
+  const enviandoYa = useRef(false);
   const comentar = async () => {
-    if (!texto.trim()) return;
-    setEnviando(true);
+    if (!texto.trim() || enviandoYa.current) return;   // (Food 0.21.0) dos Intro seguidos mandaban el comentario dos veces
+    enviandoYa.current = true; setEnviando(true); setError("");
     try { await api("comentar", { id: c.id, texto: texto.trim(), respuesta_a: respondiendo ? respondiendo.id : undefined }); setTexto(""); setResp(null); await cargar(); onCambio && onCambio(); } catch (e) { setError(e.message); }
-    setEnviando(false);
+    enviandoYa.current = false; setEnviando(false);
   };
   const archivar = async () => {
     try { await api("comida_archivar", { id: c.id, si: !c.archivada }); await cargar(); onCambio && onCambio(); } catch (e) { setError(e.message); }
@@ -100,11 +101,13 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
     const el = caja.current; if (el) el.focus();
     setTimeout(() => { const e2 = caja.current; if (e2) try { e2.setSelectionRange(e2.value.length, e2.value.length); } catch (e) {} }, 0);
   };
-  const borrarCom = async (m) => { await api("borrar_comentario", { cid: m.id }).catch(() => {}); cargar(); };
+  const borrarCom = async (m) => { setError(""); try { await api("borrar_comentario", { cid: m.id }); } catch (e) { setError("No se ha borrado. " + e.message); } cargar(); };
   const principales = d ? d.comentarios.filter(m => !m.respuesta_a) : [];
   const respuestasDe = (id) => d.comentarios.filter(m => m.respuesta_a === id);
   return <Ventana titulo={c ? c.plato : "Cargando…"} onCerrar={onCerrar} ancho={560}
     pie={c && (!c.puedo_comentar ? <span style={{ fontSize: 13, color: "var(--text-3)", width: "100%", textAlign: "center" }}>{c.comentarios_cerrados ? "Los comentarios están desactivados" : "Solo sus seguidores pueden comentar"}</span> : <div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
+      {/* (Food 0.21.0) el error va aquí, siempre a la vista: arriba del todo no se veía al comentar */}
+      {error && <span role="alert" style={{ fontSize: 13, color: "#F87171", lineHeight: 1.4 }}>{error}</span>}
       {respondiendo && <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-3)" }}>
         <Ic n="responder" tam={14} /><span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>Respondiendo a <b style={{ color: "var(--text-2)" }}>{(us[respondiendo.usuario_id] || {}).nombre || "un comentario"}</b></span>
         <button type="button" onClick={() => { setResp(null); setTexto(""); }} style={{ color: "var(--text-3)", padding: 4, fontWeight: 700 }}>Cancelar</button></div>}
@@ -112,7 +115,7 @@ export function FichaComida({ id, yo, esAdmin, onCerrar, onCambio, onEditar, onP
         <input ref={caja} value={texto} maxLength={500} placeholder={respondiendo ? "Escribe tu respuesta…" : "Escribe un comentario…"} onChange={e => setTexto(e.target.value)} onKeyDown={e => { if (e.key === "Enter") comentar(); }}
           style={{ flex: 1, minWidth: 0, height: 42, padding: "0 12px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card)", color: "var(--text)", fontSize: 16, outline: "none", boxSizing: "border-box" }} />
         <Boton tipo="rojo" peque disabled={enviando || !texto.trim()} onClick={comentar} style={{ flex: "none" }}>Enviar</Boton></div></div>)}>
-    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
+    {error && !(c && c.puedo_comentar) && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
     {!c ? (!error && <div style={{ color: "var(--text-3)", padding: 20, textAlign: "center" }}>Cargando…</div>) : <>
       <div style={{ position: "relative", margin: "0 -16px" }}>
         <div onScroll={e => setFoto(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} style={{ display: "flex", overflowX: "auto", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
@@ -204,15 +207,15 @@ export function Comentario({ m, u, peque, puedeBorrar, onLike, onResponder, onBo
     <div style={{ minWidth: 0, flex: 1 }}>
       <div style={{ display: "flex", gap: 6, alignItems: "baseline", minWidth: 0 }}><Nombre u={u} tam={13} /><span style={{ fontSize: 11.5, color: "var(--text-3)", flex: "none" }}>{fechaCorta(m.creado)}</span></div>
       <div style={{ fontSize: 14, lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{m.texto}</div>
-      <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 2 }}>
-        <button type="button" onClick={onResponder} style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", padding: "6px 0", minHeight: 30 }}>Responder</button>
+      <div style={{ display: "flex", alignItems: "center", gap: 18, marginTop: 2 }}>
+        <button type="button" onClick={onResponder} className="rfo-toque" style={{ fontSize: 12.5, fontWeight: 800, color: "var(--text-3)", padding: "6px 0", minHeight: 30 }}>Responder</button>
         {puedeBorrar && (seguro
-          ? <><button type="button" onClick={onBorrar} style={{ fontSize: 12, fontWeight: 800, color: "#F87171", padding: "6px 0" }}>Sí, borrar</button>
-              <button type="button" onClick={() => setSeguro(false)} style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", padding: "6px 0" }}>No</button></>
-          : <button type="button" onClick={() => setSeguro(true)} style={{ fontSize: 12, fontWeight: 700, color: "var(--text-3)", padding: "6px 0" }}>Borrar</button>)}
+          ? <><button type="button" onClick={onBorrar} className="rfo-toque" style={{ fontSize: 12.5, fontWeight: 800, color: "#F87171", padding: "6px 0" }}>Sí, borrar</button>
+              <button type="button" onClick={() => setSeguro(false)} className="rfo-toque" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text-3)", padding: "6px 0" }}>No</button></>
+          : <button type="button" onClick={() => setSeguro(true)} className="rfo-toque" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--text-3)", padding: "6px 0" }}>Borrar</button>)}
       </div>
     </div>
-    <button type="button" onClick={onLike} aria-label={m.megusta ? "Quitar me gusta" : "Me gusta"} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, padding: "4px 6px", minWidth: 36, color: m.megusta ? ROJO : "var(--text-3)" }}>
+    <button type="button" onClick={onLike} aria-label={m.megusta ? "Quitar me gusta" : "Me gusta"} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, padding: "8px 10px", minWidth: 40, color: m.megusta ? ROJO : "var(--text-3)" }}>
       <Ic n="corazon" tam={16} relleno={m.megusta} color={m.megusta ? ROJO : "currentColor"} />
       {!!m.likes && <span style={{ fontSize: 11, fontWeight: 800 }}>{m.likes}</span>}
     </button>

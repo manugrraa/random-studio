@@ -8,11 +8,11 @@
  *  - «Cocinar idea» (o «Ir a probarla») abre Subir con todo puesto; al subir la foto y la nota, la idea queda hecha y
  *    enseña su nota. Si se borra la comida, la idea vuelve a estar pendiente. */
 import React from "react";
-import { api, borrarFotos, prepararFoto, subirFoto } from "./api";
+import { api, borrarFotos, idPublicacion } from "./api";
 import { TIPOS, colorNota, fmtNota } from "./criterios";
 import { Avatar } from "./avatar";
-import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta } from "./ui";
-import { BuscarSitio } from "./subir";
+import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta, Pie } from "./ui";
+import { BuscarSitio, useFotos } from "./subir";
 import { CajaModeracion, nombreModeracion } from "./avisos";
 const { useState, useRef, useMemo } = React;
 
@@ -43,10 +43,12 @@ export function Ideas({ ideas, usuarios, titulo, vacio, onNueva, onAbrir }) {
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       <Ic n="idea" tam={20} color={AMARILLO} />
       <b style={{ fontSize: 16, flex: 1 }}>{titulo}</b>
-      <Boton peque icono="mas" onClick={onNueva}>Apuntar idea</Boton>
+      {/* (Food 0.21.0) en un grupo donde solo apuntan los administradores, el botón estaba y no hacía nada */}
+      {onNueva && <Boton peque icono="mas" onClick={onNueva}>Apuntar idea</Boton>}
     </div>
     {ideas.length > 0 && <Seg opciones={[{ id: "pendientes", nombre: "Por hacer · " + pend.length }, { id: "hechas", nombre: "Hechas · " + hechas.length }, { id: "todas", nombre: "Todas" }]} valor={filtro} onCambio={setFiltro} />}
-    {!ideas.length
+    {!ideas.length && !onNueva ? <div style={{ fontSize: 13, color: "var(--text-3)", padding: "6px 2px" }}>Aún no hay ideas. En este grupo las apuntan los administradores.</div>
+      : !ideas.length
       ? <button type="button" onClick={onNueva} style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px", borderRadius: 14, border: "1px dashed rgba(250,204,21,.4)", background: "rgba(250,204,21,.05)", textAlign: "left", color: "var(--text-2)", fontSize: 13.5, lineHeight: 1.45 }}>
           <Ic n="idea" tam={26} color={AMARILLO} />{vacio}</button>
       : !lista.length ? <div style={{ fontSize: 13, color: "var(--text-3)", padding: "6px 2px" }}>{filtro === "hechas" ? "Aún no habéis hecho ninguna." : "Todas hechas. ¡Apuntad más!"}</div>
@@ -128,21 +130,27 @@ export function FichaIdea({ idea, usuarios, yo, esAdmin, grupos, onCerrar, onEdi
 /** Apuntar (o cambiar) una idea. `grupoInicial`: null = personal; un id = de ese grupo. */
 export function EditarIdea({ idea, grupos, grupoInicial, onCerrar, onHecho }) {
   const editar = !!idea;
-  const [fotos, setFotos] = useState(() => (idea && idea.fotos) || []);
+  const [nuevoId] = useState(idPublicacion);
   const [titulo, setTitulo] = useState((idea && idea.titulo) || "");
   const [tipo, setTipo] = useState((idea && idea.tipo) || "casa");
   const [sitio, setSitio] = useState((idea && idea.sitio) || null);
   const [texto, setTexto] = useState((idea && idea.texto) || "");
   const [grupo, setGrupo] = useState(editar ? idea.grupo_id || "" : grupoInicial || "");
   const [ocupado, setOcupado] = useState(""), [error, setError] = useState("");
-  const input = useRef(null);
+  const input = useRef(null), deInicio = useRef(null);
+  const huella = (fs) => JSON.stringify([fs.map(f => f.id), titulo.trim(), texto.trim(), sitio]);
+  const F = useFotos({ iniciales: () => (idea && idea.fotos) || [], sucio: (fs) => deInicio.current !== huella(fs), onCerrar,
+    pregunta: editar ? "¿Salir sin guardar? Se pierden los cambios." : "¿Salir sin apuntarla? Se pierde lo que has puesto." });
+  const { fotos, ponFotos: setFotos, preparando } = F;
+  if (deInicio.current == null) deInicio.current = huella(fotos);
   const puedePegar = typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.readText;
   const elegir = async (lista) => {
     setError("");
-    for (const f of Array.from(lista || []).slice(0, 4 - fotos.length)) {
-      try { const p = await prepararFoto(f); setFotos(x => [...x, p]); } catch (e) { setError(e.message); }
-    }
+    const todas = Array.from(lista || []), archivos = todas.slice(0, Math.max(0, 4 - fotos.length - preparando));
     if (input.current) input.current.value = "";
+    if (todas.length > archivos.length) setError("Caben 4 fotos como mucho");
+    const mal = await F.preparar(archivos, (p) => setFotos(x => [...x, p]));
+    if (mal) setError(mal);
   };
   const pegar = async () => {
     try {
@@ -153,22 +161,19 @@ export function EditarIdea({ idea, grupos, grupoInicial, onCerrar, onHecho }) {
   };
   const guardar = async () => {
     setError("");
+    if (preparando) return;
     if (!titulo.trim()) return setError("Ponle un nombre a la idea");
     try {
-      const listas = [];
-      for (let k = 0; k < fotos.length; k++) {
-        const f = fotos[k];
-        if (f.grande) { setOcupado("Subiendo foto " + (k + 1) + " de " + fotos.length + "…"); listas.push(await subirFoto(f)); }
-        else listas.push({ id: f.id, w: f.w, h: f.h });
-      }
       setOcupado("Guardando…");
-      const r = await api("idea_guardar", { id: editar ? idea.id : undefined, titulo: titulo.trim(), tipo, sitio: tipo === "casa" ? null : sitio, texto, fotos: listas, grupo_id: grupo || null });
-      if (r.quitadas && r.quitadas.length) borrarFotos(r.quitadas);
+      const listas = await F.subirTodas(fotos, setOcupado);
+      setOcupado("Guardando…"); F.vaAGuardar();
+      const r = await api("idea_guardar", { id: editar ? idea.id : undefined, nuevo_id: editar ? undefined : nuevoId, titulo: titulo.trim(), tipo, sitio: tipo === "casa" ? null : sitio, texto, fotos: listas, grupo_id: grupo || null });
+      F.guardada(listas);
       onHecho(r.id);
     } catch (e) { setError(e.message || String(e)); setOcupado(""); }
   };
-  return <Ventana titulo={editar ? "Cambiar la idea" : "Nueva idea"} onCerrar={() => { if (!ocupado) onCerrar(); }} ancho={540}
-    pie={<><Boton onClick={onCerrar} disabled={!!ocupado} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={!!ocupado} onClick={guardar} style={{ flex: 2 }}>{ocupado || (editar ? "Guardar" : "Apuntar")}</Boton></>}>
+  return <Ventana titulo={editar ? "Cambiar la idea" : "Nueva idea"} onCerrar={() => { if (!ocupado) F.cerrar(); }} ancho={540}
+    pie={<Pie error={error}><Boton onClick={F.cerrar} disabled={!!ocupado} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={!!ocupado || preparando > 0} onClick={guardar} style={{ flex: 2 }}>{ocupado || (preparando > 0 && "Preparando fotos…") || (editar ? "Guardar" : "Apuntar")}</Boton></Pie>}>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
       {fotos.map(f => <div key={f.id} style={{ position: "relative", aspectRatio: "1", borderRadius: 12, overflow: "hidden" }}>
         <Foto foto={f} peque style={{ width: "100%", height: "100%" }} />
@@ -195,7 +200,6 @@ export function EditarIdea({ idea, grupos, grupoInicial, onCerrar, onHecho }) {
       </div>
       <span style={{ fontWeight: 400, fontSize: 12, color: "var(--text-3)" }}>{grupo ? "La ve todo el grupo y cualquiera puede cocinarla." : "Solo la ves tú, en tu Perfil."}</span>
     </Campo>
-    {error && <div style={{ fontSize: 13.5, color: "#F87171", fontWeight: 600 }}>{error}</div>}
   </Ventana>;
 }
 
