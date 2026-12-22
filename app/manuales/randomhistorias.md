@@ -531,4 +531,4 @@ Manu: «atractivos para todo el mundo, no solo para los que entiendan el lore de
 - La regla está en `tools/estudio/reglas.md` §3 («prueba del desconocido»), `ideas.md` §5 y `guion.md`. Viaja sola con el kit: no hace falta publicar versión.
 - `python tools/estudio/registro_ideas.py --titulo "TÍTULO"` avisa de nombres propios, número de capítulo, fórmulas viejas y largo. `--comprobar` también.
 - Los capítulos de `guiones/serie_2027.md` llevan títulos nuevos (propuesta).
-- Pedidos 56 y 57, «trabajando» desde el 19-11 con la copia rota: cancelados a mano por orden suya. Desde la 4.179 un pedido sin historia en ningún equipo se cierra solo a las 24 h.
+- Pedidos 56 y 57, «trabajando» desde el 19-11 con la copia rota: cancelados a mano por orden suya. Desde la 4.177 un pedido sin historia en ningún equipo se cierra solo a las 24 h.
