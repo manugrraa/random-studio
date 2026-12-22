@@ -404,7 +404,12 @@ function resolver(db, yo, accion, b) {
       if (b.tipo === "contenido" && b.comida_id) { const c = db.comidas.find(x => x.id === b.comida_id), n = new Set(db.reportes.filter(r => r.tipo === "contenido" && r.estado === "abierto" && r.comida_id === b.comida_id).map(r => r.usuario_id)).size;
         if (c && (c.moderacion || "ok") === "ok" && n >= 3) { c.moderacion = "revisar"; c.moderacion_motivo = "denunciada por " + n + " personas"; } }
       return {}; }
-    case "mis_reportes": return { reportes: db.reportes.filter(r => r.usuario_id === yo) };
+    // (0.23.0) Maggi de mentira: a los 4 s pregunta y, al contestarle, lo apunta
+    case "mis_reportes": { for (const r of db.reportes) if (r.tipo !== "contenido" && !["pregunta", "apuntado", "hecho"].includes(r.maggi) && Date.now() - Date.parse(r.cambiado || r.creado) > 4000) {
+      const p = r.maggi !== "respondido", t = p ? "¿Te pasa con todas las fotos o solo con las de la galería? Dime también qué móvil tienes." : "Entendido: con las de la galería, en un iPhone. Se lo paso a Manu. Mientras, si haces la foto desde la app, sí sale derecha.";
+      r.maggi = p ? "pregunta" : "apuntado"; r.estado = "visto"; r.respuesta = t; r.maggi_nota = p ? null : "Las fotos de la galería salen giradas en iPhone."; r.mensajes = [...(r.mensajes || []), { de: "maggi", texto: t, fecha: new Date().toISOString() }]; }
+      return { reportes: db.reportes.filter(r => r.usuario_id === yo) }; }
+    case "reporte_responder": { const r = db.reportes.find(x => x.id === b.id && x.usuario_id === yo); if (!r) throw new Error("Ese reporte ya no existe"); r.mensajes = [...(r.mensajes || []), { de: "yo", texto: b.texto, fecha: new Date().toISOString() }]; r.maggi = "respondido"; r.estado = "abierto"; r.cambiado = new Date().toISOString(); return { reporte: r }; }
     case "admin_reportes": return { reportes: db.reportes, usuarios: usuarios(db.reportes.map(r => r.usuario_id)) };
     case "admin_reporte": { const r = db.reportes.find(x => x.id === b.id); if (r) { if (b.estado) r.estado = b.estado; if (b.respuesta != null) r.respuesta = b.respuesta || null; } return {}; }
     case "borrar_comentario": { const cm = db.comentarios.find(x => x.id === b.cid), c = cm && db.comidas.find(x => x.id === cm.comida_id);

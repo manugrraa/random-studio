@@ -61,6 +61,7 @@ function frase(a, us, comidas, grupos) {
     case "moderacion_ok": return <>Hemos revisado «{plato}»: cumple las normas y ya está a la vista.</>;
     case "denuncia": return <>{quien} ha denunciado «{plato}». <span style={{ color: ROJO, fontWeight: 700 }}>Míralo en Admin › Reportes.</span></>;
     case "denuncia_perfil": return <>{quien} ha denunciado un perfil. <span style={{ color: ROJO, fontWeight: 700 }}>Míralo en Admin › Reportes.</span></>;
+    case "reporte": return <><b>Maggi</b> ha contestado a tu reporte: {a.texto}</>;   // (0.23.0)
     case "moderacion_borrada": return <>Hemos quitado «{plato}»: no cumple las normas de la comunidad.</>;
     default: return <>{a.texto || "Aviso"}</>;
   }
@@ -93,6 +94,7 @@ export function PanelAvisos({ onCerrar, onComida, onGrupo, onPerfil, onCambio, y
   const apelar = (a) => hacer("ap" + a.id, async () => { await api("apelar", { id: a.comida_id || a.idea_id, idea: !a.comida_id }); setApeladas(x => ({ ...x, [a.comida_id || a.idea_id]: true })); });
   const seguidorGrupo = (x, si) => hacer("g" + x.grupo_id + x.usuario_id, () => api("grupo_seguidor_responder", { id: x.grupo_id, usuario_id: x.usuario_id, si }));
   const ir = (a) => {
+    if (a.tipo === "reporte") return window.dispatchEvent(new Event("rfo-reportes"));
     if ((a.tipo === "moderacion" || a.tipo === "apelacion" || a.tipo === "denuncia" || a.tipo === "denuncia_perfil") && onAdmin) return onAdmin();
     if (["seguidor", "deja_seguir", "solicitud_seguir", "seguir_aceptado"].includes(a.tipo) && a.de_id) return onPerfil(a.de_id);
     if (a.comida_id && d.comidas[a.comida_id]) return onComida(a.comida_id);

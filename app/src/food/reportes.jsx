@@ -7,6 +7,7 @@
 import React from "react";
 import { api } from "./api";
 import { Avatar, Nombre } from "./avatar";
+import { ReportarProblema } from "../reportes_app";
 import { Boton, Campo, Chip, Ic, ROJO, Seg, Vacio, Ventana, estiloInput, fechaCorta } from "./ui";
 const { useState, useEffect } = React;
 
@@ -21,43 +22,9 @@ function Estado({ e }) {
   return <span style={{ fontSize: 11, fontWeight: 900, padding: "3px 8px", borderRadius: 999, border: "1.5px solid " + x.color, color: x.color, whiteSpace: "nowrap", textTransform: "uppercase" }}>{x.nombre}</span>;
 }
 
-/** En el Perfil propio: el botón y la lista de lo que has mandado. */
+/** Ajustes › Reportar un problema. (22-12, 0.23.0) contesta Maggi y se sigue la conversación ahí mismo: src/reportes_app.jsx */
 export function MisReportes() {
-  const [abierto, setAbierto] = useState(false), [lista, setLista] = useState(null);
-  const cargar = () => api("mis_reportes").then(r => setLista(r.reportes || [])).catch(() => setLista([]));
-  useEffect(() => { cargar(); }, []);
-  return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-    <b style={{ fontSize: 15 }}>¿Algo no va bien?</b>
-    <Boton icono="bandera" onClick={() => setAbierto(true)}>Reportar un problema</Boton>
-    {lista && lista.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      {lista.map(r => <div key={r.id} style={{ padding: 12, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 6 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}><b style={{ fontSize: 13, flex: 1 }}>{nombreTipo(r.tipo)} · <span style={{ fontWeight: 500, color: "var(--text-3)" }}>{fechaCorta(r.creado)}</span></b><Estado e={r.estado} /></div>
-        <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{r.texto}</div>
-        {r.respuesta && <div style={{ fontSize: 13, lineHeight: 1.45, padding: "8px 10px", borderRadius: 10, background: "rgba(255,77,61,.08)", borderLeft: "3px solid " + ROJO, whiteSpace: "pre-wrap" }}><b>Respuesta:</b> {r.respuesta}</div>}
-      </div>)}
-    </div>}
-    {abierto && <NuevoReporte onCerrar={() => setAbierto(false)} onHecho={() => { setAbierto(false); cargar(); }} />}
-  </div>;
-}
-
-function NuevoReporte({ onCerrar, onHecho }) {
-  const [tipo, setTipo] = useState("error"), [texto, setTexto] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
-  const enviar = async () => {
-    setOcupado(true); setError("");
-    try { await api("reporte_crear", { tipo, texto: texto.trim() }); onHecho(); } catch (e) { setError(e.message); setOcupado(false); }
-  };
-  return <Ventana titulo="Reportar un problema" onCerrar={onCerrar} ancho={520}
-    pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={ocupado || texto.trim().length < 3} onClick={enviar} style={{ flex: 2 }}>{ocupado ? "Enviando…" : "Enviar"}</Boton></>}>
-    <Campo etiqueta="¿Qué es?">
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{TIPOS_REPORTE.map(t => <Chip key={t.id} on={tipo === t.id} onClick={() => setTipo(t.id)}>{t.nombre}</Chip>)}</div>
-    </Campo>
-    <Campo etiqueta={tipo === "error" ? "¿Qué ha pasado?" : tipo === "idea" ? "Cuéntanos la idea" : "Cuéntanoslo"}>
-      <textarea value={texto} maxLength={2000} rows={5} onChange={e => setTexto(e.target.value)} style={{ ...estiloInput, resize: "vertical" }}
-        placeholder={tipo === "error" ? "Qué estabas haciendo, qué esperabas y qué salió…" : "Escríbelo aquí…"} />
-    </Campo>
-    <span style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Lo ve el administrador. Cuando lo mire o lo arregle, lo verás aquí mismo, en tu perfil.</span>
-    {error && <div style={{ fontSize: 13, color: "#F87171" }}>{error}</div>}
-  </Ventana>;
+  return <ReportarProblema api={api} ui={{ Boton, Ventana, Campo, estiloInput }} principal="rojo" color={ROJO} app="RandomFood" aviso="y te avisa cuando lo haga" />;
 }
 
 /* (4.72.0) Denunciar una publicación o un perfil. Él: «más vale prevenir que curar». Avisa a los administradores y, si
@@ -110,7 +77,9 @@ function TarjetaReporte({ r, u, onCambiar }) {
       <Estado e={r.estado} />
     </div>
     <div style={{ fontSize: 14, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{r.texto}</div>
-    {r.respuesta && !escribir && <div style={{ fontSize: 13, lineHeight: 1.45, padding: "8px 10px", borderRadius: 10, background: "rgba(255,77,61,.08)", borderLeft: "3px solid " + ROJO, whiteSpace: "pre-wrap" }}><b>Tu respuesta:</b> {r.respuesta}</div>}
+    {(r.mensajes || []).length > 1 && <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, color: "var(--text-2)", lineHeight: 1.45 }}>{r.mensajes.slice(0, -1).map((m, i) => <span key={i} style={{ whiteSpace: "pre-wrap" }}><b>{m.de === "maggi" ? "Maggi" : "Contesta"}:</b> {m.texto}</span>)}</div>}
+    {r.maggi_nota && <div style={{ fontSize: 13, lineHeight: 1.45, padding: "8px 10px", borderRadius: 10, background: "rgba(96,165,250,.1)", borderLeft: "3px solid #60A5FA", whiteSpace: "pre-wrap" }}><b>Nota de Maggi para ti:</b> {r.maggi_nota}</div>}
+    {r.respuesta && !escribir && <div style={{ fontSize: 13, lineHeight: 1.45, padding: "8px 10px", borderRadius: 10, background: "rgba(255,77,61,.08)", borderLeft: "3px solid " + ROJO, whiteSpace: "pre-wrap" }}><b>{r.maggi ? "Respuesta de Maggi" : "Tu respuesta"}:</b> {r.respuesta}</div>}
     {escribir && <textarea autoFocus value={resp} maxLength={1000} rows={3} onChange={e => setResp(e.target.value)} placeholder="Lo que verá en su perfil…" style={{ ...estiloInput, resize: "vertical" }} />}
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
       {escribir

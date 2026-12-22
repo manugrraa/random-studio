@@ -144,7 +144,7 @@ export function iniciarRemotoEscritorio(t) {
     // Drive: el Short entregado (si está activado) y lo que espera revisión de voces o animatic, de uno en uno
     if (!subiendo && driveConectadoTrabajo()) {
       const frenada = (h, q) => ((_frenoDrive[h.id + ":" + q] || {}).hasta || 0) > Date.now();
-      const lista = aj.ajustes.driveAuto && l.historias.find(h => !h.legado && h.entregada && !h.drive && !frenada(h, "short"));
+      const lista = aj.ajustes.driveAuto && l.historias.find(h => !h.legado && h.entregada && h.entregaAqui !== false && !h.drive && !frenada(h, "short"));
       const pend = lista ? { h: lista, que: "short" } : null;
       // (v3.43.3) también si la de Drive es más vieja que la del disco (tras pedir cambios), y el animatic de TODAS las
       // historias aunque no esté en revisión: así se ve dentro de la app desde cualquier equipo y desde el móvil
@@ -211,7 +211,7 @@ export function iniciarRemotoEscritorio(t) {
     }
     const historias = [];
     for (const h of l.historias.slice(0, 12)) {
-      const x = { id: h.id, titulo: h.titulo, etapas: h.etapas, entregada: h.entregada, legado: h.legado, drive: h.drive, driveRevision: h.driveRevision };
+      const x = { id: h.id, titulo: h.titulo, etapas: h.etapas, entregada: h.entregada, entregaAqui: h.entregaAqui, legado: h.legado, drive: h.drive, driveRevision: h.driveRevision };
       if ((h.etapas || []).some(e => e.estado === "revisar" && e.id === "guion")) {
         try { const m = await s.estudioMaterial(h.id); x.narracion = (m.narracion || "").slice(0, 8000); x.guionTitulo = m.titulo; } catch (e) {}
       }
@@ -620,6 +620,8 @@ export function sincronizarTerminadas(ya) {
     _termError = "";
     for (const f of r.filas || []) { _term.filas[f.nombre] = f; if (!_term.desde || msDe(f.actualizado) > msDe(_term.desde)) _term.desde = f.actualizado; }
     if (r.equipos) _term.equipos = { ...(_term.equipos || {}), ...r.equipos };
+    // (22-12) el progreso de cada historia mira también esta lista: una terminada en cualquier equipo no vuelve a salir «a medias»
+    if (s.terminadasConocidas) await s.terminadasConocidas(Object.values(_term.filas).map(f => ({ historia_id: f.historia_id || null, nombre: f.nombre, fecha: f.fecha || null }))).catch(() => {});
     const dt = driveConectadoTrabajo() ? await driveTokenTrabajo().catch(() => null) : null;
     let tocado = false;
     // 2) lo borrado en otro equipo (nunca un Short de aquí hecho DESPUÉS de borrarlo: ese vuelve a la lista)

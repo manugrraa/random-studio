@@ -1,0 +1,22 @@
+/* (22-12) El progreso de las historias no se equivoca: node tools/pruebas_historias/progreso.cjs */
+const P = require("../../electron/progreso_historias.cjs");
+let mal = 0; const ve = (n, c, x) => { console.log((c ? "bien  " : "MAL   ") + n + (c ? "" : " → " + JSON.stringify(x))); if (!c) mal++; };
+const T0 = Date.parse("2026-11-10T10:00:00Z"), h = (x) => ({ id: "60_pelo", titulo: "AQUÍ NADIE DUERME!!!", creado: new Date(T0).toISOString(), entregaMs: 0, finalMs: 0, ...x });
+const L = P.indice([{ historia_id: "60_pelo", nombre: "AQUÍ NADIE DUERME!", fecha: new Date(T0 + 864e5).toISOString() }, { historia_id: null, nombre: "AQUI NADIE USA CALCETINES!", fecha: null }]);
+ve("recién creada: no", P.acabada(h(), P.indice([])) === "");
+ve("entregada aquí", P.acabada(h({ entregaMs: T0 + 5e6 }), P.indice([])) === "entrega");
+ve("el Short con ese título es de otra historia más vieja: no", P.acabada(h({ entregaMs: T0 - 9e6 }), P.indice([])) === "");
+ve("se limpió el vídeo, pero está en la lista de Terminadas", P.acabada(h(), L) === "lista");
+ve("mismo número y nombre de una borrada antes: no", P.acabada(h({ creado: new Date(T0 + 9 * 864e5).toISOString() }), L) === "");
+ve("vista una vez, no se olvida (sin lista, sin vídeo, sin conexión)", P.acabada(h({ apuntada: true }), null) === "apuntado");
+ve("la entregó la cadena y su final sigue ahí", P.acabada(h({ finalMs: T0 + 1, cadenaEntrego: true }), P.indice([])) === "cadena");
+ve("con el final hecho pero sin entregar: sigue en marcha", P.acabada(h({ finalMs: T0 + 1 }), P.indice([])) === "");
+ve("de antes del Studio, con su final", P.acabada(h({ creado: null, finalMs: 5 }), P.indice([])) === "chat");
+ve("de antes del Studio, por el nombre de la lista (sin tildes ni signos)", P.acabada({ id: "03_calcetines", titulo: "Aquí nadie usa calcetines!!!" }, L) === "lista");
+ve("una nueva con el mismo título que otra de la lista: no", P.acabada(h({ id: "99_x", titulo: "AQUÍ NADIE USA CALCETINES" }), L) === "");
+const E = (s) => s.split("").map((c, i) => ({ id: "e" + i, estado: { h: "hecho", p: "pendiente", t: "trabajando", r: "revisar" }[c] }));
+let a = P.avance(E("hhppppp")); ve("2 de 7 y la siguiente", a.hechas === 2 && a.total === 7 && a.siguiente === "e2" && !a.falta, a);
+a = P.avance(E("hhphhhp")); ve("con un hueco en medio, dice cuál falta", a.falta === "e2" && a.hechas === 5, a);
+a = P.avance(E("hhhhhhh")); ve("todas", a.hechas === 7 && a.siguiente === null && !a.falta, a);
+a = P.avance([]); ve("sin etapas no divide entre 0", a.total === 1 && a.hechas === 0, a);
+console.log(mal ? mal + " MAL" : "TODO BIEN"); process.exit(mal ? 1 : 0);

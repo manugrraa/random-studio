@@ -513,3 +513,14 @@ Lo que pidió Manu: «que no siempre sea el mismo emoji de la cara llorando… u
 - Terminadas: buscador arriba y los filtros en desplegables. Al elegir para borrar, los botones quedan abajo.
 - YouTube y Calendario: los huecos libres de cada día van en una línea; el botón «Cómo va» explica el reparto y el anti-olvidos. La ficha de cada Short sale desde abajo, con «Programar» siempre a la vista.
 - Los cambios de fecha de un Short ya programado y los fotogramas de la miniatura siguen siendo cosa del PC.
+
+## El progreso de cada historia (22-12, 4.182.0)
+
+Manu: «que no se buguee el progreso, mejora la inteligencia que lo lleva». Historias publicadas hacía mes y medio salían en «4/6» en el Portátil: solo
+se miraba si el vídeo seguía en las entregas de ese PC, y al limpiar los viejos volvían a estar «a medias».
+- `electron/progreso_historias.cjs` decide si está **acabada** con cualquiera de estas pruebas: su Short en las entregas (y no el de otra con el mismo
+  título), subido a Drive, en la lista compartida de Terminadas (`terminadas_conocidas.json`, vale sin conexión), entregada por la cadena con su final, o de
+  antes del Studio con su final. Vista una vez se apunta en `estudio.json` (`entregada`) y no se olvida.
+- El total sale de las etapas (son 7, ponía 6) y debajo se lee «Siguiente: …» o «Falta: …» si hay un hueco.
+- `entregaAqui` = el vídeo está en este equipo: solo entonces se ofrece abrirlo o subirlo.
+- Pruebas: `node tools/pruebas_historias/progreso.cjs`; con todas las historias de verdad, solo leyendo: `_ronda_opus56/pruebas/t_prog.cjs`.

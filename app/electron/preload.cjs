@@ -143,7 +143,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   onPerfilPrincipal: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("perfil-principal", f); return () => ipcRenderer.removeListener("perfil-principal", f); },
   claude: (prompt, opts) => ipcRenderer.invoke("claude-generar", prompt, opts),
   claudeMaggiMdmListo: () => ipcRenderer.invoke("claude-maggi-mdm-listo"),            // (MDM 0.21.0) Claudie responde los reportes
-  claudeMaggiMdm: (prompt, sistema) => ipcRenderer.invoke("claude-maggi-mdm", prompt, sistema),
+  claudeMaggiMdm: (prompt, sistema, nivel) => ipcRenderer.invoke("claude-maggi-mdm", prompt, sistema, nivel),   // nivel «opus»: los exigentes
   claudeDisponible: () => ipcRenderer.invoke("claude-disponible"),
   claudeComprobar: (forzar) => ipcRenderer.invoke("claude-comprobar", forzar),
   claudeToken: (token) => ipcRenderer.invoke("claude-token", token),
@@ -316,6 +316,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   historiasEntregasOtras: () => ipcRenderer.invoke("historias-entregas-otras"),
   // (20-11) la lista compartida de terminadas (todos los equipos)
   terminadasLocales: () => ipcRenderer.invoke("terminadas-locales"),
+  terminadasConocidas: (filas) => ipcRenderer.invoke("terminadas-conocidas", filas),   // (22-12) para saber cuáles están acabadas aunque su vídeo ya no esté aquí
   terminadaBajar: (token, fila, soloMini) => ipcRenderer.invoke("terminada-bajar", token, fila, !!soloMini),
   terminadaMiniSubir: (token, perfil, nombre) => ipcRenderer.invoke("terminada-mini-subir", token, perfil, nombre),
   terminadaBorrarLocal: (nombre) => ipcRenderer.invoke("terminada-borrar-local", nombre),

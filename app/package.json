@@ -1,7 +1,7 @@
 {
   "name": "rderandom-studio",
   "productName": "RandomStudio",
-  "version": "4.181.0",
+  "version": "4.182.0",
   "description": "RandomStudio: gestor de contenido de RDeRandom (escritorio + web)",
   "private": true,
   "main": "electron/arranque.cjs",
@@ -15,7 +15,7 @@
     "dist": "electron-builder --win && node tools/instalar.mjs",
     "instalar": "node tools/instalar.mjs",
     "prebuild": "node tools/proyecto.mjs && node tools/chat.mjs",
-    "revisar": "oxlint src electron tools && node tools/prueba_fusion.mjs && node tools/buscar_claves.mjs"
+    "revisar": "oxlint src electron tools && node tools/prueba_fusion.mjs && node tools/pruebas_historias/progreso.cjs && node tools/buscar_claves.mjs"
   },
   "dependencies": {
     "@dicebear/core": "^9.4.3",

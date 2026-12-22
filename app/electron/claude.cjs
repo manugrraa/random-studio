@@ -285,10 +285,11 @@ function maggiMdmListo() {
   return { ok: true };
 }
 ipcMain.handle("claude-maggi-mdm-listo", async () => maggiMdmListo());
-ipcMain.handle("claude-maggi-mdm", async (e, prompt, sistema) => {
+// (22-12, 4.182.0) nivel «opus»: los reportes más exigentes los decide Opus 5.6 (si no lo admite este equipo, el 5.5), con la misma cuenta
+ipcMain.handle("claude-maggi-mdm", async (e, prompt, sistema, nivel) => {
   const l = maggiMdmListo();
   if (!l.ok) return l;
-  try { return { ok: true, texto: await generar(String(prompt || ""), { sistema: String(sistema || ""), cuenta: CUENTA_MAGGI_MDM, modelo: MODELO_MAGGI_MDM, herramientas: false, segundos: 240 }) }; }
+  try { return { ok: true, texto: await generar(String(prompt || ""), { sistema: String(sistema || ""), cuenta: CUENTA_MAGGI_MDM, modelo: nivel === "opus" ? modeloActual() : MODELO_MAGGI_MDM, herramientas: false, segundos: nivel === "opus" ? 420 : 240 }) }; }
   catch (x) { return { ok: false, error: x.message }; }
 });
 ipcMain.handle("claude-comprobar", async (e, forzar) => comprobar(!!forzar));

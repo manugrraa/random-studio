@@ -11,7 +11,9 @@
 import React from "react";
 import * as M from "./modelo";
 import { Avatar, Nombre } from "./avatar";
-import { Boton, Cifra, Ic, miles, NARANJA, Seg, Tarjeta, Ventana, tx } from "./ui";
+import { Boton, Campo, Cifra, estiloInput, Ic, miles, NARANJA, Seg, Tarjeta, Ventana, tx } from "./ui";
+import { api } from "./social";
+import { ReportarProblema } from "../reportes_app";   // (1.3.0) contesta Maggi
 import { Calendario, ListaEntrenos } from "./vistas";
 const { useState, useEffect } = React;
 
@@ -75,6 +77,10 @@ export function Perfil({ est, yo, admin, abrirEntreno, editar, ir, toast }) {
         </div>
         <Boton tipo="naranja" onClick={() => setTuto(true)} style={{ alignSelf: "flex-start" }}>Cómo se hace</Boton>
       </Tarjeta>}
+
+      <Tarjeta titulo="Reportar un problema">
+        <ReportarProblema api={api} ui={{ Boton, Ventana, Campo, estiloInput }} principal="naranja" color={NARANJA} app="RandomFit" />
+      </Tarjeta>
 
       <Tarjeta titulo="Historial de entrenamiento" style={{ gridColumn: "1 / -1" }}>
         <ListaEntrenos est={est} abrirEntreno={abrirEntreno} />

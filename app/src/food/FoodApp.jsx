@@ -156,6 +156,9 @@ export function FoodApp({ yo, onYo, onSalir }) {
    * documento). Remedio, el mismo que RandomFit (FitApp.jsx): el documento crece esa zona segura
    * (`min-height: calc(100% + env(safe-area-inset-top))`) y la app es una caja fija pegada a los cuatro bordes. Donde no
    * hay fallo (Safari, Android, PC) la zona segura de arriba es 0 y no cambia nada. Diagnóstico en ≡ › Acerca de. */
+  // (22-12, 0.23.0) Maggi ha contestado un reporte: se abre su conversación (desde el aviso del móvil o desde la campana)
+  const [reportesVer, setReportes] = useState(false);
+  useEffect(() => { const h = () => setReportes(true); window.addEventListener("rfo-reportes", h); return () => window.removeEventListener("rfo-reportes", h); }, []);
   // (9-12) al tocar un aviso del móvil: food.html?abrir=c:<comida> | g:<grupo> | avisos (al abrir la app, o con ella ya abierta)
   useEffect(() => {
     const abrirAviso = (url) => {
@@ -168,6 +171,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
       else if (a.startsWith("u:")) setPerfilDe(a.slice(2));
       else if (a === "admin") setVista("admin");
       else if (a === "normas") setNormas(true);
+      else if (a === "reportes") setReportes(true);
       cargar();
     };
     abrirAviso(location.href);
@@ -238,6 +242,7 @@ export function FoodApp({ yo, onYo, onSalir }) {
     {perfilDe && <Ventana titulo="Perfil" onCerrar={() => setPerfilDe(null)} ancho={620}><Perfil key={perfilDe} {...comun} id={perfilDe} puedeAdmin={puedeAdmin} modo={modo} onModo={cambiarModo} onBorrado={() => { setPerfilDe(null); cargar(); }} propio={perfilDe === yo.usuario.id} onYo={(u) => { onYo({ ...yo, usuario: u }); cargar(); }} onSalir={() => { salirCuenta(); onSalir(); }} abrir={(c) => { setPerfilDe(null); abrir(c); }} /></Ventana>}
     {normas && <Normas onCerrar={() => setNormas(false)} />}
     {grupoVer && <GrupoAjeno id={grupoVer} datos={datos} esAdmin={esAdmin} yo={yoU} onCambio={cargar} onCerrar={() => setGrupoVer(null)} abrir={(c) => { setGrupoVer(null); abrir(c); }} onPerfil={(id) => { setGrupoVer(null); setPerfilDe(id); }} onDentro={() => { setGrupoVer(null); cargar(); }} />}
+    {reportesVer && <Ventana titulo="Reportar un problema" onCerrar={() => setReportes(false)} ancho={560}><MisReportes /></Ventana>}
     {etiqueta && <PaginaEtiqueta key={etiqueta} t={etiqueta} abrir={(c) => setFicha(c.id)} onCerrar={() => setEtiqueta(null)} />}
   </div>;
 }

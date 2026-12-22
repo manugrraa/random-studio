@@ -51,6 +51,32 @@ function dirEntrega(t) {
   return d;
 }
 
+/* (22-12, 4.182.0) ¿ESTÁ ACABADA? Todas las pruebas, en progreso_historias.cjs. La lista compartida la deja aquí la ventana cada vez que
+ * la lee (terminadas-conocidas) y se guarda en el equipo, así vale también sin conexión. Vista una vez, queda apuntada en estudio.json. */
+const progreso = require("./progreso_historias.cjs");
+const conocidasArchivo = () => path.join(app.getPath("userData"), "terminadas_conocidas.json");
+let _conocidas = null;
+const conocidas = () => _conocidas || (_conocidas = progreso.indice(leerJson(conocidasArchivo(), [])));
+const msArchivo = (f) => { try { return fs.statSync(f).mtimeMs; } catch (e) { return 0; } };
+function acabada(id, c) {
+  const est = leerJson(path.join(c, "estudio.json"), {}), t = titulo(c), n = numDe(id);
+  const entregaMs = t ? msArchivo(path.join(dirEntrega(t), tituloArchivo(t) + ".mp4")) : 0;
+  const finalMs = (() => { const f = path.join(c, `historia${n}_final.mp4`); try { const s = fs.statSync(f); return s.size > 200000 ? s.mtimeMs : 0; } catch (e) { return 0; } })();
+  const porque = progreso.acabada({ id, titulo: t, creado: est.creado, apuntada: !!est.entregada, entregaMs, drive: !!est.drive, finalMs,
+    cadenaEntrego: !!((leerJson(path.join(c, "cadena_estado.json"), {}).entregar || {}).fin) }, conocidas());
+  if (porque && !est.entregada) {
+    try { escribirJson(path.join(c, "estudio.json"), { ...est, entregada: { fecha: new Date().toISOString(), por: porque } }); registro.anotar("historias", id + ": acabada (" + porque + "), apuntado para siempre"); } catch (e) {}
+  }
+  return { acabada: !!porque, aqui: !!entregaMs };
+}
+ipcMain.handle("terminadas-conocidas", async (e, filas) => {
+  if (!Array.isArray(filas) || !filas.length) return { ok: false };
+  const l = filas.slice(0, 5000).map(f => ({ historia_id: f && f.historia_id || null, nombre: String(f && f.nombre || "").slice(0, 160), fecha: f && f.fecha || null }));
+  const txt = JSON.stringify(l);
+  if (txt !== leer(conocidasArchivo(), "")) { fs.writeFileSync(conocidasArchivo(), txt); _conocidas = null; }
+  return { ok: true };
+});
+
 /* (1-12, él: «va fatal, se queda pillado, las ventanas tardan en abrirse») el vigía de tirones apuntó 200 tirones en
  * 20 min: la lista y el detalle de las historias reducían CADA VEZ las miniaturas (PNG de 1080×1920) y las ~50 fotos de
  * planos (~30 ms cada una, todo seguido): 1,5-2 s con el proceso principal parado, cada pocos segundos. Ahora cada
@@ -91,12 +117,12 @@ function resumen(id) {
     if (!estado[p] && existe(path.join(c, f))) estado[p] = { fin: fecha(path.join(c, f)), aMano: true };
   const t = titulo(c);
   const entrega = dirEntrega(t);
-  const hechos = PASOS.filter(p => estado[p]);
+  const hechos = PASOS.filter(p => estado[p]), fin = acabada(id, c);
   const mini = existe(path.join(c, "miniatura.png")) ? path.join(c, "miniatura.png") : null;
   return {
     // v3.37.5: mientras se escribe el guion aún no hay titulo.txt: se enseña el de la idea (solo para verlo; la entrega usa el real)
     id, titulo: t || (() => { try { return ((estudioDe(c).idea || {}).titulo || "").trim(); } catch (e) { return ""; } })(), provisional: !t, carpeta: c, pasos: PASOS.map(p => ({ paso: p, hecho: !!estado[p], fin: estado[p] && estado[p].fin, s: estado[p] && estado[p].s })),
-    hechos: hechos.length, entregada: existe(path.join(entrega, tituloArchivo(t) + ".mp4")) || !!estudioDe(c).drive, carpetaEntrega: entrega,
+    hechos: hechos.length, entregada: fin.acabada, entregaAqui: fin.aqui, carpetaEntrega: entrega,
     final: existe(path.join(c, `historia${numDe(id)}_final.mp4`)) ? path.join(c, `historia${numDe(id)}_final.mp4`) : null,
     miniatura: mini ? miniDataUrl(mini, 220) : null,
     nPlanos: planos(c).length,
@@ -900,7 +926,8 @@ function etapasDe(id) {
   let antesHecho = true;
   // (5-11, Manu) con el Short ya entregado, todas sus etapas están hechas: las de Blender no tienen el rodar.py de Roblox
   // y al equipo de paso se le borran los planos al subir a Drive, y salían «a medias» aunque estuvieran terminadas
-  const entregada = ETAPAS[ETAPAS.length - 1].hecho(c);
+  // (22-12) y con todas las pruebas, no solo si el vídeo sigue en este equipo: al limpiar los viejos volvían a salir «a medias»
+  const entregada = acabada(id, c).acabada;
   return ETAPAS.map(e => {
     const hecho = entregada || e.hecho(c), rev = (est.revisiones || {})[e.id] || null;
     // las historias hechas antes del estudio (sin estudio.json) ya se revisaron en el chat

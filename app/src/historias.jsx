@@ -67,6 +67,11 @@ function Barra({ valor, alto = 10 }) {
 }
 
 // ------------------------------------------------------------------ las etapas de una historia
+/** (22-12) por dónde va: igual que electron/progreso_historias.cjs › avance (el total sale de las etapas: ponía «/6» y son 7) */
+function avanceDe(etapas) {
+  const l = etapas || [], i = l.findIndex(e => e.estado !== "hecho");
+  return { hechas: l.filter(e => e.estado === "hecho").length, total: l.length || 7, siguiente: i < 0 ? null : l[i].id, falta: i >= 0 && l.slice(i + 1).some(e => e.estado === "hecho") };
+}
 function Etapas({ etapas, onElegir, sel }) {
   return (
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -582,7 +587,7 @@ function Terminado({ det, mat, toast, onGuardada }) {
           <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
             <button onClick={guardar} className="grad-gold" style={botonOro}>{nota.trim() ? "Guardar la nota" : "Está perfecto"}</button>
             {det.entregada && nombreEntrega(det) && <BotonProgramar nombre={nombreEntrega(det)} toast={toast} />}
-            {det.entregada && <button onClick={() => SF().historiasAbrir(det.id, "entrega")} style={botonSec}>Abrir la carpeta del Short</button>}
+            {det.entregada && det.entregaAqui !== false && <button onClick={() => SF().historiasAbrir(det.id, "entrega")} style={botonSec}>Abrir la carpeta del Short</button>}
           </div>
           {mat.nota_final && <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 8 }}>Nota guardada el {new Date(mat.nota_final.fecha).toLocaleDateString("es-ES")}</div>}
         </div>
@@ -1432,7 +1437,7 @@ export function HistoriasView({ toast }) {
             {!lista && !error && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Cargando…</div>}
             {(lista || []).filter(h => !h.entregada).map(h => {
               const activa = h.id === selId, et = h.etapas || [];
-              const hechas = et.filter(x => x.estado === "hecho").length, rev = et.find(x => x.estado === "revisar"), trab = trabajaAqui(h.id);
+              const av = avanceDe(et), rev = et.find(x => x.estado === "revisar"), trab = trabajaAqui(h.id);
               return (
                 <button key={h.id} onClick={() => elegirLocal(h.id)}
                   style={{ display: "flex", gap: 10, alignItems: "center", textAlign: "left", padding: 8, borderRadius: 14,
@@ -1448,8 +1453,10 @@ export function HistoriasView({ toast }) {
                     {h.entregada ? <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--green)" }}>● Entregada</span>
                       : trab ? <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--gold)" }}>● Trabajando…</span>
                       : rev ? <span style={{ fontSize: 10.5, fontWeight: 700, color: "#F59E0B" }}>● Revisa: {ETAPA_NOMBRE[rev.id]}</span>
-                      : <div style={{ display: "flex", alignItems: "center", gap: 6 }}><div style={{ flex: 1 }}><Barra valor={hechas / 6} alto={6} /></div>
-                          <span style={{ fontSize: 10.5, color: "var(--text-3)" }}>{hechas}/6</span></div>}
+                      : <div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}><div style={{ flex: 1 }}><Barra valor={av.hechas / av.total} alto={6} /></div>
+                            <span style={{ fontSize: 10.5, color: "var(--text-3)" }}>{av.hechas}/{av.total}</span></div>
+                          {av.siguiente && <div style={{ fontSize: 10.5, fontWeight: 600, marginTop: 4, color: av.falta ? "#F59E0B" : "var(--text-3)" }}>{av.falta ? "Falta: " : "Siguiente: "}{ETAPA_NOMBRE[av.siguiente] || av.siguiente}</div>}</div>}
                   </div>
                 </button>);
             })}
@@ -1524,7 +1531,7 @@ function EtiquetaEquipo({ e }) {
 }
 
 function BarraEtapas({ etapas }) {
-  const n = (etapas || []).length || 6;
+  const n = (etapas || []).length || 7;
   return (
     <div style={{ display: "flex", gap: 3 }}>
       {Array.from({ length: n }).map((_, i) => {
@@ -1713,7 +1720,7 @@ export function HistoriasRemoto({ toast, incrustado }) {
               </div>)}
             {/* (4.49.0) en el móvil dejaba la app en blanco: elegir el fotograma necesita el vídeo del PC */}
             {window.studioFS && h.drive && h.drive.nombreCarpeta && <ElegirMiniaturaShort nombre={h.drive.nombreCarpeta} plegado />}
-            {h.entregada && !h.drive && <button onClick={() => ordenA(e, "drive_subir", { id: h.id, que: "short" }, "☁️ Subiendo a Drive")} style={{ ...botonSec, alignSelf: "flex-start" }}>☁️ Subir a Drive</button>}
+            {h.entregada && h.entregaAqui !== false && !h.drive && <button onClick={() => ordenA(e, "drive_subir", { id: h.id, que: "short" }, "☁️ Subiendo a Drive")} style={{ ...botonSec, alignSelf: "flex-start" }}>☁️ Subir a Drive</button>}
             {h.entregada && <NotaRemota h={h} onOrden={(q, a, ok) => ordenA(e, q, a, ok)} />}
             {!it.t && (
               <button onClick={() => { if (confirm("¿Borrar «" + (h.titulo || h.id) + "»?\n\nSe mueve a la papelera de " + corto(e.nombre) + " (se puede recuperar). Las de detrás se renumeran solas.")) ordenA(e, "borrar", { id: h.id }, "🗑 Borrando en " + corto(e.nombre) + "…"); }}

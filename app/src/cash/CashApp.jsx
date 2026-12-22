@@ -7,11 +7,12 @@ import { abrirCaja, abrirConFaceId, activarFaceId, cambiarCodigo, cambiarPin, ci
 import { abrirDatos, bancoApi, cabeceraNueva, cargarDoc, guardar, hayNuevoEnNube, olvidarAqui, traerNube } from "./nube";
 import { abrirDelServidor } from "./cripto";
 import { aArchivo, deArchivo, guardarCopia, leerCopia, listarCopias } from "./copias";
-import { Boton, Campo, Entrada, guardarArchivo, Logo, Selector, Tarjeta, useMovil, VERDE, ROJO, Ventana } from "./ui";
+import { Boton, Campo, Entrada, estiloInput, guardarArchivo, Logo, Selector, Tarjeta, useMovil, VERDE, ROJO, Ventana } from "./ui";
 import { Bienvenida, Cuentas, EditarMov, filtrarMovs, EditarSub, Informes, Inicio, Movimientos, Suscripciones } from "./vistas";
 import { AvisosTarjeta, Metas } from "./vistas3";
 import { Balance } from "./vistas4";
 import { VERSION_CASH } from "./version";
+import { ReportarProblema } from "../reportes_app";   // (1.3.0) contesta Maggi
 import { ApuntarMovil, BarraMovil, ESTILOS_MOVIL, FichaMovil, Icono, InicioMovil, MasMovil, MovimientosMovil } from "./movil";
 const { useState, useEffect, useRef, useCallback } = React;
 
@@ -448,6 +449,7 @@ function CopiasTarjeta({ est, cambiar, toast, cabecera, clave }) {
         <option value="">Elige un día</option>{copias.map(k => <option key={k} value={k}>{nombreCopia(k)}</option>)}</Selector></Campo>}
     </Tarjeta>);
 }
+const apiReportes = (accion, datos) => bancoApi({ accion, ...datos });
 function Ajustes({ est, cambiar, toast, cabecera, clave, guardarYa, bloquear, olvidar }) {
   const [codigo, setCodigo] = useState("");
   const nuevoCodigo = async () => {
@@ -470,6 +472,9 @@ function Ajustes({ est, cambiar, toast, cabecera, clave, guardarYa, bloquear, ol
           <Boton onClick={bloquear}>🔒 Bloquear ahora</Boton>
           <Boton tipo="rojo" onClick={olvidar}>Olvidar en este dispositivo</Boton>
         </div>
+      </Tarjeta>
+      <Tarjeta titulo="Reportar un problema">
+        <ReportarProblema api={apiReportes} ui={{ Boton, Ventana, Campo, estiloInput }} principal="verde" color={VERDE} app="RandomCash" aviso="(lo que escribas aquí no va cifrado con tu PIN: no pongas cifras)" />
       </Tarjeta>
       <CopiasTarjeta est={est} cambiar={cambiar} toast={toast} cabecera={cabecera} clave={clave} />
       <Tarjeta titulo={enApp ? "En el móvil" : "Icono en el móvil"}>

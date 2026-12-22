@@ -154,3 +154,16 @@ mi perfil personal, que ahí vería todos, y en MDM Studio con la vista general�
   con el final `-copia-calendario-20261222`.
 - Ni los `.exportando` ni los `_sin_interfaz` entran ya como tarjetas.
 - Probarlo: `?diseno=1&datos=1&perfil=reachit-carental`; pruebas en `_ronda_opus56/pruebas/t_cal.mjs` y `mdm_servidor_studio.mjs`.
+
+## Reportes de todas las apps: los contesta Maggi (22-12, 4.182.0)
+
+Manu: «si crees que Sonnet puede contestar solo, aplícalo; si no, para los reportes más exigentes que le consulte a Opus 5.6».
+
+- **Apps:** MDM Studio (como siempre, `mdm_reportes`), RandomFood (`food_reportes`, menos las denuncias, que las mira una persona), RandomFit y
+  RandomCash (`app_reportes`). Servidor: `rderandom-backend/lib/reportes.js`. Pantalla: `src/reportes_app.jsx`, la misma pieza en las tres.
+- **Quién contesta:** RandomStudio en un PC encendido, cada 2 min, con la cuenta «claudie» (`src/mdm/studio_puente.js` › `vueltaApps` y `decidir`).
+  Sonnet 5.6 primero. Pasa a **Opus 5.6** si él mismo lo ve exigente (`CONSULTA`), y sin preguntar en la segunda vuelta o si es muy largo.
+- **Reglas:** `maggi-respuestas.md` (MDM) y `maggi-apps.md` (las demás), más el manual de cada app. Se leen de GitHub: subirlas basta.
+- **Un cambio pedido desde Food, Fit o Cash no se programa solo** (en Food entra gente de fuera): queda «apuntado», le llega un aviso a Manu y en Food
+  sale en Admin › Reportes con la nota de Maggi. En MDM los encargos siguen programándose como antes.
+- Pruebas: `_ronda_opus56/pruebas/t_reportes.mjs` (servidor) y `t_contesta.py` (8 casos contestados de verdad).
