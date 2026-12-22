@@ -112,3 +112,7 @@ equipo, se sube al servidor (`/api/acceso` acción `foto` → columna `perfiles.
   con `N.cambiarMdm` → `studio_video_cambiar` (pasa por las mismas reglas que `video_guardar`).
 - Hace falta la sesión de Google de MDM en el equipo (`tokenDeEmpresa("reachit")`); si no, el calendario avisa
   «MDM Studio: …» y enseña el resto.
+
+## 22-12 (4.181.0)
+El calendario personal sigue siendo el único del Studio que junta todos los perfiles. Lo que se programa en el Studio de un negocio entra en MDM y
+sale aquí por `leerMdm`.

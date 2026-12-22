@@ -1,4 +1,6 @@
 /* MDM Studio 0.4 (10-12-2026): CALENDARIO DE GRABACIONES.
+ *  - (0.28.0, 22-12, Manu: «en MDM Studio con la vista general verías los vídeos de los perfiles a los que tiene acceso») y los
+ *    VÍDEOS que se publican: en General, los de todos los negocios que ve esa persona; dentro de un negocio, solo los suyos.
  *  - Agenda (los próximos días) y Mes. «Mío» enseña solo las grabaciones en las que voy yo; «General», todas.
  *  - Cada grabación: negocio, día y hora, quién va, estado (por concretar, confirmada, hecha, cancelada), dirección (abre
  *    Maps), el contacto del negocio (llamar o WhatsApp), qué vídeos se graban (del plan del negocio), el material y notas.
@@ -9,7 +11,7 @@ import React from "react";
 import { api } from "./api";
 import { useCarga } from "./vivo";
 import { YT_BACKEND } from "../datos";
-import { FASES, faseDe, fechaCorta, fechaLarga, iso, deIso, sumar, lunes } from "./contenido";
+import { FASES, faseDe, fechaCorta, fechaLarga, iso, deIso, sumar, lunes, FaseChip, FichaVideo, tarde } from "./contenido";
 import { Libreto, libretoListo } from "./guion";   // (0.12)
 import { fichaDe, QueGrabar } from "./nichos";
 import { Rodaje, VerGrabacion } from "./rodaje";   // (0.27.0) el día de grabación en el móvil
@@ -43,9 +45,17 @@ export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso, cre
   const ponModo = (m) => { setModo(m); try { localStorage.setItem("rmdm_cal_modo", m); } catch (e) {} };
   const [editar, setEditar] = useState(false);   // (0.27.0) en el móvil, tocar una la enseña; «Cambiar» abre el formulario
   useEffect(() => { if (crear === "calendario") { setNueva({ fecha: iso(new Date()) }); setCrear(null); } }, [crear]);   // desde Inicio
+  const [ver, setVer0] = useState(() => { try { return localStorage.getItem("rmdm_cal_ver") || "todo"; } catch (e) { return "todo"; } }), [vid, setVid] = useState(null);
+  const setVer = (x) => { setVer0(x); try { localStorage.setItem("rmdm_cal_ver", x); } catch (e) {} };
   if (!grab.lista) return <ErrorCarga error={grab.error} onReintentar={grab.cargar} />;
   const hoy = iso(new Date());
-  const gs = grabacionesDeVista(grab.lista, datos, vista, yo);
+  const conVideos = vista !== "mio";   // «Mío» son las grabaciones en las que voy yo
+  const gs = conVideos && ver === "videos" ? [] : grabacionesDeVista(grab.lista, datos, vista, yo);
+  // el servidor solo manda los vídeos de los negocios a los que esta persona tiene acceso
+  const pubs = !conVideos || ver === "grabaciones" ? [] : ((cont && cont.videos) || []).filter(v => v.fecha_subida && datos.negocios.some(n => n.id === v.negocio) && (vista === "general" || v.negocio === vista))
+    .map(v => ({ ...v, _h: v.hora || (datos.negocios.find(n => n.id === v.negocio) || {}).hora_publicar || "" }));
+  const tarjetaPub = (v) => <TarjetaPub key={v.id} v={v} datos={datos} hoy={hoy} onAbrir={() => setVid(v.id)} />;
+  const vAbierto = vid && ((cont && cont.videos) || []).find(v => v.id === vid);
   const g = abierta && grab.lista.find(x => x.id === abierta), gh = hoja && grab.lista.find(x => x.id === hoja);
   // (0.8.3) solo cuentan los vídeos que siguen en el plan (antes «2 vídeos» aunque uno ya se hubiera quitado)
   const existen = cont && cont.videos ? new Set(cont.videos.map(v => v.id)) : null;
@@ -56,17 +66,33 @@ export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso, cre
       {[["agenda", "Agenda"], ["mes", "Mes"]].map(([id, n]) => <button key={id} onClick={() => ponModo(id)} style={{ flex: 1, minHeight: pc ? 38 : 44, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
         background: modo === id ? AMARILLO_SUAVE : "transparent", color: modo === id ? AMARILLO : "var(--text-2)" }}>{n}</button>)}
     </div>
+    {conVideos && <div style={{ display: "flex", gap: 6 }} role="group" aria-label="Qué se ve">
+      {[["todo", "Todo"], ["grabaciones", "Grabaciones"], ["videos", "Vídeos"]].map(([id, n]) => <button key={id} type="button" aria-pressed={ver === id} onClick={() => setVer(id)} style={{ minHeight: pc ? 34 : 44, padding: "0 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+        background: ver === id ? AMARILLO_SUAVE : "transparent", color: ver === id ? AMARILLO : "var(--text-2)", border: "1px solid " + (ver === id ? "rgba(250,204,21,.45)" : "var(--border)") }}>{n}</button>)}</div>}
     {vista === "mio" && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Solo las grabaciones en las que vas tú.</div>}
-    {modo === "agenda" ? <Agenda gs={gs} hoy={hoy} tarjeta={tarjeta} pasadas={pasadas} setPasadas={setPasadas} />
-      : <Mes gs={gs} datos={datos} mes={mes} setMes={setMes} hoy={hoy} diaSel={diaSel} setDiaSel={setDiaSel} tarjeta={tarjeta} pc={pc} onNueva={(f) => setNueva({ fecha: f })} />}
+    {modo === "agenda" ? <Agenda gs={gs} pubs={pubs} tarjetaPub={tarjetaPub} ver={conVideos ? ver : "grabaciones"} hoy={hoy} tarjeta={tarjeta} pasadas={pasadas} setPasadas={setPasadas} />
+      : <Mes gs={gs} pubs={pubs} tarjetaPub={tarjetaPub} datos={datos} mes={mes} setMes={setMes} hoy={hoy} diaSel={diaSel} setDiaSel={setDiaSel} tarjeta={tarjeta} pc={pc} onNueva={(f) => setNueva({ fecha: f })} />}
     {g && !pc && !editar && <VerGrabacion g={g} datos={datos} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setAbierta(null)} onEditar={() => setEditar(true)} onHoja={() => { setHoja(g.id); setAbierta(null); }} />}
     {g && (pc || editar) && <FichaGrab g={g} datos={datos} yo={yo} cont={cont} grab={grab} aviso={aviso} onCerrar={() => { if (pc) setAbierta(null); setEditar(false); }} onHoja={() => { setHoja(g.id); setAbierta(null); }} />}
     {nueva && <FichaGrab nueva g={{ negocio: vista !== "general" && vista !== "mio" ? vista : (datos.negocios[0] || {}).id, inicio: new Date(nueva.fecha + "T10:00").toISOString(), quien: [yo.id], estado: "por_concretar", videos: [], material: [] }}
       datos={datos} yo={yo} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setNueva(null)} onCreada={(id) => { setNueva(null); setAbierta(id); }} />}
+    {vAbierto && <FichaVideo v={vAbierto} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setVid(null)} />}
     {gh && <HojaRodaje g={gh} datos={datos} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setHoja(null)} />}
   </div>;
 }
 
+/** (0.28.0) Un vídeo o una foto que se publica ese día. */
+function TarjetaPub({ v, datos, hoy, onAbrir }) {
+  const n = datos.negocios.find(x => x.id === v.negocio), late = tarde(v, hoy);
+  return <Tarjeta pad={12} onClick={onAbrir} style={{ borderLeft: "3px solid " + ((n && n.color) || "#A1A1AA") }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, minWidth: 44, color: "var(--text-2)" }}><Ic n="video" tam={17} />{v._h && <div style={{ fontWeight: 800, fontSize: 12.5, color: "var(--text)" }}>{v._h}</div>}</div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 800, fontSize: 14.5, lineHeight: 1.3, overflowWrap: "anywhere" }}>{v.titulo}</div>
+        <div style={{ fontSize: 12.5, color: late ? ROJO : "var(--text-3)" }}>{(n ? n.nombre : "Negocio") + " · " + (v.fase === "publicado" ? "publicado" : "se publica") + (v.tipo === "foto" ? " (foto)" : "") + (late ? " · va tarde" : "")}</div></div>
+      <FaseChip id={v.fase} peque />
+    </div></Tarjeta>;
+}
 function TarjetaGrab({ g, datos, onAbrir, compacta }) {
   const n = datos.negocios.find(x => x.id === g.negocio), e = estadoG(g.estado);
   return <Tarjeta pad={compacta ? 9 : 12} onClick={onAbrir} style={{ borderLeft: "3px solid " + ((n && n.color) || "#A1A1AA"), opacity: g.estado === "cancelada" ? .5 : 1 }}>
@@ -82,25 +108,30 @@ function TarjetaGrab({ g, datos, onAbrir, compacta }) {
         <div style={{ display: "flex", gap: 2 }}>{(g.quien || []).map(id => { const u = datos.equipo.find(x => x.id === id); return u ? <Inicial key={id} nombre={u.nombre} color={u.color} tam={20} /> : null; })}</div></div>
     </div></Tarjeta>;
 }
-function Agenda({ gs, hoy, tarjeta, pasadas, setPasadas }) {
-  const prox = gs.filter(g => diaDe(g.inicio) >= hoy), viejas = gs.filter(g => diaDe(g.inicio) < hoy).reverse();
-  const porDia = []; for (const g of prox) { const d = diaDe(g.inicio); if (!porDia.length || porDia[porDia.length - 1].d !== d) porDia.push({ d, gs: [] }); porDia[porDia.length - 1].gs.push(g); }
+function Agenda({ gs, pubs, tarjetaPub, ver, hoy, tarjeta, pasadas, setPasadas }) {
+  // de cada día, primero lo que se graba y luego lo que se publica
+  const todo = [...gs.map(g => ({ d: diaDe(g.inicio), k: "0" + g.inicio, id: g.id, ver: () => tarjeta(g), g })), ...pubs.map(v => ({ d: v.fecha_subida, k: "1" + (v._h || "99"), id: v.id, ver: () => tarjetaPub(v), g: v }))]
+    .sort((a, b) => a.d.localeCompare(b.d) || a.k.localeCompare(b.k));
+  const prox = todo.filter(x => x.d >= hoy), viejas = todo.filter(x => x.d < hoy).reverse();
+  const porDia = []; for (const x of prox) { if (!porDia.length || porDia[porDia.length - 1].d !== x.d) porDia.push({ d: x.d, xs: [] }); porDia[porDia.length - 1].xs.push(x); }
   return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-    {!prox.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14, lineHeight: 1.5 }}>No hay grabaciones próximas. Apunta una con «Grabación».</div></Tarjeta>}
+    {!prox.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14, lineHeight: 1.5 }}>{ver === "videos" ? "No hay vídeos con día puesto a partir de hoy." : ver === "todo" ? "No hay grabaciones ni vídeos con día puesto a partir de hoy." : "No hay grabaciones próximas. Apunta una con «Grabación»."}</div></Tarjeta>}
     {porDia.map(x => <div key={x.d} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ fontSize: 12.5, fontWeight: 800, color: x.d === hoy ? AMARILLO : "var(--text-2)", padding: "4px 2px 0" }}>{x.d === hoy ? "Hoy · " : x.d === sumar(hoy, 1) ? "Mañana · " : ""}{fechaLarga(x.d)}</div>
-      {x.gs.map(tarjeta)}</div>)}
-    {viejas.length > 0 && <div><Boton peque tipo="nada" onClick={() => setPasadas(!pasadas)}>{pasadas ? "Ocultar las pasadas" : "Ver las pasadas (" + viejas.length + ")"}</Boton></div>}
-    {pasadas && viejas.map(g => <div key={g.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}><div style={{ fontSize: 12, color: "var(--text-3)", padding: "0 2px" }}>{fechaCorta(diaDe(g.inicio))}</div>{tarjeta(g)}</div>)}
+      {x.xs.map(y => <React.Fragment key={y.id}>{y.ver()}</React.Fragment>)}</div>)}
+    {viejas.length > 0 && <div><Boton peque tipo="nada" onClick={() => setPasadas(!pasadas)}>{pasadas ? "Ocultar lo pasado" : "Ver lo pasado (" + viejas.length + ")"}</Boton></div>}
+    {pasadas && viejas.map(x => <div key={x.id} style={{ display: "flex", flexDirection: "column", gap: 4 }}><div style={{ fontSize: 12, color: "var(--text-3)", padding: "0 2px" }}>{fechaCorta(x.d)}</div>{x.ver()}</div>)}
   </div>;
 }
-function Mes({ gs, datos, mes, setMes, hoy, diaSel, setDiaSel, tarjeta, pc, onNueva }) {
+function Mes({ gs, pubs, tarjetaPub, datos, mes, setMes, hoy, diaSel, setDiaSel, tarjeta, pc, onNueva }) {
   const primero = mes + "-01", ini = lunes(primero);
   const [y, m] = mes.split("-").map(Number);
   const mover = (k) => { const d = new Date(y, m - 1 + k, 1); setMes(iso(d).slice(0, 7)); setDiaSel(null); };
   const dias = Array.from({ length: 42 }, (_, i) => sumar(ini, i)).filter((d, i) => i < 35 || d.slice(0, 7) === mes);
   const titulo = new Date(y, m - 1, 1).toLocaleDateString("es-ES", { month: "long", year: "numeric" });
-  const delDia = (d) => gs.filter(g => diaDe(g.inicio) === d);
+  const delDia = (d) => gs.filter(g => diaDe(g.inicio) === d), pubsDe = (d) => pubs.filter(v => v.fecha_subida === d).sort((a, b) => (a._h || "99").localeCompare(b._h || "99"));
+  // en la casilla: las grabaciones, con su hora y rellenas; los vídeos, con su título y solo el borde (en el móvil, punto lleno o aro)
+  const delCuadro = (d) => [...delDia(d).map(g => ({ id: g.id, neg: g.negocio, t: hora(g.inicio), no: g.estado === "cancelada" })), ...pubsDe(d).map(v => ({ id: v.id, neg: v.negocio, t: v.titulo, pub: true }))];
   const sel = diaSel || (hoy.slice(0, 7) === mes ? hoy : null);
   return <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -110,15 +141,15 @@ function Mes({ gs, datos, mes, setMes, hoy, diaSel, setDiaSel, tarjeta, pc, onNu
     </div>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gap: pc ? 6 : 3 }}>
       {DIAS.map(d => <div key={d.d} style={{ fontSize: 11, fontWeight: 800, color: "var(--text-3)", textAlign: "center" }}>{pc ? d.n : d.c}</div>)}
-      {dias.map(d => { const xs = delDia(d), fuera = d.slice(0, 7) !== mes, esHoy = d === hoy, on = d === sel;
+      {dias.map(d => { const xs = delCuadro(d), fuera = d.slice(0, 7) !== mes, esHoy = d === hoy, on = d === sel;
         return <button key={d} type="button" onClick={() => setDiaSel(d)} style={{ minHeight: pc ? 92 : 50, borderRadius: 10, padding: pc ? 6 : 4, display: "flex", flexDirection: "column", alignItems: pc ? "stretch" : "center", gap: 3, textAlign: "left",
           background: on ? AMARILLO_SUAVE : "rgba(255,255,255,.025)", border: "1px solid " + (on ? "rgba(250,204,21,.5)" : esHoy ? "rgba(250,204,21,.3)" : "var(--border)"), opacity: fuera ? .35 : 1, cursor: "pointer", fontFamily: "inherit", color: "var(--text)" }}>
           <span style={{ fontSize: 12, fontWeight: 800, color: esHoy ? AMARILLO : "var(--text-2)" }}>{deIso(d).getDate()}</span>
-          {pc ? xs.slice(0, 3).map(g => { const n = datos.negocios.find(x => x.id === g.negocio);
-            return <span key={g.id} style={{ fontSize: 11, fontWeight: 700, padding: "2px 5px", borderRadius: 6, background: ((n && n.color) || "#A1A1AA") + "26", color: (n && n.color) || "#A1A1AA", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-              textDecoration: g.estado === "cancelada" ? "line-through" : "none" }}>{hora(g.inicio)} {n ? n.nombre : ""}</span>; })
-            : <span style={{ display: "flex", gap: 2, flexWrap: "wrap", justifyContent: "center" }}>{xs.slice(0, 4).map(g => { const n = datos.negocios.find(x => x.id === g.negocio);
-              return <span key={g.id} style={{ width: 7, height: 7, borderRadius: "50%", background: (n && n.color) || "#A1A1AA", opacity: g.estado === "cancelada" ? .4 : 1 }} />; })}</span>}
+          {pc ? xs.slice(0, 3).map(g => { const n = datos.negocios.find(x => x.id === g.neg);
+            return <span key={g.id} title={(n ? n.nombre + ": " : "") + g.t} style={{ fontSize: 11, fontWeight: 700, padding: "2px 5px", borderRadius: 6, background: g.pub ? "transparent" : ((n && n.color) || "#A1A1AA") + "26", border: "1px solid " + (g.pub ? ((n && n.color) || "#A1A1AA") + "66" : "transparent"), color: (n && n.color) || "#A1A1AA", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+              textDecoration: g.no ? "line-through" : "none" }}>{g.pub ? g.t : g.t + " " + (n ? n.nombre : "")}</span>; })
+            : <span style={{ display: "flex", gap: 2, flexWrap: "wrap", justifyContent: "center" }}>{xs.slice(0, 4).map(g => { const n = datos.negocios.find(x => x.id === g.neg), c = (n && n.color) || "#A1A1AA";
+              return <span key={g.id} style={{ width: 7, height: 7, borderRadius: "50%", boxSizing: "border-box", background: g.pub ? "transparent" : c, border: "1.5px solid " + c, opacity: g.no ? .4 : 1 }} />; })}</span>}
           {pc && xs.length > 3 && <span style={{ fontSize: 10.5, color: "var(--text-3)" }}>y {xs.length - 3} más</span>}
         </button>; })}
     </div>
@@ -126,7 +157,7 @@ function Mes({ gs, datos, mes, setMes, hoy, diaSel, setDiaSel, tarjeta, pc, onNu
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "4px 2px 0" }}>
         <span style={{ fontSize: 13, fontWeight: 800, color: "var(--text-2)" }}>{fechaLarga(sel)}</span>
         <Boton peque tipo="nada" icono="mas" onClick={() => onNueva(sel)}>Grabación aquí</Boton></div>
-      {delDia(sel).length ? delDia(sel).map(tarjeta) : <div style={{ fontSize: 13, color: "var(--text-3)", padding: "0 2px" }}>Nada este día.</div>}
+      {delCuadro(sel).length ? <>{delDia(sel).map(tarjeta)}{pubsDe(sel).map(tarjetaPub)}</> : <div style={{ fontSize: 13, color: "var(--text-3)", padding: "0 2px" }}>Nada este día.</div>}
     </div>}
   </div>;
 }

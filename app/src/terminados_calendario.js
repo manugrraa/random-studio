@@ -87,7 +87,8 @@ export async function recogerTerminados({ leer, setVideos, formats, perfil, perf
   enMarcha = true;
   try {
     const r = await fs.terminadosLista();
-    const lista = (r && r.ok && r.lista) || [];
+    // (22-12) ni los que se están exportando ni la copia «_sin_interfaz» de las historias: salían como si fueran otro vídeo
+    const lista = ((r && r.ok && r.lista) || []).filter((t) => !/\.exportando$|_sin_interfaz$/i.test(t.nombre));
     let vistos = null; try { vistos = JSON.parse(localStorage.getItem(K_VISTOS(perfil)) || "null"); } catch (e) {}
     if (!vistos || typeof vistos !== "object") {   // primera vez en este perfil: solo los de los últimos 3 días
       vistos = {};

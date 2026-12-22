@@ -335,7 +335,7 @@ function FilaEvento({ e, onTocar }) {
  * Tocar un vídeo del calendario lo abre aquí: título, día, hora y estado. Se guarda en SU perfil (solo ese vídeo). */
 // (15-12) las fases de MDM Studio (las mismas que src/mdm/contenido.jsx › FASES)
 const FASES_MDM = [["idea", "Idea"], ["guion", "Guion listo"], ["grabado", "Grabado"], ["montado", "Montado"], ["revisado", "Revisado"], ["subido", "Subido"], ["publicado", "Publicado"]];
-function EditarEvento({ e, onCerrar, onGuardado, toast }) {
+export function EditarEvento({ e, onCerrar, onGuardado, toast }) {
   const [x, setX] = useState({ titulo: e.titulo === "(sin título)" ? "" : e.titulo, fecha: e.fecha, hora: e.hora, estado: e.estado || "idea" });
   const [guardando, setGuardando] = useState(false), [error, setError] = useState("");
   const enYouTube = e.yt === "scheduled" || e.yt === "published";

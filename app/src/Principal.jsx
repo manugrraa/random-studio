@@ -25,6 +25,7 @@ import { RandomChatView, useSesionChat } from "./randomchat";
 import { ConfigView, GlobalSearch } from "./ajustes";
 import { BarraLateral, PerfilMovil, ListaAgrupada, CabeceraPerfilMovil } from "./navegacion";
 import { abrirEnEditor } from "./random_editor";
+import { useCalendarioNegocio } from "./calendario_negocio";   // (22-12) el calendario de cada negocio, con lo suyo de MDM Studio
 import { recogerTerminados } from "./terminados_calendario";   // (16-12) los montados, solos al calendario
 import { detectar as detectarIdeas, guardarCache as guardarCacheIdeas, leerCache as leerCacheIdeas } from "./ideas_series";   // (4.143.0) vídeo montado ↔ idea
 // (6-12, 4.48.0) en el móvil, el RandomEditor del móvil (revisar, cortar y exportar en el PC de casa)
@@ -36,6 +37,7 @@ import { ConfirmDialog, SyncModal } from "./dialogos";
 import { CalendarView, FormatsModal, KanbanView } from "./planificacion";
 const ProgramarShortPerezoso = React.lazy(() => import("./redes").then(m => ({ default: m.ProgramarShort })));
 const IdeasRdr = React.lazy(() => import("./ideas_rdr"));
+const FichaMdm = React.lazy(() => import("./manu/ManuApp").then(m => ({ default: m.EditarEvento })));   // (22-12) un vídeo de MDM Studio en el calendario de su negocio
 const InicioRdr = React.lazy(() => import("./inicio_rdr"));   // (15-12, 4.126.0) el Inicio de RDeRandom, como el de MDM Studio   // (15-12) las ideas de RDeRandom (las de MDM Studio, nicho RIVALS)
 import { useMovil } from "./movil/piezas";
 import { CalendarioMovil, TableroMovil } from "./movil/calendario";
@@ -244,6 +246,9 @@ export function App() {
   },[]);
   const [syncCode, setSyncCodeState] = useState(()=>getSyncCode());
   const [toast, toastNode] = useToast();
+  // (22-12, Manu: «cada vídeo de cada perfil en su calendario correspondiente») en un negocio, su calendario es el de MDM Studio
+  const negCal = useCalendarioNegocio({ perfil: perfilDeAhora(), perfilNombre: ((PERFILES_TODOS||[]).find(p=>p.id===perfilDeAhora())||{}).nombre || "", videos, setVideos, toast, pausa: !!editing });
+  const abrirDelCalendario = (v) => v && v.mdm ? negCal.abrir(v) : setEditing(v);
   // (5-12) la cabecera del móvil llega hasta arriba (bajo la hora): solo con la app abierta, no en la pantalla de cuentas
   useEffect(()=>{ document.documentElement.classList.add("rs-con-app"); return ()=>document.documentElement.classList.remove("rs-con-app"); },[]);
   useEffect(() => { const h = (e) => toast(e.detail); window.addEventListener("rs-toast", h); return () => window.removeEventListener("rs-toast", h); }, []);   // (30-11) nadie escuchaba estos avisos
@@ -736,6 +741,8 @@ export function App() {
   // Si el objetivo está en otro día o estado, además lo adopta.
   const moveBefore = (id, targetId, ctx) => {
     if(!id || !targetId || id===targetId) return;
+    // (22-12) con uno de MDM Studio por medio no hay orden que guardar: el que se arrastra coge el día del otro
+    if(negCal.es(id) || negCal.es(targetId)){ const t = negCal.lista.find(v=>v.id===targetId); if(t){ if(t.date) moveToDate(id, t.date); else moveToUnassign(id); } return; }
     setVideos(vs=>{
       const dragged = vs.find(v=>v.id===id);
       const target = vs.find(v=>v.id===targetId);
@@ -770,6 +777,7 @@ export function App() {
 
   const moveToDate = (id, date) => {
     if(!id) return;
+    if(negCal.es(id)){ negCal.mover(id, date); return; }   // (22-12) uno de MDM Studio: se guarda allí
     const previo = (stateRef.current.videos||[]).find(x=>x.id===id);
     setVideos(vs=>vs.map(v=>v.id===id?{...v,date,status: v.status==="idea"?"programado":v.status, updatedAt:Date.now()}:v));
     toast(`Reprogramado para el ${new Date(date+"T00:00").toLocaleDateString("es-ES",{day:"numeric",month:"short"})}`);
@@ -777,11 +785,13 @@ export function App() {
   };
   const moveToStatus = (id, status) => {
     if(!id) return;
+    if(negCal.es(id)){ negCal.estado(id, status); return; }
     setVideos(vs=>vs.map(v=>v.id===id?{...v,status, updatedAt:Date.now()}:v));
     toast(`Movido a «${STATUSES[status].label}»`);
   };
   const moveToUnassign = (id) => {
     if(!id) return;
+    if(negCal.es(id)){ negCal.mover(id, null); return; }
     setVideos(vs=>{
       const v = vs.find(x=>x.id===id);
       if(!v || !v.date) return vs; // ya estaba sin asignar
@@ -1451,7 +1461,7 @@ export function App() {
       <main className="app-main">
         <ExpandCtx.Provider value={cardsExpanded}>
         {/* (4-12) en RandomHistorias, el Calendario cuenta sus Shorts en YouTube, no las fichas del planificador */}
-        {["calendar","kanban","scheduled"].includes(view) && !(movil && view!=="scheduled" && !esPerfilHistorias()) && (view==="calendar" && esPerfilHistorias() ? <CifrasHistorias/> : <StatStrip videos={videos}/>)}
+        {["calendar","kanban","scheduled"].includes(view) && !(movil && view!=="scheduled" && !esPerfilHistorias()) && (view==="calendar" && esPerfilHistorias() ? <CifrasHistorias/> : <StatStrip videos={view==="calendar" ? negCal.lista : videos}/>)}
         {view==="kanban" && (
           <div style={{position:"relative",marginBottom:16,maxWidth:340}}>
             <span style={{position:"absolute",left:13,top:"50%",transform:"translateY(-50%)",color:"var(--text-3)",display:"flex"}}>{Icons.search}</span>
@@ -1460,7 +1470,8 @@ export function App() {
         )}
         {/* (4.49.0) si un apartado falla al pintarse, solo ese enseña el fallo (antes la app entera en blanco) */}
         <ProtegerVista key={view} nombre={view}>
-        {view==="calendar" && movil && !esPerfilHistorias() ? <CalendarioMovil videos={videos} formats={formats} onOpen={setEditing} onQuickAdd={quickAdd} {...moverMovil}/> : view==="calendar" && <CalendarView videos={videos} onOpen={setEditing} onDrop={dropOnDate} onDragStart={onDragStart} onDragEnd={onDragEnd} weekOffset={weekOffset} setWeekOffset={setWeekOffset} calView={calView} setCalView={setCalView} onQuickAdd={quickAdd} onUnassign={unassignVideo} formats={formats} toast={toast}/>}
+        {view==="calendar" && negCal.activo && negCal.error && <div style={{fontSize:12.5,color:"var(--text-3)",margin:"0 0 12px"}}>No se pudo leer MDM Studio ({negCal.error}): se ve lo último que se leyó. <button onClick={negCal.cargar} style={{color:"var(--gold)",fontWeight:700,padding:"6px 4px"}}>Reintentar</button></div>}
+        {view==="calendar" && movil && !esPerfilHistorias() ? <CalendarioMovil videos={negCal.lista} formats={formats} onOpen={abrirDelCalendario} onQuickAdd={quickAdd} {...moverMovil}/> : view==="calendar" && <CalendarView videos={negCal.lista} onOpen={abrirDelCalendario} onDrop={dropOnDate} onDragStart={onDragStart} onDragEnd={onDragEnd} weekOffset={weekOffset} setWeekOffset={setWeekOffset} calView={calView} setCalView={setCalView} onQuickAdd={quickAdd} onUnassign={unassignVideo} formats={formats} toast={toast}/>}
         {view==="inicio" && <React.Suspense fallback={null}><InicioRdr videos={videos} taskLists={taskLists} setView={setView} onOpen={setEditing} formats={formats} mover={moverMovil}/></React.Suspense>}
         {view==="ideasrdr" && <React.Suspense fallback={null}><IdeasRdr key={perfilDeAhora()} perfil={perfilDeAhora()} perfilNombre={((PERFILES_TODOS||[]).find(p=>p.id===perfilDeAhora())||{}).nombre||""} toast={toast} videos={videos} setVideos={setVideos} quitarVideo={quitarVideoCallado} alCalendario={(o)=>{ const v = makeVideo({ title:o.title, date:o.date, notes:o.notes, status:"idea" }, formats); setVideos(vs=>[...vs, v]); return v; }}/></React.Suspense>}
         {view==="kanban" && movil ? <TableroMovil videos={videos} formats={formats} onOpen={setEditing} onQuickAdd={quickAdd} search={search} {...moverMovil}/> : view==="kanban" && <KanbanView videos={videos} onOpen={setEditing} onDrop={dropOnStatus} onDragStart={onDragStart} onDragEnd={onDragEnd} onQuickAdd={quickAdd} formats={formats} search={search}/>}
@@ -1485,6 +1496,7 @@ export function App() {
       </main>
       </div>
 
+      {negCal.abierto && <div style={{position:"relative",zIndex:1600}}><React.Suspense fallback={null}><FichaMdm e={{ id:negCal.abierto.id, vid:negCal.abierto.mdm.id, perfil:perfilDeAhora(), nombre:negCal.perfilNombre, titulo:negCal.abierto.title, fecha:negCal.abierto.date||"", hora:negCal.abierto.time||"", estado:negCal.abierto.mdm.fase, mdm:true }} toast={toast} onCerrar={negCal.cerrar} onGuardado={(c)=>negCal.guardado(negCal.abierto.mdm.id, c)}/></React.Suspense></div>}
       {editing && <ProtegerVista nombre="ficha" flotante onCerrar={()=>setEditing(null)}><VideoModal v={editing} allVideos={videos} goals={goals} onClose={()=>setEditing(null)} onSave={saveVideo} onDelete={deleteVideo} onDuplicate={duplicateVideo} onUploadYouTube={(draft)=>{ setEditing(null); setYtUpload(draft); }} promptTemplates={promptTemplates} toast={toast} formats={formats}/></ProtegerVista>}
       {programarRuta && <React.Suspense fallback={null}><ProgramarShortPerezoso ruta={programarRuta} nombre={String(programarRuta).split(/[\\/]/).pop().replace(/\.[^.]+$/,"")} toast={toast} onCerrar={()=>setProgramarRuta(null)}/></React.Suspense>}
       {ytUpload && <YouTubeUploadModal video={ytUpload} allVideos={videos} tagTemplates={tagTemplates} setTagTemplates={cambiarEtiquetas} onClose={()=>setYtUpload(null)} onDone={(yt)=>{ setVideos(vs=>vs.map(v=>v.id===ytUpload.id?completarChecklist({...v, ...yt, updatedAt:Date.now()}):v)); }} toast={toast}/>}

@@ -165,13 +165,19 @@ async function pedirMdm(accion, extra) {
   if (!r.ok || !d.success) throw new Error(d.error || "MDM Studio no responde (" + r.status + ")");
   return d;
 }
-export async function leerMdm(desde, hasta) {
+export async function leerMdm(desde, hasta, sinDia) {
   if (falsa()) return falsa().mdm ? falsa().mdm(desde, hasta) : { videos: [], negocios: [] };
-  return await pedirMdm("studio_calendario", { desde, hasta });
+  return await pedirMdm("studio_calendario", { desde, hasta, ...(sinDia ? { sin_dia: true } : {}) });
 }
 export async function cambiarMdm(id, negocio, campos) {
-  if (falsa()) return { id, ...campos };
+  if (falsa()) { (window.__llamadasMdm || []).push({ id, negocio, ...campos }); return { id, ...campos }; }
   return (await pedirMdm("studio_video_cambiar", { id, negocio, ...campos })).video;
+}
+/** (22-12) Un vídeo del Studio al que se le ha puesto día: entra en MDM Studio. «nuevo» = su clave, para no repetirlo. */
+export async function ponerMdm(negocio, campos) {
+  if (falsa()) (window.__llamadasMdm || []).push({ negocio, ...campos });
+  if (falsa()) return { id: "v" + campos.nuevo, titulo: campos.titulo, fase: campos.fase, fecha_subida: campos.fecha, hora: campos.hora, tipo: "video" };
+  return (await pedirMdm("studio_video_poner", { negocio, ...campos })).video;
 }
 /** (15-12) El gestor de ideas de RDeRandom (las de MDM Studio del nicho «rivals»). */
 export async function leerIdeasMdm(negocio) {

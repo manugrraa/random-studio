@@ -131,3 +131,26 @@ pequeño y bien definido, y solo si se ha medido que acierta lo mismo. Si un equ
 **Llamadas ligeras:** `claude -p` carga por su cuenta conectores, habilidades, todas las herramientas y la memoria (50.000-63.000 tokens antes de
 empezar). Siempre con `--strict-mcp-config`, `--tools` con lo justo y, si el prompt ya lo lleva todo, `--setting-sources ""` y
 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`: quedan entre 3.000 y 9.000.
+
+## Cada vídeo, en el calendario de su perfil (22-12, 4.181.0)
+
+Manu: «debes de poner cada vídeo de cada perfil en su calendario correspondiente, no debes mezclarlos. La única manera de que se mezclen es en
+mi perfil personal, que ahí vería todos, y en MDM Studio con la vista general».
+
+| Calendario | Qué enseña |
+|---|---|
+| Canal (RDeRandom, RandomHistorias) | Solo lo suyo |
+| Negocio de MDM (Carental, Telepizza…) | Solo lo suyo: lo de MDM Studio más lo montado en el Studio (`src/calendario_negocio.js`) |
+| Perfil personal | Todo |
+| MDM Studio › General | Grabaciones y vídeos de los negocios a los que tiene acceso esa persona |
+
+- **Negocios:** la verdad está en MDM. Las tarjetas `mdm:<id>` se leen de `studio_calendario` y no se guardan en los datos del perfil; moverlas
+  o cambiarlas escribe en MDM. Al ponerle día a un vídeo del Studio entra en MDM (`studio_video_poner`) y queda unido con `mdm_video`.
+- **Nunca se mandan a MDM** los vídeos traídos de YouTube ni los de la carpeta `Editados` de otro perfil (`esParaMdm`).
+- El apartado Calendario viene encendido en los negocios (antes, apagado de fábrica).
+- **Por qué se mezclaban:** la segunda ventana cargaba el `datos.json` del perfil de la principal, lo juntaba y lo subía (arreglado en la
+  4.177.0). Seguro nuevo: cada copia local lleva `perfil`, y si no es el de la ventana no se carga (`loadStore`).
+- **Limpieza del 22-12:** Carental 130 → 5, Telepizza 128 → 0, RandomHistorias recuperó 2 que había tapado Carental. Copias en `rivals_data`
+  con el final `-copia-calendario-20261222`.
+- Ni los `.exportando` ni los `_sin_interfaz` entran ya como tarjetas.
+- Probarlo: `?diseno=1&datos=1&perfil=reachit-carental`; pruebas en `_ronda_opus56/pruebas/t_cal.mjs` y `mdm_servidor_studio.mjs`.

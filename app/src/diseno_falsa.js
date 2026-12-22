@@ -21,3 +21,17 @@ const daily = {}; for (let i = 0; i < 90; i++) daily[dia(-i)] = { views: 42000 +
 localStorage.setItem("rivals_studio_v1", JSON.stringify({ videos, formats: DEFAULT_FORMATS, trash: videos.slice(0, 3).map(v => ({ ...v, id: v.id + "x", deletedAt: Date.now() - 86400000 })), taskLists, tombstones: [], dailyArchive: {}, tagTemplates: [], promptTemplates: [],
   subHistory: Array.from({ length: 30 }, (_, i) => ({ t: Date.now() - (30 - i) * 86400000, s: 33000 + i * 47 })), goals: { cfg: { targetEur: 300, shortsPerDay: 3, updatedAt: 1 }, rpm: { value: 0.09, at: 1 }, daily, dailyAt: Date.now() }, savedAt: Date.now() }));
 localStorage.setItem("rds_sync_mode", "manual");
+/* (22-12, 4.181.0) &perfil=reachit-carental: el calendario de un negocio, con su MDM Studio de mentira (calendario_negocio.js) */
+if (new URLSearchParams(location.search).get("perfil") === "reachit-carental") {
+  const { PERFILES } = await import("./perfiles"), { fijarTiposPerfil } = await import("./perfil_estado");
+  const ps = [{ id: "reachit", nombre: "MDM", tipo: "empresa", activo: true }, { id: "reachit-carental", nombre: "Carental", tipo: "negocio", padre: "reachit", activo: true }];
+  PERFILES.push(...ps); fijarTiposPerfil(ps);
+  const suyo = (id, title, x) => ({ id, title, format: "", type: "short", status: "edicion", date: null, time: "", checklist: CHECKLIST_TEMPLATE.map(c => ({ ...c, done: true })), notes: "", description: "", pinnedComment: "", createdAt: 1, updatedAt: 1,
+    archivoLocal: "E:\\Vídeos RDR\\Editados\\Carental\\" + title + "\\" + title + ".mp4", ...x });
+  localStorage.setItem("perfil:reachit-carental:rivals_studio_v1", JSON.stringify({ perfil: "reachit-carental", videos: [suyo("v163", "BMW y Mercedes"), suyo("v166", "Confusión"), suyo("v168", "Range Rover")], formats: DEFAULT_FORMATS, trash: [], taskLists: [], savedAt: Date.now() }));
+  localStorage.setItem("perfil:reachit-carental:rds_sync_mode", "manual");
+  let vs = [["a", "BMW: el precio bajando", "publicado", dia(-2)], ["b", "Coches Black Friday", "revisado", dia(0), "13:00"], ["c", "Mercedes A180", "montado", dia(2), "18:30"], ["d", "¿Cuánto crees que cuesta?", "idea", null]]
+    .map(([id, titulo, fase, fecha, hora]) => ({ id, negocio: "reachit-carental", titulo, fase, fecha, hora: hora || null, tipo: "video" }));
+  window.__llamadasMdm = [];
+  window.__rmNubeFalsa = { mdm: async () => ({ videos: vs.filter(v => v.fecha), sin_dia: vs.filter(v => !v.fecha), negocios: [{ id: "reachit-carental", nombre: "Carental", color: "#22C55E" }] }) };
+}

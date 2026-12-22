@@ -34,12 +34,14 @@ export function loadStore() {
     if(!raw) return null;
     const data = JSON.parse(raw);
     if(!data || !Array.isArray(data.videos) || typeof data.formats!=="object") return null;
+    // (22-12) un seguro: cada copia dice de qué perfil es. La segunda ventana llegó a cargar el calendario de otro y a subirlo como suyo
+    if(data.perfil && data.perfil !== perfilEnUso()) return null;
     return data;
   } catch(e) { return null; }
 }
 export function saveStore(videos, formats, trash, taskLists, tombstones, dailyArchive, tagTemplates, subHistory, promptTemplates, goals, ordenAt) {
   try {
-    const txt = JSON.stringify({ videos, formats, trash: trash||[], taskLists: taskLists||[], tombstones: tombstones||[], dailyArchive: dailyArchive||{}, tagTemplates: tagTemplates||[], subHistory: subHistory||[], promptTemplates: promptTemplates||[], goals: goals||null, ordenAt: ordenAt||0, savedAt: Date.now() });
+    const txt = JSON.stringify({ perfil: perfilEnUso(), videos, formats, trash: trash||[], taskLists: taskLists||[], tombstones: tombstones||[], dailyArchive: dailyArchive||{}, tagTemplates: tagTemplates||[], subHistory: subHistory||[], promptTemplates: promptTemplates||[], goals: goals||null, ordenAt: ordenAt||0, savedAt: Date.now() });
     if(window.studioFS) window.studioFS.save(txt); else localStorage.setItem(STORE_KEY, txt);
     return true;
   }

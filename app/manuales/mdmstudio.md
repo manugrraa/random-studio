@@ -562,3 +562,11 @@ semana tal pues ya se asignan a esta».
 - 10-12-2026: MDM Studio 0.1.0 (Studio 4.89.0): fase 1 (entrada, Equipo, negocios, nichos y días de subida).
 - 10-12-2026: plan escrito (esta página). Dudas respondidas: distancias, captación con mapa, días de subida y amarillo.
   Sin código.
+
+## Calendario con vídeos (22-12, 0.28.0, Studio 4.181.0)
+
+- `calendario.jsx`: además de las grabaciones salen los vídeos con `fecha_subida` de los negocios que ve la persona (`contenido` ya los filtra).
+  Filtro Todo · Grabaciones · Vídeos (`rmdm_cal_ver`). «Mío» sigue siendo solo las grabaciones en las que va uno.
+- En Mes: grabación = relleno con su hora; vídeo = borde con su título (en el móvil, punto lleno o aro).
+- `studio_calendario` acepta `sin_dia: true`, y `studio_video_poner { negocio, nuevo, titulo, fecha, hora, fase }` crea el vídeo que en el Studio
+  ha recibido día (mismas reglas que `video_guardar`). Toda acción `studio_*` nueva tiene que estar en `COMO_DUENO`.

@@ -23,6 +23,9 @@ const perfilYEmpresa = () => {
   return e ? { p, e } : null;
 };
 const offEmpresa = (e) => new Set((e.apartados && e.apartados.off) || OFF_EMPRESA);
+/* (22-12, 4.181.0, Manu: «cada vídeo de cada perfil en su calendario correspondiente») lo que hereda un NEGOCIO: lo de su empresa,
+ * pero con el Calendario puesto (estaba apagado de fábrica y no se veía). Si en la empresa se han elegido apartados, mandan esos. */
+const offDeSerie = (pe) => { const off = offEmpresa(pe.e); if (pe.p !== pe.e && !(pe.e.apartados && pe.e.apartados.off)) off.delete("calendar"); return off; };
 /* (15-12, 4.127.0) LIMPIEZA. Él: «limpiar los apartados que sobran (por ejemplo Ideas y tablero)». Eligió quitar Tablero,
  * Agente y RandomHistorias, y «en todos» sus perfiles de canal. Se apagan UNA vez por perfil y equipo (marca K_LIMPIEZA);
  * si los vuelve a encender en Configuración › Apartados, se quedan encendidos. En el perfil de RandomHistorias su propio
@@ -47,7 +50,7 @@ const modulosOffBase = () => {
   if (!pe) limpiezaUnaVez();
   // (30-11, 4.22.3, RandomVerso) un perfil LOCAL sin nada guardado sale como un negocio: Brutos, RandomEditor y Convertidor
   if (!pe) return new Set(leer(K, /^local-/.test(String(perfilActual() || "")) ? OFF_EMPRESA : []));
-  const off = offEmpresa(pe.e);
+  const off = offDeSerie(pe);
   if (pe.p !== pe.e && pe.p.apartados) { for (const x of pe.p.apartados.off || []) off.add(x); for (const x of pe.p.apartados.on || []) off.delete(x); }
   return off;
 };
@@ -69,7 +72,7 @@ export function ponerModulo(id, encendido) {
       const off = offEmpresa(pe.e); encendido ? off.delete(id) : off.add(id);
       return void guardarEnNube(pe.p, { ...a, off: [...off] });
     }
-    const deEmpresa = offEmpresa(pe.e).has(id);   // el negocio solo guarda lo que cambia respecto a su empresa
+    const deEmpresa = offDeSerie(pe).has(id);   // el negocio solo guarda lo que cambia respecto a su empresa
     const on = new Set(a.on), off = new Set(a.off);
     on.delete(id); off.delete(id);
     if (encendido && deEmpresa) on.add(id);

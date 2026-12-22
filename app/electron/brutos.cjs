@@ -238,7 +238,7 @@ async function terminadosLista() {
       if (n.name.startsWith("_") || n.name.startsWith(".")) continue;
       const x = path.join(d, n.name);
       if (n.isDirectory()) { if (nivel < 2) ver(x, nivel + 1); continue; }
-      if (!/\.(mp4|mov)$/i.test(n.name) || /_proxy|\.tmp\./i.test(n.name)) continue;
+      if (!/\.(mp4|mov)$/i.test(n.name) || /_proxy|\.tmp\.|\.exportando\./i.test(n.name)) continue;
       const st = fs.statSync(x), nombre = n.name.replace(/\.(mp4|mov)$/i, "");
       const mini = (() => { try { return fs.readdirSync(d).filter(f => /miniatura\.(jpe?g|png)$/i.test(f)).sort((a, b) => (b.startsWith(nombre) ? 1 : 0) - (a.startsWith(nombre) ? 1 : 0)).map(f => path.join(d, f))[0] || null; } catch (e) { return null; } })();
       const rel = path.relative(base, x), r = reg[rel];
