@@ -1,0 +1,11 @@
+<!doctype html>
+<!-- RandomHistorias suelto, con datos de mentira: npm run dev y abre /tools/pruebas_historias/movil.html -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="/src/styles.css"></head>
+<body><div id="z" style="padding:14px 14px 90px"></div>
+<script type="module">
+import React from "react"; import { createRoot } from "react-dom/client"; import "./falso.js";
+const { HistoriasView } = await import("/src/historias.jsx");
+window.__toasts = [];
+createRoot(document.getElementById("z")).render(React.createElement(HistoriasView, { toast: (x) => window.__toasts.push(x) }));
+</script></body></html>

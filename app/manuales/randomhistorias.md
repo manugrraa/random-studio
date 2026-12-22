@@ -504,3 +504,12 @@ Lo que pidió Manu: «que no siempre sea el mismo emoji de la cara llorando… u
 - **`faltanCifras`:** un guion con «Contador: NO» no pide `contadores.py`.
 
 **Pruebas (sin tocar nada real, desde `app/`):** `node tools/pruebas_historias/youtube.cjs` y `node tools/pruebas_historias/electron.cjs`.
+
+## En el móvil (22-12)
+
+- Las seis pestañas (Historias, Terminadas, YouTube, Cola, Ideas y Equipos) se ven a la vez, en dos filas.
+- Lo de los equipos («Parar todo», «Trabajar hasta», la cuenta de Claude) está en el botón **Mandos**, en una hoja que sale desde abajo.
+- Al abrir una historia que te toca revisar, sale primero lo que hay que revisar.
+- Terminadas: buscador arriba y los filtros en desplegables. Al elegir para borrar, los botones quedan abajo.
+- YouTube y Calendario: los huecos libres de cada día van en una línea; el botón «Cómo va» explica el reparto y el anti-olvidos. La ficha de cada Short sale desde abajo, con «Programar» siempre a la vista.
+- Los cambios de fecha de un Short ya programado y los fotogramas de la miniatura siguen siendo cosa del PC.

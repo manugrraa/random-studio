@@ -20,6 +20,7 @@ import { bajarTerminada, ponerYtTerminada, sincronizarTerminadas, terminadasEsta
 import { avisar } from "./avisos";
 import { AUTO_ANTES, AVISO_ANTES, HORAS_DEF, PLANTILLA_DEF, RECOP_DEF, autoYt, esHuecoRecop, guardarAutoYt, guardarHorasYt, guardarPlantillaYt, guardarRecopYt, horasYt, lecturaCanalYt, plantillaYt, recopYt } from "./yt_horario";
 import { CATS_YT, categoriaShort, refrescarCategoriasYt, repartirPorCategoria } from "./yt_categorias";
+import { EstiloMovil } from "./historias_movil";
 
 const SF = () => window.studioFS || {};
 const anotar = (ambito, texto) => { try { const s = SF(); if (s.registro) s.registro(ambito, texto); } catch (e) {} };
@@ -769,6 +770,8 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
   const [arrastro, setArrastro] = useState(null);
   const [encima, setEncima] = useState(null);
   const [ajustes, setAjustes] = useState(false);
+  const estrecho = useEstrechoYt();
+  const [explica, setExplica] = useState(false);
   const pc = !!SF().terminadasLocales;
   const { horas, plantilla, de, lectura, recop, auto } = useHorario(equipos);
   const recops = useRecops(equipos);
@@ -845,7 +848,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
         <b style={{ width: 44, fontSize: 13, flex: "none", color: i.propuesto ? "var(--text-2)" : "var(--text)" }}>{t ? horaDe(t) : "—"}</b>
         {i.fila.mini ? <img src={i.fila.mini} alt="" style={{ width: 30, height: 53, objectFit: "cover", borderRadius: 5, flex: "none" }} /> : <span style={{ width: 30, height: 53, borderRadius: 5, background: "#111", flex: "none" }} />}
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={tituloDe(i)}>{tituloDe(i)}</div>
+          <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", ...(estrecho ? { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", lineHeight: 1.3 } : { textOverflow: "ellipsis", whiteSpace: "nowrap" }) }} title={tituloDe(i)}>{tituloDe(i)}</div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 2, flexWrap: "wrap" }}>
             <Chip estado={i.estado} extra={p ? p.paso + (p.pct < 100 ? " " + p.pct + "%" : "") : i.caducada ? "su hora ya pasó" : null} />
             <CatYt c={i.cat} />
@@ -859,16 +862,18 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
   };
   const abiertaItem = abierta ? items.find(i => i.nombre === abierta) : null;
   return (
-    <div className="fade-in" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div className="fade-in rh-app" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <EstiloMovil />
       {cabecera}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 19, fontWeight: 700 }}>Subir a YouTube</h2>
           <p style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 3 }}>
             {porProgramar ? (porProgramar === 1 ? "1 Short por programar" : porProgramar + " Shorts por programar") : "Todo programado"}
-            {" · horario " + horas.join(", ")}{recop ? " · recopilación los " + DIAS_LARGOS[recop.dia] + " a las " + recop.hora : ""}{!pc && de ? " (del " + de + ")" : ""}
+            {" · horario " + horas.join(", ")}
+            {(!estrecho || explica) && <>{recop ? " · recopilación los " + DIAS_LARGOS[recop.dia] + " a las " + recop.hora : ""}{!pc && de ? " (del " + de + ")" : ""}
             {porProgramar ? " · los sin programar se reparten por categorías" : ""}
-            {porProgramar && auto ? " · anti-olvidos: aviso una hora antes y, si no los programas, se programan solos media hora antes" : ""}
+            {porProgramar && auto ? " · anti-olvidos: aviso una hora antes y, si no los programas, se programan solos media hora antes" : ""}</>}
             {pc && <span className="hint-desktop"> · arrastra un Short a otro hueco para moverlo</span>}
           </p>
           <LecturaCanal l={lectura} />
@@ -876,6 +881,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <EstadoCanal pc={pc} />
           <button disabled={reorganizando} onClick={reorganizar} style={boton} title="Reparte los Shorts sin programar por categorías (viral, anime, miedo, aleatoria) para que no coincidan el mismo día. Lo programado no se toca.">{reorganizando ? "Reorganizando…" : "Reorganizar"}</button>
+          {estrecho && <button onClick={() => setExplica(x => !x)} aria-expanded={explica} style={boton}>{explica ? "Ocultar cómo va" : "Cómo va"}</button>}
           {pc && <button onClick={() => { toast && toast("Leyendo el canal…"); detectarSubidos("ya").then(n => toast && toast(n ? (n === 1 ? "1 Short reconocido" : n + " Shorts reconocidos") : "Canal leído: nada nuevo")).catch(e => toast && toast("No se pudo leer: " + e.message)); }} style={boton}>Leer el canal</button>}
           {pc && <button onClick={() => setAjustes(a => !a)} style={boton}>{ajustes ? "Cerrar ajustes" : "Ajustes de YouTube"}</button>}
         </div>
@@ -889,12 +895,14 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
       {grupos && grupos.map(([k, l]) => (
         <div key={k} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: ".05em", marginTop: 4 }}>{nombreDia(l[0].t)}</div>
-          {l.map(x => x.rec ? <FichaRecop key={"r" + x.rec.nn} x={x} abrir={() => setRecopAbierta({ nn: x.rec.nn })} />
+          {/* (22-12) en el móvil no se arrastra: los huecos libres del día, en una línea */}
+          {(estrecho ? l.filter(x => !x.libre || x.recop) : l).map(x => x.rec ? <FichaRecop key={"r" + x.rec.nn} x={x} abrir={() => setRecopAbierta({ nn: x.rec.nn })} />
             : x.libre
             ? <div key={"h" + x.t} onClick={x.recop ? () => setRecopAbierta({ t: x.t }) : undefined} onDragOver={e => { if (arrastro) { e.preventDefault(); setEncima(x.t); } }} onDragLeave={() => setEncima(y => y === x.t ? null : y)} onDrop={e => { e.preventDefault(); soltar(x.t); }}
-                style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 8px", borderRadius: 10, border: "1px dashed " + (encima === x.t ? "var(--gold)" : x.recop ? COLOR_RECOP : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", color: x.recop ? COLOR_RECOP : "var(--text-3)", fontSize: 12.5 }}>
+                style={{ display: "flex", gap: 10, alignItems: "center", minHeight: estrecho ? 48 : undefined, boxSizing: "border-box", padding: "8px 8px", borderRadius: 10, border: "1px dashed " + (encima === x.t ? "var(--gold)" : x.recop ? COLOR_RECOP : "var(--border)"), background: encima === x.t ? "rgba(212,175,55,0.12)" : "transparent", color: x.recop ? COLOR_RECOP : "var(--text-3)", fontSize: 12.5 }}>
                 <b style={{ width: 44 }}>{horaDe(x.t)}</b>{x.recop ? <span style={{ cursor: "pointer" }}><b>Recopilación</b> <span style={{ color: "var(--text-3)" }}>· {libresRecop(recops).length ? "toca para elegir cuál (" + libresRecop(recops).map(r => r.nn).join(", ") + ")" : (window.studioFS ? "ninguna terminada: si no hay, arrastra aquí un Short" : "ninguna terminada todavía")}</span></span> : "Hueco libre"}</div>
             : fila(x.i, x.t))}
+          {estrecho && <HuecosLinea l={l} />}
         </div>))}
       {grupos && !grupos.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>No hay nada en estos días.</div>}
       {vista === "proximos" && <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -912,6 +920,11 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
 
 /* ------------------------------------------------------------------ el calendario (4-12, Manu: «que se vean TODOS: los
  * publicados con su fecha real, los programados y los huecos propuestos; vista semana y mes; que funcione en el móvil») */
+/** (22-12) los huecos libres de un día en una línea (móvil) */
+function HuecosLinea({ l }) {
+  const h = l.filter(x => x.libre && !x.recop);
+  return h.length ? <div style={{ fontSize: 12.5, color: "var(--text-3)", padding: "2px 4px" }}>{h.length === 1 ? "Hueco libre" : h.length + " huecos libres"}: {h.map(x => horaDe(x.t)).join(", ")}</div> : null;
+}
 const DIAS_SEM = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const DIAS_LARGOS = ["domingos", "lunes", "martes", "miércoles", "jueves", "viernes", "sábados"];   // por getDay()
 const COLOR_RECOP = "#C084FC";
@@ -998,15 +1011,15 @@ function CalendarioYt({ modo, setModo, items, horas, recop, recopsCal, abrirReco
         <button onClick={() => setAncla(Date.now())} style={{ ...boton, padding: "6px 10px" }}>Hoy</button>
         <button onClick={() => mover(1)} style={{ ...boton, padding: "6px 10px" }} title="Siguiente">→</button>
       </div>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11, color: "var(--text-3)" }}>
+      {!(estrecho && modo === "semana") && <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11, color: "var(--text-3)" }}>
         {["publicado", "programado", "pedido", "propuesto", "error"].map(k => <span key={k} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 9, height: 9, borderRadius: 3, background: ESTADOS[k].color }} />{ESTADOS[k].txt}</span>)}
         {recop && <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 9, height: 9, borderRadius: 3, border: "1px dashed " + COLOR_RECOP }} />Recopilación ({DIAS_LARGOS[recop.dia]} {recop.hora})</span>}
-      </div>
+      </div>}
       {modo === "semana" && (estrecho
         ? dias.map(d => { const l = porDia.get(isoDia(d)) || []; return (
             <div key={isoDia(d)} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
               <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: ".05em" }}>{cabeceraDia(d)}</div>
-              {l.length ? l.map(x => x.libre ? hueco(x) : ficha(x)) : <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Nada</div>}
+              {l.length ? <>{l.filter(x => !x.libre || x.recop).map(x => x.libre ? hueco(x) : ficha(x))}<HuecosLinea l={l} /></> : <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Nada</div>}
             </div>); })
         : <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
             {dias.map(d => { const l = porDia.get(isoDia(d)) || []; return (
@@ -1016,7 +1029,7 @@ function CalendarioYt({ modo, setModo, items, horas, recop, recopsCal, abrirReco
               </div>); })}
           </div>)}
       {modo === "mes" && <>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: estrecho ? 3 : 6 }}>
+        <div className="rh-mes" style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: estrecho ? 3 : 6 }}>
           {DIAS_SEM.map(n => <div key={n} style={{ fontSize: 10.5, fontWeight: 800, color: "var(--text-3)", textAlign: "center", textTransform: "uppercase" }}>{estrecho ? n.charAt(0) : n}</div>)}
           {dias.map(d => {
             const k = isoDia(d), l = porDia.get(k) || [], shorts = l.filter(x => !x.libre), rec = l.find(x => x.recop), libresDia = l.filter(x => x.libre && !x.recop).length, fuera = d.getMonth() !== mesVisto;
@@ -1102,7 +1115,7 @@ function TarjetaRecop({ abierta, recops, recop, pc, toast, onCerrar }) {
         </div>
       </div></>;
   } else if (!libres.length) {
-    cuerpo = <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5 }}>No hay ninguna recopilación terminada sin subir. Cuando montes la siguiente, saldrá aquí. Si este domingo no hay, arrastra un Short a este hueco.</div>;
+    cuerpo = <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5 }}>No hay ninguna recopilación terminada sin subir. Cuando montes la siguiente, saldrá aquí. {pc ? "Si este domingo no hay, arrastra un Short a este hueco." : "Si este domingo no hay, abre un Short y ponle esta hora."}</div>;
   } else {
     cuerpo = <>
       <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>Elige cuál sale{libres.length === 1 ? " (solo hay una terminada)" : ""}:</div>
@@ -1125,7 +1138,7 @@ function TarjetaRecop({ abierta, recops, recop, pc, toast, onCerrar }) {
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
           <div style={{ fontSize: 12.5, display: "flex", flexDirection: "column", gap: 4 }}>Miniatura
             {sub.miniatura ? <img src={sub.miniatura} alt="" style={{ width: 200, aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 8 }} /> : <span style={{ color: "var(--red)" }}>No hay miniatura en la carpeta</span>}</div>
-          <div style={{ display: "flex", gap: 8, flex: 1, minWidth: 220 }}>
+          <div className="rh-dia-hora" style={{ display: "flex", gap: 8, flex: 1, minWidth: 220 }}>
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, flex: 1 }}>Día
               <input type="date" value={fecha} min={isoDia(new Date())} onChange={e => ponerFecha(e.target.value, hora)} style={campo} disabled={!!ocupado} /></label>
             <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, flex: 1 }}>Hora
@@ -1140,15 +1153,15 @@ function TarjetaRecop({ abierta, recops, recop, pc, toast, onCerrar }) {
     </>;
   }
   return ReactDOM.createPortal(
-    <div onClick={ocupado ? undefined : onCerrar} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
-      <div onClick={e => e.stopPropagation()} style={caja}>
+    <div className="rh-app rh-velo" onClick={ocupado ? undefined : onCerrar} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
+      <div className="rh-hoja" onClick={e => e.stopPropagation()} style={caja}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline" }}>
           <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 16 }}>{ya ? "Recopilación " + ya.nn : "Recopilación del " + (cuando ? nombreDia(cuando).toLowerCase() + " · " + horaDe(cuando) : "domingo")}</div>
           <span style={{ fontSize: 11, fontWeight: 700, color: COLOR_RECOP }}>{ya ? (recopSalio(ya) ? "Publicada" : "Programada") : "Hueco reservado"}</span>
         </div>
         {cuerpo}
         {prog && !ya && <div style={{ fontSize: 12.5, color: "var(--gold)" }}>{prog.paso}{prog.pct < 100 ? " " + prog.pct + "%" : "…"}</div>}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>
+        <div className="rh-pie" style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>
           {ocupado && <span style={{ fontSize: 12, color: "var(--gold)", marginRight: "auto" }}>{ocupado}</span>}
           <button onClick={onCerrar} style={boton}>{ocupado ? "Seguir de fondo" : "Cerrar"}</button>
           {!ya && sePuede && nn && sub && sub.ok && !prog && <button onClick={programar} disabled={!!ocupado || !cuando} className="grad-gold" style={{ fontSize: 13, fontWeight: 700, padding: "8px 16px", borderRadius: 9, color: "#000" }}>Programar</button>}
@@ -1277,8 +1290,8 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
   const urlYt = i.yt.videoId ? "https://studio.youtube.com/video/" + i.yt.videoId + "/edit" : null;
   // en un portal: dentro de la vista (con su animación) el «fixed» se colocaba mal
   return ReactDOM.createPortal(
-    <div onClick={ocupado ? undefined : onCerrar} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
-      <div onClick={e => e.stopPropagation()} style={{ width: 560, maxWidth: "100%", maxHeight: "94vh", overflowY: "auto", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16, padding: 16, display: "flex", flexDirection: "column", gap: 12, boxSizing: "border-box" }}>
+    <div className="rh-app rh-velo" onClick={ocupado ? undefined : onCerrar} style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
+      <div className="rh-hoja" onClick={e => e.stopPropagation()} style={{ width: 560, maxWidth: "100%", maxHeight: "94vh", overflowY: "auto", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16, padding: 16, display: "flex", flexDirection: "column", gap: 12, boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline" }}>
           <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 16, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i.nombre}</div>
           <Chip estado={i.estado} />
@@ -1291,7 +1304,7 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
           {i.yt.detectado && <span style={{ color: "var(--text-3)" }}>Reconocido en el canal{i.yt.tituloYt && textoNormal(i.yt.tituloYt) !== textoNormal(tituloDe(i)) ? " como «" + i.yt.tituloYt + "»" : ""}</span>}
         </div>}
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <div style={{ flex: "none" }}>
+          <div className="rh-previa" style={{ flex: "none" }}>
             {aqui && arch.video ? <video src={arch.video} controls preload="metadata" style={{ width: "min(150px, 30vw)", aspectRatio: "9 / 16", height: "auto", borderRadius: 10, background: "#000", objectFit: "contain" }} />
               : miniDe(i) ? <img src={miniDe(i)} alt="" style={{ width: "min(150px, 30vw)", aspectRatio: "9 / 16", height: "auto", borderRadius: 10, objectFit: "cover" }} />
               : <div style={{ width: "min(150px, 30vw)", aspectRatio: "9 / 16", borderRadius: 10, background: "#111" }} />}
@@ -1302,7 +1315,7 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
             {desc ? <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5 }}>Descripción <span style={{ fontSize: 11, color: "var(--text-3)" }}>los Shorts van sin descripción: bórrala si no la quieres</span>
               <textarea value={desc} onChange={e => setDesc(e.target.value)} rows={3} maxLength={4900} style={{ ...campo, resize: "vertical" }} disabled={!!ocupado || (fijo && !editaYt)} /></label>
               : <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Sin descripción (los Shorts no llevan)</div>}
-            <div style={{ display: "flex", gap: 8 }}>
+            <div className="rh-dia-hora" style={{ display: "flex", gap: 8 }}>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, flex: 1 }}>Día
                 <input type="date" value={fecha} min={isoDia(new Date())} onChange={e => ponerFecha(e.target.value, hora)} style={campo} disabled={!!ocupado || (fijo && !editaYt)} /></label>
               <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, flex: 1 }}>Hora
@@ -1336,7 +1349,7 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
         {elegirVideo && <ElegirVideo i={i} items={items} onCerrar={() => setElegirVideo(false)}
           onElegido={(v) => v ? marcar({ estado: "publicado", videoId: v.id, cuando: v.publishedAt || null, tituloYt: String(v.title || "").slice(0, 120), detectado: false, casado: "a mano", error: null }, "Apuntado: ya está en YouTube")
             : marcar({ estado: "ya", cuando: new Date(cuando).toISOString(), error: null }, "Apuntado como subido (sin enlace)")} />}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>
+        <div className="rh-pie" style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>
           {ocupado && <span style={{ fontSize: 12, color: "var(--gold)", marginRight: "auto" }}>{ocupado}</span>}
           {!ocupado && (i.estado === "propuesto" || i.estado === "error") && <button onClick={() => marcar({ estado: "fuera", error: null }, "Fuera del plan: no se subirá")} style={{ ...boton, color: "var(--text-3)", marginRight: "auto" }}>No subir este</button>}
           {!ocupado && i.estado === "fuera" && <button onClick={() => marcar({ estado: null, cuando: null }, "De vuelta al plan")} style={{ ...boton, marginRight: "auto" }}>Volver al plan</button>}

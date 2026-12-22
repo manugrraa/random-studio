@@ -16,6 +16,7 @@ import { ProgramarShort } from "./redes";
 import { AjustesYoutube, ProgramarHistorias, detectarSubidos, subidoYt, urlVideo } from "./programar_historias";
 import { lecturaCanalYt } from "./yt_horario";
 import { tipoIdeaBase } from "./yt_categorias";
+import { EstiloMovil, HojaMovil } from "./historias_movil";
 
 /* ============================ HISTORIAS (v3.21; v3.30 estudio completo) ============================
  * Todo el proceso de RandomHistorias dentro del Studio, con una «carpeta» por historia:
@@ -387,6 +388,7 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
   const [sel, setSel] = useState(() => new Set());
   const [abierta, setAbierta] = useState(null);
   const [ocupado, setOcupado] = useState("");
+  const estrecho = useEstrecho();
   useEffect(() => {
     const f = () => setEst(terminadasEstado());
     window.addEventListener("rs-terminadas", f);
@@ -436,10 +438,23 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
       <div style={{ ...tarjeta, display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
           <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 18 }}>Terminadas · {items.length}</div>
-          <div style={{ fontSize: 12, color: "var(--text-3)", flex: 1, minWidth: 220 }}>La misma lista en todos los equipos. Si el vídeo no está en este equipo, se baja de Drive al abrirlo.</div>
+          <div style={{ fontSize: 12, color: "var(--text-3)", flex: 1, minWidth: estrecho ? 0 : 220 }}>{estrecho ? "" : "La misma lista en todos los equipos. Si el vídeo no está en este equipo, se baja de Drive al abrirlo."}</div>
           <button onClick={() => { setOcupado("Mirando…"); sincronizarTerminadas(true).finally(() => { setOcupado(""); setEst(terminadasEstado()); }); }} style={{ ...botonSec, padding: "6px 10px" }}>Actualizar</button>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        {/* (22-12) en el móvil, buscar primero y los filtros en desplegables: antes ocupaban media pantalla y se cortaban */}
+        {estrecho && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <input type="search" enterKeyHint="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Título o número…"
+            style={{ gridColumn: "1 / -1", minWidth: 0, padding: "8px 12px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
+          <select aria-label="Recopilación" value={filtro} onChange={e => setFiltro(e.target.value)} style={{ ...botonSec, minWidth: 0 }}>
+            {[["todas", "Todas"], ["sin", "Sin recopilación"], ["sinMontar", "Recopilación sin montar"], ["borrables", "Se pueden borrar"]].map(([k, t]) => <option key={k} value={k}>{t} · {cuenta[k]}</option>)}</select>
+          {usarServidor && <select aria-label="YouTube" value={filtroYt} onChange={e => setFiltroYt(e.target.value)} style={{ ...botonSec, minWidth: 0 }}>
+            <option value="todas">YouTube: todas</option><option value="subidos">Subidos · {cuentaYt.subidos}</option>
+            <option value="sinSubir">Sin subir{(lecturaCanalYt() || {}).completo === false ? " (sin comprobar)" : ""} · {cuentaYt.sinSubir}</option></select>}
+          <select aria-label="Orden" value={orden} onChange={e => setOrden(e.target.value)} style={{ ...botonSec, minWidth: 0 }}>
+            <option value="nuevas">Más nuevas</option><option value="antiguas">Más antiguas</option></select>
+          {!elegir && <button onClick={() => setElegir(true)} style={botonSec}>Elegir para borrar</button>}
+        </div>}
+        {!estrecho && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <div className="rs-seg rh-desliza" style={{ maxWidth: "100%" }}>{chip("todas", "Todas")}{chip("sin", "Sin recopilación")}{chip("sinMontar", "Recopilación sin montar")}{chip("borrables", "Se pueden borrar")}</div>
           {usarServidor && <div className="rs-seg">{[["todas", "YouTube: todas"], ["subidos", "Subidos"], ["sinSubir", (lecturaCanalYt() || {}).completo === false ? "Sin subir (sin comprobar)" : "Sin subir"]].map(([k, t]) =>
             <button key={k} onClick={() => setFiltroYt(k)} className={filtroYt === k ? "on" : ""}>{t}{k !== "todas" ? " · " + cuentaYt[k] : ""}</button>)}</div>}
@@ -447,9 +462,9 @@ function TerminadasVista({ toast, abrirHistoria, alCambiar }) {
             style={{ flex: 1, minWidth: 180, fontSize: 13, padding: "8px 10px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
           <select value={orden} onChange={e => setOrden(e.target.value)} style={{ ...botonSec, padding: "7px 8px" }}>
             <option value="nuevas">Más nuevas primero</option><option value="antiguas">Más antiguas primero</option></select>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          {!elegir ? <button onClick={() => setElegir(true)} style={{ ...botonSec, padding: "6px 10px" }}>{Icons.trash} Elegir para borrar</button> : <>
+        </div>}
+        <div className={elegir ? "rh-barra-elegir" : ""} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {!elegir ? !estrecho && <button onClick={() => setElegir(true)} style={{ ...botonSec, padding: "6px 10px" }}>{Icons.trash} Elegir para borrar</button> : <>
             <button onClick={() => setSel(new Set(items.filter(i => recopLista(i.recop)).map(i => i.nombre)))} style={{ ...botonSec, padding: "6px 10px", color: "var(--green)" }}>Elegir las que se pueden borrar ({cuenta.borrables})</button>
             <button onClick={() => setSel(sel.size ? new Set() : new Set(vista.map(i => i.nombre)))} style={{ ...botonSec, padding: "6px 10px" }}>{sel.size ? "Ninguna" : "Todas las de la vista"}</button>
             <button disabled={!sel.size || !!ocupado} onClick={() => borrar([...sel])} style={{ ...botonSec, padding: "6px 10px", color: "var(--red)", opacity: sel.size ? 1 : .5 }}>Borrar {sel.size || ""}</button>
@@ -1514,6 +1529,8 @@ export function HistoriasRemoto({ toast, incrustado }) {
   const [pestana, setPestana] = useState("historias");
   const [filtro, setFiltro] = useState("todas");
   const [enviandoIdea, setEnviandoIdea] = useState({});
+  const estrecho = useEstrecho();
+  const [mandos, setMandos] = useState(false);          // (22-12) en el móvil, los mandos de los equipos en una hoja
   const [ahora, setAhora] = useState(Date.now());
   const cargar = useCallback(async (que) => {
     if (que !== "cola") { try { setR(await remotoApi("GET")); setError(""); } catch (e) { setError(e.message); } }
@@ -1654,7 +1671,9 @@ export function HistoriasRemoto({ toast, incrustado }) {
           <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
             {it.t && <TareaEnMarcha tarea={{ ...it.t, lineas: [] }} ahora={ahora} titulo={h.titulo}
               onCancelar={() => { if (confirm("¿Parar «" + (h.titulo || h.id) + "»?")) ordenA(e, "cancelar", {}, "Parando…"); }} />}
-            <Etapas etapas={(h.etapas || []).map(x => ({ ...x, nombre: ETAPA_NOMBRE[x.id] }))} />
+            {/* (22-12) en el móvil, lo que te toca revisar va antes que la rejilla de etapas (la barra de arriba ya dice por dónde va) */}
+            {estrecho && it.rev && <RevisionRemota h={h} etapa={it.rev.id} onOrden={(q, a, ok) => ordenA(e, q, a, ok)} />}
+            {!(estrecho && it.rev) && <Etapas etapas={(h.etapas || []).map(x => ({ ...x, nombre: ETAPA_NOMBRE[x.id] }))} />}
             {!it.t && !it.rev && siguiente && !h.entregada && (
               <button disabled={!e.en_linea || !!e.datos.tarea} onClick={() => ordenA(e, "avanzar", { id: h.id }, "▶ En marcha")} className="grad-gold"
                 style={{ ...botonOro, alignSelf: "flex-start", opacity: (!e.en_linea || e.datos.tarea) ? .5 : 1 }}>
@@ -1668,7 +1687,7 @@ export function HistoriasRemoto({ toast, incrustado }) {
                     ordenA(e, "pasar", { id: h.id, a: o.id }, "➡️ Pasando a " + o.nombre + "…");
                   }} style={{ ...botonSec, padding: "6px 12px" }}>➡️ Seguir en {corto(o.nombre)}</button>))}
               </div>)}
-            {it.rev && <RevisionRemota h={h} etapa={it.rev.id} onOrden={(q, a, ok) => ordenA(e, q, a, ok)} />}
+            {!estrecho && it.rev && <RevisionRemota h={h} etapa={it.rev.id} onOrden={(q, a, ok) => ordenA(e, q, a, ok)} />}
             {!(it.rev && it.rev.id === "animatic") && (h.driveRevision || {}).animatic && <AnimaticRemoto link={h.driveRevision.animatic} />}
             {h.drive && (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -1690,24 +1709,13 @@ export function HistoriasRemoto({ toast, incrustado }) {
       </div>);
   };
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 900, margin: "0 auto", width: "100%" }}>
-      <style>{CSS}</style>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        {/* (29-11, Fase 4) sin título repetido: ya está en la cabecera */}
-        {!incrustado && usoDeEquipos(equipos) && <UsoClaude uso={usoDeEquipos(equipos)} />}
-        <span style={{ flex: 1 }} />
-      </div>
-      {/* (1-12) las mismas pestañas que en el PC (Terminadas y Cola también en el móvil); en el móvil se deslizan */}
-      <div>
-        <div className="rs-seg rh-desliza" style={{ maxWidth: "100%" }}>
-          {[["historias", "Historias", Icons.camera], ...(incrustado ? [] : [["terminadas", "Terminadas", Icons.check], ["youtube", "YouTube", Icons.youtube], ["cola", "Cola", Icons.tasks]]), ["ideas", "Ideas", Icons.sparkle], ["equipos", "Equipos", Icons.cloud]].map(([k, t, ic]) =>
-            <button key={k} onClick={() => setPestana(k)} className={pestana === k ? "on" : ""}>{ic}{t}</button>)}
-        </div>
-      </div>
-
-      {/* los equipos de un vistazo: una línea cada uno, y «Parar todo» para todos a la vez (p. ej. antes de dormir) */}
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+  const estadoEquipo = (e) => {
+    const t = e.datos.tarea, cap = e.datos.capacidad || {};
+    return !e.en_linea ? ["var(--red)", "apagado"] : t ? ["var(--gold)", "trabajando"] : e.datos.disponible === false ? ["var(--text-3)", "no disponible"]
+      : cap.claude === false ? ["#F59E0B", "le falta Claude"] : e.datos.generandoIdeas ? ["var(--gold)", "pensando ideas"] : ["var(--green)", "libre"];
+  };
+  const panelEquipos = (
+      <div className="rh-mandos" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {equipos.some(e => e.en_linea && (e.datos.tarea || e.datos.disponible !== false)) && (
           <button onClick={() => {
             if (!confirm("¿Parar todo en todos los equipos?\n\nDejan de coger trabajo y paran lo que estén haciendo. Lo hecho se queda: cuando vuelvan a estar disponibles, siguen solos.")) return;
@@ -1767,12 +1775,36 @@ export function HistoriasRemoto({ toast, incrustado }) {
         })()}
         {equipos.length === 0 && <span style={{ fontSize: 12.5, color: "#F59E0B", fontWeight: 600 }}>Ningún equipo conectado: lo que pidas espera en la cola.</span>}
         {equipos.map(e => {
-          const t = e.datos.tarea, cap = e.datos.capacidad || {};
-          const [c, txt] = !e.en_linea ? ["var(--red)", "apagado"] : t ? ["var(--gold)", "trabajando"] : e.datos.disponible === false ? ["var(--text-3)", "no disponible"]
-            : cap.claude === false ? ["#F59E0B", "le falta Claude"] : e.datos.generandoIdeas ? ["var(--gold)", "pensando ideas"] : ["var(--green)", "libre"];
-          return <button key={e.id} onClick={() => setPestana("equipos")} style={{ ...botonSec, padding: "6px 10px", fontSize: 12 }}>{icoEquipo(e)} {corto(e.nombre)} <b style={{ color: c }}>● {txt}</b></button>;
+          const [c, txt] = estadoEquipo(e);
+          return <button key={e.id} onClick={() => { setPestana("equipos"); setMandos(false); }} style={{ ...botonSec, padding: "6px 10px", fontSize: 12 }}>{icoEquipo(e)} {corto(e.nombre)} <b style={{ color: c }}>● {txt}</b></button>;
         })}
+      </div>);
+  return (
+    <div className="rh-app" style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 900, margin: "0 auto", width: "100%" }}>
+      <style>{CSS}</style><EstiloMovil />
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        {/* (29-11, Fase 4) sin título repetido: ya está en la cabecera */}
+        {!incrustado && usoDeEquipos(equipos) && <UsoClaude uso={usoDeEquipos(equipos)} />}
+        <span style={{ flex: 1 }} />
       </div>
+      {/* (1-12) las mismas pestañas que en el PC (Terminadas y Cola también en el móvil); en el móvil se deslizan */}
+      <div>
+        <div className={"rs-seg rh-desliza" + (incrustado ? "" : " rh-nav")} style={{ maxWidth: "100%" }}>
+          {[["historias", "Historias", Icons.camera], ...(incrustado ? [] : [["terminadas", "Terminadas", Icons.check], ["youtube", "YouTube", Icons.youtube], ["cola", "Cola", Icons.tasks]]), ["ideas", "Ideas", Icons.sparkle], ["equipos", "Equipos", Icons.cloud]].map(([k, t, ic]) =>
+            <button key={k} onClick={() => setPestana(k)} className={pestana === k ? "on" : ""}>{ic}{t}</button>)}
+        </div>
+      </div>
+
+      {/* los equipos de un vistazo: una línea cada uno, y «Parar todo» para todos a la vez (p. ej. antes de dormir) */}
+      {!estrecho ? panelEquipos : <>
+        <button onClick={() => setMandos(true)} aria-label="Mandos de los equipos" style={{ ...botonSec, display: "flex", alignItems: "center", gap: 12, textAlign: "left", width: "100%" }}>
+          <span style={{ flex: 1, minWidth: 0, display: "flex", flexWrap: "wrap", gap: "2px 14px" }}>
+            {equipos.length ? equipos.map(e => { const [c, txt] = estadoEquipo(e); return <span key={e.id}>{corto(e.nombre)} <b style={{ color: c }}>{txt}</b></span>; })
+              : <span style={{ color: "#F59E0B" }}>Ningún equipo conectado: lo que pidas espera en la cola.</span>}</span>
+          <b style={{ color: "var(--gold)", flex: "none" }}>Mandos</b>
+        </button>
+        {mandos && <HojaMovil titulo="Mandos de los equipos" onCerrar={() => setMandos(false)}>{panelEquipos}</HojaMovil>}
+      </>}
 
       {pestana === "historias" && (<>
         <NuevaPeticion toast={toast} alHacer={cargar} />
