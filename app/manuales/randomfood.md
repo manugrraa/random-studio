@@ -582,3 +582,14 @@ idea y «Nueva idea» se abren encima de esa ventana. (Desde la 0.21.0, las de l
 **Pruebas** (`Herramientas`): servidor en memoria, `pruebas-food/pruebas.mjs` (43); app en WebKit, `playwright/pruebas/ronda_021.mjs` (28), `ronda_021b.mjs` y `movil_food.mjs <carpeta> [ancho alto]`, que recorre las pantallas con capturas y avisa de lo que se sale o es pequeño.
 
 **Desplegar el servidor.** Ahora `rderandom-backend` tiene git local: commit de los archivos propios y `node tools/desplegar.mjs`. Nunca `wrangler deploy` a mano.
+
+## 0.22.0 (22-12) — Subir en la mesa: pantalla propia para el móvil
+
+Él: «que diseñes también todo para móvil, para que sea mucho más fácil de usar». En el móvil (`useMovil()`, `ui.jsx`: menos de 620 px de ancho), «Nueva comida» son dos pasos:
+1. **El plato:** foto grande, qué es, dónde se come, sitio y dónde se sube. Lo demás (quién lo ha hecho, día, precio, etiquetas, notas y comentarios) va en «Más detalles», que recogido enseña lo que ya hay puesto. Abajo: «Subir sin nota» y «Poner mi nota».
+2. **Tu nota:** los criterios con − y + de 44 px a los lados del deslizador, y la nota final siempre a la vista. Abajo: «Atrás» y «Subir».
+
+- En el PC, y al **cambiar** una publicación, sigue la hoja única de siempre. Los bloques (`bFoto`, `bSitio`…) son los mismos en las dos: un campo nuevo se escribe una vez y se coloca en los dos sitios.
+- `faltaAlgo()` dice lo que falta del plato; se mira al pasar a la nota y al subir.
+- «Poner mi nota» en la ficha usa los mismos deslizadores.
+- Prueba: `BASE=http://localhost:PUERTO node pruebas/mesa.mjs` (tres móviles y PC, 43 comprobaciones).

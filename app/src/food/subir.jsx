@@ -7,7 +7,7 @@
 import React from "react";
 import { api, borrarFotos, buscarSitios, idPublicacion, prepararFoto, sitiosCerca, subirFoto } from "./api";
 import { ETIQUETAS, MAX_ETIQUETAS, SUPERS, hashtagsDe, limpiaEtiqueta, REPETIR, TIPOS, TITULO_COMBINADO, colorNota, criteriosDe, criteriosIniciales, fmtNota, fraseNota, notaDe, notaFila, partesDe } from "./criterios";
-import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Ventana, estiloInput, hoyISO, toque, Pie } from "./ui";
+import { Boton, Campo, Chip, Entrada, Foto, Ic, ROJO, Seg, Ventana, estiloInput, hoyISO, toque, useMovil, Pie } from "./ui";
 import { Avatar, Nombre } from "./avatar";
 import { IconoGrupo } from "./icono";
 const { useState, useEffect, useRef } = React;
@@ -64,9 +64,10 @@ export function leerPrecio(t) {
 
 /** Los deslizadores de la nota (también se usan en «Poner mi nota»). */
 export function Deslizadores({ tipo, valor, onCambio, sinCabecera }) {
-  const nota = notaDe(valor, tipo);
+  // (Food 0.22.0) en el móvil, − y + a los lados: media nota con el dedo no depende del pulso (y en el iPhone tocar la raya no mueve nada)
+  const nota = notaDe(valor, tipo), movil = useMovil();
   return <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-    {!sinCabecera && <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)" }}>
+    {!sinCabecera && <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 14, background: "var(--card)", border: "1px solid var(--border)", ...(movil ? { position: "sticky", top: -6, zIndex: 2, background: "linear-gradient(var(--card), var(--card)), var(--bg-2)" } : {}) }}>
       <b style={{ fontSize: 34, fontWeight: 900, color: colorNota(nota), fontVariantNumeric: "tabular-nums", minWidth: 64 }}>{fmtNota(nota)}</b>
       <div style={{ display: "flex", flexDirection: "column" }}><span style={{ fontWeight: 800, color: colorNota(nota) }}>{fraseNota(nota)}</span>
         <span style={{ fontSize: 12, color: "var(--text-3)" }}>Tu nota (el sabor cuenta el triple)</span></div>
@@ -77,16 +78,25 @@ export function Deslizadores({ tipo, valor, onCambio, sinCabecera }) {
           <b style={{ fontSize: 14.5 }}>{c.nombre}</b>{c.peso > 1 && <span style={{ fontSize: 11, fontWeight: 800, color: "var(--text-3)" }}>×{String(c.peso).replace(".", ",")}</span>}
           <b style={{ marginLeft: "auto", fontSize: 17, color: colorNota(v), fontVariantNumeric: "tabular-nums" }}>{fmtNota(v)}</b>
         </div>
-        <input type="range" min={0} max={10} step={0.5} value={v} onChange={e => onCambio({ ...valor, [c.id]: Number(e.target.value) })} className="rfo-rango"
-          style={{ width: "100%", accentColor: colorNota(v), height: 30 }} aria-label={c.nombre} />
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {movil && <PasoNota signo="−" nombre={"Bajar " + c.nombre} tope={v <= 0} onClick={() => onCambio({ ...valor, [c.id]: Math.max(0, v - 0.5) })} />}
+          <input type="range" min={0} max={10} step={0.5} value={v} onChange={e => onCambio({ ...valor, [c.id]: Number(e.target.value) })} className="rfo-rango"
+            style={{ width: "100%", minWidth: 0, flex: 1, accentColor: colorNota(v), height: movil ? 44 : 30 }} aria-label={c.nombre} />
+          {movil && <PasoNota signo="+" nombre={"Subir " + c.nombre} tope={v >= 10} onClick={() => onCambio({ ...valor, [c.id]: Math.min(10, v + 0.5) })} />}
+        </div>
         <span style={{ fontSize: 12, color: "var(--text-3)" }}>{c.ayuda}</span>
       </div>); })}
   </div>;
 }
+const PasoNota = ({ signo, nombre, tope, onClick }) => <button type="button" onClick={onClick} disabled={tope} aria-label={nombre}
+  style={{ width: 44, height: 44, flex: "none", borderRadius: "50%", border: "1px solid rgba(255,255,255,.1)", background: "rgba(255,255,255,.06)", color: "var(--text)", fontSize: 22, fontWeight: 700, lineHeight: 1, opacity: tope ? .35 : 1, touchAction: "manipulation" }}>{signo}</button>;
 export function Repetir({ valor, onCambio }) {
+  const movil = useMovil();
   return <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
     <b style={{ fontSize: 14.5 }}>¿Lo repetirías?</b>
-    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{REPETIR.map(r => <Chip key={r.id} on={valor === r.id} color={r.color} onClick={() => onCambio(valor === r.id ? null : r.id)}>{r.nombre}</Chip>)}</div>
+    {movil ? <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>{REPETIR.map(r => { const on = valor === r.id;
+      return <button key={r.id} type="button" aria-pressed={on} onClick={() => onCambio(on ? null : r.id)} style={{ minHeight: 46, borderRadius: 999, fontSize: 14.5, fontWeight: 800, border: "1px solid " + (on ? r.color + "73" : "rgba(255,255,255,.1)"), background: on ? r.color + "24" : "rgba(255,255,255,.05)", color: on ? r.color : "var(--text-2)" }}>{r.nombre}</button>; })}</div>
+    : <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{REPETIR.map(r => <Chip key={r.id} on={valor === r.id} color={r.color} onClick={() => onCambio(valor === r.id ? null : r.id)}>{r.nombre}</Chip>)}</div>}
   </div>;
 }
 
@@ -320,7 +330,14 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   const [sinComentarios, setSinComentarios] = useState(!!(comida && comida.sin_comentarios));
   const [hechoPor, setHechoPor] = useState(() => comida && comida.hecho_por_id ? { id: comida.hecho_por_id } : comida && comida.hecho_por_nombre ? { nombre: comida.hecho_por_nombre } : null);
   const [cr, setCr] = useState(crInicial);
-  const [conNota, setConNota] = useState(!editar);
+  const [conNota0, setConNota] = useState(!editar), conNota = conNota0;
+  // (Food 0.22.0) En el móvil, dos pasos para subirla en la mesa: «el plato» (foto, qué es, sitio y dónde se sube) y «tu nota».
+  // Lo que casi nunca hace falta en el momento (día, precio, etiquetas, notas…) va recogido en «Más detalles».
+  // En el PC, y al cambiar una publicación, todo sigue en una sola hoja.
+  const movil = useMovil() && !editar;
+  const [paso, setPaso] = useState("plato"), [detalles, setDetalles] = useState(false), arriba = useRef(null);
+  useEffect(() => { const x = arriba.current && arriba.current.parentElement; if (x) x.scrollTop = 0; }, [paso]);
+  useEffect(() => { setError(""); }, [plato, precio]);   // lo que se acaba de corregir ya no sigue en rojo
   const [repetir, setRepetir] = useState(null);
   const [nueva, setNueva] = useState("");
   const [masTags, setMasTags] = useState(false);
@@ -399,22 +416,29 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   const notaParte = (p) => editar ? (((comida && comida.partes_media) || {})[p.id] ?? null) : (conNota && crP[p.id] ? notaDe(crP[p.id], tipo) : null);
   const hayNotas = combinado && partes.some(p => notaParte(p) != null);
   const ordenarPorNota = () => setPartes(ps => ps.map((p, i) => ({ p, i, n: notaParte(p) })).sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || a.i - b.i).map(x => x.p));
-  const subir = async () => {
+  const precioN = tipo === "casa" ? null : leerPrecio(precio);
+  /** Lo que falta del plato, o null. En el móvil se mira ya al pasar a la nota. */
+  const faltaAlgo = () => {
+    if (!fotos.length) return combinado ? "Falta la foto de portada" : "Falta la foto";
+    if (!plato.trim()) return combinado ? "Ponle un nombre (por ejemplo, «Plato combinado» o «Buffet libre»)" : "Escribe qué es (el plato)";
+    if (combinado && partes.length < 2) return "Un plato combinado lleva al menos 2 comidas";
+    if (combinado && partes.some(p => !String(p.titulo || "").trim())) return "Ponle nombre a cada comida";
+    if (Number.isNaN(precioN)) { setDetalles(true); return "El precio no se entiende: escríbelo como 12,50"; }
+    if (grupo && puntuan === "elegidos" && !puntuanIds.length) return "Elige quién la puntúa (o pon «Solo yo»)";
+    return null;
+  };
+  const irANota = () => { const f = preparando ? null : faltaAlgo(); setError(f || ""); if (!f && !preparando) setPaso("nota"); };
+  const subir = async (sinNota) => {
     setError("");
     if (preparando) return;
-    const precioN = tipo === "casa" ? null : leerPrecio(precio);
-    if (Number.isNaN(precioN)) return setError("El precio no se entiende: escríbelo como 12,50");
-    if (!fotos.length) return setError(combinado ? "Falta la foto de portada" : "Falta la foto");
-    if (!plato.trim()) return setError(combinado ? "Ponle un nombre (por ejemplo, «Plato combinado» o «Buffet libre»)" : "Escribe qué es (el plato)");
+    const falta = faltaAlgo(); if (falta) return setError(falta);
+    const conNota = conNota0 && !sinNota;
     const ps = combinado ? partes.map(p => ({ id: p.id, titulo: String(p.titulo || "").trim().slice(0, 80), foto: fotos.some(f => f.id === p.foto) ? p.foto : fotos[0].id })) : null;
-    if (ps && ps.length < 2) return setError("Un plato combinado lleva al menos 2 comidas");
-    if (ps && ps.some(p => !p.titulo)) return setError("Ponle nombre a cada comida");
     const crFinal = ps ? Object.fromEntries(Object.entries(crP).filter(([k]) => ps.some(p => p.id === k))) : null;
-    if (ps && conNota && !Object.keys(crFinal).length) return setError("Pon la nota de al menos una comida (o elige «Ponerla luego»)");
+    if (ps && conNota && !Object.keys(crFinal).length) return setError(movil ? "Pon la nota de al menos una comida" : "Pon la nota de al menos una comida (o elige «Ponerla luego»)");
     if (editar && combinado !== combinadoAntes && (comida.n_notas || (comida.notas || []).length) &&
       !window.confirm(combinado ? "Al hacerlo plato combinado se borran las notas que ya tiene (cada comida lleva la suya). ¿Seguir?" : "Al dejar de ser plato combinado se borran las notas que ya tiene. ¿Seguir?")) return;
     const grupoFinal = grupo || null;
-    if (grupoFinal && puntuan === "elegidos" && !puntuanIds.length) return setError("Elige quién la puntúa (o pon «Solo yo»)");
     // al cerrar quién la puntúa, las notas de quien ya no puede se quitan: se avisa antes
     if (editar && grupoFinal && grupoFinal === comida.grupo_id) {
       const vale = new Set([comida.usuario_id, ...(puntuan === "yo" ? [] : puntuan === "elegidos" ? puntuanIds : (grupos.find(g => g.id === grupoFinal) || { miembros: [] }).miembros)]);
@@ -440,13 +464,16 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
   };
   // (Food 0.21.0) en el móvil las 20 etiquetas alejaban la nota: salen 7 y las que lleves puestas; el resto, con «Ver más»
   const tags = [...new Set([...ETIQUETAS, ...etiquetas])], tagsAVista = masTags ? tags : tags.filter((t, i) => i < 7 || etiquetas.includes(t));
-  return <Ventana titulo={editar ? "Cambiar la comida" : idea ? "Cocinar idea" : "Nueva comida"} onCerrar={() => { if (!ocupado) F.cerrar(); }} ancho={560}
-    pie={<Pie error={error}><Boton onClick={F.cerrar} disabled={!!ocupado} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={!!ocupado || preparando > 0} onClick={subir} style={{ flex: 2 }}>{ocupado || (preparando > 0 && (preparando === 1 ? "Preparando la foto…" : "Preparando fotos…")) || (editar ? "Guardar" : "Subir")}</Boton></Pie>}>
+  const bIdea = <>
     {idea && !editar && <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 12, background: "rgba(250,204,21,.08)", border: "1px solid rgba(250,204,21,.3)" }}>
       {idea.fotos && idea.fotos[0] ? <Foto foto={idea.fotos[0]} peque style={{ width: 42, height: 42, borderRadius: 9, flex: "none" }} /> : <Ic n="idea" tam={22} color="#FACC15" />}
       <span style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.4 }}>Sube la foto de <b style={{ color: "var(--text)" }}>cómo os ha quedado</b> y ponle nota. La idea quedará como hecha.</span>
     </div>}
+  </>;
+  const bModo = <>
     <Seg opciones={[{ id: "uno", nombre: "Un plato" }, { id: "combinado", nombre: "Plato combinado" }]} valor={combinado ? "combinado" : "uno"} onCambio={(v) => ponerCombinado(v === "combinado")} />
+  </>;
+  const bFoto = <>
     {combinado ? <ComidasDelCombinado fotos={fotos} partes={partes} fotoDe={fotoDe} onPartes={setPartes} onPedirFoto={pedirFoto} onElegir={setEligiendo}
         onMover={moverParte} onQuitar={(id) => { const ps = partes.filter(p => p.id !== id); setPartes(ps); setFotos(fs => podar(fs, ps)); }}
         hayNotas={hayNotas} onOrdenar={ordenarPorNota} lleno={podar(fotos, partes).length >= 13} />
@@ -456,9 +483,13 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         {i === 0 && <span style={{ position: "absolute", left: 5, bottom: 5, fontSize: 10, fontWeight: 800, background: "rgba(0,0,0,.7)", color: "#fff", padding: "2px 6px", borderRadius: 6 }}>Portada</span>}
         <button type="button" onClick={() => setFotos(x => x.filter(y => y.id !== f.id))} aria-label="Quitar foto" style={{ position: "absolute", top: 4, right: 4, width: 30, height: 30, borderRadius: "50%", background: "rgba(0,0,0,.7)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="x" tam={15} /></button>
       </div>)}
-      {fotos.length < 4 && <button type="button" onClick={() => pedirFoto(null)} style={{ aspectRatio: "1", borderRadius: 12, border: "2px dashed " + (fotos.length ? "var(--border)" : ROJO), background: fotos.length ? "var(--card)" : "rgba(255,77,61,.08)", color: fotos.length ? "var(--text-2)" : ROJO, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, fontSize: 12, fontWeight: 800 }}>
+      {movil && !fotos.length ? <button type="button" onClick={() => pedirFoto(null)} style={{ gridColumn: "1 / -1", minHeight: 150, borderRadius: 16, border: "2px dashed " + ROJO, background: "rgba(255,77,61,.08)", color: ROJO, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, fontSize: 15.5, fontWeight: 800 }}>
+        <Ic n="camara" tam={36} />Haz la foto o elígela</button>
+      : fotos.length < 4 && <button type="button" onClick={() => pedirFoto(null)} style={{ aspectRatio: "1", borderRadius: 12, border: "2px dashed " + (fotos.length ? "var(--border)" : ROJO), background: fotos.length ? "var(--card)" : "rgba(255,77,61,.08)", color: fotos.length ? "var(--text-2)" : ROJO, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, fontSize: 12, fontWeight: 800 }}>
         <Ic n="camara" tam={24} />{fotos.length ? "Otra" : "Foto"}</button>}
     </div>}
+  </>;
+  const bVentanas = <>
     {eligiendo && <Ventana titulo={eligiendo === "portada" ? "Foto de portada" : "Foto de la comida"} onCerrar={() => setEligiendo(null)} ancho={460}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
         {fotos.map((f, i) => <button key={f.id} type="button" onClick={() => { asignar(eligiendo, f); setEligiendo(null); }} style={{ position: "relative", aspectRatio: "1", borderRadius: 12, overflow: "hidden", padding: 0 }}>
@@ -469,16 +500,28 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
       </div>
     </Ventana>}
     <input ref={input} type="file" accept="image/*" multiple style={{ display: "none" }} onChange={e => elegir(e.target.files)} />
+  </>;
+  const bTipo = <>
     <Seg opciones={TIPOS.map(t => ({ id: t.id, nombre: t.corto || t.nombre, icono: t.id }))} valor={tipo} onCambio={(t) => { if ((t === "super") !== (tipo === "super")) setSitio(null); setTipo(t); }} />
+  </>;
+  const bNombre = <>
     <Campo etiqueta={combinado ? "Nombre del plato (sale en la portada)" : "¿Qué es?"}><Entrada value={plato} maxLength={80} placeholder={combinado ? "Plato combinado, Buffet libre, Menú del día…" : "Hamburguesa doble con cheddar"} onChange={e => setPlato(e.target.value)} /></Campo>
+  </>;
+  const bQuien = <>
     {/* (Food 0.18.1) también en el súper (algo comprado allí pero hecho por alguien concreto) */}
     {(tipo === "casa" || tipo === "super") && <Campo etiqueta="¿Quién lo ha hecho? (opcional)"><QuienLoHizo valor={hechoPor} onCambio={setHechoPor} yo={yo} usuarios={usuarios}
       miembros={(grupos.find(g => g.id === grupo) || { miembros: [] }).miembros} /></Campo>}
+  </>;
+  const bSitio = <>
     <Campo etiqueta={tipo === "casa" ? "¿Dónde? (opcional)" : tipo === "super" ? "¿En qué súper la compraste? (opcional)" : "Sitio (opcional)"}><BuscarSitio valor={sitio} onCambio={setSitio} tipo={tipo} /></Campo>
+  </>;
+  const bDia = <>
     <div style={{ display: "grid", gridTemplateColumns: tipo === "casa" ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(0,1fr)", gap: 10 }}>
       <Campo etiqueta="Día"><input type="date" value={fecha} max={hoyISO()} onChange={e => setFecha(e.target.value)} style={{ ...estiloInput, WebkitAppearance: "none", appearance: "none", height: 46 }} /></Campo>
       {tipo !== "casa" && <Campo etiqueta="Precio (opcional)"><Entrada value={precio} inputMode="decimal" placeholder="12,50 €" onChange={e => setPrecio(e.target.value.replace(/[^0-9.,]/g, ""))} /></Campo>}
     </div>
+  </>;
+  const bEtiquetas = <>
     {/* (4.80.0) Él: «que se puedan crear hashtags también». Se eligen o se crean (con o sin «#»), y los #hashtags que
         escribas en las notas también cuentan al guardar. Al tocarlas en una publicación se abre su página. */}
     <Campo etiqueta={"Etiquetas" + (etiquetas.length ? " (" + etiquetas.length + "/" + MAX_ETIQUETAS + ")" : "")} ayuda="Elige o crea las tuyas. Los #hashtags que escribas en las notas también cuentan.">
@@ -489,7 +532,11 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
       <div style={{ display: "flex", gap: 8 }}><Entrada value={nueva} maxLength={25} placeholder="#nueva" onChange={e => setNueva(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && limpiaEtiqueta(nueva)) { e.preventDefault(); crearEtiqueta(); } }} />
         <Boton peque disabled={!limpiaEtiqueta(nueva)} onClick={crearEtiqueta}>Crear</Boton></div>
     </Campo>
+  </>;
+  const bTexto = <>
     <Campo etiqueta={tipo === "casa" ? "Receta o notas (opcional)" : "Notas (opcional)"}><textarea value={texto} maxLength={1500} rows={3} onChange={e => setTexto(e.target.value)} placeholder={tipo === "casa" ? "Ingredientes, pasos, lo que cambiaríais…" : "Lo que pedisteis, el servicio…"} style={{ ...estiloInput, resize: "vertical" }} /></Campo>
+  </>;
+  const bDestino = <>
     {/* (4.79.0) el modo admin cambia una publicación de otra persona: sigue donde estaba (su grupo o su perfil) */}
     {editar && comida.usuario_id && comida.usuario_id !== yo.id ? <div style={{ fontSize: 12.5, color: ROJO, display: "flex", gap: 6, alignItems: "center" }}><Ic n="escudo" tam={14} />Modo admin: cambias la publicación de otra persona. Sigue siendo suya y en el mismo sitio.</div> : <Campo etiqueta="¿Dónde la subes?">
       {/* (Food 0.15.0) Él: «en los grupos… que salga de otro color, del color del grupo y con… la foto de perfil de grupo…
@@ -505,7 +552,38 @@ export function Subir({ yo, grupos, usuarios = {}, comida, idea, onCerrar, onHec
         {conAprobacion(grupos.find(g => g.id === grupo)) ? " Antes la aprueba un administrador del grupo." : ""}</span></span>
     </Campo>}
     {grupo && <QuienPuntua g={grupos.find(x => x.id === grupo)} yo={yo} usuarios={usuarios} valor={puntuan} onValor={setPuntuan} ids={puntuanIds} onIds={setPuntuanIds} />}
+  </>;
+  const bComentarios = <>
     <Chip on={sinComentarios} icono="comentario" onClick={() => setSinComentarios(!sinComentarios)}>{sinComentarios ? "Comentarios desactivados" : "Desactivar comentarios"}</Chip>
+  </>;
+  const cerrar = () => { if (!ocupado) F.cerrar(); }, espera = ocupado || (preparando > 0 && (preparando === 1 ? "Preparando la foto…" : "Preparando fotos…"));
+  if (movil) {
+    const enNota = paso === "nota", puestos = [fecha !== hoyISO() && "otro día", precio.trim() && tipo !== "casa" && precio + " €", etiquetas.length && (etiquetas.length === 1 ? "1 etiqueta" : etiquetas.length + " etiquetas"), texto.trim() && "notas", hechoPor && "hecho por", sinComentarios && "sin comentarios"].filter(Boolean);
+    return <Ventana titulo={enNota ? "Tu nota · " + plato.trim() : idea ? "Cocinar idea" : "Nueva comida"} onCerrar={cerrar} ancho={560}
+      pie={<Pie error={error}>{enNota
+        ? <><Boton onClick={() => { setError(""); setPaso("plato"); }} disabled={!!ocupado} style={{ flex: 1, minHeight: 48 }}>Atrás</Boton><Boton tipo="rojo" disabled={!!espera} onClick={() => subir()} style={{ flex: 2, minHeight: 48 }}>{espera || "Subir"}</Boton></>
+        : espera ? <Boton tipo="rojo" disabled style={{ flex: 1, minHeight: 48 }}>{espera}</Boton>
+        : <><Boton onClick={() => subir(true)} style={{ flex: 1, minHeight: 48 }}>Subir sin nota</Boton><Boton tipo="rojo" onClick={irANota} style={{ flex: 1, minHeight: 48 }}>Poner mi nota</Boton></>}</Pie>}>
+      <span ref={arriba} style={{ display: "none" }} />
+      {enNota ? <>
+        {combinado ? <NotasPorComida tipo={tipo} partes={partes} fotoDe={fotoDe} valor={crP} onCambio={setCrP} abrirPrimera /> : <Deslizadores tipo={tipo} valor={cr} onCambio={setCr} />}
+        <Repetir valor={repetir} onCambio={setRepetir} />
+      </> : <>
+        {bIdea}{bModo}{bFoto}{bNombre}{bTipo}{bSitio}{bDestino}
+        <div style={{ borderRadius: 14, border: "1px solid var(--border)", background: "var(--card)" }}>
+          <button type="button" aria-expanded={detalles} onClick={() => setDetalles(!detalles)} style={{ width: "100%", minHeight: 54, padding: "8px 14px", display: "flex", alignItems: "center", gap: 10, textAlign: "left", color: "var(--text)" }}>
+            <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}><b style={{ fontSize: 14.5 }}>Más detalles</b>
+              <span style={{ fontSize: 12.5, color: puestos.length ? ROJO : "var(--text-3)", lineHeight: 1.35 }}>{puestos.length ? puestos.join(" · ") : (tipo === "casa" ? "Quién lo ha hecho, receta" : tipo === "super" ? "Quién lo ha hecho, precio" : "Precio, notas") + ", día, etiquetas…"}</span></span>
+            <Ic n={detalles ? "arriba" : "abajo"} tam={18} color="var(--text-3)" /></button>
+          {detalles && <div style={{ padding: "4px 14px 14px", display: "flex", flexDirection: "column", gap: 14 }}>{bQuien}{bDia}{bEtiquetas}{bTexto}{bComentarios}</div>}
+        </div>
+      </>}
+      {bVentanas}
+    </Ventana>;
+  }
+  return <Ventana titulo={editar ? "Cambiar la comida" : idea ? "Cocinar idea" : "Nueva comida"} onCerrar={cerrar} ancho={560}
+    pie={<Pie error={error}><Boton onClick={F.cerrar} disabled={!!ocupado} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="rojo" disabled={!!espera} onClick={() => subir()} style={{ flex: 2 }}>{espera || (editar ? "Guardar" : "Subir")}</Boton></Pie>}>
+    {bIdea}{bModo}{bFoto}{bVentanas}{bTipo}{bNombre}{bQuien}{bSitio}{bDia}{bEtiquetas}{bTexto}{bDestino}{bComentarios}
     {!editar && <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 4, borderTop: "1px solid var(--border)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, paddingTop: 10 }}>
         <b style={{ fontSize: 16, flex: 1 }}>Tu nota</b>

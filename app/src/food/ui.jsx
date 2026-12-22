@@ -107,6 +107,13 @@ export class SiFalla extends React.Component {
       <Boton tipo="rojo" onClick={() => location.reload()}>Volver a abrir</Boton></div>;
   }
 }
+/** (Food 0.22.0) ¿Pantalla de móvil? Para las pantallas que en el móvil son otras, no la misma encogida. */
+const MOVIL = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width: 619px)") : null;
+export function useMovil() {
+  const [si, setSi] = useState(!!(MOVIL && MOVIL.matches));
+  useEffect(() => { if (!MOVIL || !MOVIL.addEventListener) return; const h = () => setSi(MOVIL.matches); MOVIL.addEventListener("change", h); return () => MOVIL.removeEventListener("change", h); }, []);
+  return si;
+}
 /** Botones de una sola elección. */
 export function Seg({ opciones, valor, onCambio, envolver }) {
   return <div role="group" style={{ display: "flex", gap: 4, background: "rgba(255,255,255,.05)", border: "1px solid rgba(255,255,255,.07)", borderRadius: envolver ? 18 : 999, padding: 4, ...(envolver ? { flexWrap: "wrap" } : { overflowX: "auto", scrollbarWidth: "none", minHeight: 48, boxSizing: "border-box" }) }}>
