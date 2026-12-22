@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
-const CLON_ORIGEN = "E:\\A RdeRandom\\RandomClon";
+const CLON_ORIGEN = process.env.RANDOMCLON_DIR || "E:\\A RdeRandom\\RandomClon";   // (la variable, solo para las pruebas)
 const existe = (p) => { try { return fs.existsSync(p); } catch (e) { return false; } };
 
 /** Dónde vive el clon en ESTE equipo: el de siempre (E:\A RdeRandom\RandomClon); si el equipo no tiene ese disco, en sus datos. */

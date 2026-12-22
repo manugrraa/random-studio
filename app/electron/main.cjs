@@ -397,7 +397,7 @@ ipcMain.handle("ranking-abrir", async (e, carpeta) => {
 // montaje sin CapCut. Las consultas rápidas devuelven sus eventos; las tareas
 // largas (preparar, clipear, montar) van de una en una y mandan su progreso.
 const CLON_PY = () => path.join(CLON_DIR, "clon.py");
-const CONSULTAS = new Set(["redsalida", "redrastreo", "estado", "brutos", "vods", "clips", "cribar", "renombrar", "nota", "excluir", "edit", "voces", "titulo", "orden", "anadir", "tira", "aire", "editar", "original", "nuevarecop", "redmedios", "redinfo", "redbiblio", "redonda", "redabrirclip", "redaire", "redtira", "redproxy", "redfuentes", "redrecop", "redsubsplant", "redsonoridad", "redefectos", "redefecto", "pesoclips", "borrarclips", "borrardescartados", "borrarshorts", "oficializar", "mover", "redvoces", "redtts", "redvozproc", "redsubsguardar", "redsubsborrar", "retencion", "aprender", "reddictar", "redstickers", "redhorario"]);
+const CONSULTAS = new Set(["redsalida", "redversiones", "redrastreo", "estado", "brutos", "vods", "clips", "cribar", "renombrar", "nota", "excluir", "edit", "voces", "titulo", "orden", "anadir", "tira", "aire", "editar", "original", "nuevarecop", "redmedios", "redinfo", "redbiblio", "redonda", "redabrirclip", "redaire", "redtira", "redproxy", "redfuentes", "redrecop", "redsubsplant", "redsonoridad", "redefectos", "redefecto", "pesoclips", "borrarclips", "borrardescartados", "borrarshorts", "oficializar", "mover", "redvoces", "redtts", "redvozproc", "redsubsguardar", "redsubsborrar", "retencion", "aprender", "reddictar", "redstickers", "redhorario"]);
 const TAREAS = new Set(["brutosmontar", "preparar", "clipear", "montar", "rehacer", "mejorar", "criba", "revoz", "retitular", "exportar", "guardarclip", "redsubs"]);
 let tarea = null;          // { proc, args, eventos: [] }
 
@@ -415,6 +415,7 @@ ipcMain.handle("clon-consultar", async (e, args) => {
     let out = "", err = "";
     const tope = setTimeout(() => { err += "\ntardaba más de 30 min: se ha parado"; hijos.matar(p); }, 30 * 60000);   // (22-12)
     p.on("close", () => clearTimeout(tope));
+    p.stdout.setEncoding("utf8"); p.stderr.setEncoding("utf8");   // (22-12) una tilde partida entre dos trozos rompía la ruta
     p.stdout.on("data", d => out += d); p.stderr.on("data", d => err += d);
     p.on("error", x => resolve({ error: x.message }));
     p.on("close", code => {
@@ -433,6 +434,7 @@ ipcMain.handle("clon-tarea", async (e, args) => {
   const perfilTarea = perfilC().perfilActivo();
   const enviar = ev => { tarea && (tarea.eventos.push(ev), tarea.eventos.length > 400 && tarea.eventos.shift()); BrowserWindow.getAllWindows().forEach(w => { try { w.webContents.send("clon-progreso", ev); } catch (x) {} }); };
   let resto = "", err = "";
+  proc.stdout.setEncoding("utf8"); proc.stderr.setEncoding("utf8");
   proc.stdout.on("data", d => { resto += d; const ls = resto.split("\n"); resto = ls.pop(); leerEventos(ls.join("\n")).forEach(enviar); });
   proc.stderr.on("data", d => { err += d; if (err.length > 20000) err = err.slice(-10000); });
   proc.on("close", code => {

@@ -24,6 +24,11 @@ const exe = path.join(destino, "RandomStudio.exe");
 const version = JSON.parse(fs.readFileSync(path.join(raiz, "package.json"), "utf8")).version;
 const electronVersion = JSON.parse(fs.readFileSync(path.join(raiz, "node_modules", "electron", "package.json"), "utf8")).version;
 
+/* (22-12) El almacén de las actualizaciones no admite archivos de más de 50 MB. Desde la 4.169.0 el paquete pesaba más, el servidor lo
+ * rechazaba («Datos de la versión no válidos») y el Ordenador se quedó una noche entera en la 4.167.1 sin que nada lo dijera. */
+{ const asar = path.join(origen, "resources", "app.asar"), mb = fs.existsSync(asar) ? fs.statSync(asar).size / 1048576 : 0;
+  if (mb > 49) { console.error("El paquete pesa " + mb.toFixed(1) + " MB y el tope es 50: los demás equipos no podrían actualizarse. Quita peso (mira qué ocupa app.asar)."); process.exit(1); }
+  console.log("app.asar: " + mb.toFixed(1) + " MB de 50"); }
 if (!fs.existsSync(path.join(origen, "RandomStudio.exe"))) { console.error("No está release/win-unpacked: ejecuta antes electron-builder"); process.exit(1); }
 const ps = cmd => execSync(`powershell -NoProfile -Command "${cmd.replace(/"/g, '\\"')}"`, { encoding: "utf8" }).trim();
 // (4.32.5) el icono va en un .ico aparte (versiones\RandomStudio.ico, que la copia espejo no borra): el del .exe solo

@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   dictadoTrozo: (bytes) => ipcRenderer.invoke("dictado-trozo", bytes),
   redPredefLeer: () => ipcRenderer.invoke("red-predef-leer"),
   redPredefGuardar: (tipo, lista) => ipcRenderer.invoke("red-predef-guardar", tipo, lista),
-  redAudioTrozo: (ruta, k, L, tempo) => ipcRenderer.invoke("red-audio-trozo", ruta, k, L, tempo),
+  redAudioTrozo: (ruta, k, L, tempo, soloPreparar) => ipcRenderer.invoke("red-audio-trozo", ruta, k, L, tempo, soloPreparar),
   pruebaPerfil: (accion) => ipcRenderer.invoke("prueba-perfil", accion),
   vigiaLargas: (lista) => ipcRenderer.send("vigia-largas", lista),   // (29/11) tareas largas de la ventana → vigia_tirones.json
   redElegirArchivos: () => ipcRenderer.invoke("red-elegir-archivos"),
