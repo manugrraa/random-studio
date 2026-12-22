@@ -408,3 +408,5 @@ los has editado y luego lo que yo he corregido». Se compararon los 25 montajes 
   `cerebro/negocios/aprendido_<perfil>.json`, que va en el paquete «clon».
 - `Herramientas/alinear-voz` (355 MB) NO va en el paquete: sin ella el montaje funciona, con los tiempos de Whisper.
 - Medir otra vez: `_ronda_opus56/carental/remontar.py` (monta en copias aparte) y `parecido.py` (compara con lo suyo).
+
+**Qué receta usa cada negocio (4.179.0):** manda el nicho que tenga en MDM Studio (`studio_fases` lo devuelve y viaja como `--tipo`): `compraventa` → coches, `hosteleria` → comida, `reformas` y `pisosvacacionales` igual. Si no tiene nicho, lo deduce del nombre; y si no, la receta general. Al crear un negocio nuevo basta con ponerle bien el nicho en MDM.

@@ -347,8 +347,10 @@ async function unaVuelta() {
     const inicio = Date.now();
     const pararProgreso = subirProgreso(n, token, otra, c.clips.length, est);
     let r;
-    try { r = await window.studioFS.colaMontar(n.id, n.nombre, otra, token, items, (() => { try { return localStorage.getItem("rds_modelo_brutos") || ""; } catch (e) { return ""; } })()); }
-    finally { pararProgreso(); }
+    try {
+      const tipo = await (await import("./mdm/studio_puente")).nichoMdm(n.id).catch(() => null);   // (4.179.0) la receta de su sector
+      r = await window.studioFS.colaMontar(n.id, n.nombre, otra, token, items, (() => { try { return localStorage.getItem("rds_modelo_brutos") || ""; } catch (e) { return ""; } })(), tipo);
+    } finally { pararProgreso(); }
     const token2 = (await tokenDeEmpresa(n.padre).catch(() => null)) || token;   // (un montaje largo: el token pudo caducar)
     if (r && (r.esperar || r.sinClon)) { await cambiarCarpeta(n.id, token2, c.id, { estado: "en cola", cola: { ...(otra.cola || {}), montador: null, progreso: null } }); return; }
     const fin = r && r.carpeta;

@@ -95,7 +95,7 @@ ipcMain.handle("cola-ocupada", async () => {
   return { montando: enMarcha, clasificando, historias, puede: clonkit.puedeMontar() };
 });
 
-ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, items, modelo) => {
+ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, items, modelo, tipo) => {
   if (enMarcha) return { error: "Ya se está montando otra carpeta de la cola" };
   if (clasificando) return { esperar: true, error: "Se están clasificando clips nuevos" };
   if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil)) || !carpeta || !carpeta.id) return { error: "Pedido no válido" };
@@ -124,7 +124,8 @@ ipcMain.handle("cola-montar", async (e, perfil, perfilNombre, carpeta, token, it
       // (6-12, 4.47.4) dónde está Claude Code en ESTE equipo (en el Ordenador no está en el PATH: «[WinError 2]»)
       CLAUDE_EXE: require("./claude.cjs").exeClaude() || "" }, undefined, perfil);
     const recursos = clonkit.recursosPara(perfil);
-    const args = [path.join(CLON_DIR, "clon.py"), "brutosmontar", carpeta.id, "--perfil", String(perfilNombre || "Carental"), ...(modelo ? ["--modelo", String(modelo)] : []), ...(recursos ? ["--recursos", recursos] : [])];
+    const args = [path.join(CLON_DIR, "clon.py"), "brutosmontar", carpeta.id, "--perfil", String(perfilNombre || "Carental"), ...(modelo ? ["--modelo", String(modelo)] : []), ...(recursos ? ["--recursos", recursos] : []),
+      ...(/^[a-z]{3,30}$/.test(String(tipo || "")) ? ["--tipo", tipo] : [])];   // (4.179.0) el nicho de MDM: elige la receta del sector
     let errClon = "", colaErr = "";
     const codigo = await new Promise((ok) => {
       const p = spawn("python", args, { cwd: CLON_DIR, env, windowsHide: true });

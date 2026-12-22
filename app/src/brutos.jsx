@@ -3,7 +3,7 @@ import { PanelTarea, SelectorModelo, modeloAlDia, useTarea, boton } from "./clon
 import { AccionesDeVista } from "./base";
 import { driveConectado, driveConectar, driveCorreo, driveToken } from "./datos";
 import { PERFILES, perfilActual } from "./perfiles";
-import { esNegocioMdm, marcarMdm, videosMdm } from "./mdm/studio_puente";
+import { esNegocioMdm, marcarMdm, nichoMdm, videosMdm } from "./mdm/studio_puente";
 import { tipoPerfil } from "./perfil_estado";
 import { aplicarCambio, conDriveCompleto, driveBrutos, driveCarpetas, driveCrearCarpeta, driveNombre, drivePapelera, juntar, nubeGuardar, nubeLeer, resumenBorrado } from "./brutos_drive";
 import { salidaGuardar, salidaLeer, subirNuevos, progLeer, progPoner } from "./salida_drive";
@@ -635,7 +635,10 @@ export function BrutosView({ toast }) {
         if (!r || r.error) { toast("Drive: " + ((r && r.error) || "no se pudo bajar")); return; }
       }
       await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "montando", error: null } });
-      try { await lanzar(["brutosmontar", c.id, "--perfil", perfil, "--modelo", modeloAlDia(ls("rds_modelo_brutos", "claude-opus-5-6"))]); }
+      try {
+        const tipo = mdm ? await nichoMdm(perfilActual()) : null;   // (4.179.0) la receta de su sector
+        await lanzar(["brutosmontar", c.id, "--perfil", perfil, "--modelo", modeloAlDia(ls("rds_modelo_brutos", "claude-opus-5-6")), ...(tipo ? ["--tipo", tipo] : [])]);
+      }
       catch (e) { await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "error", error: e.message } }).catch(() => {}); throw e; }   // (30-11) no se queda «montando»
     } catch (e) { toast(e.message); }
     finally { setPreparando(null); }

@@ -151,7 +151,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   // (4.11.0) varias cuentas de Claude por equipo y la elegida (desde cualquier panel de administrador)
   claudeCuentas: () => ipcRenderer.invoke("claude-cuentas"),
   claudePorPerfil: (mapa) => ipcRenderer.invoke("claude-por-perfil", mapa),   // (29-11) la cuenta de Claude de cada perfil
-  colaMontar: (perfil, nombre, carpeta, token, items, modelo) => ipcRenderer.invoke("cola-montar", perfil, nombre, carpeta, token, items, modelo),
+  colaMontar: (perfil, nombre, carpeta, token, items, modelo, tipo) => ipcRenderer.invoke("cola-montar", perfil, nombre, carpeta, token, items, modelo, tipo),
   colaOcupada: () => ipcRenderer.invoke("cola-ocupada"),
   colaClasificar: (perfil, nombre, token, items, entrada, modelo) => ipcRenderer.invoke("cola-clasificar", perfil, nombre, token, items, entrada, modelo),
   claudeCuentaGuardar: (nombre, token) => ipcRenderer.invoke("claude-cuenta-guardar", nombre, token),

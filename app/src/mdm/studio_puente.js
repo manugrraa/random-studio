@@ -37,6 +37,13 @@ export async function fasesMdm(negocio) {
   try { return (await pedir("studio_fases", negocio)).fases || null; } catch (e) { return null; }
 }
 
+/** (4.179.0) El nicho del negocio en MDM Studio («compraventa», «reformas», «pisosvacacionales»…): el montador elige con él la
+ *  receta del sector. Nunca lanza ni para un montaje: si no se sabe, null (y el clon lo deduce del nombre). */
+export async function nichoMdm(negocio) {
+  if (!esNegocioMdm(negocio)) return null;
+  try { return (await pedir("studio_fases", negocio)).nicho || null; } catch (e) { return null; }
+}
+
 /** Avisa a MDM Studio de que una carpeta se montó o se revisó. Nunca lanza: devuelve el vídeo tocado o null. */
 export async function marcarMdm(negocio, carpeta, fase) {
   if (!esNegocioMdm(negocio) || !carpeta) return null;
