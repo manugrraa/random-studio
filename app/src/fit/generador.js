@@ -9,6 +9,8 @@
  * Series, reps y descanso según el objetivo; menos ejercicios y series si empieza de cero o tiene poco tiempo. */
 import { EJ } from "./ejercicios.js";
 
+// el día de aquí, no el de Londres (entre las 0 y la 1-2 de la madrugada toISOString da el de ayer)
+const diaISO = (t) => { const x = new Date(t); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
 const uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 // los huecos de cada día (patrón de movimiento) y qué ejercicio va en cada sitio, por orden de preferencia
@@ -139,7 +141,7 @@ export function aplicarCuestionario(est, c, base) {
   const borrados = { ...(est.borrados || {}) };
   for (const x of [...(est.rutinas || []), ...(est.carpetas || [])]) borrados[x.id] = t;
   return { ...est, rutinas: g.rutinas, carpetas: g.carpetas, borrados,
-    perfil: { ...(est.perfil || {}), sexo: c.sexo === "mujer" ? "mujer" : "hombre", altura: Number(c.altura) || null, nacimiento: est.perfil && est.perfil.nacimiento || "", objetivo: (OBJETIVOS[c.objetivo] || OBJETIVOS.musculo).nombre, objetivoId: OBJETIVOS[c.objetivo] ? c.objetivo : "musculo", perderGrasa: !!c.perderGrasa, fisico: c.fisico || (est.perfil || {}).fisico || null, cambio: t },
-    ajustes: { ...(est.ajustes || {}), inicio: base || new Date(t).toISOString().slice(0, 10), plan: g.plan, diasObjetivo: Number(c.dias) || 3, diasMinimo: Math.max(2, (Number(c.dias) || 3) - 1), descansoDefecto: g.descansoDefecto, modoFases: g.modoFases, cambio: t },
-    medidas: c.peso ? [...(est.medidas || []), { id: uid("m"), fecha: (base || new Date(t).toISOString().slice(0, 10)), peso: Number(c.peso), cambio: t }] : (est.medidas || []) };
+    perfil: { ...(est.perfil || {}), sexo: c.sexo === "mujer" ? "mujer" : "hombre", altura: Number(c.altura) || null, edad: Number(c.edad) || (est.perfil || {}).edad || null, nacimiento: est.perfil && est.perfil.nacimiento || "", objetivo: (OBJETIVOS[c.objetivo] || OBJETIVOS.musculo).nombre, objetivoId: OBJETIVOS[c.objetivo] ? c.objetivo : "musculo", perderGrasa: !!c.perderGrasa, fisico: c.fisico || (est.perfil || {}).fisico || null, cambio: t },
+    ajustes: { ...(est.ajustes || {}), inicio: base || diaISO(t), plan: g.plan, diasObjetivo: Number(c.dias) || 3, diasMinimo: Math.max(2, (Number(c.dias) || 3) - 1), descansoDefecto: g.descansoDefecto, modoFases: g.modoFases, cambio: t },
+    medidas: c.peso ? [...(est.medidas || []), { id: uid("m"), fecha: (base || diaISO(t)), peso: Number(c.peso), cambio: t }] : (est.medidas || []) };
 }

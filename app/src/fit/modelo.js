@@ -20,7 +20,7 @@ export const DIAS_C = ["L", "M", "X", "J", "V", "S", "D"];
 export function ejercicio(est, id) { return EJ[id] || (est && (est.propios || []).find(p => p.id === id)) || { id, nombre: id, m: "", s: [], eq: "", tipo: "peso", como: "" }; }
 export function todosLosEjercicios(est) { return [...EJERCICIOS, ...((est && est.propios) || []).filter(p => !p.borrado)]; }
 
-export const kgTxt = (n) => n == null || n === "" ? "" : (Math.round(Number(n) * 100) / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 });
+export const kgTxt = (n) => n == null || n === "" || isNaN(n) ? "" : (Math.round(Number(n) * 100) / 100).toLocaleString("es-ES", { maximumFractionDigits: 2 });
 export const pasoDe = (kg) => (kg != null && kg < 20 ? 1 : 2.5);
 export const redondear = (kg, paso) => { if (kg == null || isNaN(kg)) return null; const p = paso || pasoDe(kg); return Math.max(0, Math.round(kg / p) * p); };
 
@@ -29,8 +29,8 @@ const S = (n, kg, t = "n") => Array.from({ length: n }, () => ({ t, kg }));
 const X = (ej, rango, descanso, series, nota) => ({ id: uid("re"), ej, rango, descanso, series, nota: nota || "" });
 export const CARPETA_REACOND = "c_reacond", CARPETA_5 = "c_5dias";
 
-export function rutinasIniciales() {
-  const t = ahora();
+export function rutinasIniciales(cambio) {
+  const t = cambio || ahora();
   const R = (id, nombre, carpeta, orden, nota, ejercicios) => ({ id, nombre, carpeta, orden, nota, ejercicios, cambio: t });
   const rr = [12, 15], RIR = "RIR 3-4: acaba cada serie sabiendo que podrías hacer 3-4 más.";
   return {
@@ -75,11 +75,13 @@ export function rutinasIniciales() {
   };
 }
 
+/* (22-12) Lo que la app pone sola va con cambio = 1 (lo más viejo que hay): si se abría por primera vez sin conexión en otro
+ * móvil, sus rutinas de fábrica llevaban la hora de ese momento y, al volver la red, pisaban las que tú habías editado. */
 export function estadoVacio(opc = {}) {
   // (2-12) una persona nueva de RandomFit compartido empieza sin la rutina de Manu: la suya sale del cuestionario
-  if (opc.sinRutinas) { const t = ahora(); return { v: 1, rutinas: [], carpetas: [], entrenos: [], medidas: [], propios: [], borrados: {}, notasEj: {},
+  if (opc.sinRutinas) { const t = 1; return { v: 1, rutinas: [], carpetas: [], entrenos: [], medidas: [], propios: [], borrados: {}, notasEj: {},
     perfil: { altura: null, nacimiento: "", objetivo: "", cambio: t }, ajustes: { inicio: hoyISO(), diasObjetivo: 3, diasMinimo: 2, plan: {}, descansoDefecto: 90, modoFases: "ninguna", cambio: t } }; }
-  const r = rutinasIniciales(), t = ahora();
+  const t = 1, r = rutinasIniciales(t);
   return {
     v: 1, rutinas: r.rutinas, carpetas: r.carpetas, entrenos: [], medidas: [], propios: [], borrados: {}, notasEj: {},
     perfil: { altura: 178, nacimiento: "", objetivo: "Recuperar la masa y la dureza de antes, y superarlas", cambio: t },
@@ -91,7 +93,8 @@ export function estadoVacio(opc = {}) {
 /** Las fases desde que volvió: semana 1 reacondicionamiento, 2 y 3 vuelta a sus pesos, luego progresión. */
 export function fase(est, iso = hoyISO()) {
   const ini = lunesDe((est.ajustes && est.ajustes.inicio) || iso);
-  const sem = Math.floor((aFecha(lunesDe(iso)) - aFecha(ini)) / (7 * 86400000)) + 1;
+  // (22-12) redondeando: en la semana del cambio de hora de marzo faltan 60 minutos y Math.floor se quedaba una semana atrás
+  const sem = Math.round((aFecha(lunesDe(iso)) - aFecha(ini)) / (7 * 86400000)) + 1;
   // (2-12) la gente nueva no tiene «pesos de antes»: una semana de adaptación (si empieza de cero o vuelve) y progresión
   const modo = (est.ajustes && est.ajustes.modoFases) || "manu";
   if (modo !== "manu") {
@@ -148,6 +151,8 @@ export function ponerObjeto(est, campo, cambios) { return { ...est, [campo]: { .
 export const notasDe = (est, ejId) => ((est && est.notasEj) || {})[ejId] || {};
 export function ponerNotas(est, ejId, cambios) { return { ...est, notasEj: { ...(est.notasEj || {}), [ejId]: { ...notasDe(est, ejId), ...cambios, cambio: ahora() } } }; }
 
+/** (22-12) ¿este entreno falta en la comunidad? Sin publicar, o corregido después de publicarlo (se vuelve a subir encima). */
+export const faltaPublicar = (est, en) => { const p = ((est && est.publicados) || {})[en.id]; return !p || (en.corregido || 0) > p; };
 const LISTAS = ["rutinas", "carpetas", "entrenos", "medidas", "propios"];
 export function juntar(a, b) {
   if (!a) return b; if (!b) return a;
@@ -168,10 +173,23 @@ export function juntar(a, b) {
   const notas = { ...(a.notasEj || {}) };
   for (const [k, v] of Object.entries(b.notasEj || {})) if (!notas[k] || (v && (v.cambio || 0) > (notas[k].cambio || 0))) notas[k] = v;
   out.notasEj = notas;
-  out.publicados = { ...(a.publicados || {}), ...(b.publicados || {}) };   // (2-12) lo ya subido a la comunidad
+  out.publicados = { ...(a.publicados || {}) }; for (const [k, v] of Object.entries(b.publicados || {})) out.publicados[k] = Math.max(Number(out.publicados[k]) || 0, Number(v) || 1);   // (2-12) lo ya subido a la comunidad
   out.entrenos.sort((x, y) => (y.inicio || 0) - (x.inicio || 0));
   return out;
 }
+
+/** (22-12) Una huella de lo que hay dentro (ids y cuándo cambió cada cosa): dos copias con la misma huella son la misma. */
+export function firma(e) {
+  if (!e) return "";
+  const k = (o) => Object.keys(o || {}).sort().join(",");
+  return LISTAS.map(c => (e[c] || []).map(x => x.id + ":" + (x.cambio || 0)).sort().join(",")).join("|") + "|" + ((e.perfil || {}).cambio || 0) + "|" + ((e.ajustes || {}).cambio || 0)
+    + "|" + Object.entries(e.notasEj || {}).map(([i, v]) => i + ":" + ((v || {}).cambio || 0)).sort().join(",") + "|" + k(e.borrados) + "|" + k(e.publicados);
+}
+export const esManu = (est) => (((est || {}).ajustes || {}).modoFases || "manu") === "manu";
+
+/* (22-12) Se le olvidó darle a «Terminar» y lo cierra horas después (o al día siguiente): si la última serie marcada fue hace
+ * más de 45 minutos, el entreno acabó con ella. Si no, un entreno de 1 h salía de 14 h en las estadísticas. */
+export function finDe(en, t = ahora()) { return en.ultima && t - en.ultima > 45 * 60000 ? Math.max(en.inicio + 60000, en.ultima + 60000) : t; }
 
 // ------------------------------------------------------------------ series, marcas y estadísticas
 export const cuenta = (s) => s && s.hecha && s.t !== "a";
@@ -203,32 +221,48 @@ export function sesionesDe(est, ejId, antesDe) {
 }
 export const ultimaSesion = (est, ejId, antesDe) => sesionesDe(est, ejId, antesDe)[0] || null;
 
-/** Los récords de un ejercicio (antes de una fecha, si se pide). */
+/** Los récords de un ejercicio (antes de una fecha, si se pide). ayuda = la menor ayuda con la que ha hecho 3 reps o más (en
+ *  las máquinas asistidas, menos ayuda es más fuerza). */
+const marcasDe = (series) => {
+  const r = { e1rm: 0, peso: 0, vol: 0, reps: 0, seg: 0, min: 0, ayuda: null };
+  for (const s of series) {
+    const kg = Number(s.kg) || 0, n = Number(s.reps) || 0;
+    r.e1rm = Math.max(r.e1rm, e1rm(kg, n)); r.peso = Math.max(r.peso, kg); r.vol += kg * n; r.reps = Math.max(r.reps, n);
+    r.seg = Math.max(r.seg, Number(s.seg) || 0); r.min += Number(s.min) || 0;
+    if (s.kg != null && s.kg !== "" && n >= 3) r.ayuda = r.ayuda == null ? kg : Math.min(r.ayuda, kg);
+  }
+  return r;
+};
 export function records(est, ejId, antesDe) {
-  const ss = sesionesDe(est, ejId, antesDe);
-  const r = { e1rm: 0, peso: 0, vol: 0, reps: 0, seg: 0 };
-  for (const s of ss) { r.e1rm = Math.max(r.e1rm, s.mejorE1); r.peso = Math.max(r.peso, s.pesoMax); r.vol = Math.max(r.vol, s.vol); r.reps = Math.max(r.reps, s.repsMax); r.seg = Math.max(r.seg, s.segMax); }
+  const r = marcasDe([]);
+  for (const s of sesionesDe(est, ejId, antesDe)) {
+    const m = marcasDe(s.series);
+    for (const k of ["e1rm", "peso", "vol", "reps", "seg", "min"]) r[k] = Math.max(r[k], m[k]);
+    if (m.ayuda != null) r.ayuda = r.ayuda == null ? m.ayuda : Math.min(r.ayuda, m.ayuda);
+  }
   return r;
 }
 /** Los récords que bate un entreno recién terminado. */
 export function recordsNuevos(est, en) {
   const out = [];
-  for (const x of en.ejercicios || []) {
-    if (out.some(o => o.ej === x.ej)) continue;
-    const series = (x.series || []).filter(cuenta); if (!series.length) continue;
-    const antes = records(est, x.ej, en.inicio);
-    if (!sesionesDe(est, x.ej, en.inicio).length) continue;            // la primera vez no es récord: es la marca de partida
-    const e = ejercicio(est, x.ej);
-    let e1 = 0, peso = 0, vol = 0, reps = 0, seg = 0;
-    for (const s of series) { e1 = Math.max(e1, e1rm(+s.kg || 0, +s.reps || 0)); peso = Math.max(peso, +s.kg || 0); vol += (+s.kg || 0) * (+s.reps || 0); reps = Math.max(reps, +s.reps || 0); seg = Math.max(seg, +s.seg || 0); }
-    const que = [];
+  for (const id of new Set((en.ejercicios || []).map(x => x.ej))) {
+    // (22-12) si el mismo ejercicio sale dos veces en el entreno, cuentan las dos (antes solo la primera)
+    const series = (en.ejercicios || []).filter(x => x.ej === id).flatMap(x => (x.series || []).filter(cuenta)); if (!series.length) continue;
+    if (!sesionesDe(est, id, en.inicio).length) continue;              // la primera vez no es récord: es la marca de partida
+    const antes = records(est, id, en.inicio), m = marcasDe(series), e = ejercicio(est, id), que = [];
     if (e.tipo === "peso") {
-      if (peso > antes.peso + 0.01) que.push("peso máximo " + kgTxt(peso) + " kg");
-      if (e1 > antes.e1rm + 0.05) que.push("1RM estimado " + kgTxt(Math.round(e1 * 10) / 10) + " kg");
-      if (vol > antes.vol + 0.01) que.push("volumen " + kgTxt(vol) + " kg");
-    } else if (e.tipo === "corporal" || e.tipo === "asistido") { if (reps > antes.reps) que.push(reps + " repeticiones"); }
-    else if (e.tipo === "tiempo") { if (seg > antes.seg) que.push(seg + " s"); }
-    if (que.length) out.push({ ej: x.ej, nombre: e.nombre, que });
+      if (m.peso > antes.peso + 0.01) que.push("peso máximo " + kgTxt(m.peso) + " kg");
+      if (m.e1rm > antes.e1rm + 0.05) que.push("1RM estimado " + kgTxt(Math.round(m.e1rm * 10) / 10) + " kg");
+      if (m.vol > antes.vol + 0.01) que.push("volumen " + kgTxt(m.vol) + " kg");
+    } else if (e.tipo === "asistido") {
+      if (m.ayuda != null && antes.ayuda != null && m.ayuda < antes.ayuda - 0.01) que.push(m.ayuda ? "solo " + kgTxt(m.ayuda) + " kg de ayuda" : "sin ayuda");
+      // más reps solo es récord si no fue a base de ponerse más ayuda que nunca
+      if (m.reps > antes.reps && (m.ayuda == null || antes.ayuda == null || m.ayuda <= antes.ayuda + 0.01)) que.push(m.reps + " repeticiones");
+    } else if (e.tipo === "corporal") {
+      if (m.peso > antes.peso + 0.01) que.push("+" + kgTxt(m.peso) + " kg de lastre");
+      if (m.reps > antes.reps) que.push(m.reps + " repeticiones");
+    } else if (e.tipo === "tiempo") { if (m.seg > antes.seg) que.push(m.seg + " s"); }
+    if (que.length) out.push({ ej: id, nombre: e.nombre, que });
   }
   return out;
 }
@@ -301,6 +335,7 @@ export function propuesta(est, rEj, opc = {}) {
   const pocas = reps.length && reps[0] < rango[0];
   let i = 0;
   kgs = series.map(s => { if (s.t === "a") return s.kg; const u = i < kgU.length ? kgU[i] : kgU[kgU.length - 1]; i++; if (u == null) return s.kg; if (e.tipo === "asistido") return todasArriba ? Math.max(0, u - subida(u)) : u; return todasArriba ? u + subida(u) : pocas ? redondear(u * 0.92) : u; });
+  if (f.id === "descarga") { kgs = series.map((s, k) => (s.t === "a" ? s.kg : kgU[k - series.slice(0, k).filter(y => y.t === "a").length] ?? kgU[kgU.length - 1] ?? s.kg)); return { kgs, texto: "Semana de descarga: el mismo peso de la última vez y la mitad de series, sin acercarte al fallo.", tono: "neutro", reps }; }
   if (e.tipo === "asistido") texto = todasArriba ? "Llegaste arriba del rango: quita " + kgTxt(subida(kgU[0] || 0)) + " kg de ayuda." : "Misma ayuda; busca llegar a " + rango[1] + " en todas.";
   else if (todasArriba) { texto = "Llegaste a " + rango[1] + " en todas las series: sube a " + kgTxt(kgs.find((k, j) => series[j].t !== "a")) + " kg y vuelve a empezar por " + rango[0] + "."; tono = "sube"; }
   else if (caida) { texto = "La última vez las reps cayeron mucho (" + reps.join("→") + "): mismo peso, descansa " + Math.max(2, Math.round((rEj.descanso || 90) / 60 + 1)) + " min entre series y busca que la última no baje de " + rango[0] + "."; tono = "ojo"; }
@@ -369,7 +404,8 @@ export function datosParaClaude(est, iso = hoyISO()) {
   const f = fase(est, iso), ult = terminados(est).filter(e => e.fecha >= sumarDias(iso, -56));
   const lineas = [];
   const p = est.perfil || {}, peso = vivas(est.medidas).filter(m => m.peso).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
-  lineas.push("PERFIL: altura " + (p.altura || "?") + " cm; peso " + (peso ? peso.peso + " kg (" + peso.fecha + ")" : "sin apuntar") + "; nacimiento " + (p.nacimiento || "?") + "; objetivo: " + (p.objetivo || "") + ".");
+  const edad = p.nacimiento ? Math.floor((aFecha(iso) - aFecha(p.nacimiento)) / 31557600000) : p.edad;
+  lineas.push("PERFIL: " + (edad ? "edad " + edad + " años; " : "") + "altura " + (p.altura || "?") + " cm; peso " + (peso ? peso.peso + " kg (" + peso.fecha + ")" : "sin apuntar") + "; nacimiento " + (p.nacimiento || "?") + "; objetivo: " + (p.objetivo || "") + ".");
   lineas.push("FASE: " + f.nombre + " — " + f.texto);
   lineas.push("PLAN SEMANAL: " + Object.entries(est.ajustes.plan || {}).map(([d, l]) => DIAS[d] + " " + nombrePlan(est, l)).join(", ") + ". Objetivo " + est.ajustes.diasObjetivo + " días (mínimo " + est.ajustes.diasMinimo + ").");
   lineas.push("RUTINAS:");

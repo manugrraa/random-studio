@@ -1,8 +1,8 @@
 /* RandomFit (16-12): el OBJETIVO de cada uno, ajustar las rutinas a él y la ASESORÍA.
  * Él: «dependiendo de tu objetivo, tiene que ser un tiempo de descanso u otro»; «en la rutina, un botón para solicitar una
  * asesoría… te lo manda a ti directamente y tú lo asesoras según el objetivo del cliente».
- * La asesoría va a /api/fit (asesoria_pedir) y la contesta la tarea programada de Claude «asesorias-randomfit» (cada hora,
- * de 9 a 23 h, en el PC): lee la petición y su foto de datos con el conector de Supabase y deja la respuesta en la misma fila. */
+ * La asesoría va a /api/fit (asesoria_pedir) y la contesta la tarea programada de Claude «asesorias-randomfit» (a las 10, 14, 18
+ * y 22 h, en el PC): lee la petición y su foto de datos con el conector de Supabase y deja la respuesta en la misma fila. */
 import React from "react";
 import * as M from "./modelo";
 import * as P from "./pautas";
@@ -131,7 +131,7 @@ function Asesoria({ est, cambiar, onCerrar, toast, lista, recargar }) {
   return (
     <Ventana titulo="Asesoría de tu rutina" onCerrar={onCerrar} ancho={640}>
       {enMarcha ? <div style={{ background: NARANJA_SUAVE, border: "1px solid rgba(255,122,26,.35)", borderRadius: 12, padding: 12, fontSize: 13.5, lineHeight: 1.5, color: "var(--text-2)" }}>
-        <b style={{ color: NARANJA }}>{ultima.estado === "trabajando" ? "Tu entrenador la está mirando." : "Pedida."}</b> La contesta tu entrenador (Claude) con tus rutinas, tus entrenos y tu objetivo. Suele tardar menos de una hora (de 9 a 23 h). Te saldrá aquí y en Rutinas.
+        <b style={{ color: NARANJA }}>{ultima.estado === "trabajando" ? "Tu entrenador la está mirando." : "Pedida."}</b> La contesta tu entrenador (Claude) con tus rutinas, tus entrenos y tu objetivo. Se miran a las 10, 14, 18 y 22 h: la tienes el mismo día o a la mañana siguiente. Te saldrá aquí y en Rutinas.
         {ultima.estado === "pendiente" && <div style={{ marginTop: 8 }}><Boton peque onClick={async () => { try { await api("asesoria_cancelar", { id: ultima.id }); await recargar(); } catch (e) {} }}>Cancelar la petición</Boton></div>}
       </div> : <>
         <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>Tu entrenador revisa tu rutina con tu objetivo (<b style={{ color: "var(--text)" }}>{ob.nombre}{ob.perderGrasa ? " y perder grasa" : ""}</b>), tus entrenos de las últimas semanas, tu peso y tus marcas, y te dice qué cambiar: ejercicios nuevos, series, repeticiones y descansos. Si propone otra rutina, la aplicas con un toque.</div>

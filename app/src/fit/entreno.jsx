@@ -6,7 +6,7 @@
  *  - Pantalla encendida mientras dura (Wake Lock, si el navegador lo deja). */
 import React from "react";
 import * as M from "./modelo";
-import { AMARILLO, Boton, Entrada, Ic, mmss, NARANJA, NARANJA_SUAVE, Pregunta, ROJO, VERDE, VERDE_SUAVE, Ventana, miles } from "./ui";
+import { AMARILLO, Boton, Entrada, EntradaNum, Ic, mmss, NARANJA, NARANJA_SUAVE, Pregunta, ROJO, VERDE, VERDE_SUAVE, Ventana, miles } from "./ui";
 import { EligeEjercicio, InfoEjercicio, NotasEjercicio } from "./vistas";
 import { avisarDescanso, limpiarAvisos } from "./aviso_descanso";
 const { useState, useEffect, useRef } = React;
@@ -21,20 +21,45 @@ function pitar() {
   } catch (e) {}
   try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
 }
-const despertarAudio = () => { try { _ctx = _ctx || new (window.AudioContext || window.webkitAudioContext)(); if (_ctx.state === "suspended") _ctx.resume(); } catch (e) {} };
+const despertarAudio = () => { try { _ctx = _ctx || new (window.AudioContext || window.webkitAudioContext)(); if (_ctx.state !== "running") _ctx.resume(); } catch (e) {} };
 
 const ETIQ = { a: "A", f: "F", d: "D" };
 const SIG = { n: "a", a: "f", f: "d", d: "n" };
 const COLOR_T = { a: AMARILLO, f: ROJO, d: "#A78BFA" };
 const TONO = { sube: VERDE, ojo: AMARILLO, baja: AMARILLO, nuevo: "var(--text-3)", neutro: "var(--text-2)" };
 
+/** (22-12) Vigila el final del descanso aunque el entreno esté minimizado (vive en FitApp mientras hay entreno). Al volver tarde
+ *  (el móvil bloqueado: ya avisó la notificación) no pita fuera de tiempo, solo quita la barra. */
+export function VigiaDescanso({ en, cambiar, toast }) {
+  const d = en && en.desc, fin = d ? d.fin : 0;
+  useEffect(() => {
+    if (!fin) return;
+    let t = null;
+    const mirar = () => {
+      clearTimeout(t);
+      const q = fin - Date.now();
+      if (q > 0) { t = setTimeout(mirar, Math.min(q, 60000)); return; }
+      cambiar(p => (p && p.desc && p.desc.fin === fin ? { ...p, desc: null } : p));
+      if (q < -10000) return;
+      pitar(); setTimeout(limpiarAvisos, 4000); toast(d.etiqueta === "Temporizador" ? "Tiempo" : "Descanso terminado: a por la siguiente serie");
+    };
+    mirar();
+    const vis = () => { if (document.visibilityState === "visible") mirar(); };
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", vis); };
+  }, [fin]);   // eslint-disable-line
+  return null;
+}
+
 export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDescartar, onMinimizar, toast }) {
   const [, tic] = useState(0);
-  const [descanso, setDescanso] = useState(null);      // { fin, total, ej, etiqueta } (el descanso o el temporizador)
+  // { fin, total, ej, etiqueta }: el descanso o el temporizador. (22-12) Va dentro del entreno en marcha: al minimizarlo o si
+  // Safari recargaba la página se perdían la cuenta atrás y el cronómetro
+  const descanso = en.desc || null, setDescanso = (d) => cambiar(p => ({ ...p, desc: typeof d === "function" ? d(p.desc) : d }));
   const [notas, setNotas] = useState(null);            // ejercicio cuyas notas se editan (altura del asiento…)
   const [taquilla, setTaquilla] = useState(false);     // cambiar el número de taquilla
   const [crono, setCrono] = useState(false);           // la ventana del cronómetro / temporizador
-  const [cronoEst, setCronoEst] = useState({ corre: false, desde: 0, acum: 0 });   // el cronómetro (cuenta hacia arriba)
+  const cronoEst = en.crono || { corre: false, desde: 0, acum: 0 }, setCronoEst = (c) => cambiar(p => ({ ...p, crono: typeof c === "function" ? c(p.crono || cronoEst) : c }));   // el cronómetro (cuenta hacia arriba)
   const [descansoDe, setDescansoDe] = useState(null);  // ejercicio cuyo descanso se cambia
   const [elegir, setElegir] = useState(null);          // null | "nuevo" | id del ejercicio a sustituir
   const [info, setInfo] = useState(null);
@@ -49,8 +74,6 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
     document.addEventListener("visibilitychange", vis);
     return () => { vivo = false; document.removeEventListener("visibilitychange", vis); try { lock && lock.release(); } catch (e) {} };
   }, []);
-  // fin del descanso
-  useEffect(() => { if (descanso && Date.now() >= descanso.fin) { setDescanso(null); pitar(); setTimeout(limpiarAvisos, 4000); toast(descanso.etiqueta === "Temporizador" ? "Tiempo" : "Descanso terminado: a por la siguiente serie"); } });
   const cronoSeg = Math.floor((cronoEst.acum + (cronoEst.corre ? Date.now() - cronoEst.desde : 0)) / 1000);
 
   // cada cambio se aplica sobre el último estado (dos toques seguidos no se pisan)
@@ -62,7 +85,11 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
   const marcar = (i, k) => {
     despertarAudio();
     const x = en.ejercicios[i], s = x.series[k], e = M.ejercicio(est, x.ej);
-    if (s.hecha) { ponSerie(i, k, { hecha: false }); return; }
+    if (s.hecha) {
+      ponSerie(i, k, { hecha: false });
+      if (descanso && descanso.de === x.id + ":" + k) { setDescanso(null); avisarDescanso(null); }   // (22-12) si la marcó sin querer, tampoco descansa
+      return;
+    }
     const ult = anteriorDe(x.ej), idxN = x.series.slice(0, k).filter(y => y.t !== "a").length, prev = ult && s.t !== "a" ? (ult.normales[idxN] || ult.normales[ult.normales.length - 1]) : null;
     const c = { hecha: true };
     if (e.tipo === "cardio") { if (!s.min) c.min = prev && prev.min || 15; }
@@ -71,22 +98,27 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
       // (15-12) él: «si le das a OK, que se rellene con el peso y las repeticiones que están puestas del día anterior»:
       // lo que sale en gris en la casilla (kgGuia/repsGuia); si no hay, lo de la serie de arriba o la última vez
       if ((s.reps == null || s.reps === "")) { const r = s.repsGuia || s.objetivo || (prev && prev.reps) || (x.rango ? x.rango[0] : null); if (!r) { toast("Escribe las repeticiones"); return; } c.reps = r; }
-      if (e.tipo === "peso" && (s.kg == null || s.kg === "")) {
+      if (s.kg == null || s.kg === "") {
         const arriba = x.series.slice(0, k).reverse().find(y => y.kg != null && y.kg !== "" && y.t !== "a");
-        const kg = s.kgGuia != null ? s.kgGuia : arriba ? arriba.kg : prev && prev.kg ? prev.kg : null;
-        if (kg == null) { toast("Escribe el peso de esta serie"); return; }
-        c.kg = kg;
+        // (22-12) también la ayuda de las asistidas y el lastre: el gris se veía pero el OK no lo apuntaba
+        const kg = s.kgGuia != null ? s.kgGuia : arriba && e.tipo !== "corporal" ? arriba.kg : prev && prev.kg ? prev.kg : null;
+        if (kg == null && e.tipo === "peso") { toast("Escribe el peso de esta serie"); return; }
+        if (kg != null) c.kg = Number(kg);
       }
+      // (22-12) un cero de más (800 por 80) se quedaba para siempre como récord: se avisa, sin impedirlo
+      const kgS = c.kg != null ? c.kg : Number(s.kg) || 0;
+      if (e.tipo === "peso" && s.t !== "a") { const max = M.records(est, x.ej, en.inicio).peso; if (max > 0 && kgS > max * 1.6 && kgS - max >= 15) toast("¿" + M.kgTxt(kgS) + " kg? Tu máximo era " + M.kgTxt(max) + ". Si es un error, corrígelo en la casilla"); }
     }
-    ponSerie(i, k, c);
-    const seg = x.descanso || (est.ajustes && est.ajustes.descansoDefecto) || 90;
-    if (seg > 0 && e.tipo !== "cardio") { const fin = Date.now() + seg * 1000; setDescanso({ fin, total: seg, ej: e.nombre }); avisarDescanso(fin, e.nombre); }
+    ponSerie(i, k, c); cambiar(p => ({ ...p, ultima: Date.now() }));
+    const seg = x.descanso != null ? x.descanso : (est.ajustes && est.ajustes.descansoDefecto) || 90;
+    if (seg > 0 && e.tipo !== "cardio") { const fin = Date.now() + seg * 1000; setDescanso({ fin, total: seg, ej: e.nombre, de: x.id + ":" + k }); avisarDescanso(fin, e.nombre); }
   };
   const anadirSerie = (i) => ponEj(i, x => { const u = x.series[x.series.length - 1] || {}; const ll = (v) => v != null && v !== "";
     return { ...x, series: [...x.series, { t: "n", kg: null, reps: null, kgGuia: ll(u.kg) ? u.kg : ll(u.kgGuia) ? u.kgGuia : null, repsGuia: ll(u.reps) ? u.reps : u.repsGuia || null, min: null, km: null, seg: null, hecha: false }] }; });
   const quitarSerie = (i, k) => ponEj(i, x => ({ ...x, series: x.series.filter((_, j) => j !== k) }));
   const mover = (i, d) => cambiar(p => { const l = p.ejercicios.slice(); const j = i + d; if (j < 0 || j >= l.length) return p; [l[i], l[j]] = [l[j], l[i]]; return { ...p, ejercicios: l }; });
-  const quitarEj = (i) => cambiar(p => ({ ...p, ejercicios: p.ejercicios.filter((_, j) => j !== i) }));
+  // (22-12) con series ya hechas, quitarlo las borra: se pregunta
+  const quitarEj = (i) => { const h = en.ejercicios[i].series.filter(s => s.hecha).length; if (h && !confirm("¿Quitar este ejercicio? " + (h === 1 ? "La serie que ya hiciste se borra." : "Las " + h + " series que ya hiciste se borran."))) return; cambiar(p => ({ ...p, ejercicios: p.ejercicios.filter((_, j) => j !== i) })); };
 
   const seg = Math.floor((Date.now() - en.inicio) / 1000);
   const hechas = en.ejercicios.reduce((a, x) => a + x.series.filter(M.cuenta).length, 0), total = en.ejercicios.reduce((a, x) => a + x.series.filter(s => s.t !== "a").length, 0);
@@ -149,10 +181,7 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
                       <button onClick={() => ponSerie(i, k, { t: SIG[s.t || "n"] })} title="Tipo de serie: normal, aproximación (A), al fallo (F), drop (D)"
                         style={{ fontWeight: 800, color: COLOR_T[s.t] || "var(--text)", borderRadius: 8, padding: "6px 0" }}>{ETIQ[s.t] || num}</button>
                       <span style={{ color: "var(--text-3)", fontSize: 12.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{prevTxt}</span>
-                      {cols.map(c => <input key={c} inputMode="decimal" value={s[c] == null ? "" : String(s[c]).replace(".", ",")} placeholder={ph[c]}
-                        onChange={ev => { const v = ev.target.value.replace(",", "."); ponSerie(i, k, { [c]: v === "" ? null : isNaN(+v) ? s[c] : (/\.$/.test(v) ? v : +v) }); }}
-                        onBlur={ev => { const v = ev.target.value.replace(",", "."); if (v !== "" && !isNaN(+v)) ponSerie(i, k, { [c]: +v }); }}
-                        className="rf-num" />)}
+                      {cols.map(c => <EntradaNum key={c} tipo={c} valor={s[c] === "" ? null : s[c]} placeholder={ph[c]} aria-label={rot[c] + " de la serie " + (num || "de aproximación")} onCambio={v => ponSerie(i, k, { [c]: v })} />)}
                       {cols.length === 1 && <span />}
                       <input inputMode="numeric" value={s.rir == null ? "" : s.rir} placeholder="–" onChange={ev => { const v = ev.target.value; ponSerie(i, k, { rir: v === "" ? null : isNaN(+v) ? s.rir : Math.max(0, Math.min(10, +v)) }); }} className="rf-num rf-rir" />
                       <button onClick={() => marcar(i, k)} className="rf-check" title={s.hecha ? "Desmarcar" : "Serie hecha"} style={{ background: s.hecha ? VERDE : "var(--card-2)", color: s.hecha ? "#04150a" : "var(--text-3)" }}><Ic n="check" tam={18} grueso={3} /></button>
@@ -175,7 +204,7 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
         <div className="rf-descanso">
           <div style={{ position: "absolute", left: 0, top: 0, height: 3, width: (100 - q / descanso.total * 100) + "%", background: NARANJA, transition: "width 1s linear" }} />
           <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700, textTransform: "uppercase" }}>{descanso.etiqueta || "Descanso"}</div><div style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{mmss(q)}</div></div>
-          <Boton peque onClick={() => { const fin = Math.max(Date.now(), descanso.fin - 15000); setDescanso(d => ({ ...d, fin })); avisarDescanso(fin, descanso.ej, descanso.etiqueta === "Temporizador"); }}>−15</Boton>
+          <Boton peque onClick={() => { const fin = Math.max(Date.now() + 50, descanso.fin - 15000); setDescanso(d => ({ ...d, fin })); avisarDescanso(fin, descanso.ej, descanso.etiqueta === "Temporizador"); }}>−15</Boton>
           <Boton peque onClick={() => { const fin = descanso.fin + 15000; setDescanso(d => ({ ...d, fin, total: d.total + 15 })); avisarDescanso(fin, descanso.ej, descanso.etiqueta === "Temporizador"); }}>+15</Boton>
           <Boton peque tipo="naranja" onClick={() => { setDescanso(null); avisarDescanso(null); }}>Saltar</Boton>
         </div>); })()}
@@ -183,7 +212,14 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
       {elegir && <EligeEjercicio est={est} parecidoA={elegir !== "nuevo" ? ((en.ejercicios || []).find(y => y.id === elegir) || {}).ej : null} onCerrar={() => setElegir(null)} onElegir={(id) => {
         const nuevo = M.ejercicioParaEntreno(est, id);
         if (elegir === "nuevo") cambiar(p => ({ ...p, ejercicios: [...p.ejercicios, nuevo] }));
-        else cambiar(p => ({ ...p, ejercicios: p.ejercicios.map(x => x.id === elegir ? { ...nuevo, re: x.re, rango: x.rango || nuevo.rango, descanso: x.descanso, series: nuevo.series.length >= x.series.length ? nuevo.series : x.series.map(s => ({ ...s, kg: null, reps: null, kgGuia: null, repsGuia: null, hecha: false })) } : x) }));
+        else cambiar(p => ({ ...p, ejercicios: p.ejercicios.flatMap(x => {
+          if (x.id !== elegir) return [x];
+          const tipo = M.ejercicio(est, id).tipo, mismo = tipo === M.ejercicio(est, x.ej).tipo, hechas = x.series.filter(s => s.hecha), quedan = Math.max(1, x.series.length - hechas.length);
+          const series = nuevo.series.length >= quedan ? (hechas.length ? nuevo.series.slice(0, quedan) : nuevo.series) : x.series.slice(-quedan).map(s => ({ t: s.t, kg: null, reps: null, kgGuia: null, repsGuia: null, hecha: false }));
+          const otro = { ...nuevo, re: x.re, rango: mismo ? x.rango || nuevo.rango : nuevo.rango, descanso: mismo ? x.descanso : nuevo.descanso, series };
+          // (22-12) si ya habías hecho series del primero (se ocupó la máquina a mitad), se quedan apuntadas: antes se borraban
+          return hechas.length ? [{ ...x, series: hechas }, { ...otro, re: undefined }] : [otro];
+        }) }));
         setElegir(null);
       }} />}
       {info && <InfoEjercicio est={est} id={info} onCerrar={() => setInfo(null)} cambiarEst={cambiarEst} />}
@@ -208,7 +244,7 @@ export function EntrenoEnMarcha({ est, en, cambiar, cambiarEst, onTerminar, onDe
         <Boton tipo="naranja" onClick={() => { setTerminar(false); avisarDescanso(null); onTerminar(); }} style={{ flex: 1 }} disabled={!hechas}>Terminar y guardar</Boton></>}>
         {en.taquilla && <Recordatorio taquilla={en.taquilla} />}
         <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>
-          {hechas ? <>Llevas <b style={{ color: "var(--text)" }}>{hechas}</b> {hechas === 1 ? "serie hecha" : "series hechas"} en {mmss(seg)}.{hechas < total ? " Las " + (total - hechas) + " que no marcaste no se guardan." : ""}</> : "No has marcado ninguna serie: márcalas con el check para que cuenten."}
+          {hechas ? <>Llevas <b style={{ color: "var(--text)" }}>{hechas}</b> {hechas === 1 ? "serie hecha" : "series hechas"} en {mmss((M.finDe(en) - en.inicio) / 1000)}{Date.now() - M.finDe(en) > 60000 ? " (se cuenta hasta tu última serie)" : ""}.{hechas < total ? " Las " + (total - hechas) + " que no marcaste no se guardan." : ""}</> : "No has marcado ninguna serie: márcalas con el check para que cuenten."}
         </div>
         <Boton tipo="rojo" icono="basura" onClick={() => setTerminar("cancelar")} style={{ width: "100%", marginTop: 14 }}>Cancelar entreno sin guardar</Boton>
       </Ventana>}

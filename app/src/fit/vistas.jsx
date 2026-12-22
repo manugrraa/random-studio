@@ -3,7 +3,7 @@
 import React from "react";
 import * as M from "./modelo";
 import { EQUIPOS, GRUPOS, MUSCULOS } from "./ejercicios";
-import { AMARILLO, AZUL, Barras, BarraObjetivo, Boton, Campo, Cifra, Entrada, fechaCorta, fechaLarga, Ic, Linea, miles, NARANJA, NARANJA_SUAVE, Pregunta, ROJO, Selector, Seg, Tarjeta, Vacio, Ventana, VERDE } from "./ui";
+import { AMARILLO, AZUL, Barras, BarraObjetivo, Boton, Campo, Cifra, Entrada, EntradaNum, EntradaRango, fechaCorta, fechaLarga, Ic, Linea, miles, NARANJA, NARANJA_SUAVE, Pregunta, ROJO, Selector, Seg, Tarjeta, Vacio, Ventana, VERDE } from "./ui";
 import { Maniqui } from "./musculos";
 import { DemoEjercicio } from "./demo";
 import { activarAvisos, estadoAvisos, probarAvisos } from "./aviso_descanso";
@@ -11,6 +11,8 @@ import * as P from "./pautas";
 import { OBJETIVOS } from "./generador";
 import { FilaFisico } from "./fisico";
 import { TarjetaObjetivo } from "./objetivo";
+import { modo } from "./social";
+import { VERSION_FIT } from "./version";
 const { useState, useMemo, useEffect } = React;
 
 const resumenRutina = (est, r) => { const ms = new Set((r.ejercicios || []).map(x => MUSCULOS[M.ejercicio(est, x.ej).m]).filter(Boolean)); return [...ms].slice(0, 5).join(" · "); };
@@ -24,7 +26,7 @@ export function Hoy({ est, empezar, enCurso, ir, abrirEntreno, apuntarPeso }) {
   const peso = M.vivas(est.medidas).filter(m => m.peso).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
   const g = M.seriesPorGrupo(est, lunes, M.sumarDias(lunes, 6));
   const falta = M.diaSemana(hoy) >= 4 ? Object.entries(g).filter(([k, v]) => v < 6 && k !== "Abdomen").map(([k]) => k) : [];
-  const enero = hoy >= "2027-01-01";
+  const manu = M.esManu(est), enero = !manu || hoy >= "2027-01-01";   // (22-12) su plan de cardio y su creatina son suyos: a los demás les salían también
   return (
     <div className="rf-rejilla">
       <Tarjeta style={{ gridColumn: "1 / -1", background: "linear-gradient(135deg, rgba(255,122,26,.16), var(--card) 60%)" }}>
@@ -63,9 +65,10 @@ export function Hoy({ est, empezar, enCurso, ir, abrirEntreno, apuntarPeso }) {
       <Tarjeta titulo="Tu entrenador">
         <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>
           {!peso && <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}><span style={{ flex: 1, minWidth: 180 }}>Falta tu <b style={{ color: "var(--text)" }}>peso</b>: con él calculo tu proteína diaria y sigo tu evolución.</span><Boton peque tipo="naranja" icono="peso" onClick={apuntarPeso}>Apuntar peso</Boton></div>}
-          {peso && <div>Proteína: <b style={{ color: "var(--text)" }}>{Math.round(peso.peso * 1.6)}-{Math.round(peso.peso * 2)} g al día</b> (1,6-2 g por kilo; pesas {M.kgTxt(peso.peso)} kg). Creatina 3-5 g, todos los días.</div>}
+          {peso && <div>Proteína: <b style={{ color: "var(--text)" }}>{Math.round(peso.peso * 1.6)}-{Math.round(peso.peso * 2)} g al día</b> (1,6-2 g por kilo; pesas {M.kgTxt(peso.peso)} kg).{manu ? " Creatina 3-5 g, todos los días." : ""}</div>}
           {falta.length > 0 && <div style={{ color: AMARILLO }}>Esta semana van cortos: {falta.join(", ")}. Si puedes, mételos en el próximo entreno.</div>}
-          {!enero ? <div>Cardio: empieza en serio en enero (15 min de cinta inclinada, 3 veces por semana, después de las pesas).</div>
+          {!manu ? <div>Cardio: 2-3 días de 15-30 minutos a un ritmo en el que puedas hablar, después de las pesas.</div>
+            : !enero ? <div>Cardio: empieza en serio en enero (15 min de cinta inclinada, 3 veces por semana, después de las pesas).</div>
             : <div>Cardio: {hoy < "2027-01-15" ? "3 × 15 min" : hoy < "2027-02-01" ? "3 × 20 min" : hoy < "2027-03-01" ? "3 × 25-30 min + 1 de intervalos en bici" : "3 × 30-35 min + 1-2 de intervalos"} en zona 2, después de las pesas.</div>}
           <Boton peque icono="entrenador" onClick={() => ir("entrenador")} style={{ alignSelf: "flex-start" }}>Ver el plan</Boton>
         </div>
@@ -143,18 +146,20 @@ function EditarRutina({ est, rutina, onCerrar, onGuardar, onBorrar, onDuplicar }
   const carpetas = M.vivas(est.carpetas);
   const ponEj = (i, c) => setR(x => ({ ...x, ejercicios: x.ejercicios.map((y, j) => j === i ? { ...y, ...c } : y) }));
   const mover = (i, d) => setR(x => { const l = x.ejercicios.slice(), j = i + d; if (j < 0 || j >= l.length) return x; [l[i], l[j]] = [l[j], l[i]]; return { ...x, ejercicios: l }; });
-  const n = (v) => v === "" || v == null ? null : +String(v).replace(",", ".");
+  const ent = (v) => { const x = String(v).replace(/\D/g, "").slice(0, 4); return x === "" ? null : +x; };   // solo números enteros (antes una letra daba «NaN»)
+  // (22-12) al guardar: reps mínimas y máximas en orden y nunca a 0
+  const listo = () => ({ ...r, nombre: r.nombre.trim(), ejercicios: r.ejercicios.map(x => { if (!x.rango) return x; const [a, b] = [x.rango[0] || x.rango[1] || 8, x.rango[1] || x.rango[0] || 12]; return { ...x, rango: [Math.min(a, b), Math.max(a, b)] }; }) });
   return (
     <Ventana titulo={rutina.nueva ? "Nueva rutina" : "Editar rutina"} onCerrar={onCerrar} ancho={620} pie={<>
       {!rutina.nueva && <Boton tipo="rojo" icono="basura" onClick={() => onBorrar(rutina)} title="Borrar" />}
       {!rutina.nueva && <Boton icono="copiar" onClick={() => onDuplicar(r)} title="Duplicar" />}
       <span style={{ flex: 1 }} />
       <Boton onClick={onCerrar}>Cancelar</Boton>
-      <Boton tipo="naranja" disabled={!r.nombre.trim()} onClick={() => onGuardar({ ...r, nombre: r.nombre.trim() })}>Guardar</Boton></>}>
+      <Boton tipo="naranja" disabled={!r.nombre.trim()} onClick={() => onGuardar(listo())}>Guardar</Boton></>}>
       <Campo etiqueta="Nombre"><Entrada value={r.nombre} onChange={e => setR({ ...r, nombre: e.target.value })} placeholder="A · Espalda y bíceps" /></Campo>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
         <Campo etiqueta="Carpeta"><Selector value={r.carpeta || ""} onChange={e => setR({ ...r, carpeta: e.target.value })}><option value="">Sin carpeta</option>{carpetas.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}</Selector></Campo>
-        <Campo etiqueta="Orden"><Entrada inputMode="numeric" value={r.orden == null ? "" : r.orden} onChange={e => setR({ ...r, orden: n(e.target.value) })} /></Campo>
+        <Campo etiqueta="Orden"><Entrada inputMode="numeric" value={r.orden == null ? "" : r.orden} onChange={e => setR({ ...r, orden: ent(e.target.value) })} /></Campo>
       </div>
       <Campo etiqueta="Nota"><Entrada value={r.nota || ""} onChange={e => setR({ ...r, nota: e.target.value })} placeholder="Lunes. RIR 1-2…" /></Campo>
       {r.ejercicios.map((x, i) => { const e = M.ejercicio(est, x.ej); return (
@@ -167,17 +172,16 @@ function EditarRutina({ est, rutina, onCerrar, onGuardar, onBorrar, onDuplicar }
             <button onClick={() => setR(y => ({ ...y, ejercicios: y.ejercicios.filter((_, j) => j !== i) }))} style={{ color: ROJO, padding: 3 }} title="Quitar"><Ic n="x" tam={16} /></button>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-            <Campo etiqueta="Reps mín."><Entrada inputMode="numeric" value={x.rango ? x.rango[0] : ""} onChange={ev => ponEj(i, { rango: [n(ev.target.value) || 0, x.rango ? x.rango[1] : 12] })} /></Campo>
-            <Campo etiqueta="Reps máx."><Entrada inputMode="numeric" value={x.rango ? x.rango[1] : ""} onChange={ev => ponEj(i, { rango: [x.rango ? x.rango[0] : 8, n(ev.target.value) || 0] })} /></Campo>
-            <Campo etiqueta="Descanso (s)"><Entrada inputMode="numeric" value={x.descanso == null ? "" : x.descanso} onChange={ev => ponEj(i, { descanso: n(ev.target.value) })} /></Campo>
+            <Campo etiqueta="Reps mín."><Entrada inputMode="numeric" value={x.rango ? x.rango[0] || "" : ""} onChange={ev => ponEj(i, { rango: [ent(ev.target.value) || 0, x.rango ? x.rango[1] : 12] })} /></Campo>
+            <Campo etiqueta="Reps máx."><Entrada inputMode="numeric" value={x.rango ? x.rango[1] || "" : ""} onChange={ev => ponEj(i, { rango: [x.rango ? x.rango[0] : 8, ent(ev.target.value) || 0] })} /></Campo>
+            <Campo etiqueta="Descanso (s)"><Entrada inputMode="numeric" value={x.descanso == null ? "" : x.descanso} onChange={ev => ponEj(i, { descanso: ent(ev.target.value) })} /></Campo>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
             {(x.series || []).map((s, k) => (
               <div key={k} style={{ display: "flex", alignItems: "center", gap: 4, background: "var(--card-2)", borderRadius: 9, padding: "4px 4px 4px 8px" }}>
                 <button onClick={() => ponEj(i, { series: x.series.map((y, j) => j === k ? { ...y, t: y.t === "a" ? "n" : "a" } : y) })} title="Aproximación (no cuenta) o normal"
                   style={{ fontSize: 12, fontWeight: 800, color: s.t === "a" ? AMARILLO : "var(--text-3)" }}>{s.t === "a" ? "A" : k + 1 - x.series.slice(0, k).filter(y => y.t === "a").length}</button>
-                {(e.tipo === "peso" || e.tipo === "asistido") && <input inputMode="decimal" className="rf-num" style={{ width: 54 }} placeholder="kg" value={s.kg == null ? "" : String(s.kg).replace(".", ",")}
-                  onChange={ev => ponEj(i, { series: x.series.map((y, j) => j === k ? { ...y, kg: n(ev.target.value) } : y) })} />}
+                {(e.tipo === "peso" || e.tipo === "asistido") && <EntradaNum tipo="kg" style={{ width: 54 }} placeholder="kg" valor={s.kg} onCambio={kg => ponEj(i, { series: x.series.map((y, j) => j === k ? { ...y, kg } : y) })} />}
                 <button onClick={() => ponEj(i, { series: x.series.filter((_, j) => j !== k) })} style={{ color: "var(--text-3)", padding: 2 }} title="Quitar serie"><Ic n="x" tam={13} /></button>
               </div>))}
             <Boton peque icono="mas" onClick={() => ponEj(i, { series: [...(x.series || []), { t: "n", kg: (x.series || []).length ? x.series[x.series.length - 1].kg : null }] })}>Serie</Boton>
@@ -193,7 +197,9 @@ function EditarRutina({ est, rutina, onCerrar, onGuardar, onBorrar, onDuplicar }
         setElegir(false);
       }} />}
       {alt != null && r.ejercicios[alt] && <EligeEjercicio est={est} parecidoA={r.ejercicios[alt].ej} onCerrar={() => setAlt(null)} onElegir={(id) => {
-        ponEj(alt, { ej: id }); setAlt(null);
+        // (22-12) otra máquina, otros pesos: se vacían (se quedaban los de la anterior); reps y descanso, los suyos si se apunta distinto
+        const x = r.ejercicios[alt], pa = P.pautaDe(est, id), mismo = M.ejercicio(est, id).tipo === M.ejercicio(est, x.ej).tipo;
+        ponEj(alt, { ej: id, series: (x.series || []).map(s => ({ ...s, kg: null })), ...(mismo ? {} : { rango: pa.rango, descanso: pa.descanso }) }); setAlt(null);
       }} />}
     </Ventana>);
 }
@@ -266,7 +272,13 @@ export function InfoEjercicio({ est, id, onCerrar, cambiarEst }) {
   const e = M.ejercicio(est, id), ss = M.sesionesDe(est, id), rec = M.records(est, id);
   const [ver, setVer] = useState("e1rm");
   const [notas, setNotas] = useState(false);
-  const pts = ss.slice().reverse().map(s => ({ x: fechaCorta(s.fecha), y: ver === "e1rm" ? Math.round(s.mejorE1 * 10) / 10 : ver === "peso" ? s.pesoMax : ver === "vol" ? s.vol : s.repsMax, info: s.normales.map(y => (y.kg ? M.kgTxt(y.kg) + "×" : "") + (y.reps || 0)).join(" · ") }));
+  // (22-12) cada tipo con lo suyo: en plancha y cardio la gráfica pintaba «repeticiones» (siempre 0); en asistidas, menos ayuda es mejor
+  const VER = { peso: [["e1rm", "1RM est.", "kg"], ["peso", "Peso máx.", "kg"], ["vol", "Volumen", "kg"]], asistido: [["ayuda", "Ayuda", "kg"], ["reps", "Reps máx.", "reps"]], corporal: [["reps", "Reps máx.", "reps"], ["lastre", "Lastre", "kg"]],
+    tiempo: [["seg", "Segundos", "s"]], cardio: [["min", "Minutos", "min"], ["km", "Distancia", "km"]] }[e.tipo] || [["reps", "Reps máx.", "reps"]];
+  const que = VER.find(x => x[0] === ver) || VER[0];
+  const ayudaDe = (s) => { const l = s.normales.filter(y => y.kg != null && y.kg !== "").map(y => +y.kg); return l.length ? Math.min(...l) : null; };
+  const valorDe = (s) => ({ e1rm: Math.round(s.mejorE1 * 10) / 10, peso: s.pesoMax, vol: s.vol, reps: s.repsMax, lastre: s.pesoMax, ayuda: ayudaDe(s), seg: s.segMax, min: s.minTot, km: s.kmTot })[que[0]];
+  const pts = ss.slice().reverse().map(s => ({ x: fechaCorta(s.fecha), y: valorDe(s), info: e.tipo === "tiempo" || e.tipo === "cardio" ? "" : s.normales.map(y => (y.kg ? M.kgTxt(y.kg) + "×" : "") + (y.reps || 0)).join(" · ") })).filter(p => p.y != null);
   const conPeso = e.tipo === "peso";
   return (
     <Ventana titulo={e.nombre} onCerrar={onCerrar} ancho={600}>
@@ -288,8 +300,8 @@ export function InfoEjercicio({ est, id, onCerrar, cambiarEst }) {
           <Cifra peque etiqueta="Peso máximo" valor={M.kgTxt(rec.peso) + " kg"} />
           <Cifra peque etiqueta="Mejor volumen" valor={miles(rec.vol) + " kg"} />
         </div>}
-        <Seg valor={conPeso ? ver : "reps"} onCambio={setVer} opciones={conPeso ? [{ id: "e1rm", nombre: "1RM est." }, { id: "peso", nombre: "Peso máx." }, { id: "vol", nombre: "Volumen" }] : [{ id: "reps", nombre: "Reps máx." }]} />
-        <Linea puntos={pts} unidad={ver === "reps" || !conPeso ? "reps" : "kg"} />
+        <Seg valor={que[0]} onCambio={setVer} opciones={VER.map(x => ({ id: x[0], nombre: x[1] }))} />
+        <Linea puntos={pts} unidad={que[2]} />
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           {ss.slice(0, 12).map(s => <div key={s.entrenoId} style={{ fontSize: 13, display: "flex", gap: 10, borderTop: "1px solid var(--border)", paddingTop: 6 }}>
             <span style={{ width: 60, color: "var(--text-3)", flex: "none" }}>{fechaCorta(s.fecha)}</span>
@@ -326,6 +338,7 @@ export function Ejercicios({ est, cambiar }) {
  *  de Progreso y el botón «Calendario» del Perfil. sinTarjeta: para meterlo dentro de una ventana. */
 export function Calendario({ est, abrirEntreno, sinTarjeta }) {
   const [mes, setMes] = useState(() => M.hoyISO().slice(0, 7));
+  const [varios, setVarios] = useState(null);          // (22-12) un día con dos entrenos solo abría el último: ahora se elige
   const ens = M.terminados(est);
   const [y, mm] = mes.split("-").map(Number);
   const primero = mes + "-01", dias = new Date(y, mm, 0).getDate(), hueco = M.diaSemana(primero);
@@ -342,8 +355,9 @@ export function Calendario({ est, abrirEntreno, sinTarjeta }) {
       {M.DIAS_C.map(d => <span key={d} style={{ fontSize: 11, color: "var(--text-3)", fontWeight: 700 }}>{d}</span>)}
       {Array.from({ length: hueco }, (_, i) => <span key={"h" + i} />)}
       {Array.from({ length: dias }, (_, i) => { const dia = mes + "-" + String(i + 1).padStart(2, "0"), es = porDia[dia], hoy = dia === M.hoyISO();
-        return <button key={dia} onClick={() => es && abrirEntreno(es[0])} style={{ aspectRatio: "1", borderRadius: 9, fontSize: 13, fontWeight: es ? 800 : 500, background: es ? NARANJA : "transparent", color: es ? "#1a0b00" : hoy ? NARANJA : "var(--text-2)", border: hoy && !es ? "1px solid " + NARANJA : "1px solid transparent" }}>{i + 1}</button>; })}
+        return <button key={dia} onClick={() => { if (!es) return; if (es.length > 1) setVarios(varios === dia ? null : dia); else { setVarios(null); abrirEntreno(es[0]); } }} style={{ aspectRatio: "1", borderRadius: 9, fontSize: 13, fontWeight: es ? 800 : 500, background: es ? NARANJA : "transparent", color: es ? "#1a0b00" : hoy ? NARANJA : "var(--text-2)", border: hoy && !es ? "1px solid " + NARANJA : "1px solid transparent" }}>{i + 1}</button>; })}
     </div>
+    {varios && varios.startsWith(mes) && porDia[varios] && <div>{porDia[varios].map(e => <FilaEntreno key={e.id} est={est} e={e} onClick={() => abrirEntreno(e)} />)}</div>}
     <div style={{ fontSize: 13, color: "var(--text-2)" }}><b style={{ color: "var(--text)" }}>{nDias}</b> {nDias === 1 ? "día entrenado" : "días entrenados"} · {miles(delMes.reduce((a, e) => a + M.volumenEntreno(est, e), 0))} kg · {delMes.reduce((a, e) => a + M.duracionMin(e), 0)} min</div>
   </>;
   if (sinTarjeta) return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -370,11 +384,14 @@ export function Historial({ est, abrirEntreno }) {
     </div>);
 }
 
-export function DetalleEntreno({ est, en, onCerrar, cambiar, onBorrado }) {
+export function DetalleEntreno({ est, en, onCerrar, cambiar, onBorrado, onCorregido }) {
+  const [corregir, setCorregir] = useState(false);
+  if (corregir) return <CorregirEntreno est={est} en={en} onCerrar={() => setCorregir(false)} onGuardar={(x) => { onCorregido(x); setCorregir(false); }} />;
   const recs = M.recordsNuevos(est, en);
   return (
     <Ventana titulo={en.nombre} onCerrar={onCerrar} ancho={600} pie={<>
       <Boton tipo="rojo" icono="basura" onClick={() => { if (confirm("¿Borrar este entreno? Si estaba en la comunidad, también se quita de ahí.")) { cambiar(e => M.borrar(e, "entrenos", en.id), "Entreno borrado"); onBorrado && onBorrado(en); onCerrar(); } }}>Borrar</Boton>
+      {onCorregido && <Boton icono="lapiz" onClick={() => setCorregir(true)}>Corregir</Boton>}
       <span style={{ flex: 1 }} /><Boton onClick={onCerrar}>Cerrar</Boton></>}>
       <div style={{ fontSize: 13, color: "var(--text-3)" }}>{fechaLarga(en.fecha)} · {new Date(en.inicio).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
@@ -390,6 +407,30 @@ export function DetalleEntreno({ est, en, onCerrar, cambiar, onBorrado }) {
           </div>)}
         </div>; })}
       {en.nota && <div style={{ fontSize: 13.5, color: "var(--text-2)", borderTop: "1px solid var(--border)", paddingTop: 8 }}>{en.nota}</div>}
+    </Ventana>);
+}
+
+/** (22-12) Corregir un entreno ya guardado: un 800 en vez de 80 o una duración de 14 h se quedaban para siempre en los récords
+ *  y en las estadísticas (solo se podía borrar el entreno entero). */
+function CorregirEntreno({ est, en, onCerrar, onGuardar }) {
+  const [x, setX] = useState(() => JSON.parse(JSON.stringify(en)));
+  const [min, setMin] = useState(M.duracionMin(en));
+  const pon = (i, k, c) => setX(p => ({ ...p, ejercicios: p.ejercicios.map((y, j) => j === i ? { ...y, series: y.series.map((s, l) => l === k ? { ...s, ...c } : s) } : y) }));
+  const quitar = (i, k) => setX(p => ({ ...p, ejercicios: p.ejercicios.map((y, j) => j === i ? { ...y, series: y.series.filter((_, l) => l !== k) } : y) }));
+  const queda = x.ejercicios.some(y => y.series.length);
+  const guardar = () => onGuardar({ ...x, ejercicios: x.ejercicios.filter(y => y.series.length), fin: min && min !== M.duracionMin(en) ? en.inicio + min * 60000 : en.fin, corregido: Date.now() });
+  return (
+    <Ventana titulo="Corregir entreno" onCerrar={onCerrar} ancho={600} cierraFuera={false} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="naranja" disabled={!queda} onClick={guardar} style={{ flex: 1 }}>Guardar</Boton></>}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, color: "var(--text-2)" }}><span style={{ flex: 1 }}>{en.nombre} · {fechaCorta(en.fecha)}</span><EntradaNum tipo="reps" style={{ width: 64 }} valor={min} onCambio={setMin} aria-label="Duración en minutos" /> min</div>
+      {x.ejercicios.map((y, i) => { const e = M.ejercicio(est, y.ej), cols = e.tipo === "cardio" ? [["min", "min"], ["km", "km"]] : e.tipo === "tiempo" ? [["seg", "s"]] : [["kg", e.tipo === "asistido" ? "kg de ayuda" : e.tipo === "corporal" ? "kg de lastre" : "kg"], ["reps", "reps"]];
+        return y.series.length ? <div key={y.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
+          <b style={{ color: NARANJA, fontSize: 14.5 }}>{e.nombre}</b>
+          {y.series.map((s, k) => <div key={k} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-3)" }}>
+            <span style={{ width: 18, fontWeight: 800, color: s.t === "a" ? AMARILLO : "var(--text-3)" }}>{s.t === "a" ? "A" : k + 1 - y.series.slice(0, k).filter(z => z.t === "a").length}</span>
+            {cols.map(([c, rot]) => <React.Fragment key={c}><EntradaNum tipo={c} style={{ width: 72 }} valor={s[c] === "" ? null : s[c]} onCambio={v => pon(i, k, { [c]: v })} aria-label={rot} /><span>{rot}</span></React.Fragment>)}
+            <span style={{ flex: 1 }} /><button onClick={() => quitar(i, k)} title="Quitar serie" style={{ color: "var(--text-3)", padding: 6 }}><Ic n="x" tam={15} /></button>
+          </div>)}
+        </div> : null; })}
     </Ventana>);
 }
 
@@ -436,7 +477,7 @@ function Estadisticas({ est, cambiar, apuntarPeso }) {
       </Tarjeta>
       <Tarjeta titulo="Peso corporal" accion={<Boton peque icono="mas" onClick={apuntarPeso}>Apuntar</Boton>}>
         <Linea puntos={medidas.map(m => ({ x: fechaCorta(m.fecha), y: Number(m.peso), info: m.cintura ? "cintura " + m.cintura + " cm" : "" }))} vacio="Apunta tu peso (mejor en ayunas, siempre igual) y aquí verás cómo cambia." />
-        {medidas.length > 0 && <div style={{ fontSize: 13, color: "var(--text-2)" }}>Último: <b style={{ color: "var(--text)" }}>{M.kgTxt(medidas[medidas.length - 1].peso)} kg</b> ({fechaCorta(medidas[medidas.length - 1].fecha)}) · altura {est.perfil.altura} cm · IMC {(medidas[medidas.length - 1].peso / Math.pow(est.perfil.altura / 100, 2)).toFixed(1).replace(".", ",")}</div>}
+        {medidas.length > 0 && <div style={{ fontSize: 13, color: "var(--text-2)" }}>Último: <b style={{ color: "var(--text)" }}>{M.kgTxt(medidas[medidas.length - 1].peso)} kg</b> ({fechaCorta(medidas[medidas.length - 1].fecha)}){est.perfil.altura >= 100 ? " · altura " + est.perfil.altura + " cm · IMC " + (medidas[medidas.length - 1].peso / Math.pow(est.perfil.altura / 100, 2)).toFixed(1).replace(".", ",") : ""}</div>}
       </Tarjeta>
       <Tarjeta titulo="Récords (1RM estimado)">
         {recs.length ? recs.slice(0, 12).map(x => <button key={x.id} onClick={() => setEj(x.id)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 0", borderTop: "1px solid var(--border)", textAlign: "left" }}>
@@ -454,15 +495,18 @@ function Estadisticas({ est, cambiar, apuntarPeso }) {
 
 export function ApuntarPeso({ est, onCerrar, cambiar }) {
   const [m, setM] = useState({ fecha: M.hoyISO(), peso: "", cintura: "" });
-  const n = (v) => v === "" ? null : +String(v).replace(",", ".");
+  const n = (v) => { const x = String(v).trim() === "" ? null : +String(v).replace(",", "."); return x == null || isNaN(x) ? null : Math.round(x * 100) / 100; };
+  const vale = n(m.peso) >= 20 && n(m.peso) <= 400 && !!m.fecha && m.fecha <= M.hoyISO();
+  // (22-12) uno por día: apuntarlo dos veces el mismo día corrige el primero (antes el «Último» podía ser el equivocado)
+  const guardar = () => { cambiar(e => { const y = M.vivas(e.medidas).find(z => z.fecha === m.fecha); return M.poner(e, "medidas", { ...(y || { id: M.uid("m") }), fecha: m.fecha, peso: n(m.peso), cintura: n(m.cintura) || (y || {}).cintura || null }); }, "Peso apuntado"); onCerrar(); };
   return (
     <Ventana titulo="Apuntar peso" onCerrar={onCerrar} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton>
-      <Boton tipo="naranja" style={{ flex: 1 }} disabled={!n(m.peso)} onClick={() => { cambiar(e => M.poner(e, "medidas", { id: M.uid("m"), fecha: m.fecha, peso: n(m.peso), cintura: n(m.cintura) }), "Peso apuntado"); onCerrar(); }}>Guardar</Boton></>}>
+      <Boton tipo="naranja" style={{ flex: 1 }} disabled={!vale} onClick={guardar}>Guardar</Boton></>}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
         <Campo etiqueta="Peso (kg)"><Entrada autoFocus inputMode="decimal" value={m.peso} onChange={e => setM({ ...m, peso: e.target.value })} placeholder="75,0" /></Campo>
         <Campo etiqueta="Cintura (cm, opcional)"><Entrada inputMode="decimal" value={m.cintura} onChange={e => setM({ ...m, cintura: e.target.value })} /></Campo>
       </div>
-      <Campo etiqueta="Fecha"><Entrada type="date" value={m.fecha} onChange={e => setM({ ...m, fecha: e.target.value })} /></Campo>
+      <Campo etiqueta="Fecha"><Entrada type="date" max={M.hoyISO()} value={m.fecha} onChange={e => setM({ ...m, fecha: e.target.value })} /></Campo>
       <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Para comparar bien: en ayunas, después del baño y sin ropa, siempre igual.</div>
       {M.vivas(est.medidas).length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {M.vivas(est.medidas).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 6).map(x => <div key={x.id} style={{ display: "flex", gap: 10, fontSize: 13, color: "var(--text-2)" }}>
@@ -504,14 +548,14 @@ export function Entrenador({ est, cambiar }) {
           </Selector></div>)}
         {!conIds && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Objetivo 5 días; si una semana no da, se cae el sábado y te quedas en 4 sin perder nada importante.</div>}
       </Tarjeta>
-      <Tarjeta titulo="Cardio (progresivo)">
+      {!M.esManu(est) ? <Tarjeta titulo="Cardio"><div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>2-3 días por semana, 15-30 minutos, después de las pesas y a un ritmo en el que puedas hablar en frases cortas pero no cantar. Nunca intervalos fuertes el día antes de pierna.</div></Tarjeta> : <Tarjeta titulo="Cardio (progresivo)">
         {[["Diciembre", "Opcional: 10 min caminando en cinta inclinada (5-8 %, 5 km/h) al acabar 2-3 entrenos."], ["Enero, sem. 1-2", "3 × semana · 15 min de cinta inclinada en zona 2, tras las pesas."], ["Enero, sem. 3-4", "3 × 20 min."], ["Febrero", "3 × 25-30 min + 1 de intervalos en bici (6 × 30 s fuerte / 90 s suave)."], ["Marzo en adelante", "3 × 30-35 min + 1-2 de intervalos; el jueves puede ser solo cardio."]].map(([a, b]) =>
           <div key={a} style={{ fontSize: 13.5, lineHeight: 1.45 }}><b>{a}</b> <span style={{ color: "var(--text-2)" }}>{b}</span></div>)}
         <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Zona 2: puedes hablar en frases cortas pero no cantar. Nunca intervalos fuertes el día antes de pierna.</div>
-      </Tarjeta>
-      <Tarjeta titulo="Core y calistenia">
+      </Tarjeta>}
+      {M.esManu(est) && <Tarjeta titulo="Core y calistenia">
         <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>Todo colgado de la barra: aguante colgado → elevaciones de rodillas → elevaciones de piernas → toes to bar y L-sit. Dominadas: asistidas en máquina → negativas (subir con salto, bajar en 4-5 s) → completas → lastradas.</div>
-      </Tarjeta>
+      </Tarjeta>}
       <Tarjeta titulo="Pregúntale a tu entrenador" style={{ gridColumn: "1 / -1" }}>
         {enPC ? <>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{PREGUNTAS.map(p => <Boton key={p} peque onClick={() => preguntar(p)} disabled={pensando}>{p}</Boton>)}</div>
@@ -550,7 +594,6 @@ function AvisosAjustes({ toast }) {
 
 export function Ajustes({ est, cambiar, sync, toast }) {
   const p = est.perfil || {}, a = est.ajustes || {};
-  const n = (v) => v === "" ? null : +String(v).replace(",", ".");
   const exportar = () => { const b = new Blob([JSON.stringify(est, null, 1)], { type: "application/json" }); const u = URL.createObjectURL(b); const l = document.createElement("a"); l.href = u; l.download = "randomfit-" + M.hoyISO() + ".json"; l.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); };
   const restaurar = () => {
     const ini = M.rutinasIniciales();
@@ -560,7 +603,7 @@ export function Ajustes({ est, cambiar, sync, toast }) {
     <div className="rf-rejilla">
       <Tarjeta titulo="Tu perfil">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-          <Campo etiqueta="Altura (cm)"><Entrada inputMode="numeric" value={p.altura || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { altura: n(e.target.value) }))} /></Campo>
+          <Campo etiqueta="Altura (cm)"><EntradaRango min={100} max={230} valor={p.altura} onCambio={altura => cambiar(x => M.ponerObjeto(x, "perfil", { altura }))} /></Campo>
           <Campo etiqueta="Nacimiento"><Entrada type="date" value={p.nacimiento || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "perfil", { nacimiento: e.target.value }))} /></Campo>
         </div>
         {/* (2-12) él: «se preguntará el sexo… las mujeres también se tienen que sentir representadas en el maniquí» */}
@@ -573,21 +616,22 @@ export function Ajustes({ est, cambiar, sync, toast }) {
       </Tarjeta>
       <Tarjeta titulo="Entrenos">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-          <Campo etiqueta="Días objetivo"><Entrada inputMode="numeric" value={a.diasObjetivo || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { diasObjetivo: n(e.target.value) }))} /></Campo>
-          <Campo etiqueta="Mínimo (racha)"><Entrada inputMode="numeric" value={a.diasMinimo || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { diasMinimo: n(e.target.value) }))} /></Campo>
+          <Campo etiqueta="Días objetivo"><EntradaRango min={1} max={7} valor={a.diasObjetivo} onCambio={v => cambiar(x => M.ponerObjeto(x, "ajustes", { diasObjetivo: v }))} /></Campo>
+          <Campo etiqueta="Mínimo (racha)"><EntradaRango min={1} max={7} valor={a.diasMinimo} onCambio={v => cambiar(x => M.ponerObjeto(x, "ajustes", { diasMinimo: v }))} /></Campo>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-          <Campo etiqueta="Volviste el" ayuda="Marca las fases"><Entrada type="date" value={a.inicio || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { inicio: e.target.value }))} /></Campo>
-          <Campo etiqueta="Descanso por defecto (s)"><Entrada inputMode="numeric" value={a.descansoDefecto || ""} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { descansoDefecto: n(e.target.value) }))} /></Campo>
+          <Campo etiqueta={M.esManu(est) ? "Volviste el" : "Empezaste el"} ayuda="Marca las fases"><Entrada type="date" value={a.inicio || ""} onChange={e => e.target.value && cambiar(x => M.ponerObjeto(x, "ajustes", { inicio: e.target.value }))} /></Campo>
+          <Campo etiqueta="Descanso por defecto (s)"><EntradaRango min={10} max={900} valor={a.descansoDefecto} onCambio={v => cambiar(x => M.ponerObjeto(x, "ajustes", { descansoDefecto: v }))} /></Campo>
         </div>
       </Tarjeta>
       <AvisosAjustes toast={toast} />
       <Tarjeta titulo="Datos">
-        <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>{sync === "sin" ? "Sin conexión: se guarda en este dispositivo y se sube solo al volver." : "Guardado en tu nube privada del Studio: solo lo abren tus equipos (portátil, ordenador y móvil). Sin red social: nadie más lo ve."}</div>
+        <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>{sync === "sin" ? "Sin conexión: se guarda en este dispositivo y se sube solo al volver." : (modo() === "social" ? "Guardado en tu cuenta: entra con el mismo Google en otro móvil y lo tienes igual." : "Guardado en tu nube privada del Studio: solo lo abren tus equipos (portátil, ordenador y móvil).") + " En la comunidad solo salen tus entrenos (si lo tienes activado), nunca tu peso, tus notas ni tu taquilla."}</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Boton icono="copiar" onClick={exportar}>Exportar (JSON)</Boton>
-          <Boton icono="rutinas" onClick={restaurar}>Devolver las rutinas iniciales</Boton>
+          {M.esManu(est) && <Boton icono="rutinas" onClick={restaurar}>Devolver las rutinas iniciales</Boton>}
         </div>
+        <div style={{ fontSize: 12, color: "var(--text-3)" }}>RandomFit {VERSION_FIT}</div>
       </Tarjeta>
     </div>);
 }

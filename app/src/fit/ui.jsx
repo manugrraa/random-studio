@@ -152,6 +152,24 @@ export function Campo({ etiqueta, children, ayuda }) {
 }
 export const estiloInput = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 16, width: "100%", boxSizing: "border-box", fontFamily: "inherit", minWidth: 0 };
 export const Entrada = React.forwardRef((p, ref) => <input ref={ref} {...p} style={{ ...estiloInput, ...(p.style || {}) }} onKeyDown={e => { e.stopPropagation(); p.onKeyDown && p.onKeyDown(e); }} />);
+
+/* (22-12) Las casillas de kilos y repeticiones. Antes, al escribir «10,05» se quedaba en «105» (el «10,0» se convertía en 10
+ * a mitad) y valían «-5», «1e5» o cinco cifras. Mientras se escribe se respeta el texto; lo que no puede ser ni entra. */
+const VALE = { kg: /^\d{0,3}(\.\d{0,2})?$/, km: /^\d{0,3}(\.\d{0,2})?$/, min: /^\d{0,3}(\.\d?)?$/, reps: /^\d{0,3}$/, seg: /^\d{0,4}$/, entero: /^\d{0,4}$/ };
+export function EntradaNum({ valor, tipo = "kg", onCambio, className = "rf-num", ...p }) {
+  const [txt, setTxt] = useState(null);                 // lo que se está escribiendo (null = no se está escribiendo)
+  const decimal = tipo === "kg" || tipo === "km" || tipo === "min";
+  return <input {...p} className={className} inputMode={decimal ? "decimal" : "numeric"} value={txt != null ? txt : valor == null ? "" : String(valor).replace(".", ",")}
+    onChange={ev => { const v = ev.target.value.trim().replace(",", "."); if (!VALE[tipo].test(v)) return; setTxt(v.replace(".", ",")); onCambio(v === "" || v === "." ? null : Number(v)); }}
+    onBlur={() => setTxt(null)} onKeyDown={ev => ev.stopPropagation()} />;
+}
+/** (22-12) Un número de Ajustes: solo se guarda cuando es posible (antes, borrar la casilla o escribir una letra dejaba el
+ *  objetivo en 0 o «NaN» y rompía la racha). Al salir de la casilla vuelve a lo que esté guardado. */
+export function EntradaRango({ valor, min, max, onCambio, ...p }) {
+  const [txt, setTxt] = useState(null);
+  return <Entrada {...p} inputMode="numeric" value={txt != null ? txt : valor || ""} onBlur={() => setTxt(null)}
+    onChange={ev => { const v = ev.target.value.replace(/\D/g, "").slice(0, 4); setTxt(v); if (v && +v >= min && +v <= max && +v !== valor) onCambio(+v); }} />;
+}
 export const Selector = ({ children, ...p }) => <select {...p} style={{ ...estiloInput, ...(p.style || {}) }}>{children}</select>;
 
 /** envolver: en vez de desplazarse de lado, las opciones bajan de línea (para 4 o más opciones largas en el móvil). */
@@ -241,6 +259,6 @@ export function BarraObjetivo({ etiqueta, valor, min = 10, max = 20, tope = 24 }
 }
 
 export const mmss = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
-export const fechaLarga = (iso) => { const [y, m, d] = iso.split("-").map(Number); const t = new Date(y, m - 1, d).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }); return t.charAt(0).toUpperCase() + t.slice(1); };
-export const fechaCorta = (iso) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("es-ES", { day: "numeric", month: "short" }); };
+export const fechaLarga = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-").map(Number); const t = new Date(y, m - 1, d).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }); return t.charAt(0).toUpperCase() + t.slice(1); };
+export const fechaCorta = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("es-ES", { day: "numeric", month: "short" }); };
 export const miles = (n) => Math.round(n).toLocaleString("es-ES");
