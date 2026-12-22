@@ -10,7 +10,7 @@
  *  - Sin clave (o si Google la rechaza) sigue el mapa de OpenStreetMap de antes. */
 import React from "react";
 import { api } from "./api";
-import { ESTADOS, estadoDe, TIPOS, InfoPublica, Hoja, FiltroChip, EstadoChip, vencido } from "./captacion";
+import { ALTO_MAPA_MOVIL, BotonesMapa, BuscadorMapa, ESTADOS, estadoDe, TIPOS, InfoPublica, Hoja, FiltroChip, EstadoChip, vencido } from "./captacion";
 import { AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Entrada, Ic, ROJO, Selector, direccionesNeg, textoDir } from "./ui";
 const { useEffect, useMemo, useRef, useState } = React;
 
@@ -103,11 +103,13 @@ const CAMPOS_LISTA = ["id", "displayName", "formattedAddress", "location", "addr
 const CAMPOS_FICHA = [...CAMPOS_LISTA, "nationalPhoneNumber", "internationalPhoneNumber", "websiteURI", "rating", "userRatingCount", "regularOpeningHours"];
 const TIPO_GOOGLE = [["compraventa", ["car_dealer"]], ["taller", ["car_repair"]], ["lavado", ["car_wash"]], ["alquiler", ["car_rental"]], ["neumaticos", ["auto_parts_store", "tire_shop"]],
   ["gimnasio", ["gym", "fitness_center"]], ["inmobiliaria", ["real_estate_agency"]], ["peluqueria", ["hair_care", "hair_salon", "beauty_salon", "barber_shop", "nail_salon"]],
+  ["reformas", ["general_contractor", "painter", "plumber", "electrician", "roofing_contractor"]], ["alojamiento", ["lodging", "guest_house", "bed_and_breakfast", "cottage", "private_guest_room"]],
   ["clinica", ["dentist", "dental_clinic", "physiotherapist", "medical_clinic", "doctor"]], ["restaurante", ["restaurant", "meal_takeaway", "fast_food_restaurant", "bar", "cafe"]]];
 const tipoDe = (types = []) => { for (const [id, ts] of TIPO_GOOGLE) if (types.some(t => ts.includes(t) || (id === "restaurante" && /_restaurant$/.test(t)))) return id; return ""; };
 /** Lo que se busca en Google por cada tipo del selector (hasta 20 por búsqueda; se juntan). */
 const CONSULTAS = { compraventa: ["compraventa de coches", "concesionario de coches"], taller: ["taller mecánico"], motos: ["tienda de motos", "taller de motos"],
   neumaticos: ["neumáticos", "recambios de coche"], lavado: ["lavadero de coches"], alquiler: ["alquiler de coches"], gimnasio: ["gimnasio"], restaurante: ["restaurante"],
+  reformas: ["empresa de reformas", "reformas de cocinas y baños"], alojamiento: ["apartamentos turísticos", "casa rural"],
   inmobiliaria: ["inmobiliaria"], peluqueria: ["peluquería", "centro de estética"], clinica: ["clínica dental", "fisioterapia"] };
 function lugarDe(pl) {
   const comp = (...ts) => { const c = (pl.addressComponents || []).find(c => ts.some(t => (c.types || []).includes(t))); return c ? c.longText || "" : ""; };
@@ -195,8 +197,8 @@ export function MapaGoogle({ clave, yo, lista, datos, onAbrir, onNuevo, pc, avis
       let centro = { lat: 37.7796, lng: -3.7849 }, zoom = 13;   // Jaén
       try { const g = JSON.parse(localStorage.getItem("rmdm_capt_vista") || "null"); if (g) { centro = { lat: g.c[0], lng: g.c[1] }; zoom = g.z; } } catch (e) {}
       const m = new Map(caja.current, { center: centro, zoom, mapId: "DEMO_MAP_ID", colorScheme: "DARK", gestureHandling: "greedy", clickableIcons: true,
-        mapTypeControl: true, mapTypeControlOptions: { position: gm.ControlPosition.TOP_RIGHT, style: gm.MapTypeControlStyle.DROPDOWN_MENU },
-        streetViewControl: true, fullscreenControl: false, zoomControl: !!pc, cameraControl: false });
+        mapTypeControl: !!pc, mapTypeControlOptions: { position: gm.ControlPosition.TOP_RIGHT, style: gm.MapTypeControlStyle.DROPDOWN_MENU },
+        streetViewControl: !!pc, fullscreenControl: false, zoomControl: !!pc, cameraControl: false });
       m.addListener("idle", () => { try { const c = m.getCenter(); localStorage.setItem("rmdm_capt_vista", JSON.stringify({ c: [c.lat(), c.lng()], z: m.getZoom() })); } catch (e) {} });
       m.addListener("click", (e) => {
         if (e.placeId) { e.stop(); abrirGoogle(e.placeId); return; }   // un negocio de Google: su ficha, no la de Google por encima
@@ -278,14 +280,14 @@ export function MapaGoogle({ clave, yo, lista, datos, onAbrir, onNuevo, pc, avis
       if (centrar && mapa.current) { mapa.current.panTo({ lat: y.lat, lng: y.lon }); if (mapa.current.getZoom() < 14) mapa.current.setZoom(14); } ok(y); },
     () => { aviso("No se pudo saber dónde estás"); ok(null); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }); });
 
-  const buscar = async (porNombre) => {
+  const buscar = async (porNombre, tipoB = tipo, textoB = texto) => {   // (0.27.0) tipo y texto: los de la hoja del móvil
     const m = mapa.current; if (!m) return;
     if (!porNombre && m.getZoom() < 11) { setMsg("Acerca más el mapa (una ciudad o un barrio) para buscar por tipo."); return; }
     setBuscando(true); setMsg(porNombre ? "" : "Buscando…"); setElegido(null); setFicha(null);
     try {
-      const b = m.getBounds(), qs = porNombre ? [texto.trim()] : (CONSULTAS[tipo] || [TIPOS.find(t => t.id === tipo).n]);
+      const b = m.getBounds(), qs = porNombre ? [textoB.trim()] : (CONSULTAS[tipoB] || [TIPOS.find(t => t.id === tipoB).n]);
       const todos = new Map();
-      for (const q of qs) for (const g of await buscarGoogle(q, porNombre ? { cerca: b } : { dentro: b })) if (!todos.has(g.place_id)) todos.set(g.place_id, { ...g, tipo: g.tipo || (porNombre ? "" : tipo) });
+      for (const q of qs) for (const g of await buscarGoogle(q, porNombre ? { cerca: b } : { dentro: b })) if (!todos.has(g.place_id)) todos.set(g.place_id, { ...g, tipo: g.tipo || (porNombre ? "" : tipoB) });
       const r = [...todos.values()].filter(g => !g.cerrado);
       setResultados(r);
       const ya = r.filter(g => yaGuardado(lista, g)).length;
@@ -330,13 +332,14 @@ export function MapaGoogle({ clave, yo, lista, datos, onAbrir, onNuevo, pc, avis
   const gua = elegido && elegido.guardado ? lista.find(x => x.id === elegido.guardado) : null;
   const cli = elegido && elegido.cliente ? clientes.find(c => c.id === elegido.cliente) : null;
   const ya = ficha && !ficha.error ? yaGuardado(lista, ficha) : null;
-  const alto = pc ? "min(68vh, 640px)" : "calc(100dvh - 330px)";
+  const alto = pc ? "min(68vh, 640px)" : ALTO_MAPA_MOVIL;
+  const elegirTipo = (id) => { setTipo(id); try { localStorage.setItem("rmdm_capt_tipo", id); } catch (x) {} };
   const flotante = { background: "rgba(14,14,17,.92)" };
   const fondoNegro = { position: "absolute", left: 8, right: 8, bottom: 8, zIndex: 5, padding: "9px 12px", borderRadius: 12, background: "rgba(14,14,17,.95)", border: "1px solid var(--border)", fontSize: 13, color: "var(--text-2)", lineHeight: 1.4 };
 
   if (errCarga) return <Aviso tipo="error">{errCarga}</Aviso>;
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-    <div style={{ display: "flex", gap: 6, flexWrap: pc ? "nowrap" : "wrap" }}>
+    {pc && <><div style={{ display: "flex", gap: 6, flexWrap: pc ? "nowrap" : "wrap" }}>
       <Selector value={tipo} onChange={e => { setTipo(e.target.value); try { localStorage.setItem("rmdm_capt_tipo", e.target.value); } catch (x) {} }} style={{ flex: "1 1 200px", padding: "9px 10px", fontSize: 16 }}>
         {TIPOS.map(t => <option key={t.id} value={t.id}>{t.n}</option>)}</Selector>
       <Boton tipo="amarillo" peque disabled={buscando || !listo} onClick={() => buscar(false)} style={{ flex: "none" }}>{buscando ? "Buscando…" : "Buscar aquí"}</Boton>
@@ -349,35 +352,39 @@ export function MapaGoogle({ clave, yo, lista, datos, onAbrir, onNuevo, pc, avis
       <FiltroChip on={filtro === "todos"} onClick={() => setFiltro("todos")}>Todos · {lista.length}</FiltroChip>
       {clientes.length > 0 && <FiltroChip on={verClientes} onClick={() => setVerClientes(!verClientes)}>Clientes · {clientes.length}</FiltroChip>}
       {ESTADOS.map(e => { const n = lista.filter(x => x.estado === e.id).length; return n ? <FiltroChip key={e.id} c={e.c} on={filtro === e.id} onClick={() => setFiltro(e.id)}>{e.n} · {n}</FiltroChip> : null; })}
-    </div>
-    {sinPunto.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 7, padding: "10px 12px", borderRadius: 12, border: "1px solid rgba(250,204,21,.35)", background: "rgba(250,204,21,.06)" }}>
+    </div></>}
+    {sinPunto.length > 0 && <div style={{ order: pc ? 0 : 2, display: "flex", flexDirection: "column", gap: 7, padding: "10px 12px", borderRadius: 12, border: "1px solid rgba(250,204,21,.35)", background: "rgba(250,204,21,.06)" }}>
       <div style={{ fontSize: 13, lineHeight: 1.45 }}><b>{sinPunto.length === 1 ? "1 negocio no sale" : sinPunto.length + " negocios no salen"} en el mapa</b>: ábrelo y dale a «Buscarlo en Google» en Ubicación.</div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{sinPunto.slice(0, 12).map(x => <Boton key={x.id} peque onClick={() => onAbrir(x.id)}>{x.nombre}</Boton>)}</div>
     </div>}
-    {listo && sinGoogle.length > 0 && !vincular && <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 13, color: "var(--text-2)" }}>
+    {listo && sinGoogle.length > 0 && !vincular && <div style={{ order: pc ? 0 : 2, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 13, color: "var(--text-2)" }}>
       <span style={{ flex: "1 1 220px", lineHeight: 1.4 }}>{sinGoogle.length === 1 ? "1 negocio del tablero no está unido" : sinGoogle.length + " negocios del tablero no están unidos"} a su ficha de Google (sin ella «Cómo llegar» puede fallar).</span>
       <Boton peque icono="google" onClick={unirTodos}>Unirlos con Google</Boton></div>}
-    {vincular && <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", borderRadius: 12, border: "1px solid var(--border)", background: "rgba(255,255,255,.03)", fontSize: 13, lineHeight: 1.45 }}>
+    {vincular && <div style={{ order: pc ? 0 : 2, display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", borderRadius: 12, border: "1px solid var(--border)", background: "rgba(255,255,255,.03)", fontSize: 13, lineHeight: 1.45 }}>
       <div><b>{vincular.va < vincular.total ? "Uniendo con Google… " + vincular.va + " de " + vincular.total : "Hecho: " + vincular.hechos + " unidos."}</b>
         {vincular.va >= vincular.total && vincular.dudosos.length > 0 && " Estos no estaban claros: ábrelos y elige el bueno en «Buscarlo en Google»."}</div>
       {vincular.va >= vincular.total && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{vincular.dudosos.slice(0, 20).map(x => <Boton key={x.id} peque onClick={() => onAbrir(x.id)}>{x.nombre}</Boton>)}
         <Boton peque tipo="nada" onClick={() => setVincular(null)}>Cerrar</Boton></div>}
     </div>}
-    <div style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: "1px solid var(--border)" }}>
+    <div style={{ isolation: "isolate", position: "relative", borderRadius: 16, overflow: "hidden", border: "1px solid var(--border)" }}>
       <div ref={caja} style={{ height: alto, minHeight: 300, background: "#0b0b0e" }} />
       {!listo && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)", fontSize: 13 }}>Cargando Google Maps…</div>}
-      {listo && <div style={{ position: "absolute", left: 8, top: 8, zIndex: 5, display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+      {!pc && <BuscadorMapa buscando={buscando} listo={listo} lista={lista} filtro={filtro} setFiltro={setFiltro} onTipo={(id) => { elegirTipo(id); buscar(false, id); }} onNombre={(t) => { setTexto(t); buscar(true, tipo, t); }}
+        extra={clientes.length > 0 && <div><FiltroChip on={verClientes} onClick={() => setVerClientes(!verClientes)}>{verClientes ? "Se ven los clientes" : "Clientes escondidos"} · {clientes.length}</FiltroChip></div>} />}
+      {!pc && listo && !elegido && !ruta && <BotonesMapa abajo={30} ops={[{ ic: "pin", n: "Aquí", onClick: () => aqui(true) }, { ic: "mas", n: ponerAqui ? "Toca el mapa…" : "Añadir", on: ponerAqui, onClick: () => setPonerAqui(!ponerAqui) }, { ic: "mapa", n: "Hacer ruta", onClick: empezarRuta }]} />}
+      {pc && listo && <div style={{ position: "absolute", left: 8, top: 8, zIndex: 5, display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
         <Boton peque icono="pin" onClick={() => aqui(true)} style={flotante}>Dónde estoy</Boton>
         <Boton peque icono="mas" onClick={() => setPonerAqui(!ponerAqui)} style={ponerAqui ? {} : flotante} tipo={ponerAqui ? "amarillo" : "normal"}>{ponerAqui ? "Toca el mapa…" : "Añadir aquí"}</Boton>
         <Boton peque icono="mapa" onClick={() => ruta ? (setRuta(null), setMsg("")) : empezarRuta()} style={ruta ? {} : flotante} tipo={ruta ? "amarillo" : "normal"}>{ruta ? "Salir de la ruta" : "Hacer ruta"}</Boton>
       </div>}
-      {msg && !ruta && !elegido && <div style={fondoNegro}>{msg}</div>}
+      {msg && !ruta && !elegido && <div onClick={pc ? undefined : () => setMsg("")} style={pc ? fondoNegro : { ...fondoNegro, bottom: 88 }}>{msg}</div>}
       {ruta && !elegido && <div style={{ ...fondoNegro, display: "flex", flexDirection: "column", gap: 8, color: "var(--text)" }}>
         <div style={{ fontSize: 13, color: "var(--text-2)" }}>{paradasRuta.length ? <><b style={{ color: "var(--text)" }}>{paradasRuta.length} {paradasRuta.length === 1 ? "parada" : "paradas"}:</b> {paradasRuta.map((x, i) => (i + 1) + ". " + x.nombre).join(" · ")}</> : "Toca en el mapa los negocios que quieras visitar (hasta 10). Se numeran en el orden en que vas."}</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {paradasRuta.length > 0 && <a href={enlaceRuta(paradasRuta)} target="_blank" rel="noreferrer" style={{ textDecoration: "none" }}><Boton peque tipo="amarillo" icono="mapa">Navegar con Google Maps</Boton></a>}
           {paradasRuta.length > 1 && <Boton peque onClick={ordenar}>Ordenar desde donde estoy</Boton>}
           <Boton peque onClick={deHoy}>Añadir los de hoy</Boton>
+          {!pc && <Boton peque onClick={() => { setRuta(null); setMsg(""); }}>Salir de la ruta</Boton>}
           {paradasRuta.length > 0 && <Boton peque tipo="nada" onClick={() => setRuta([])}>Vaciar</Boton>}
         </div></div>}
       {elegido && elegido.google && <Hoja onCerrar={() => { setElegido(null); setFicha(null); }} titulo={ficha && !ficha.error ? ficha.nombre : "Negocio de Google"} sub={ficha && !ficha.error ? (ficha.tipoTxt ? ficha.tipoTxt + " · " : "") + ficha.completa : ""} color={ya ? estadoDe(ya.estado).c : "#E4E4E7"}>
@@ -405,7 +412,7 @@ export function MapaGoogle({ clave, yo, lista, datos, onAbrir, onNuevo, pc, avis
         </div>
       </Hoja>}
     </div>
-    {admin && <div style={{ display: "flex", justifyContent: "flex-end" }}>{cambiarClave ? <div style={{ flex: 1 }}><ClaveMaps admin cambiar poner={poner} aviso={aviso} onCerrar={() => setCambiarClave(false)} /></div>
+    {admin && <div style={{ order: 3, display: "flex", justifyContent: "flex-end" }}>{cambiarClave ? <div style={{ flex: 1 }}><ClaveMaps admin cambiar poner={poner} aviso={aviso} onCerrar={() => setCambiarClave(false)} /></div>
       : <button type="button" onClick={() => setCambiarClave(true)} style={{ background: "none", border: "none", color: "var(--text-3)", fontSize: 12, cursor: "pointer", fontFamily: "inherit", padding: 6 }}>Clave de Google Maps</button>}</div>}
   </div>;
 }

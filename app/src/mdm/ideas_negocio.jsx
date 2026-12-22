@@ -15,7 +15,7 @@
 import React from "react";
 import { api } from "./api";
 import { Chip, FaseChip, FichaVideo, IdeasDePdf, K_PDF, deIso, fechaCorta, iso, lunes, sumar } from "./contenido";
-import { AMARILLO, Aviso, Boton, Entrada, Tarjeta, Ventana, VERDE } from "./ui";
+import { Acciones, contactoDe, direccionesNeg, mapaDe, textoDir, useMovil, AMARILLO, Aviso, Boton, Entrada, Tarjeta, Ventana, VERDE } from "./ui";
 const { useState, useMemo } = React;
 
 const NARANJA = "#FB923C";
@@ -48,9 +48,10 @@ export function PreguntaGrabado({ negocio, semana, cont, aviso, grande, onHecho 
     } catch (e) { aviso(e.message); }
     setOcupado(false);
   };
+  const mv = useMovil();
   return <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-    <Boton peque={!grande} tipo="amarillo" icono="check" disabled={ocupado} onClick={() => responder(true)} style={grande ? { flex: 1 } : undefined}>Sí, grabamos</Boton>
-    <Boton peque={!grande} disabled={ocupado} onClick={() => responder(false)} style={grande ? { flex: 1 } : undefined}>No</Boton>
+    <Boton peque={!grande} tipo="amarillo" icono="check" disabled={ocupado} onClick={() => responder(true)} style={grande || mv ? { flex: 1.6 } : undefined}>Sí, grabamos</Boton>
+    <Boton peque={!grande} disabled={ocupado} onClick={() => responder(false)} style={grande || mv ? { flex: 1 } : undefined}>No</Boton>
   </div>;
 }
 /** En «Por semanas»: el día de grabación de esa semana y, cuando llega, «¿Grabasteis?». */
@@ -74,9 +75,9 @@ function DiaGrabacion({ neg, semana, cont, aviso }) {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gap: 4, marginTop: 9 }}>
       {dias.map(f => { const on = f === dia, d = deIso(f);
         return <button key={f} type="button" disabled={ocupado} onClick={() => poner(on ? null : f)} aria-pressed={on}
-          style={{ minHeight: 44, borderRadius: 10, border: "1px solid " + (on ? "rgba(250,204,21,.6)" : "var(--border)"), background: on ? "rgba(250,204,21,.14)" : "rgba(255,255,255,.03)",
+          style={{ minHeight: 50, borderRadius: 10, border: "1px solid " + (on ? "rgba(250,204,21,.6)" : "var(--border)"), background: on ? "rgba(250,204,21,.14)" : "rgba(255,255,255,.03)",
             color: on ? AMARILLO : "var(--text)", fontFamily: "inherit", cursor: ocupado ? "wait" : "pointer", padding: "4px 0", opacity: f < cont.hoy && !on ? .55 : 1 }}>
-          <div style={{ fontSize: 10.5, fontWeight: 800, textTransform: "capitalize" }}>{d.toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "")}</div>
+          <div style={{ fontSize: 11.5, fontWeight: 800, textTransform: "capitalize" }}>{d.toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "")}</div>
           <div style={{ fontSize: 14, fontWeight: 800 }}>{d.getDate()}</div></button>; })}
     </div>
     <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 8, lineHeight: 1.45 }}>
@@ -213,15 +214,17 @@ function ElegirIdea({ neg, datos, cont, titulo, onElegir, onCerrar }) {
     </div></Ventana>;
 }
 function FilaVideo({ v, neg, datos, cont, onAbrir, acciones }) {
+  const mv = useMovil();
   return <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "9px 11px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card)" }}>
-    <button type="button" onClick={() => onAbrir(v)} style={{ flex: "1 1 160px", minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
-      <div style={{ fontWeight: 800, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.titulo}</div>
-      <div style={{ fontSize: 12, color: "var(--text-3)", marginTop: 2 }}>{v.fecha_subida ? fechaCorta(v.fecha_subida) : v.semana ? semanaTxt(v.semana, cont.hoy) + ", sin día" : "En espera"}
+    <button type="button" onClick={() => onAbrir(v)} style={{ flex: mv ? "1 1 100%" : "1 1 160px", minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
+      <div style={{ fontWeight: 800, fontSize: mv ? 15.5 : 13.5, lineHeight: 1.3, ...(mv ? {} : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }}>{v.titulo}</div>
+      <div style={{ fontSize: mv ? 13.5 : 12, color: "var(--text-3)", marginTop: 2 }}>{v.fecha_subida ? fechaCorta(v.fecha_subida) : v.semana ? semanaTxt(v.semana, cont.hoy) + ", sin día" : "En espera"}
         {v.subida === "si" ? <span style={{ color: VERDE, fontWeight: 800 }}> · Subida</span> : v.subida === "no" ? <span style={{ color: NARANJA, fontWeight: 800 }}> · No subida</span> : null}</div>
       {v.idea && <TextoUsos cont={cont} datos={datos} ideaId={v.idea} negId={neg.id} max={1} />}
     </button>
-    {acciones}
-    <FaseChip id={v.fase} peque />
+    {mv && <FaseChip id={v.fase} />}
+    {mv ? <span style={{ marginLeft: "auto" }}>{acciones}</span> : acciones}
+    {!mv && <FaseChip id={v.fase} peque />}
   </div>;
 }
 /** La sección «Ideas» de la ficha de un negocio. */
@@ -229,6 +232,7 @@ export function IdeasNegocio({ neg, datos, admin, cont, aviso }) {
   const esta = lunes(cont.hoy);
   const [modo, setModo] = useState("semana"), [semana, setSemana] = useState(esta), [eligiendo, setEligiendo] = useState(null), [abierto, setAbierto] = useState(null);
   // (0.25.0) «Añadir PDF»: "espera" o el lunes de la semana. Si quedó uno a medias de este negocio, se reabre solo.
+  const mv = useMovil();
   const [conPdf, setConPdf] = useState(() => { try { const g = JSON.parse(localStorage.getItem(K_PDF) || "null"); return g && g.negocio === neg.id ? (g.semana || "espera") : null; } catch (e) { return null; } });
   if (!cont.videos || !cont.ideas) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{cont.error || "Cargando…"}</div>;
   const vs = cont.videos.filter(v => v.negocio === neg.id);
@@ -246,22 +250,25 @@ export function IdeasNegocio({ neg, datos, admin, cont, aviso }) {
     catch (e) { aviso(e.message); }
   };
   const lista = modo === "semana" ? porSemana : modo === "espera" ? espera : modo === "grabadas" ? grabadas : modo === "hechas" ? hechas : modo === "sinsubir" ? atras : modo === "usadas" ? usadas : anteriores;
+  const c = contactoDe(neg.telefono), dir = direccionesNeg(neg)[0], sitio = dir && textoDir(dir);
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-    <Tarjeta pad={12}>
+    {mv && <Acciones ops={[sitio && { ic: "pin", n: "Cómo llegar", href: mapaDe(neg.nombre + ", " + sitio) }, c.tel && { ic: "telefono", n: "Llamar", href: "tel:" + c.tel }, c.wa && { ic: "whatsapp", n: "WhatsApp", href: "https://wa.me/" + c.wa }]} />}
+    {mv ? <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.45 }}>{[neg.tarifa, contratadas ? contratadas + " ideas a la semana" : "Sin días de subida"].filter(Boolean).join(" · ")}</div> : <Tarjeta pad={12}>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13.5 }}>
         <div><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700 }}>Tarifa</div><div style={{ fontWeight: 800 }}>{neg.tarifa || (admin ? "Sin poner (en Datos)" : "Sin poner")}</div></div>
         <div><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700 }}>Contratadas</div><div style={{ fontWeight: 800 }}>{contratadas ? contratadas + " ideas a la semana" : "Sin días de subida"}</div></div>
-      </div></Tarjeta>
-    <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
+      </div></Tarjeta>}
+    <div style={mv ? { display: "flex", gap: 6, overflowX: "auto", margin: "0 -16px", padding: "0 16px 2px" } : { display: "flex", gap: 5, flexWrap: "wrap" }}>
       {[["semana", "Por semanas"], ["espera", "En espera · " + espera.length], ["grabadas", "Grabadas · " + grabadas.length], ["hechas", "Subidas · " + hechas.length], ["sinsubir", "Sin subir · " + atras.length], ["usadas", "Usadas · " + usadas.length], ["anteriores", "Anteriores"]].map(([id, n]) => <Chip key={id} on={modo === id} onClick={() => setModo(id)}>{n}</Chip>)}</div>
     {modo === "semana" && <>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <Boton peque tipo="nada" onClick={() => setSemana(sumar(semana, -7))} aria-label="Semana anterior">‹</Boton>
+        <Boton peque tipo={mv ? "normal" : "nada"} icono={mv ? "izq" : undefined} onClick={() => setSemana(sumar(semana, -7))} aria-label="Semana anterior" style={mv ? { width: 48, padding: 0 } : undefined}>{mv ? null : "‹"}</Boton>
         <div style={{ flex: 1, textAlign: "center" }}><div style={{ fontWeight: 800, fontSize: 15 }}>{semanaTxt(semana, cont.hoy)}</div>
           <div style={{ fontSize: 12, color: "var(--text-3)" }}>{fechaCorta(semana)} – {fechaCorta(sumar(semana, 6))}</div></div>
-        <Boton peque tipo="nada" onClick={() => setSemana(sumar(semana, 7))} aria-label="Semana siguiente">›</Boton></div>
-      <div style={{ display: "flex", gap: 5, flexWrap: "wrap", justifyContent: "center" }}>
-        <Chip on={semana === esta} onClick={() => setSemana(esta)}>Esta semana</Chip><Chip on={semana === sumar(esta, 7)} onClick={() => setSemana(sumar(esta, 7))}>Semana que viene</Chip></div>
+        <Boton peque tipo={mv ? "normal" : "nada"} icono={mv ? "der" : undefined} onClick={() => setSemana(sumar(semana, 7))} aria-label="Semana siguiente" style={mv ? { width: 48, padding: 0 } : undefined}>{mv ? null : "›"}</Boton></div>
+      {mv && semana !== esta && <Boton peque onClick={() => setSemana(esta)} style={{ alignSelf: "center" }}>Volver a esta semana</Boton>}
+      {!mv && <div style={{ display: "flex", gap: 5, flexWrap: "wrap", justifyContent: "center" }}>
+        <Chip on={semana === esta} onClick={() => setSemana(esta)}>Esta semana</Chip><Chip on={semana === sumar(esta, 7)} onClick={() => setSemana(sumar(esta, 7))}>Semana que viene</Chip></div>}
       <div>
         <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}><b style={{ fontSize: 14 }}>Ideas de la semana</b>
           <span style={{ fontSize: 13, fontWeight: 800, color: contratadas && porSemana.length >= contratadas ? VERDE : AMARILLO }}>{porSemana.length}{contratadas ? " de " + contratadas : ""}</span></div>
@@ -276,9 +283,10 @@ export function IdeasNegocio({ neg, datos, admin, cont, aviso }) {
         acciones={modo === "espera" ? <Boton peque tipo="nada" onClick={() => mover(v, esta)}>A esta semana</Boton>
           : modo === "semana" && !hecha(v) && v.fase === "idea" ? <Boton peque tipo="nada" onClick={() => mover(v, null)}>A espera</Boton>
           : (modo === "grabadas" || modo === "sinsubir" || (modo === "hechas" && !hecha(v))) && !hecha(v) ? <MarcaSubida v={v} cont={cont} aviso={aviso} /> : null} />)}</div>
-    {(modo === "semana" || modo === "espera") && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-      <Boton peque tipo="amarillo" icono="mas" onClick={() => setEligiendo(modo === "semana" ? semana : "espera")}>{modo === "semana" ? "Añadir idea a esta semana" : "Añadir idea en espera"}</Boton>
-      <Boton peque icono="archivo" onClick={() => setConPdf(modo === "semana" ? semana : "espera")} title="Todas las ideas de un PDF, ya pulidas">Añadir PDF</Boton></div>}
+    {/* (0.27.0) en el móvil, siempre a mano abajo aunque la lista sea larga */}
+    {(modo === "semana" || modo === "espera") && <div style={mv ? { display: "flex", gap: 8, position: "sticky", bottom: -18, margin: "0 -16px -18px", padding: "10px 16px max(12px, env(safe-area-inset-bottom, 0px))", background: "var(--bg-2)", borderTop: "1px solid var(--border)" } : { display: "flex", gap: 6, flexWrap: "wrap" }}>
+      <Boton peque={!mv} tipo="amarillo" icono="mas" onClick={() => setEligiendo(modo === "semana" ? semana : "espera")} style={mv ? { flex: 1 } : undefined}>{mv ? "Añadir idea" : modo === "semana" ? "Añadir idea a esta semana" : "Añadir idea en espera"}</Boton>
+      <Boton peque={!mv} icono="archivo" onClick={() => setConPdf(modo === "semana" ? semana : "espera")} title="Todas las ideas de un PDF, ya pulidas">{mv ? "PDF" : "Añadir PDF"}</Boton></div>}
     {conPdf && <IdeasDePdf nichos={(datos.nichos || []).filter(n => admin || datos.negocios.some(x => x.nicho === n.id))} aviso={aviso} cont={cont} datos={datos} neg={neg} semana={conPdf === "espera" ? null : conPdf} onCerrar={() => setConPdf(null)}
       onGuardadas={() => { if (conPdf === "espera") setModo("espera"); else { setModo("semana"); setSemana(conPdf); } }} />}
     {eligiendo && <ElegirIdea neg={neg} datos={datos} cont={cont} titulo={eligiendo === "espera" ? "Idea en espera para " + neg.nombre : neg.nombre + " · " + semanaTxt(eligiendo, cont.hoy).toLowerCase()}

@@ -12,7 +12,9 @@ import { api, leerPdf } from "./api";
 import { useAlTimbre, useCarga } from "./vivo";   // (0.26.0) lo que cambia otro sale solo
 import { AsignarIdea, asignarVarias, semanaTxt } from "./ideas_negocio";   // (0.19.0; 0.25.0 asignarVarias para «Añadir PDF» del negocio)
 import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoParaGuardar, libretoPendiente, libretoReciente, libretoTexto, libretoVacio } from "./guion";   // (0.12)
-import { useFicha, AvisoChoque, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { FiltrosIdeas, RevisarIdeas, VerIdea } from "./ideas_movil";   // (0.27.0)
+import { tiposDe } from "./nichos";
+import { esMovil, useMovil, Plegable, useFicha, AvisoChoque, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
 export const FASES = [
@@ -63,9 +65,10 @@ export function PreguntaPublicar({ v, cont, aviso, onHecho, grande }) {
     } catch (e) { aviso(e.message); }
     setOcupado(false);
   };
-  return <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-    <Boton peque={!grande} tipo="amarillo" icono="check" disabled={ocupado} onClick={() => responder(true)} style={grande ? { flex: 1 } : undefined}>Sí, publicado</Boton>
-    <Boton peque={!grande} disabled={ocupado} onClick={() => responder(false)} title="Pasa al siguiente día de subida y lo programado detrás se corre un día" style={grande ? { flex: 1 } : undefined}>No: pasarlo al siguiente</Boton>
+  const mv = useMovil(), ancho = grande || mv ? { flex: 1, paddingLeft: 10, paddingRight: 10 } : undefined;
+  return <div style={{ display: "flex", gap: 8, flexWrap: mv ? "nowrap" : "wrap" }}>
+    <Boton peque={!grande} tipo="amarillo" icono="check" disabled={ocupado} onClick={() => responder(true)} style={ancho}>Sí, publicado</Boton>
+    <Boton peque={!grande} disabled={ocupado} onClick={() => responder(false)} title="Pasa al siguiente día de subida y lo programado detrás se corre un día" style={ancho}>{mv ? "No, otro día" : "No: pasarlo al siguiente"}</Boton>
   </div>;
 }
 
@@ -112,12 +115,12 @@ export function vuelta(cont, neg) {
 export function FaseChip({ id, peque }) { const f = faseDe(id);
   return <span style={{ fontSize: peque ? 11 : 12, fontWeight: 800, padding: peque ? "2px 7px" : "3px 9px", borderRadius: 999, background: f.c + "1F", color: f.c, border: "1px solid " + f.c + "55", whiteSpace: "nowrap" }}>{f.n}</span>; }
 export function Chip({ on, c = AMARILLO, onClick, children }) {
-  return <button type="button" onClick={onClick} style={{ flex: "none", padding: "6px 12px", minHeight: 36, boxSizing: "border-box", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
+  return <button type="button" onClick={onClick} style={{ flex: "none", padding: esMovil() ? "8px 14px" : "6px 12px", minHeight: esMovil() ? 44 : 36, boxSizing: "border-box", borderRadius: 999, fontSize: esMovil() ? 14 : 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
     background: on ? c + "26" : "transparent", color: on ? c : "var(--text-2)", border: "1px solid " + (on ? c + "66" : "var(--border)") }}>{children}</button>;
 }
 export function Pestanas({ valor, onCambio, ops }) {
   return <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 11, padding: 3 }}>
-    {ops.map(([id, n, num]) => <button key={id} type="button" onClick={() => onCambio(id)} style={{ flex: 1, minWidth: 0, minHeight: 38, borderRadius: 8, padding: "8px 6px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
+    {ops.map(([id, n, num]) => <button key={id} type="button" onClick={() => onCambio(id)} style={{ flex: 1, minWidth: 0, minHeight: esMovil() ? 44 : 38, borderRadius: 8, padding: "8px 6px", fontSize: esMovil() ? 14.5 : 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
       display: "flex", alignItems: "center", justifyContent: "center", gap: 6, whiteSpace: "nowrap",
       background: valor === id ? AMARILLO_SUAVE : "transparent", color: valor === id ? AMARILLO : "var(--text-2)" }}>{n}
       {num ? <span style={{ fontSize: 11, fontWeight: 800, minWidth: 18, height: 18, padding: "0 5px", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box",
@@ -133,7 +136,7 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
   const [modo, setModo] = useState(() => guardadoLS("rmdm_videos_modo", "dias"));
   const [desde, setDesde] = useState(() => lunes(cont.hoy));
   const [abierto, setAbierto] = useState(null), [hueco, setHueco] = useState(null), [rellenando, setRellenando] = useState(false);
-  const [confirmarRelleno, setConfirmarRelleno] = useState(false), [quitando, setQuitando] = useState(false);
+  const [confirmarRelleno, setConfirmarRelleno] = useState(false), [quitando, setQuitando] = useState(false), [organizar, setOrganizar] = useState(false);
   const negocios = negociosDeVista(datos, vista);
   const conConv = negocios.some(n => CONVERTIDORES.has(n.id));
   const ponModo = (m) => { setModo(m); guardaLS("rmdm_videos_modo", m); };
@@ -153,7 +156,7 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
   };
   const v = abierto && cont.videos.find(x => x.id === abierto);
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-    <Titulo accion={<div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+    <Titulo accion={!pc ? <Boton peque icono="ajustes" disabled={!negocios.length} onClick={() => setOrganizar(true)}>Organizar</Boton> : <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
       <Boton peque icono="basura" disabled={!negocios.length} onClick={() => setQuitando(true)}>Quitar</Boton>
       <Boton peque tipo="amarillo" icono="rayo" disabled={rellenando || !negocios.length} onClick={() => setConfirmarRelleno(true)}>{rellenando ? "Rellenando…" : "Rellenar huecos"}</Boton></div>}>Vídeos</Titulo>
     <Pestanas valor={conConv && modo === "candidatos" ? modo : modo === "candidatos" ? "dias" : modo} onCambio={ponModo} ops={[["dias", "Por días"], ["fases", "Por fases"], ...(conConv ? [["candidatos", "Candidatos"]] : [])]} />
@@ -162,6 +165,11 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
       : modo === "dias" ? <PorDias negocios={negocios} videos={videos} cont={cont} desde={desde} setDesde={setDesde} pc={pc} onAbrir={setAbierto} onHueco={setHueco} multi={negocios.length > 1} />
       : <PorFases negocios={negocios} videos={videos} cont={cont} pc={pc} onAbrir={setAbierto} multi={negocios.length > 1} />}
     {v && <FichaVideo v={v} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setAbierto(null)} />}
+    {organizar && <Ventana titulo="Organizar el plan" onCerrar={() => setOrganizar(false)} ancho={440}>
+      <Boton icono="rayo" tipo="amarillo" disabled={rellenando} onClick={() => { setOrganizar(false); setConfirmarRelleno(true); }} style={{ width: "100%" }}>{rellenando ? "Rellenando…" : "Rellenar los días libres"}</Boton>
+      <div style={{ fontSize: 14, color: "var(--text-3)", lineHeight: 1.45, marginTop: -6 }}>Pone una idea del carrete en cada día sin vídeo de las 2 próximas semanas.</div>
+      <Boton icono="basura" onClick={() => { setOrganizar(false); setQuitando(true); }} style={{ width: "100%" }}>Quitar vídeos del plan</Boton>
+      <div style={{ fontSize: 14, color: "var(--text-3)", lineHeight: 1.45, marginTop: -6 }}>Eliges cuáles. Lo grabado o montado no se borra.</div></Ventana>}
     {confirmarRelleno && <Ventana titulo="Rellenar huecos" onCerrar={() => setConfirmarRelleno(false)} ancho={440}
       pie={<><Boton onClick={() => setConfirmarRelleno(false)} style={{ flex: 1 }}>Cancelar</Boton><Boton tipo="amarillo" icono="rayo" onClick={rellenar} style={{ flex: 1 }}>Rellenar</Boton></>}>
       <div style={{ fontSize: 14.5, color: "var(--text-2)", lineHeight: 1.5 }}>Pone una idea del carrete en cada día de subida que esté libre en las 2 próximas semanas{negocios.length === 1 ? " de " + negocios[0].nombre : ""}. Los días que ya tienen vídeo no se tocan.
@@ -358,15 +366,15 @@ function PorDias({ negocios, videos, cont, desde, setDesde, pc, onAbrir, onHueco
     <span>Por subir:</span>{porFase.map(([f, n]) => <span key={f.id} style={{ color: f.c, fontWeight: 700 }}>{n} {f.n.toLowerCase()}</span>)}</div>;
   const ficha = (it, i, compacto) => {
     if (!it.v) return <button key={"h" + it.neg.id + i} type="button" onClick={() => onHueco({ negocio: it.neg.id, fecha: it.fecha, tema: it.tema })} style={{ display: "flex", alignItems: "center", gap: 7, width: "100%", textAlign: "left",
-      padding: compacto ? "6px 7px" : "9px 11px", borderRadius: 10, border: "1px dashed rgba(255,255,255,.18)", background: "transparent", color: "var(--text-3)", fontSize: compacto ? 11.5 : 13, cursor: "pointer", fontFamily: "inherit" }}>
+      minHeight: compacto ? undefined : 46, padding: compacto ? "6px 7px" : "9px 12px", borderRadius: compacto ? 10 : 12, border: "1px dashed rgba(255,255,255,.18)", background: "transparent", color: "var(--text-3)", fontSize: compacto ? 11.5 : 14.5, cursor: "pointer", fontFamily: "inherit" }}>
       {multi && <span style={{ width: 8, height: 8, borderRadius: "50%", background: it.neg.color || "#A1A1AA", flex: "none" }} />}<Ic n="mas" tam={13} />{compacto ? (it.tema || "Libre") : (multi ? it.neg.nombre + ": " : "") + (it.tema ? it.tema + " (sin publicación)" : "sin publicación")}</button>;
     const f = faseDe(it.v.fase), late = tarde(it.v, cont.hoy);
     return <button key={it.v.id} type="button" onClick={() => onAbrir(it.v.id)} style={{ display: "flex", flexDirection: compacto ? "column" : "row", alignItems: compacto ? "stretch" : "center", gap: compacto ? 4 : 9, width: "100%", textAlign: "left",
-      padding: compacto ? "6px 7px" : "9px 11px", borderRadius: 10, border: "1px solid " + (late ? "rgba(248,113,113,.55)" : f.c + "44"), borderLeft: "3px solid " + f.c, background: late ? "rgba(248,113,113,.08)" : f.c + "10",
+      minHeight: compacto ? undefined : 50, padding: compacto ? "6px 7px" : "9px 12px", borderRadius: compacto ? 10 : 12, border: "1px solid " + (late ? "rgba(248,113,113,.55)" : f.c + "44"), borderLeft: "3px solid " + f.c, background: late ? "rgba(248,113,113,.08)" : f.c + "10",
       color: "var(--text)", cursor: "pointer", fontFamily: "inherit", minWidth: 0 }}>
       <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}>
         {multi && <span style={{ width: 8, height: 8, borderRadius: "50%", background: it.neg.color || "#A1A1AA", flex: "none" }} />}
-        <span style={{ fontWeight: 700, fontSize: compacto ? 12 : 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: compacto ? "normal" : "nowrap", display: "-webkit-box", WebkitLineClamp: compacto ? 2 : 1, WebkitBoxOrient: "vertical" }}>{it.v.tipo === "foto" ? "Foto · " : ""}{it.v.titulo}</span></div>
+        <span style={{ fontWeight: 700, fontSize: compacto ? 12 : 15, overflow: "hidden", textOverflow: "ellipsis", lineHeight: 1.3, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{it.v.tipo === "foto" ? "Foto · " : ""}{it.v.titulo}</span></div>
       <span style={{ fontSize: compacto ? 10.5 : 12, fontWeight: 800, color: late ? ROJO : f.c, whiteSpace: "nowrap" }}>{late && !compacto ? "Va tarde · " : ""}{f.n}</span>
     </button>;
   };
@@ -387,7 +395,7 @@ function PorDias({ negocios, videos, cont, desde, setDesde, pc, onAbrir, onHueco
     {nav}{resumen}
     {semanas.flat().filter(d => d.items.length || d.fecha === cont.hoy).map(dia => { const esHoy = dia.fecha === cont.hoy;
       return <div key={dia.fecha} style={{ display: "flex", flexDirection: "column", gap: 6, opacity: dia.fecha < cont.hoy ? .6 : 1 }}>
-        <div style={{ fontSize: 12.5, fontWeight: 800, color: esHoy ? AMARILLO : "var(--text-2)", padding: "4px 2px 0" }}>{esHoy ? "Hoy · " : ""}{fechaLarga(dia.fecha)}</div>
+        <div style={{ fontSize: 14, fontWeight: 800, color: esHoy ? AMARILLO : "var(--text-2)", padding: "6px 2px 0" }}>{esHoy ? "Hoy · " : ""}{fechaLarga(dia.fecha)}</div>
         {dia.items.length ? dia.items.map((it, i) => ficha({ ...it, fecha: dia.fecha }, i, false)) : <div style={{ fontSize: 12.5, color: "var(--text-3)", padding: "0 2px" }}>Hoy no se sube nada.</div>}
       </div>; })}
     {sinDia.length > 0 && <SinDia videos={sinDia} negocios={negocios} onAbrir={onAbrir} multi={multi} />}
@@ -531,7 +539,18 @@ function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) 
 /** (0.7.3) él: «las fases… que no sean literalmente botones, que sea una lista y que se vaya tachando lo que esté hecho o que
  * se marque por dónde va». Lo hecho, tachado con su check; la fase en la que está, resaltada con «Ahora»; lo que falta, en
  * gris. Tocar una fila la marca como la fase actual (también para volver atrás). */
-function ListaFases({ actual, admin, ocupado, onFase }) {
+function ListaFases(p) { return useMovil() ? <FasesMovil {...p} /> : <TodasFases {...p} />; }
+/** (0.27.0) En el móvil: por dónde va y un botón para pasarlo a la siguiente. La lista entera, plegada (para volver atrás o saltarse una). */
+function FasesMovil(p) {
+  const ia = ordenFase(p.actual), ahora = FASES[ia], sig = FASES[ia + 1], manu = sig && sig.id === "revisado" && !p.admin;
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10, fontWeight: 400 }}>
+    <div style={{ padding: "12px 14px", borderRadius: 14, border: "1px solid " + ahora.c + "66", background: ahora.c + "14", display: "flex", flexDirection: "column", gap: 11 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}><span style={{ fontSize: 19, fontWeight: 800, color: ahora.c }}>{ahora.n}</span><span style={{ marginLeft: "auto", fontSize: 13, color: "var(--text-3)" }}>{ia + 1} de {FASES.length}</span></div>
+      <div style={{ display: "flex", gap: 4 }}>{FASES.map((x, i) => <span key={x.id} style={{ flex: 1, height: 5, borderRadius: 3, background: i <= ia ? ahora.c : "rgba(255,255,255,.12)" }} />)}</div>
+      {sig && (manu ? <div style={{ fontSize: 14, color: "var(--text-2)" }}>Lo siguiente es la revisión de Manu.</div> : <Boton icono="check" disabled={p.ocupado} onClick={() => p.onFase(sig.id)} style={{ width: "100%" }}>Marcar «{sig.n}»</Boton>)}</div>
+    <Plegable titulo="Todas las fases"><TodasFases {...p} /></Plegable></div>;
+}
+function TodasFases({ actual, admin, ocupado, onFase }) {
   const ia = ordenFase(actual);
   return <div style={{ display: "flex", flexDirection: "column", borderRadius: 12, border: "1px solid var(--border)", overflow: "hidden" }}>
     {FASES.map((x, i) => { const hecho = i < ia || (actual === FINAL && i === ia), ahora = i === ia && actual !== FINAL, bloqueado = x.id === "revisado" && !admin && i !== ia;
@@ -643,7 +662,7 @@ function IdeasClaude({ cont }) {
       <div style={{ flex: 1, minWidth: 200 }}>
         <div style={{ fontWeight: 800, fontSize: 14.5 }}>Ideas de Claude</div>
         <div style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 3, lineHeight: 1.45 }}>
-          Claude analiza lo que se hace viral en el nicho y manda 10 ideas los lunes y jueves por la mañana{cont.hoy ? " · la próxima, el " + proximaTanda(cont.hoy) : ""}. Apruébalas para el carrete, cámbialas o descártalas.</div>
+          Claude analiza lo que se hace viral en el nicho y manda ideas nuevas los lunes y jueves por la mañana{cont.hoy ? " · la próxima, el " + proximaTanda(cont.hoy) : ""}. Apruébalas para el carrete, cámbialas o descártalas.</div>
         {viva && <div style={{ fontSize: 12.5, marginTop: 6, color: est[1], fontWeight: 700 }}>{est[0]}{viva.estado === "trabajando" && viva.equipo_nombre ? " (" + viva.equipo_nombre + ")" : ""}</div>}
         {!viva && ultima && <div style={{ fontSize: 12, marginTop: 6, color: "var(--text-3)" }}>Última tanda: {hace(ultima.actualizado)}, {ultima.ideas} ideas{ultima.equipo_nombre ? " desde " + ultima.equipo_nombre : ""}</div>}
         {!viva && ts && ts[0] && ts[0].estado === "fallida" && <div style={{ fontSize: 12, marginTop: 6, color: ROJO }}>La última falló: {ts[0].error || "sin motivo"}</div>}
@@ -652,7 +671,7 @@ function IdeasClaude({ cont }) {
   </Tarjeta>;
 }
 
-export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
+export function Ideas({ datos, admin, aviso, vista, pc, cont, yo, crear, setCrear }) {
   // (0.23.0) «Archivo» pasa a llamarse «Usadas» (Dani: «en vez de ideas archivo, pones ideas usadas»)
   const [pest, setPest] = useState(() => { const g = guardadoLS("rmdm_ideas_pest", "carrete"); return g === "archivo" ? "usadas" : g; });
   const nichosVisibles = admin ? datos.nichos : datos.nichos.filter(n => datos.negocios.some(x => x.nicho === n.id));
@@ -663,6 +682,9 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   useEffect(() => { if (nicho && !nichosVisibles.some(n => n.id === nicho)) setNicho((nichosVisibles[0] || {}).id || ""); }, [datos.nichos]);
   useEffect(() => { if (negVista && negVista.nicho) setNicho(negVista.nicho); }, [vista]);
   const [q, setQ] = useState(""), [abierta, setAbierta] = useState(null), [nueva, setNueva] = useState(false);
+  const [editando, setEditando] = useState(false), [filtros, setFiltros] = useState(false), [revisando, setRevisando] = useState(false);   // (0.27.0) solo en el móvil
+  useEffect(() => { if (crear === "ideas") { setNueva(true); setCrear(null); } }, [crear]);   // desde Inicio
+  const abrir = (id) => { setEditando(false); setAbierta(id); };
   // (0.19.0) Dani: «ideas usadas, ideas no usadas en ideas porfa, filtro importante» y «ideas solo de Carental, ideas según los negocios»
   // (0.23.0, 21-12) Dani: «por ahora vas a poner pulidas, sin pulir dentro de todas. Y usadas y sin usar… Una idea no
   // pulida no puede estar ni sin usar ni usar». Sin usar y Usadas cuentan solo las pulidas. En «Usadas»: usadas y descartadas.
@@ -689,19 +711,22 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   const negsNicho = datos.negocios.filter(n => n.nicho === nicho);
   const usoDe = (id) => (cont.videos || []).filter(v => v.idea === id);
   const i = abierta && cont.ideas.find(x => x.id === abierta);
+  const USOS = [["todas", "Todas"], ["sinpulir", "Sin pulir", NARANJA_I], ["pulidas", "Pulidas"], ["sin", negSel ? "Sin usar en " + negSel.nombre : "Sin usar", VERDE], ["usadas", negSel ? "De " + negSel.nombre : "Usadas"]];
+  const enCarrete = pest === "carrete", nFiltros = (nicho && nichosVisibles.length > 1 ? 1 : 0) + (enCarrete && negF ? 1 : 0) + (enCarrete && uso !== "todas" ? 1 : 0);
+  const resumenF = [nicho && nichosVisibles.length > 1 && (nichosVisibles.find(n => n.id === nicho) || {}).nombre, enCarrete && negSel && negSel.nombre, enCarrete && uso !== "todas" && USOS.find(x => x[0] === uso)[1]].filter(Boolean).join(" · ");
   const rejilla = (xs) =>
     <div style={{ display: "grid", gridTemplateColumns: pc ? "repeat(auto-fill, minmax(280px, 1fr))" : "1fr", gap: 8 }}>
     {xs.map(x => { const us = usoDe(x.id);
-      return <Tarjeta key={x.id} pad={12} onClick={() => setAbierta(x.id)}>
+      return <Tarjeta key={x.id} pad={pc ? 12 : 14} onClick={() => abrir(x.id)}>
         <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 800, fontSize: 14.5, lineHeight: 1.3 }}>{x.titulo}</div>
-            {x.gancho && <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 4, lineHeight: 1.4 }}>«{x.gancho}»</div>}</div>
+            <div style={{ fontWeight: 800, fontSize: pc ? 14.5 : 16, lineHeight: 1.3 }}>{x.titulo}</div>
+            {x.gancho && <div style={{ fontSize: pc ? 13 : 14.5, color: "var(--text-2)", marginTop: 4, lineHeight: 1.4 }}>«{x.gancho}»</div>}</div>
           {x.tipo === "lista" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#2DD4BF", border: "1px solid rgba(45,212,191,.4)", borderRadius: 6, padding: "1px 5px" }}>LISTA</span>}
           {x.origen === "pdf" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#60A5FA", border: "1px solid rgba(96,165,250,.4)", borderRadius: 6, padding: "1px 5px" }}>PDF</span>}
           {x.origen === "claude" && <span style={{ fontSize: 10.5, fontWeight: 800, color: "#A78BFA", border: "1px solid rgba(167,139,250,.4)", borderRadius: 6, padding: "1px 5px" }}>IA</span>}
         </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8, fontSize: 11.5, color: "var(--text-3)" }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8, fontSize: pc ? 11.5 : 13, color: "var(--text-3)" }}>
           {x.formato && <span>{x.formato}</span>}{x.a_camara && !/c[aá]mara/i.test(x.formato || "") && <span>{x.formato ? "· " : ""}a cámara</span>}
           {datos.negocios.map(n => { const k = us.filter(v => v.negocio === n.id).length; return k ? <span key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, marginLeft: 4 }}>
             <span style={{ width: 7, height: 7, borderRadius: "50%", background: n.color || "#A1A1AA" }} />{n.nombre}{k > 1 ? " ×" + k : ""}</span> : null; })}
@@ -720,36 +745,47 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
       <Boton peque icono="archivo" onClick={() => setConPdf(true)} title="Subir un PDF con varias ideas">PDF</Boton>
       <Boton peque tipo="amarillo" icono="mas" onClick={() => setNueva(true)}>Idea</Boton></div>}>Ideas</Titulo>
     <Pestanas valor={pest} onCambio={ponPest} ops={[["carrete", "Carrete"], ["revisar", "Por revisar", propuestas.length], ["usadas", "Usadas"]]} />
-    {nichosVisibles.length > 1 && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
+    {/* (0.27.0) en el móvil había tres filas de botones antes de la primera idea: buscar y «Filtros» en una sola línea */}
+    {!pc && <div style={{ display: "flex", gap: 8 }}>
+      <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar ideas" type="search" enterKeyHint="search" style={{ flex: 1, minWidth: 0, padding: "10px 13px", fontSize: 16 }} />
+      <Boton peque icono="ajustes" onClick={() => setFiltros(true)} style={nFiltros ? { borderColor: AMARILLO, color: AMARILLO } : undefined}>{nFiltros ? "Filtros · " + nFiltros : "Filtros"}</Boton></div>}
+    {!pc && resumenF && <div style={{ fontSize: 13.5, color: "var(--text-2)", marginTop: -4 }}>{resumenF}</div>}
+    {!pc && pest === "revisar" && lista.length > 0 && <Boton tipo="amarillo" icono="check" onClick={() => setRevisando(true)} style={{ width: "100%" }}>{lista.length === 1 ? "Revisarla" : "Revisar las " + lista.length + ", una a una"}</Boton>}
+    {pc && nichosVisibles.length > 1 && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
       <Chip on={!nicho} onClick={() => ponNicho("")}>Todos · {dePest.length}</Chip>
       {nichosVisibles.map(n => <Chip key={n.id} on={nicho === n.id} onClick={() => ponNicho(n.id)}>{n.nombre} · {dePest.filter(i => i.nicho === n.id).length}</Chip>)}</div>}
-    {pest === "carrete" && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
+    {pc && pest === "carrete" && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
       {(nicho ? negsNicho : datos.negocios).length > 0 && <>
         <Chip on={!negF} onClick={() => setNegF("")}>Todos los negocios</Chip>
         {(nicho ? negsNicho : datos.negocios).map(n => <Chip key={n.id} on={negF === n.id} c={n.color || AMARILLO} onClick={() => setNegF(negF === n.id ? "" : n.id)}>{n.nombre}</Chip>)}
         <span style={{ width: 1, background: "var(--border)", margin: "0 4px", flex: "none" }} /></>}
-      {[["todas", "Todas"], ["sinpulir", "Sin pulir"], ["pulidas", "Pulidas"], ["sin", negSel ? "Sin usar en " + negSel.nombre : "Sin usar"], ["usadas", negSel ? "De " + negSel.nombre : "Usadas"]].map(([id, n]) => <Chip key={id} on={uso === id} c={id === "sin" ? VERDE : id === "sinpulir" ? NARANJA_I : AMARILLO} onClick={() => setUso(id)}>{n}</Chip>)}
+      {USOS.map(([id, n, c]) => <Chip key={id} on={uso === id} c={c || AMARILLO} onClick={() => setUso(id)}>{n}</Chip>)}
     </div>}
     {pest === "carrete" && uso === "sinpulir" && <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Las ideas sin pulir no se pueden asignar a un negocio. Ábrela, márcala como «Pulida», elige si es de guion o de lista y guarda.</div>}
     {pest === "usadas" && <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
       <Chip on={usF === "usadas"} onClick={() => setUsF("usadas")}>Usadas · {usadasT.length}</Chip>
       <Chip on={usF === "descartadas"} c={ROJO} onClick={() => setUsF("descartadas")}>Descartadas · {descartadas.length}</Chip></div>}
-    {pest === "carrete" && negsNicho.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8 }}>
+    {pc && pest === "carrete" && negsNicho.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 8 }}>
       {negsNicho.map(n => { const vu = vuelta(cont, n);
         return <Tarjeta key={n.id} pad={11}>
           <div style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 800, fontSize: 13.5 }}><span style={{ width: 9, height: 9, borderRadius: "50%", background: n.color || "#A1A1AA" }} />{n.nombre}</div>
           <div style={{ fontSize: 12.5, color: "var(--text-2)", marginTop: 5 }}>{vu.hechas} de {vu.total} usadas{vu.n > 1 ? " en la vuelta " + vu.n : ""}</div>
           <div style={{ height: 5, borderRadius: 3, background: "rgba(255,255,255,.08)", marginTop: 7, overflow: "hidden" }}><div style={{ height: "100%", width: (vu.total ? vu.hechas / vu.total * 100 : 0) + "%", background: AMARILLO }} /></div>
         </Tarjeta>; })}</div>}
-    {pest === "revisar" && <IdeasClaude admin={admin} aviso={aviso} cont={cont} />}
-    <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar ideas" style={{ padding: "9px 11px", fontSize: 16 }} />
+    {pest === "revisar" && (pc || !lista.length) && <IdeasClaude admin={admin} aviso={aviso} cont={cont} />}
+    {pc && <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar ideas" style={{ padding: "9px 11px", fontSize: 16 }} />}
     {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14, lineHeight: 1.5 }}>{pest === "carrete" ? "No hay ideas en el carrete de este nicho. Apunta la primera con «Idea»." : pest === "revisar" ? (nicho ? "No hay nada por revisar en este nicho." : "No hay nada por revisar.") : usF === "descartadas" ? "No hay ideas descartadas." : "Aún no se ha usado ninguna idea."}</div></Tarjeta>}
     {nicho ? rejilla(lista) : [...nichosVisibles.map(n => ({ id: n.id, nombre: n.nombre })), { id: null, nombre: "Para todos los nichos" }]
       .map(g => ({ ...g, xs: lista.filter(i => g.id ? i.nicho === g.id : !i.nicho || !nichosVisibles.some(n => n.id === i.nicho)) })).filter(g => g.xs.length)
       .map(g => <div key={g.id || "todos"} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 4 }}><b style={{ fontSize: 15 }}>{g.nombre}</b><span style={{ fontSize: 12.5, color: "var(--text-3)" }}>{g.xs.length} {g.xs.length === 1 ? "idea" : "ideas"}</span></div>
         {rejilla(g.xs)}</div>)}
-    {i && <FichaIdea idea={i} datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => setAbierta(null)} />}
+    {revisando && <RevisarIdeas ideas={lista} datos={datos} cont={cont} aviso={aviso} onCerrar={() => setRevisando(false)} onEditar={(id) => { setEditando(true); setAbierta(id); }} />}
+    {i && (pc || editando ? <FichaIdea idea={i} datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => { setEditando(false); if (revisando || pc) setAbierta(null); }} />
+      : <VerIdea idea={i} datos={datos} cont={cont} aviso={aviso} onCerrar={() => setAbierta(null)} onEditar={() => setEditando(true)} />)}
+    {filtros && <FiltrosIdeas total={lista.length} onCerrar={() => setFiltros(false)} onLimpiar={() => { ponNicho(""); setNegF(""); setUso("todas"); }} grupos={[
+      { t: "Nicho", valor: nicho, poner: ponNicho, ops: [["", "Todos"], ...nichosVisibles.map(n => [n.id, n.nombre])] },
+      ...(enCarrete ? [{ t: "Negocio", valor: negF, poner: setNegF, ops: [["", "Todos"], ...(nicho ? negsNicho : datos.negocios).map(n => [n.id, n.nombre, n.color])] }, { t: "Cuáles", valor: uso, poner: setUso, ops: USOS }] : [])]} />}
     {nueva && <FichaIdea idea={{ nicho, titulo: "", estado: "aprobada", pulida: false, tipo: "guion" }} nueva datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => setNueva(false)} />}
     {conPdf && <IdeasDePdf nichos={nichosVisibles} nichoInicial={nicho} aviso={aviso} cont={cont} datos={datos} onCerrar={() => setConPdf(false)}
       onGuardadas={(n) => { ponNicho(n); ponPest("carrete"); }} />}
@@ -917,6 +953,7 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
   // (0.12) el guion por personajes: se ve; «Editar» lo cambia a mano (se manda al guardar); «Rehacer con IA» lo reescribe ya
+  const formatos = [...new Set([...tiposDe(datos, f.nicho), ...FORMATOS])];   // (0.27.0) primero los de su nicho (reformas, pisos…)
   const lib = f.libreto, setLib = (l) => pon("libreto", l), [escribiendo, setEscribiendo] = useState(false);
   const escribirYa = async () => {
     if (lib && !confirm("Vas a perder lo que has cambiado en el guion. ¿Reescribirlo con IA?")) return;
@@ -944,8 +981,8 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
       <Campo etiqueta="Título"><Entrada value={f.titulo} onChange={e => pon("titulo", e.target.value)} placeholder="Coche de 3.000 € vs de 30.000 €" autoFocus={nueva} /></Campo>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
         <Campo etiqueta="Nicho"><Selector value={f.nicho} onChange={e => pon("nicho", e.target.value)}>{admin && <option value="">Todos los nichos</option>}{nichos.map(n => <option key={n.id} value={n.id}>{n.nombre}</option>)}</Selector></Campo>
-        <Campo etiqueta="Formato"><Selector value={FORMATOS.includes(f.formato) || !f.formato ? f.formato : "__otro"} onChange={e => pon("formato", e.target.value === "__otro" ? "" : e.target.value)}>
-          <option value="">Sin decir</option>{FORMATOS.map(x => <option key={x} value={x}>{x}</option>)}{f.formato && !FORMATOS.includes(f.formato) && <option value="__otro">{f.formato}</option>}</Selector></Campo>
+        <Campo etiqueta="Formato"><Selector value={formatos.includes(f.formato) || !f.formato ? f.formato : "__otro"} onChange={e => pon("formato", e.target.value === "__otro" ? "" : e.target.value)}>
+          <option value="">Sin decir</option>{formatos.map(x => <option key={x} value={x}>{x}</option>)}{f.formato && !formatos.includes(f.formato) && <option value="__otro">{f.formato}</option>}</Selector></Campo>
       </div>
       <Campo etiqueta="Gancho (la primera frase)"><Entrada value={f.gancho} onChange={e => pon("gancho", e.target.value)} placeholder="¿Cuánto crees que cuesta este coche?" /></Campo>
       {/* (0.23.0, 21-12) Dani: «una idea no pulida… no se puede asignar hasta que no esté pulida» y «tiene que haber dos cosas,

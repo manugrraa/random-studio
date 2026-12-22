@@ -11,7 +11,8 @@ Allí cualquiera del equipo las aprueba (van al carrete), las descarta o las cam
   python mandar_ideas.py --ver             lo que espera en el buzón y lo último enviado
 
 Cada idea:
-  nicho       id del nicho: "compraventa" (concesionarios, compraventas y talleres), "hosteleria" o "rivals" (RDeRandom)
+  nicho       id del nicho: "compraventa" (concesionarios, compraventas y talleres), "reformas", "pisosvacacionales", "hosteleria"
+              o "rivals" (RDeRandom)
   titulo      ≤ 80 caracteres (no entra si ya hay una idea con el mismo título)
   gancho      la primera frase del vídeo, literal
   guion       3-6 frases: qué se graba y qué se dice, en orden
@@ -31,8 +32,9 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 ENTRADA = os.path.join(AQUI, "entrada")
 ENVIADAS = os.path.join(AQUI, "enviadas")
 # (15-12) los de mdm_nichos: «hosteleria» (antes se llamaba «restauracion», que vale igual) y «rivals» (RDeRandom, RIVALS de Roblox)
-NICHOS = {"compraventa", "hosteleria", "rivals"}
-ALIAS = {"restauracion": "hosteleria"}
+# (22-12) «reformas» y «pisosvacacionales»: los clientes nuevos de MDM
+NICHOS = {"compraventa", "hosteleria", "rivals", "reformas", "pisosvacacionales"}
+ALIAS = {"restauracion": "hosteleria", "pisos": "pisosvacacionales", "vacacional": "pisosvacacionales", "reforma": "reformas"}
 try: sys.stdout.reconfigure(encoding="utf-8"); sys.stderr.reconfigure(encoding="utf-8")
 except Exception: pass
 

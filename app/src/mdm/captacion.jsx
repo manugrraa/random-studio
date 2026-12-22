@@ -14,7 +14,7 @@ import { api } from "./api";
 import { useCarga } from "./vivo";
 import { MapaGoogle, ClaveMaps, useClaveMaps, claveMapsActual, BuscarEnGoogle, enlaceIr, enlaceVer } from "./mapa_google";
 import { RedesSociales, redesIniciales, redesParaGuardar, columnasDeRedes, ponRedSiFalta } from "./redes";
-import { useBorrador, useFicha, AvisoChoque, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, Dias, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, Ventana, hace } from "./ui";
+import { Acciones, contactoDe, esMovil, Plegable, useMovil, useBorrador, useFicha, AvisoChoque, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, Dias, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, Ventana, hace } from "./ui";
 const { useEffect, useMemo, useRef, useState, useCallback } = React;
 
 export const ESTADOS = [
@@ -34,6 +34,9 @@ export const TIPOS = [
   { id: "restaurante", n: "Restaurantes y comida", q: ['["amenity"="restaurant"]', '["amenity"="fast_food"]'] },
   { id: "inmobiliaria", n: "Inmobiliarias", q: ['["office"="estate_agent"]'] },
   { id: "peluqueria", n: "Peluquerías y estética", q: ['["shop"="hairdresser"]', '["shop"="beauty"]'] },
+  // (0.27.0, 22-12) MDM ya lleva reformas y pisos vacacionales
+  { id: "reformas", n: "Reformas y obras", q: ['["craft"~"^(builder|carpenter|tiler|plasterer|painter|plumber)$"]', '["office"="construction_company"]', '["shop"~"^(kitchen|bathroom_furnishing|tiles)$"]'] },
+  { id: "alojamiento", n: "Pisos vacacionales y alojamientos", q: ['["tourism"~"^(apartment|guest_house|chalet)$"]'] },
   { id: "clinica", n: "Clínicas", q: ['["amenity"="dentist"]', '["amenity"="clinic"]', '["healthcare"="physiotherapist"]'] },
 ];
 const nombreTipo = (id) => (TIPOS.find(t => t.id === id) || {}).n || id || "";
@@ -126,16 +129,17 @@ export function Captacion({ datos, setDatos, yo, admin, aviso, pc }) {
       try { const r = await api("prospectos_situar"); if (r.hechos) setLista(r.prospectos); if (!r.hechos || !r.quedan) break; } catch (e) { break; } } })();
   }, [lista]);
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-    <Titulo accion={<Boton peque tipo="amarillo" icono="mas" onClick={() => setNuevo({})}>A mano</Boton>}>Captación</Titulo>
-    <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 11, padding: 3 }}>
-      {[["mapa", "Mapa"], ["tablero", "Tablero"]].map(([id, n]) => <button key={id} onClick={() => ponModo(id)} style={{ flex: 1, minHeight: 38, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
+    {pc && <Titulo accion={<Boton peque tipo="amarillo" icono="mas" onClick={() => setNuevo({})}>A mano</Boton>}>Captación</Titulo>}
+    <div style={{ display: "flex", gap: 8 }}>
+    <div style={{ flex: 1, display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 11, padding: 3 }}>
+      {[["mapa", "Mapa"], ["tablero", "Tablero"]].map(([id, n]) => <button key={id} onClick={() => ponModo(id)} style={{ flex: 1, minHeight: pc ? 38 : 44, borderRadius: 8, padding: "8px 10px", fontSize: pc ? 13.5 : 14.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
         background: modo === id ? AMARILLO_SUAVE : "transparent", color: modo === id ? AMARILLO : "var(--text-2)" }}>{n}{id === "tablero" && lista ? " · " + lista.length : ""}</button>)}
-    </div>
+    </div>{!pc && <Boton tipo="amarillo" icono="mas" aria-label="Añadir un negocio a mano" onClick={() => setNuevo({})} style={{ width: 52, padding: 0, flex: "none" }} />}</div>
     {error && !lista && <ErrorCarga error={error} onReintentar={cargar} />}
-    {modo === "mapa" && gm.clave && gm.rechazada && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    {modo === "mapa" && gm.clave && gm.rechazada && <div style={{ order: pc ? 0 : 5, display: "flex", flexDirection: "column", gap: 8 }}>
       <Aviso tipo="error">Google ha rechazado la clave del mapa (revisa en Google Cloud que estén activadas «Maps JavaScript API» y «Places API (New)» y que tenga facturación). Mientras, va el mapa de siempre.</Aviso>
       {admin && <ClaveMaps admin cambiar poner={gm.poner} aviso={aviso} />}</div>}
-    {modo === "mapa" && gm.clave === "" && <ClaveMaps admin={admin} poner={gm.poner} aviso={aviso} />}
+    {modo === "mapa" && gm.clave === "" && <div style={{ order: pc ? 0 : 5 }}><ClaveMaps admin={admin} poner={gm.poner} aviso={aviso} /></div>}
     {modo === "mapa" ? (gm.clave && !gm.rechazada ? <SiFallaGoogle otro={<Mapa yo={yo} lista={lista || []} onAbrir={setAbierto} onNuevo={setNuevo} pc={pc} aviso={aviso} setLista={setLista} />}>
         <MapaGoogle clave={gm.clave} yo={yo} lista={lista || []} datos={datos} onAbrir={setAbierto} onNuevo={setNuevo} pc={pc} aviso={aviso} setLista={setLista} admin={admin} poner={gm.poner} /></SiFallaGoogle>
       : gm.clave == null ? null : <Mapa yo={yo} lista={lista || []} onAbrir={setAbierto} onNuevo={setNuevo} pc={pc} aviso={aviso} setLista={setLista} />)
@@ -152,6 +156,38 @@ class SiFallaGoogle extends React.Component {
   componentDidCatch(e) { try { console.error("Mapa de Google:", e); } catch (x) {} }
   render() { return this.state.error ? <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
     <Aviso tipo="error">El mapa de Google ha fallado ({String(this.state.error.message || this.state.error).slice(0, 120)}). Va el mapa de siempre.</Aviso>{this.props.otro}</div> : this.props.children; }
+}
+/* ---------------- Mapa en el móvil (0.27.0): el mapa ocupa la pantalla. Antes había cuatro filas de controles encima y se veía media
+ * ciudad. Buscar y filtrar salen de abajo; lo que se usa andando (dónde estoy, añadir, ruta) va abajo, a mano. */
+export const ALTO_MAPA_MOVIL = "calc(100dvh - 226px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))";
+const FLOTA = { background: "rgba(14,14,17,.94)", border: "1px solid rgba(255,255,255,.16)", boxShadow: "0 4px 14px rgba(0,0,0,.45)" };
+export function BuscadorMapa({ buscando, listo = true, lista, filtro, setFiltro, onTipo, onNombre, extra }) {
+  const [hoja, setHoja] = useState(null), [texto, setTexto] = useState("");
+  const est = estadoDe(filtro);
+  const nombre = () => { if (texto.trim().length >= 2) { setHoja(null); onNombre(texto.trim()); } };
+  return <>
+    <div style={{ position: "absolute", left: 10, right: 10, top: 10, zIndex: 600, display: "flex", gap: 8 }}>
+      <button type="button" disabled={!listo || buscando} onClick={() => setHoja("buscar")} style={{ flex: 1, minWidth: 0, minHeight: 48, display: "flex", alignItems: "center", gap: 10, padding: "0 15px", borderRadius: 999, color: "var(--text-2)", fontSize: 15.5, fontFamily: "inherit", cursor: "pointer", ...FLOTA }}>
+        <Ic n="buscar" tam={18} color={AMARILLO} />{buscando ? "Buscando…" : "Buscar negocios"}</button>
+      <button type="button" onClick={() => setHoja("filtro")} style={{ flex: "none", minHeight: 48, maxWidth: 150, padding: "0 15px", borderRadius: 999, color: filtro === "todos" ? "var(--text-2)" : est.c, fontSize: 14.5, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", ...FLOTA }}>
+        {filtro === "todos" ? "Todos · " + lista.length : est.n}</button></div>
+    {hoja === "buscar" && <Ventana titulo="Buscar negocios" onCerrar={() => setHoja(null)} ancho={480}>
+      <form onSubmit={e => { e.preventDefault(); nombre(); }} style={{ display: "flex", gap: 8 }}>
+        <Entrada value={texto} onChange={e => setTexto(e.target.value)} type="search" enterKeyHint="search" placeholder="Por su nombre" style={{ flex: 1, minWidth: 0, fontSize: 16 }} />
+        <Boton type="submit" tipo="amarillo" disabled={texto.trim().length < 2} style={{ flex: "none" }}>Buscar</Boton></form>
+      <Grupo etiqueta="O todos los de un tipo, en lo que se ve del mapa"><div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {TIPOS.map(t => <FiltroChip key={t.id} onClick={() => { setHoja(null); onTipo(t.id); }}>{t.n}</FiltroChip>)}</div></Grupo></Ventana>}
+    {hoja === "filtro" && <Ventana titulo="Qué se ve en el mapa" onCerrar={() => setHoja(null)} ancho={480}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}><FiltroChip on={filtro === "todos"} onClick={() => { setFiltro("todos"); setHoja(null); }}>Todos · {lista.length}</FiltroChip>
+        {ESTADOS.map(e => { const n = lista.filter(x => x.estado === e.id).length; return n ? <FiltroChip key={e.id} c={e.c} on={filtro === e.id} onClick={() => { setFiltro(e.id); setHoja(null); }}>{e.n} · {n}</FiltroChip> : null; })}</div>
+      {extra}</Ventana>}
+  </>;
+}
+/** Los botones del mapa en el móvil, abajo. ops: [{ ic, n, on, onClick }]. */
+export function BotonesMapa({ ops, abajo = 12 }) {
+  return <div style={{ position: "absolute", left: 10, right: 10, bottom: abajo, zIndex: 600, display: "flex", gap: 8, justifyContent: "center" }}>
+    {ops.map(o => <button key={o.n} type="button" onClick={o.onClick} style={{ flex: "0 1 auto", minHeight: 48, display: "inline-flex", alignItems: "center", gap: 7, padding: "0 14px", borderRadius: 999, fontSize: 14, fontWeight: 700, fontFamily: "inherit", cursor: "pointer", whiteSpace: "nowrap", ...FLOTA,
+      ...(o.on ? { background: AMARILLO, color: "#111", borderColor: AMARILLO } : { color: "var(--text)" }) }}><Ic n={o.ic} tam={17} />{o.n}</button>)}</div>;
 }
 /* ---------------- Mapa */
 function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
@@ -171,7 +207,7 @@ function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
     const m = L.map(caja.current, { zoomControl: false }).setView(centro, zoom);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, className: "mdm-teselas",
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(m);
-    L.control.zoom({ position: "topright" }).addTo(m);
+    if (!esMovil()) L.control.zoom({ position: "topright" }).addTo(m);   // en el móvil se acerca con los dedos
     capaRes.current = L.layerGroup().addTo(m);
     capa.current = L.layerGroup().addTo(m);
     m.on("moveend", () => { try { const c = m.getCenter(); localStorage.setItem("rmdm_capt_vista", JSON.stringify({ c: [c.lat, c.lng], z: m.getZoom() })); } catch (e) {} });
@@ -202,12 +238,12 @@ function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
         .on("click", (ev) => { L.DomEvent.stopPropagation(ev); setElegido({ res: i }); }).addTo(capaRes.current); });
   }, [resultados, guardadosOsm]);
 
-  const buscar = async (porNombre) => {
+  const buscar = async (porNombre, tipoB = tipo, textoB = texto) => {   // (0.27.0) tipo y texto: los de la hoja del móvil
     const m = mapa.current; if (!m) return;
     if (!porNombre && m.getZoom() < 11) { setMsg("Acerca más el mapa (una ciudad o un barrio) para buscar por tipo."); return; }
     setBuscando(true); setMsg(porNombre ? "" : "Buscando…"); setElegido(null);
     try {
-      const r = porNombre ? await buscarNombre(texto, m.getBounds()) : await buscarTipo(TIPOS.find(t => t.id === tipo), m.getBounds());
+      const r = porNombre ? await buscarNombre(textoB, m.getBounds()) : await buscarTipo(TIPOS.find(t => t.id === tipoB), m.getBounds());
       setResultados(r);
       const nuevos = r.filter(x => !guardadosOsm.has(x.osm)).length;
       setMsg(!r.length ? "No sale nada aquí. OpenStreetMap no tiene todos los negocios: los que falten, añádelos a mano." : r.length + " encontrados" + (r.length - nuevos ? " (" + (r.length - nuevos) + " ya en captación)" : "") + ".");
@@ -227,13 +263,14 @@ function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
   };
   const res = elegido && elegido.res != null ? resultados[elegido.res] : null;
   const gua = elegido && elegido.guardado ? lista.find(x => x.id === elegido.guardado) : null;
-  const alto = pc ? "min(68vh, 640px)" : "calc(100dvh - 330px)";
+  const alto = pc ? "min(68vh, 640px)" : ALTO_MAPA_MOVIL;
+  const elegirTipo = (id) => { setTipo(id); try { localStorage.setItem("rmdm_capt_tipo", id); } catch (x) {} };
 
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
     <style>{`.mdm-pin{background:none;border:none}.mdm-teselas{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.88) saturate(.6)}
 .mdm-mapa .leaflet-control-attribution{background:rgba(9,9,11,.75);color:#a1a1aa;font-size:10px}.mdm-mapa .leaflet-control-attribution a{color:#d4d4d8}
 .mdm-mapa .leaflet-bar a{background:#18181b;color:#e4e4e7;border-color:#27272a}${poner ? ".mdm-mapa .leaflet-container{cursor:crosshair}" : ""}`}</style>
-    <div style={{ display: "flex", gap: 6, flexWrap: pc ? "nowrap" : "wrap" }}>
+    {pc && <><div style={{ display: "flex", gap: 6, flexWrap: pc ? "nowrap" : "wrap" }}>
       <Selector value={tipo} onChange={e => { setTipo(e.target.value); try { localStorage.setItem("rmdm_capt_tipo", e.target.value); } catch (x) {} }} style={{ flex: "1 1 200px", padding: "9px 10px", fontSize: 16 }}>
         {TIPOS.map(t => <option key={t.id} value={t.id}>{t.n}</option>)}</Selector>
       <Boton tipo="amarillo" peque disabled={buscando} onClick={() => buscar(false)} style={{ flex: "none" }}>{buscando ? "Buscando…" : "Buscar aquí"}</Boton>
@@ -245,18 +282,20 @@ function Mapa({ yo, lista, onAbrir, onNuevo, pc, aviso, setLista }) {
     <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
       <FiltroChip on={filtro === "todos"} onClick={() => setFiltro("todos")}>Todos · {lista.length}</FiltroChip>
       {ESTADOS.map(e => { const n = lista.filter(x => x.estado === e.id).length; return n ? <FiltroChip key={e.id} c={e.c} on={filtro === e.id} onClick={() => setFiltro(e.id)}>{e.n} · {n}</FiltroChip> : null; })}
-    </div>
-    {sinPunto.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 7, padding: "10px 12px", borderRadius: 12, border: "1px solid rgba(250,204,21,.35)", background: "rgba(250,204,21,.06)" }}>
+    </div></>}
+    {sinPunto.length > 0 && <div style={{ order: pc ? 0 : 2, display: "flex", flexDirection: "column", gap: 7, padding: "10px 12px", borderRadius: 12, border: "1px solid rgba(250,204,21,.35)", background: "rgba(250,204,21,.06)" }}>
       <div style={{ fontSize: 13, lineHeight: 1.45 }}><b>{sinPunto.length === 1 ? "1 negocio no sale" : sinPunto.length + " negocios no salen"} en el mapa</b>: no tienen ubicación. Ábrelo y pon su dirección completa o pega su enlace de Google Maps.</div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{sinPunto.slice(0, 12).map(x => <Boton key={x.id} peque onClick={() => onAbrir(x.id)}>{x.nombre}</Boton>)}</div>
     </div>}
-    <div className="mdm-mapa" style={{ position: "relative", borderRadius: 16, overflow: "hidden", border: "1px solid var(--border)" }}>
+    <div className="mdm-mapa" style={{ isolation: "isolate", position: "relative", borderRadius: 16, overflow: "hidden", border: "1px solid var(--border)" }}>
       <div ref={caja} style={{ height: alto, minHeight: 300, background: "#0b0b0e" }} />
-      <div style={{ position: "absolute", left: 8, top: 8, zIndex: 600, display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+      {!pc && <BuscadorMapa buscando={buscando} lista={lista} filtro={filtro} setFiltro={setFiltro} onTipo={(id) => { elegirTipo(id); buscar(false, id); }} onNombre={(t) => { setTexto(t); buscar(true, tipo, t); }} />}
+      {!pc && !res && !gua && <BotonesMapa ops={[{ ic: "pin", n: "Dónde estoy", onClick: aqui }, { ic: "mas", n: poner ? "Toca el mapa…" : "Añadir aquí", on: poner, onClick: () => setPoner(!poner) }]} />}
+      {pc && <div style={{ position: "absolute", left: 8, top: 8, zIndex: 600, display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
         <Boton peque icono="pin" onClick={aqui} style={{ background: "rgba(14,14,17,.92)" }}>Dónde estoy</Boton>
         <Boton peque icono="mas" onClick={() => setPoner(!poner)} style={poner ? {} : { background: "rgba(14,14,17,.92)" }} tipo={poner ? "amarillo" : "normal"}>{poner ? "Toca el mapa…" : "Añadir aquí"}</Boton>
-      </div>
-      {msg && !res && !gua && <div style={{ position: "absolute", left: 8, right: 8, bottom: 8, zIndex: 600, padding: "9px 12px", borderRadius: 12, background: "rgba(14,14,17,.95)", border: "1px solid var(--border)", fontSize: 13, color: "var(--text-2)", lineHeight: 1.4 }}>{msg}</div>}
+      </div>}
+      {msg && !res && !gua && <div onClick={pc ? undefined : () => setMsg("")} style={{ position: "absolute", left: 8, right: 8, bottom: pc ? 8 : 70, zIndex: 600, padding: "9px 12px", borderRadius: 12, background: "rgba(14,14,17,.95)", border: "1px solid var(--border)", fontSize: 13, color: "var(--text-2)", lineHeight: 1.4 }}>{msg}</div>}
       {res && <Hoja onCerrar={() => setElegido(null)} titulo={res.nombre} sub={[res.direccion, res.ciudad].filter(Boolean).join(", ") || nombreTipo(res.tipo)}>
         <div style={{ fontSize: 12, color: "var(--text-3)", fontWeight: 700 }}>Guardar en captación como:</div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -347,7 +386,7 @@ export function Hoja({ titulo, sub, color = AMARILLO, onCerrar, children }) {
     </div>{children}</div>;
 }
 export function FiltroChip({ on, c = AMARILLO, onClick, children }) {
-  return <button onClick={onClick} style={{ flex: "none", padding: "6px 12px", minHeight: 36, boxSizing: "border-box", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
+  return <button onClick={onClick} style={{ flex: "none", padding: esMovil() ? "8px 14px" : "6px 12px", minHeight: esMovil() ? 44 : 36, boxSizing: "border-box", borderRadius: 999, fontSize: esMovil() ? 14 : 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap",
     background: on ? c + "26" : "transparent", color: on ? c : "var(--text-2)", border: "1px solid " + (on ? c + "66" : "var(--border)") }}>{children}</button>;
 }
 export function EstadoChip({ id }) { const e = estadoDe(id);
@@ -371,19 +410,20 @@ function Tablero({ lista, datos, onAbrir, pc, cuenta, setLista, aviso }) {
   const orden = (a, b) => (a.proximo_fecha || "9999") < (b.proximo_fecha || "9999") ? -1 : (a.proximo_fecha || "9999") > (b.proximo_fecha || "9999") ? 1 : (b.actualizado || "").localeCompare(a.actualizado || "");
   const tarjeta = (x, sinZona) => <Tarjeta key={x.id} pad={11} onClick={() => onAbrir(x.id)} style={{ borderLeft: "3px solid " + estadoDe(x.estado).c }}>
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, fontSize: 14.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.nombre}</div>
-        <div style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{(sinZona ? [nombreTipo(x.tipo), x.direccion] : [nombreTipo(x.tipo), x.zona, x.ciudad]).filter(Boolean).join(" · ") || "—"}</div></div>
+      <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 800, fontSize: pc ? 14.5 : 16, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.nombre}</div>
+        <div style={{ fontSize: pc ? 12 : 13.5, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{(sinZona ? [nombreTipo(x.tipo), x.direccion] : [nombreTipo(x.tipo), x.zona, x.ciudad]).filter(Boolean).join(" · ") || "—"}</div></div>
       {x.lleva && quien(x.lleva) ? <Inicial nombre={quien(x.lleva).nombre} color={quien(x.lleva).color} tam={24} />
         : <span title="Lo llevan los dos" style={{ display: "inline-flex" }}>{datos.equipo.filter(u => u.estado === "activo").slice(0, 2).map((u, i) =>   // (0.8.4) sin nadie concreto = los dos
           <span key={u.id} style={{ marginLeft: i ? -8 : 0, borderRadius: "50%", boxShadow: "0 0 0 2px var(--card)" }}><Inicial nombre={u.nombre} color={u.color} tam={24} /></span>)}</span>}
+      {!pc && contactoDe(x.telefono).tel && <a href={"tel:" + contactoDe(x.telefono).tel} aria-label={"Llamar a " + x.nombre} onClick={e => e.stopPropagation()} style={{ width: 44, height: 44, flex: "none", margin: "-4px -4px -4px 0", borderRadius: "50%", display: "grid", placeItems: "center", background: "rgba(34,197,94,.14)", border: "1px solid rgba(34,197,94,.4)", color: "#22C55E" }}><Ic n="telefono" tam={18} /></a>}
     </div>
-    {(x.proximo_fecha || x.proximo_paso) && <div style={{ fontSize: 12.5, marginTop: 6, color: vencido(x) ? ROJO : "var(--text-2)", display: "flex", gap: 6, alignItems: "center" }}>
+    {(x.proximo_fecha || x.proximo_paso) && <div style={{ fontSize: pc ? 12.5 : 14, marginTop: 6, color: vencido(x) ? ROJO : "var(--text-2)", display: "flex", gap: 6, alignItems: "center" }}>
       <Ic n="reloj" tam={13} />{[x.proximo_fecha && fechaBonita(x.proximo_fecha), x.proximo_paso].filter(Boolean).join(": ")}</div>}
     {(!pc || vista === "zonas") && <div style={{ marginTop: 7 }}><EstadoChip id={x.estado} /></div>}
   </Tarjeta>;
   if (!lista.length) return <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14, lineHeight: 1.5 }}>Aún no hay negocios en captación. Búscalos en el mapa y guárdalos con su estado, o añádelos a mano.</div></Tarjeta>;
   const buscador = <div style={{ display: "flex", gap: 8 }}>
-    <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar por nombre, zona, ciudad o código postal" style={{ padding: "9px 11px", fontSize: 16, flex: 1, minWidth: 0 }} />
+    <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder={pc ? "Buscar por nombre, zona, ciudad o código postal" : "Buscar por nombre o zona"} style={{ padding: "9px 11px", fontSize: 16, flex: 1, minWidth: 0 }} />
     {pc && <div style={{ display: "flex", gap: 4, padding: 3, borderRadius: 10, background: "rgba(255,255,255,.04)", border: "1px solid var(--border)", flex: "none" }}>
       {[["zonas", "Por zonas"], ["estado", "Por estado"]].map(([id, n]) => <button key={id} onClick={() => ponVista(id)} style={{ minHeight: 36, padding: "6px 12px", borderRadius: 8, border: "none", cursor: "pointer", fontFamily: "inherit", fontWeight: 700, fontSize: 13,
         background: vista === id ? AMARILLO_SUAVE : "transparent", color: vista === id ? AMARILLO : "var(--text-2)" }}>{n}</button>)}</div>}
@@ -536,7 +576,7 @@ function Ubicacion({ f, setF, aviso, nuevo }) {
   </Grupo>;
 }
 const tarea = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 16, width: "100%", boxSizing: "border-box", fontFamily: "inherit", resize: "vertical" };
-function CamposProspecto({ f, pon, datos, zonas = [] }) {
+function CamposProspecto({ f, pon, datos, zonas = [], corto }) {   // corto: sin el próximo paso ni las notas (en el móvil van arriba)
   return <>
     <Campo etiqueta="Nombre"><Entrada value={f.nombre || ""} onChange={e => pon("nombre", e.target.value)} /></Campo>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12 }}>
@@ -559,12 +599,21 @@ function CamposProspecto({ f, pon, datos, zonas = [] }) {
       <Campo etiqueta="Página web"><Entrada value={f.web || ""} onChange={e => pon("web", e.target.value)} autoCapitalize="none" autoCorrect="off" inputMode="url" placeholder="ejemplo.com" /></Campo>
     </div>
     <RedesSociales lista={f.redes || []} onCambio={fn => pon("redes", fn(f.redes || []))} />
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.4fr)", gap: 12 }}>
+    {!corto && <><div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.4fr)", gap: 12 }}>
       <Campo etiqueta="Próximo paso, día"><Entrada type="date" value={f.proximo_fecha || ""} onChange={e => pon("proximo_fecha", e.target.value)} /></Campo>
       <Campo etiqueta="Qué hay que hacer"><Entrada value={f.proximo_paso || ""} onChange={e => pon("proximo_paso", e.target.value)} placeholder="Llamar, pasar por allí…" /></Campo>
     </div>
-    <Campo etiqueta="Notas"><textarea value={f.notas || ""} onChange={e => pon("notas", e.target.value)} rows={3} style={tarea} /></Campo>
+    <Campo etiqueta="Notas"><textarea value={f.notas || ""} onChange={e => pon("notas", e.target.value)} rows={3} style={tarea} /></Campo></>}
   </>;
+}
+/** (0.27.0) El próximo paso en el móvil: qué y cuándo, con los días de siempre a un toque. */
+function ProximoPaso({ f, pon }) {
+  const dia = (k) => { const d = new Date(); d.setDate(d.getDate() + k); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const ops = [["Mañana", dia(1)], ["En 3 días", dia(3)], ["En una semana", dia(7)]], puesto = ops.some(o => o[1] === f.proximo_fecha);
+  return <Grupo etiqueta="Próximo paso">
+    <Entrada value={f.proximo_paso || ""} onChange={e => pon("proximo_paso", e.target.value)} placeholder="Llamar, pasar por allí…" />
+    <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>{ops.map(([n, d]) => <FiltroChip key={n} on={f.proximo_fecha === d} onClick={() => pon("proximo_fecha", f.proximo_fecha === d ? "" : d)}>{n}</FiltroChip>)}</div>
+    <Entrada type="date" aria-label="Otro día" value={f.proximo_fecha || ""} onChange={e => pon("proximo_fecha", e.target.value)} style={puesto || !f.proximo_fecha ? undefined : { borderColor: AMARILLO }} /></Grupo>;
 }
 const TEXTOS_PROS = ["nombre", "contacto", "telefono", "direccion", "ciudad", "cp", "web", "notas", "proximo_paso", "proximo_fecha"];
 function NuevoProspecto({ base, datos, yo, aviso, setLista, onCerrar, onCreado, zonas }) {
@@ -595,6 +644,8 @@ function NuevoProspecto({ base, datos, yo, aviso, setLista, onCerrar, onCreado, 
   </Ventana>;
 }
 function EstadoSelector({ valor, onCambio }) {
+  if (useMovil()) { const e = estadoDe(valor);   // siete botones ocupaban media pantalla
+    return <Selector value={valor || "sin_contactar"} onChange={x => onCambio(x.target.value)} style={{ minHeight: 50, fontSize: 16.5, fontWeight: 800, color: e.c, borderColor: e.c + "88", background: e.c + "14" }}>{ESTADOS.map(x => <option key={x.id} value={x.id} style={{ color: "#eee", background: "#18181b" }}>{x.n}</option>)}</Selector>; }
   return <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
     {ESTADOS.map(e => { const on = valor === e.id; return <button key={e.id} type="button" onClick={() => onCambio(e.id)} style={{ padding: "7px 12px", minHeight: 36, boxSizing: "border-box", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
       background: on ? e.c : e.c + "14", color: on ? "#111" : e.c, border: "1px solid " + e.c + (on ? "" : "55") }}>{e.n}</button>; })}
@@ -629,6 +680,28 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
     try { const r = await api("prospecto_borrar", { id: p.id }); setLista(r.prospectos); aviso("Quitado de captación"); onCerrar(); } catch (e) { setError(e.message); }
   };
   const negocio = p.negocio_id && datos.negocios.find(n => n.id === p.negocio_id);
+  const mv = useMovil(), ct = contactoDe(f.telefono);
+  // (0.27.0) EN EL MÓVIL: lo que se usa en la puerta del negocio, arriba (ir, llamar, en qué ha quedado, qué toca). Lo demás, plegado.
+  if (mv && !cliente) return <Ventana titulo={p.nombre} onCerrar={onCerrar} ancho={560}
+    pie={<Boton tipo="amarillo" onClick={() => guardar()} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
+    <Recuperado borr={borr} />
+    <EstadoSelector valor={f.estado} onCambio={v => pon("estado", v)} />
+    <Acciones ops={[maps && { ic: "pin", n: "Cómo llegar", href: maps }, ct.tel && { ic: "telefono", n: "Llamar", href: "tel:" + ct.tel }, ct.wa && { ic: "whatsapp", n: "WhatsApp", href: "https://wa.me/" + ct.wa }, cols.instagram && { ic: "instagram", n: "Instagram", href: urlRed("instagram", cols.instagram) }]} />
+    <Campo etiqueta="¿Qué ha pasado?" ayuda="Queda en el historial."><textarea rows={2} value={nota} onChange={e => setNota(e.target.value)} placeholder="Le ha gustado, quiere verlo con su socio…" style={tarea} /></Campo>
+    <ProximoPaso f={f} pon={pon} />
+    <Campo etiqueta="Notas"><textarea rows={3} value={f.notas || ""} onChange={e => pon("notas", e.target.value)} style={tarea} /></Campo>
+    <Grupo etiqueta="Quién lo lleva"><div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}><FiltroChip on={!f.lleva} onClick={() => pon("lleva", "")}>Los dos</FiltroChip>
+      {datos.equipo.filter(u => u.estado === "activo").map(u => <FiltroChip key={u.id} c={u.color || AMARILLO} on={f.lleva === u.id} onClick={() => pon("lleva", u.id)}>{u.nombre}</FiltroChip>)}</div></Grupo>
+    {negocio ? <Aviso tipo="ok">Ya es cliente: {negocio.nombre} (en Negocios).</Aviso>
+      : admin && ["reunion", "propuesta", "cerrado"].includes(f.estado) && <Boton icono="check" onClick={() => setCliente({ nicho: p.nicho || (datos.nichos[0] ? datos.nichos[0].id : ""), dias: [] })} style={{ width: "100%" }}>Pasar a cliente</Boton>}
+    <Plegable titulo="Datos del negocio" nota={[nombreTipo(f.tipo), f.ciudad].filter(Boolean).join(" · ").slice(0, 26)}><CamposProspecto f={f} pon={pon} datos={datos} zonas={zonas} corto /><Ubicacion f={f} setF={setF} aviso={aviso} /></Plegable>
+    <Plegable titulo="Lo que tiene en público"><InfoPublica lugar={{ ...p, telefono: f.telefono, web: p.web, instagram: cols.instagram, tiktok: cols.tiktok }} onUsar={(c) => { setF(x => ({ ...x, telefono: x.telefono || c.telefono, web: x.web || c.web, redes: ponRedSiFalta(ponRedSiFalta(x.redes || [], "instagram", c.instagram), "tiktok", c.tiktok) })); aviso("Pasado a la ficha: falta darle a Guardar"); }} /></Plegable>
+    <Plegable titulo="Historial" nota={String((p.historial || []).length)}>
+      {[...(p.historial || [])].reverse().map((h, i) => <div key={i} style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.45 }}><span style={{ color: "var(--text-3)" }}>{hace(h.fecha)} · {quien(h.quien)}: </span>{h.a && (h.de ? estadoDe(h.de).n + " → " + estadoDe(h.a).n : "añadido como " + estadoDe(h.a).n.toLowerCase())}{h.a && h.nota ? ". " : ""}{h.nota}</div>)}</Plegable>
+    {(admin || p.creado_por === yo.id) && <div><Boton peque tipo="peligro" icono="basura" onClick={borrar}>Quitar de captación</Boton></div>}
+    <AvisoChoque ficha={ficha} ocupado={ocupado} onMio={() => guardar(true)} />
+    {error && <Aviso tipo="error">{error}</Aviso>}
+  </Ventana>;
   return <Ventana titulo={p.nombre} onCerrar={onCerrar} ancho={560}
     pie={<Boton tipo="amarillo" onClick={() => guardar()} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -645,7 +718,7 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
       </div>}
       <InfoPublica lugar={{ ...p, telefono: f.telefono, web: p.web, instagram: cols.instagram, tiktok: cols.tiktok }} ficha onUsar={(c) => { setF(x => ({ ...x, telefono: x.telefono || c.telefono, web: x.web || c.web, redes: ponRedSiFalta(ponRedSiFalta(x.redes || [], "instagram", c.instagram), "tiktok", c.tiktok) })); aviso("Pasado a la ficha: falta darle a Guardar"); }} />
       {negocio ? <Aviso tipo="ok">Ya es cliente: {negocio.nombre} (en Negocios).</Aviso>
-        : admin && ["reunion", "propuesta", "cerrado"].includes(f.estado) && <div><Boton peque icono="check" onClick={() => setCliente({ nicho: datos.nichos[0] ? datos.nichos[0].id : "", dias: [] })}>Pasar a cliente</Boton></div>}
+        : admin && ["reunion", "propuesta", "cerrado"].includes(f.estado) && <div><Boton peque icono="check" onClick={() => setCliente({ nicho: p.nicho || (datos.nichos[0] ? datos.nichos[0].id : ""), dias: [] })}>Pasar a cliente</Boton></div>}
       {cliente && <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 12, borderRadius: 12, border: "1px solid rgba(34,197,94,.35)", background: "rgba(34,197,94,.06)" }}>
         <div style={{ fontWeight: 800, fontSize: 14 }}>Pasar a cliente</div>
         <div style={{ fontSize: 12.5, color: "var(--text-2)", lineHeight: 1.45 }}>Se crea como negocio de MDM (sale también en Brutos del Studio) con su contacto y sus notas. Después decides quién lo ve.</div>

@@ -7,7 +7,7 @@
 import React from "react";
 import { api, retranscribir, urlAudio, comprimirFoto, borrarFoto, urlFoto } from "./api";
 import { mandarReporte, useCarga, useCola } from "./vivo";   // (0.26.0) se pone al día solo y los envíos no se pierden sin cobertura
-import { useBorrador, useBorradorDe, useFicha, AvisoChoque, Recuperado, veNegocio, useAlVolver, ErrorCarga, ENLACE_TXT, AMARILLO, Aviso, Boton, Campo, Entrada, Grupo, Ic, Inicial, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { Acciones, useMovil, useBorrador, useBorradorDe, useFicha, AvisoChoque, Recuperado, veNegocio, useAlVolver, ErrorCarga, ENLACE_TXT, AMARILLO, Aviso, Boton, Campo, Entrada, Grupo, Ic, Inicial, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 import { Chip, Pestanas, fechaCorta, iso } from "./contenido";
 
 const { useState, useEffect, useRef } = React;
@@ -38,9 +38,9 @@ function FilaTarea({ t, datos, yo, onAbrir, onMarcar }) {
       style={{ width: 40, height: 40, margin: -7, flexShrink: 0, background: "none", border: "none", display: "grid", placeItems: "center", cursor: "pointer", padding: 0 }}>
       <span style={{ width: 26, height: 26, boxSizing: "border-box", borderRadius: "50%", border: "2px solid " + (t.hecha ? VERDE : "var(--text-3)"), background: t.hecha ? VERDE : "transparent", display: "grid", placeItems: "center" }}>
       {t.hecha && <Ic n="check" tam={15} color="#06120a" grueso={3} />}</span></button>
-    <button onClick={() => onAbrir(t)} style={{ flex: 1, minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
-      <div style={{ fontWeight: 700, fontSize: 14.5, textDecoration: t.hecha ? "line-through" : "none", lineHeight: 1.3 }}>{t.titulo}</div>
-      <div style={{ fontSize: 12, color: vencida(t) ? ROJO : "var(--text-3)", marginTop: 2 }}>{meta}</div></button>
+    <button onClick={() => onAbrir(t)} style={{ flex: 1, minWidth: 0, minHeight: 44, textAlign: "left", background: "none", border: "none", padding: 0, color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
+      <div style={{ fontWeight: 700, fontSize: 15.5, textDecoration: t.hecha ? "line-through" : "none", lineHeight: 1.3 }}>{t.titulo}</div>
+      <div style={{ fontSize: 13, color: vencida(t) ? ROJO : "var(--text-3)", marginTop: 2 }}>{meta}</div></button>
   </div>;
 }
 
@@ -52,10 +52,12 @@ function marcarCon(tareas, aviso) {
   };
 }
 
-export function Tareas({ datos, yo, admin, aviso, vista, tareas }) {
+export function Tareas({ datos, yo, admin, aviso, vista, tareas, pc, crear, setCrear }) {
   const [filtro, setFiltro] = useState(() => guardadoLS("rmdm_tareas_filtro", "mias"));
   const [nueva, setNueva] = useState(""), [para, setPara] = useState([]), [abierta, setAbierta] = useState(null), [ocupado, setOcupado] = useState(false);
   const ponFiltro = (f) => { setFiltro(f); guardaLS("rmdm_tareas_filtro", f); };
+  const apunta = useRef(null);
+  useEffect(() => { if (crear === "tareas" && apunta.current) { const i = apunta.current.querySelector("input"); if (i) i.focus(); setCrear(null); } }, [crear, !tareas.lista]);   // desde Inicio
   if (!tareas.lista) return <ErrorCarga error={tareas.error} onReintentar={tareas.cargar} />;
   const deVista = tareas.lista.filter(t => vista === "general" || vista === "mio" ? true : t.negocio === vista);
   const lista = deVista.filter(t => filtro === "hechas" ? t.hecha : !t.hecha && (filtro === "todas" || esMia(t, yo))).sort(ordenTareas);
@@ -70,8 +72,8 @@ export function Tareas({ datos, yo, admin, aviso, vista, tareas }) {
   return <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 760 }}>
     <Titulo>Tareas</Titulo>
     <Tarjeta pad={12}>
-      <div style={{ display: "flex", gap: 8 }}>
-        <Entrada value={nueva} onChange={e => setNueva(e.target.value)} onKeyDown={e => { if (e.key === "Enter") anadir(); }} placeholder="Apunta una tarea" style={{ flex: 1, padding: "9px 11px", fontSize: 16 }} />
+      <div ref={apunta} style={{ display: "flex", gap: 8 }}>
+        <Entrada enterKeyHint="done" value={nueva} onChange={e => setNueva(e.target.value)} onKeyDown={e => { if (e.key === "Enter") anadir(); }} placeholder="Apunta una tarea" style={{ flex: 1, padding: "9px 11px", fontSize: 16 }} />
         <Boton tipo="amarillo" icono="mas" disabled={ocupado || nueva.trim().length < 2} onClick={anadir}>Añadir</Boton></div>
       <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 9, alignItems: "center" }}>
         <span style={{ fontSize: 12, color: "var(--text-3)", marginRight: 2 }}>Para</span>
@@ -125,11 +127,11 @@ function FichaTarea({ t, datos, yo, admin, aviso, tareas, onCerrar }) {
 }
 
 /** En Inicio: tus tareas pendientes (las de todos y las tuyas), las 5 primeras. */
-export function TareasInicio({ datos, yo, aviso, tareas, setSec }) {
+export function TareasInicio({ datos, yo, aviso, tareas, setSec, style }) {
   if (!tareas.lista) return null;
   const mias = tareas.lista.filter(t => !t.hecha && esMia(t, yo)).sort(ordenTareas);
   const marcar = marcarCon(tareas, aviso);
-  return <Tarjeta>
+  return <Tarjeta style={style}>
     <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
       <div style={{ fontWeight: 800, fontSize: 15.5 }}>Tus tareas{mias.length ? " · " + mias.length : ""}</div>
       <button onClick={() => setSec("tareas")} style={ENLACE_TXT}>{mias.length ? "Ver todas" : "Apuntar una"}</button></div>
@@ -251,8 +253,9 @@ function EtiquetaMaggi({ r }) {
 }
 const FOTOS_MAX = 10;
 /** Elegir fotos (de la galería o la cámara del móvil) antes de guardar: se ven en pequeño y se quitan con la «×». */
-function ElegirFotos({ fotos, setFotos, disabled, max = FOTOS_MAX }) {
+function ElegirFotos({ fotos, setFotos, disabled, max = FOTOS_MAX, abrir }) {   // abrir: un ref; el botón está fuera (móvil)
   const ref = useRef(null);
+  if (abrir) abrir.current = () => ref.current && ref.current.click();
   const poner = (files) => {
     const nuevas = [...files].filter(f => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name)).slice(0, Math.max(0, max - fotos.length))
       .map(file => ({ id: Math.random().toString(36).slice(2), file, url: URL.createObjectURL(file) }));
@@ -266,7 +269,7 @@ function ElegirFotos({ fotos, setFotos, disabled, max = FOTOS_MAX }) {
       {!disabled && <button type="button" aria-label="Quitar foto" onClick={() => { URL.revokeObjectURL(f.url); setFotos(x => x.filter(y => y.id !== f.id)); }}
         style={{ position: "absolute", top: -7, right: -7, width: 26, height: 26, borderRadius: "50%", border: "none", background: "#000c", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="x" tam={14} /></button>}
     </div>)}
-    {fotos.length < max && <Boton peque icono="camara" disabled={disabled} onClick={() => ref.current && ref.current.click()}>{fotos.length ? "Más fotos" : "Añadir fotos"}</Boton>}
+    {fotos.length < max && !(abrir && !fotos.length) && <Boton peque icono="camara" disabled={disabled} onClick={() => ref.current && ref.current.click()}>{fotos.length ? "Más fotos" : "Añadir fotos"}</Boton>}
     <input ref={ref} type="file" accept="image/*" multiple hidden onChange={e => { poner(e.target.files || []); e.target.value = ""; }} />
   </div>;
 }
@@ -311,10 +314,11 @@ function FotosReporte({ r, puede, reportes, setError }) {
   </div>;
 }
 
-export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes, abrirReporte, setAbrirReporte }) {
+export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes, abrirReporte, setAbrirReporte, crear, setCrear }) {
   const [nuevo, setNuevo] = useState(false), [abierto, setAbierto] = useState(null), [soloMaggi, setSoloMaggi] = useState(false);
   // (0.19.0) Manu: «los reportes que estén ya revisados y corregidos, que los marques como hechos». Los hechos se apartan.
   const [cuales, setCuales] = useState("pendientes");
+  useEffect(() => { if (crear === "reportes") { setNuevo(true); setCrear(null); } }, [crear]);   // desde Inicio
   // (0.18.0) desde el aviso del móvil: se abre ese reporte en cuanto está en la lista
   useEffect(() => { if (abrirReporte && reportes.lista && reportes.lista.some(x => x.id === abrirReporte)) { setAbierto(abrirReporte); setAbrirReporte && setAbrirReporte(null); } }, [abrirReporte, reportes.lista]);
   if (!reportes.lista) return <ErrorCarga error={reportes.error} onReintentar={reportes.cargar} />;
@@ -324,8 +328,8 @@ export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes, abrirRe
   const r = abierto && reportes.lista.find(x => x.id === abierto);
   return <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 820 }}>
     <Titulo accion={<Boton peque tipo="amarillo" icono="mas" onClick={() => setNuevo(true)}>Reporte</Boton>}>Reportes</Titulo>
-    <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.45 }}>Cuenta cómo fue una grabación, una reunión o una visita: escríbelo, díctalo, graba un audio o pon fotos. Los audios se pasan a texto solos y, si son largos, se resumen. Lo que haya que cambiar o arreglar en la app, márcalo «Para Maggi».</div>
-    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+    {(pc || !lista0.length) && <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.45 }}>Cuenta cómo fue una grabación, una reunión o una visita: escríbelo, díctalo, graba un audio o pon fotos. Los audios se pasan a texto solos y, si son largos, se resumen. Lo que haya que cambiar o arreglar en la app, márcalo «Para Maggi».</div>}
+    <div style={pc ? { display: "flex", gap: 6, flexWrap: "wrap" } : { display: "flex", gap: 6, overflowX: "auto", margin: "0 -14px", padding: "0 14px 2px" }}>
       {[["pendientes", "Pendientes · " + (lista0.length - nHechos)], ["hechos", "Hechos · " + nHechos], ["todos", "Todos"]].map(([id, n]) => <Chip key={id} on={cuales === id} c={id === "hechos" ? VERDE : AMARILLO} onClick={() => setCuales(id)}>{n}</Chip>)}
       <Chip on={soloMaggi} c={MAGGI} onClick={() => setSoloMaggi(!soloMaggi)}>Solo «Para Maggi»</Chip></div>
     <PorMandar cola={reportes.cola} />
@@ -345,7 +349,7 @@ export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes, abrirRe
           {x.para_maggi && <div style={{ marginTop: 8 }}><EtiquetaMaggi r={x} /></div>}
           {x.estado === "procesando" ? <div style={{ fontSize: 13, color: AMARILLO, marginTop: 8 }}>Pasando el audio a texto…</div> :
             x.estado === "fallido" ? <div style={{ fontSize: 13, color: ROJO, marginTop: 8 }}>No se pudo transcribir el audio</div> :
-            txt && <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 8, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", whiteSpace: "pre-line" }}>{txt}</div>}
+            txt && <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 8, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", whiteSpace: "pre-line", ...(pc ? {} : { fontSize: 15 }) }}>{txt}</div>}
         </Tarjeta>; })}
     </div>
     {nuevo && <NuevoReporte datos={datos} vista={vista} aviso={aviso} reportes={reportes} onCerrar={() => setNuevo(false)} />}
@@ -399,6 +403,31 @@ function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
     onCerrar();
   };
   const ocupado = !!paso;
+  const mv = useMovil(), camara = useRef(null);
+  // (0.27.0) EN EL MÓVIL: primero contarlo (escribir, dictar, fotos o audio a un toque) y luego de quién es. En el PC, como siempre.
+  if (mv) return <Ventana titulo="Reporte nuevo" onCerrar={cerrar} ancho={580}
+    pie={<Boton tipo="amarillo" disabled={ocupado || gra.estado === "grabando" || (!f.texto.trim() && !dic.parcial && !gra.blob && !fotos.length)} onClick={guardar} style={{ width: "100%" }}>{paso || "Mandar"}</Boton>}>
+    <Recuperado borr={borr} />
+    {gra.estado === "grabando" ? <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16, padding: "26px 0" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}><span style={{ width: 14, height: 14, borderRadius: "50%", background: ROJO, animation: "mdmLatido 1.2s ease-in-out infinite" }} /><span style={{ fontWeight: 800, fontSize: 38, fontVariantNumeric: "tabular-nums" }}>{mmss(gra.seg)}</span></div>
+        <Boton tipo="amarillo" icono="parar" onClick={gra.parar} style={{ minWidth: 200 }}>Parar</Boton><style>{"@keyframes mdmLatido{0%,100%{opacity:1}50%{opacity:.25}}"}</style></div>
+      : <><textarea rows={5} aria-label="Qué ha pasado" value={f.texto + (dic.parcial ? (f.texto ? " " : "") + dic.parcial : "")} onChange={e => setF({ ...f, texto: e.target.value })} readOnly={dic.on} placeholder="Cuéntalo: escríbelo, díctalo o graba un audio" style={{ ...tarea, fontSize: 17, lineHeight: 1.45, borderColor: dic.on ? AMARILLO : "var(--border)" }} />
+        <Acciones ops={[dic.puede && { ic: dic.on ? "parar" : "micro", n: dic.on ? "Parar" : "Dictar", on: dic.on, no: ocupado, onClick: dic.on ? dic.parar : dic.empezar },
+          { ic: "camara", n: fotos.length ? "Fotos · " + fotos.length : "Fotos", on: fotos.length > 0, no: ocupado || dic.on || fotos.length >= FOTOS_MAX, onClick: () => camara.current && camara.current() },
+          gra.puede && !gra.blob && { ic: "onda", n: "Grabar audio", no: ocupado || dic.on, onClick: gra.empezar }]} /></>}
+    {dic.error && <Aviso tipo="error">{dic.error}</Aviso>}{gra.error && <Aviso tipo="error">{gra.error}</Aviso>}
+    <ElegirFotos fotos={fotos} setFotos={setFotos} disabled={ocupado} abrir={camara} />
+    {gra.estado === "hecho" && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}><audio src={gra.url} controls style={{ width: "100%" }} />
+      <div><Boton peque icono="basura" onClick={gra.quitar} disabled={ocupado}>Quitar el audio ({mmss(gra.seg)})</Boton></div></div>}
+    <button type="button" role="switch" aria-checked={!!f.para_maggi} disabled={ocupado} onClick={() => setF({ ...f, para_maggi: !f.para_maggi })} style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", fontFamily: "inherit", color: "var(--text)", cursor: "pointer",
+      background: f.para_maggi ? MAGGI + "1c" : "transparent", border: "1px solid " + (f.para_maggi ? MAGGI + "88" : "var(--border)"), borderRadius: 14, padding: "12px 14px" }}>
+      <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", fontWeight: 800, fontSize: 15.5 }}>Para Maggi</span><span style={{ display: "block", fontSize: 13.5, color: "var(--text-3)", lineHeight: 1.4, marginTop: 2 }}>Es un cambio o un fallo de la app</span></span>
+      <span aria-hidden style={{ width: 48, height: 28, flex: "none", boxSizing: "border-box", borderRadius: 999, padding: 3, background: f.para_maggi ? MAGGI : "rgba(255,255,255,.14)" }}><span style={{ display: "block", width: 22, height: 22, borderRadius: "50%", background: "#fff", transform: f.para_maggi ? "translateX(20px)" : "none", transition: "transform .15s" }} /></span></button>
+    {!f.para_maggi && <Grupo etiqueta="¿De qué negocio?"><div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+      {[{ id: "", nombre: "General" }, ...datos.negocios].map(n => <Chip key={n.id || "g"} on={f.negocio === n.id} c={n.color || AMARILLO} onClick={() => setF({ ...f, negocio: n.id })}>{n.nombre}</Chip>)}</div></Grupo>}
+    <Campo etiqueta="Título (opcional)"><Entrada value={f.titulo} onChange={e => setF({ ...f, titulo: e.target.value })} placeholder="Ej.: Grabación en Carental" /></Campo>
+    {error && <Aviso tipo="error">{error}</Aviso>}
+  </Ventana>;
   return <Ventana titulo="Reporte nuevo" onCerrar={cerrar} ancho={580}
     pie={<Boton tipo="amarillo" disabled={ocupado || gra.estado === "grabando" || (!f.texto.trim() && !dic.parcial && !gra.blob && !fotos.length)} onClick={guardar} style={{ width: "100%" }}>{paso || "Guardar reporte"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>

@@ -11,7 +11,9 @@ import { useCarga } from "./vivo";
 import { YT_BACKEND } from "../datos";
 import { FASES, faseDe, fechaCorta, fechaLarga, iso, deIso, sumar, lunes } from "./contenido";
 import { Libreto, libretoListo } from "./guion";   // (0.12)
-import { direccionesNeg, textoDir, useFicha, AvisoChoque, Recuperado, veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { fichaDe, QueGrabar } from "./nichos";
+import { Rodaje, VerGrabacion } from "./rodaje";   // (0.27.0) el día de grabación en el móvil
+import { esMovil, useMovil, direccionesNeg, textoDir, useFicha, AvisoChoque, Recuperado, veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect } = React;
 
 export const ESTADOS_GRAB = [
@@ -34,28 +36,31 @@ export function useGrabaciones() {
 /** Las grabaciones de la vista: un negocio, las mías, o todas. */
 export const grabacionesDeVista = (lista, datos, vista, yo) => (lista || []).filter(g => vista === "mio" ? (g.quien || []).includes(yo.id) : vista === "general" ? true : g.negocio === vista);
 
-export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso }) {
+export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso, crear, setCrear }) {
   const [modo, setModo] = useState(() => { try { return localStorage.getItem("rmdm_cal_modo") || "agenda"; } catch (e) { return "agenda"; } });
   const [mes, setMes] = useState(() => iso(new Date()).slice(0, 7));
   const [abierta, setAbierta] = useState(null), [nueva, setNueva] = useState(null), [hoja, setHoja] = useState(null), [diaSel, setDiaSel] = useState(null), [pasadas, setPasadas] = useState(false);
   const ponModo = (m) => { setModo(m); try { localStorage.setItem("rmdm_cal_modo", m); } catch (e) {} };
+  const [editar, setEditar] = useState(false);   // (0.27.0) en el móvil, tocar una la enseña; «Cambiar» abre el formulario
+  useEffect(() => { if (crear === "calendario") { setNueva({ fecha: iso(new Date()) }); setCrear(null); } }, [crear]);   // desde Inicio
   if (!grab.lista) return <ErrorCarga error={grab.error} onReintentar={grab.cargar} />;
   const hoy = iso(new Date());
   const gs = grabacionesDeVista(grab.lista, datos, vista, yo);
   const g = abierta && grab.lista.find(x => x.id === abierta), gh = hoja && grab.lista.find(x => x.id === hoja);
   // (0.8.3) solo cuentan los vídeos que siguen en el plan (antes «2 vídeos» aunque uno ya se hubiera quitado)
   const existen = cont && cont.videos ? new Set(cont.videos.map(v => v.id)) : null;
-  const tarjeta = (x) => <TarjetaGrab key={x.id} g={existen ? { ...x, videos: (x.videos || []).filter(id => existen.has(id)) } : x} datos={datos} onAbrir={() => setAbierta(x.id)} />;
+  const tarjeta = (x) => <TarjetaGrab key={x.id} g={existen ? { ...x, videos: (x.videos || []).filter(id => existen.has(id)) } : x} datos={datos} onAbrir={() => { setEditar(false); setAbierta(x.id); }} />;
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
     <Titulo accion={<Boton peque tipo="amarillo" icono="mas" disabled={!datos.negocios.length} onClick={() => setNueva({ fecha: (modo === "mes" && diaSel) || hoy })}>Grabación</Boton>}>Calendario</Titulo>
     <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 11, padding: 3 }}>
-      {[["agenda", "Agenda"], ["mes", "Mes"]].map(([id, n]) => <button key={id} onClick={() => ponModo(id)} style={{ flex: 1, minHeight: 38, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
+      {[["agenda", "Agenda"], ["mes", "Mes"]].map(([id, n]) => <button key={id} onClick={() => ponModo(id)} style={{ flex: 1, minHeight: pc ? 38 : 44, borderRadius: 8, padding: "8px 10px", fontSize: 13.5, fontWeight: 700, border: "none", cursor: "pointer", fontFamily: "inherit",
         background: modo === id ? AMARILLO_SUAVE : "transparent", color: modo === id ? AMARILLO : "var(--text-2)" }}>{n}</button>)}
     </div>
     {vista === "mio" && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Solo las grabaciones en las que vas tú.</div>}
     {modo === "agenda" ? <Agenda gs={gs} hoy={hoy} tarjeta={tarjeta} pasadas={pasadas} setPasadas={setPasadas} />
       : <Mes gs={gs} datos={datos} mes={mes} setMes={setMes} hoy={hoy} diaSel={diaSel} setDiaSel={setDiaSel} tarjeta={tarjeta} pc={pc} onNueva={(f) => setNueva({ fecha: f })} />}
-    {g && <FichaGrab g={g} datos={datos} yo={yo} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setAbierta(null)} onHoja={() => { setHoja(g.id); setAbierta(null); }} />}
+    {g && !pc && !editar && <VerGrabacion g={g} datos={datos} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setAbierta(null)} onEditar={() => setEditar(true)} onHoja={() => { setHoja(g.id); setAbierta(null); }} />}
+    {g && (pc || editar) && <FichaGrab g={g} datos={datos} yo={yo} cont={cont} grab={grab} aviso={aviso} onCerrar={() => { if (pc) setAbierta(null); setEditar(false); }} onHoja={() => { setHoja(g.id); setAbierta(null); }} />}
     {nueva && <FichaGrab nueva g={{ negocio: vista !== "general" && vista !== "mio" ? vista : (datos.negocios[0] || {}).id, inicio: new Date(nueva.fecha + "T10:00").toISOString(), quien: [yo.id], estado: "por_concretar", videos: [], material: [] }}
       datos={datos} yo={yo} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setNueva(null)} onCreada={(id) => { setNueva(null); setAbierta(id); }} />}
     {gh && <HojaRodaje g={gh} datos={datos} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setHoja(null)} />}
@@ -167,7 +172,7 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
   const borrar = async () => { if (!confirm("¿Borrar esta grabación?")) return;
     try { await api("grabacion_borrar", { id: g.id }); grab.quita(g.id); aviso("Grabación borrada"); onCerrar(); } catch (e) { setError(e.message); } };
   return <Ventana titulo={nueva ? "Grabación nueva" : "Grabar en " + (n ? n.nombre : "MDM")} onCerrar={onCerrar} ancho={560}
-    pie={<div style={{ display: "flex", gap: 8 }}>
+    pie={<div style={{ display: "flex", gap: 8, width: "100%" }}>
       {!nueva && (g.videos || []).length > 0 && <Boton icono="lista" onClick={onHoja}>Hoja de rodaje</Boton>}
       <Boton tipo="amarillo" disabled={ocupado || !f.negocio} onClick={() => guardar()} style={{ flex: 1 }}>{ocupado ? "Guardando…" : nueva ? "Apuntar" : "Guardar"}</Boton></div>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -180,10 +185,10 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
       </div>
       <Grupo etiqueta="Quién va"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {datos.equipo.filter(u => u.estado === "activo" && (veNegocio(u, datos.negocios.find(n => n.id === f.negocio)) || f.quien.includes(u.id))).map(u => { const on = f.quien.includes(u.id), c = u.color || "#A1A1AA";
-          return <button key={u.id} type="button" onClick={() => alterna("quien", u.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 11px 6px 6px", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+          return <button key={u.id} type="button" onClick={() => alterna("quien", u.id)} style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: esMovil() ? 44 : 34, padding: "6px 13px 6px 7px", borderRadius: 999, fontSize: esMovil() ? 14.5 : 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
             background: on ? c + "26" : "transparent", color: on ? c : "var(--text-2)", border: "1px solid " + (on ? c + "66" : "var(--border)") }}><Inicial nombre={u.nombre} color={c} tam={20} />{u.nombre}</button>; })}</div></Grupo>
       <Grupo etiqueta="Estado"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {ESTADOS_GRAB.map(e => { const on = f.estado === e.id; return <button key={e.id} type="button" onClick={() => pon("estado", e.id)} style={{ minHeight: 36, boxSizing: "border-box", padding: "7px 12px", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+        {ESTADOS_GRAB.map(e => { const on = f.estado === e.id; return <button key={e.id} type="button" onClick={() => pon("estado", e.id)} style={{ minHeight: esMovil() ? 44 : 36, boxSizing: "border-box", padding: "7px 13px", borderRadius: 999, fontSize: esMovil() ? 14 : 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
           background: on ? e.c : e.c + "14", color: on ? "#111" : e.c, border: "1px solid " + e.c + (on ? "" : "55") }}>{e.n}</button>; })}</div></Grupo>
       <Campo etiqueta="Dónde"><Entrada value={f.lugar} onChange={e => pon("lugar", e.target.value)} placeholder="Dirección" /></Campo>
       {n && direccionesNeg(n).length > 1 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: -6 }}>
@@ -198,7 +203,7 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
         {!vids.length ? <div style={{ fontSize: 13, fontWeight: 400, color: "var(--text-3)" }}>Este negocio no tiene vídeos por grabar. Apúntalos en Vídeos (o con «Rellenar huecos»).</div> :
           <div style={{ display: "flex", flexDirection: "column", gap: 5, maxHeight: 260, overflowY: "auto" }}>
             {vids.map(v => { const on = f.videos.includes(v.id);
-              return <button key={v.id} type="button" onClick={() => alterna("videos", v.id)} style={{ display: "flex", alignItems: "center", gap: 9, textAlign: "left", padding: "8px 10px", borderRadius: 10, cursor: "pointer", fontFamily: "inherit",
+              return <button key={v.id} type="button" onClick={() => alterna("videos", v.id)} style={{ display: "flex", alignItems: "center", gap: 9, textAlign: "left", padding: "8px 10px", minHeight: esMovil() ? 48 : undefined, borderRadius: 10, cursor: "pointer", fontFamily: "inherit",
                 border: "1px solid " + (on ? "rgba(250,204,21,.5)" : "var(--border)"), background: on ? "rgba(250,204,21,.07)" : "transparent", color: "var(--text)" }}>
                 <span style={{ width: 18, height: 18, borderRadius: 5, flex: "none", border: "2px solid " + (on ? AMARILLO : "var(--text-3)"), background: on ? AMARILLO : "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>{on && <Ic n="check" tam={12} color="#111" grueso={3} />}</span>
                 <span style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontWeight: 600 }}>{v.titulo}</span>
@@ -207,7 +212,7 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
       </Grupo>
       <Grupo etiqueta="Material"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {[...new Set([...MATERIAL, ...f.material])].map(m => { const on = f.material.includes(m);
-          return <button key={m} type="button" onClick={() => alterna("material", m)} style={{ minHeight: 36, boxSizing: "border-box", padding: "6px 12px", borderRadius: 999, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+          return <button key={m} type="button" onClick={() => alterna("material", m)} style={{ minHeight: esMovil() ? 44 : 36, boxSizing: "border-box", padding: "6px 13px", borderRadius: 999, fontSize: esMovil() ? 14 : 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
             background: on ? AMARILLO_SUAVE : "transparent", color: on ? AMARILLO : "var(--text-2)", border: "1px solid " + (on ? "rgba(250,204,21,.5)" : "var(--border)") }}>{m}</button>; })}
         <form onSubmit={e => { e.preventDefault(); if (otro.trim()) { pon("material", [...f.material, otro.trim()]); setOtro(""); } }} style={{ display: "flex" }}>
           <input value={otro} onChange={e => setOtro(e.target.value)} placeholder="Otro…" style={{ width: 96, padding: "6px 11px", borderRadius: 999, fontSize: 16, border: "1px dashed var(--border)", background: "transparent", color: "var(--text)", fontFamily: "inherit" }} /></form>
@@ -222,7 +227,8 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
 }
 
 /** La hoja de rodaje: los vídeos de la grabación con su gancho y su guion, para ir tachando. */
-function HojaRodaje({ g, datos, cont, grab, aviso, onCerrar }) {
+export function HojaRodaje(p) { return useMovil() ? <Rodaje {...p} /> : <HojaPC {...p} />; }
+function HojaPC({ g, datos, cont, grab, aviso, onCerrar }) {
   const clave = "rmdm_hoja_" + g.id;
   const [hechos, setHechos] = useState(() => { try { return JSON.parse(localStorage.getItem(clave)) || []; } catch (e) { return []; } });
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
@@ -244,6 +250,7 @@ function HojaRodaje({ g, datos, cont, grab, aviso, onCerrar }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {(g.material || []).length > 0 && <div style={{ fontSize: 13, color: "var(--text-2)" }}><b>Material:</b> {g.material.join(", ")}</div>}
       {g.notas && <div style={{ fontSize: 13, color: "var(--text-2)", whiteSpace: "pre-wrap" }}>{g.notas}</div>}
+      <QueGrabar ficha={fichaDe(datos, n && n.nicho)} clave={"grab_" + g.id} />
       {vids.map((v, i) => { const idea = v.idea && (cont.ideas || []).find(x => x.id === v.idea), on = hechos.includes(v.id);
         return <div key={v.id} onClick={() => alterna(v.id)} style={{ display: "flex", gap: 12, padding: 13, borderRadius: 14, cursor: "pointer", border: "1px solid " + (on ? "rgba(34,197,94,.45)" : "var(--border)"), background: on ? "rgba(34,197,94,.07)" : "var(--bg-2, #111113)" }}>
           <span style={{ width: 26, height: 26, borderRadius: 8, flex: "none", border: "2px solid " + (on ? VERDE : "var(--text-3)"), background: on ? VERDE : "transparent", display: "flex", alignItems: "center", justifyContent: "center", marginTop: 1 }}>

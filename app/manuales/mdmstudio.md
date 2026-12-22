@@ -417,6 +417,28 @@ semana tal pues ya se asignan a esta».
 - Lo leído a medias (`rmdm_pdf_pendiente`) guarda `negocio` y `semana`: se reabre solo en la ficha de ese negocio, y si se reabre desde
   Ideas sigue yendo a ese negocio.
 
+## 7 octies. En el móvil y nichos nuevos (0.27.0, 22-12)
+
+- **Móvil** (< 900 px). Manu: «que diseñes también todo para móvil, para que sea mucho más fácil de usar… a veces lo que está
+  diseñado por ordenador no queda tan bien, aunque sea responsive». La regla: en la calle se MIRA y se toca un botón; el
+  formulario es lo segundo. En el PC no cambia nada (salvo la pestaña «Qué grabar»).
+  - `ui.jsx`: `esMovil()`, `useMovil()`, `Acciones` (botones grandes con el icono encima), `Plegable`, `contactoDe`, `mapaDe`.
+    `Boton`, `Chip`, `Pestanas` y `FiltroChip` ya miden 44 px en el móvil: no ponerles altura a mano.
+  - `rodaje.jsx`: `HoyGrabas` (Inicio), `VerGrabacion` (tocar una grabación la enseña; «Cambiar» abre el formulario) y `Rodaje` (la
+    hoja a pantalla completa, un vídeo cada vez, con la pantalla encendida). Usan los tics de siempre (`rmdm_hoja_<id>`).
+  - `ideas_movil.jsx`: `VerIdea`, `RevisarIdeas` (las propuestas una a una, con deshacer) y `FiltrosIdeas`.
+  - Inicio › «Apuntar» abre lo nuevo en su apartado (`nuevoEn` → `crear` / `setCrear` en cada sección).
+  - Captación: el mapa ocupa la pantalla (`BuscadorMapa`, `BotonesMapa`, `ALTO_MAPA_MOVIL`; valen para el de Google y el otro) y la
+    ficha de un negocio lleva arriba el estado, ir, llamar, qué ha pasado y el próximo paso; el resto, plegado.
+  - Vídeo: la fase de ahora y un botón para la siguiente. Vídeos › «Organizar» = rellenar o quitar.
+  - Cualquier cosa nueva: `node _ronda_opus56/pruebas/mdm_capturas.mjs <carpeta> 393 852` (también 360 740 y 1280 800) y mirarla.
+- **Nichos con ficha** (`mdm_nichos.ficha`, `nichos.jsx`): resumen, tipos de vídeo, qué no puede faltar en cada visita y cuidado. La
+  cambia un admin en Negocios › Nichos (`nicho_editar { id, ficha }`); la ven todos en la ficha del negocio («Qué grabar») y en la hoja
+  de rodaje. Los tipos salen los primeros en «Formato» de las ideas de ese nicho.
+- **Nichos nuevos**: `reformas` y `pisosvacacionales` (clientes nuevos, aún sin dar de alta). En Captación, «Reformas y obras» y «Pisos
+  vacacionales y alojamientos»; en el mapa que no es de Google se preguntan en vivo (`OSM_EN_VIVO`).
+- La tarea `ideas-mdm-studio` manda 12: 4 de coches, 4 de reformas y 4 de pisos (menos del que tenga más de 25 sin revisar).
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -479,6 +501,7 @@ semana tal pues ya se asignan a esta».
   recomienda una más larga.
 
 ## Historial
+- 22-12-2026: 0.27.0 (Worker e4f14de2; la publica RandomStudio con la ronda de Opus 5.6). Diseñada para el móvil, ficha de cada nicho y los nichos Reformas y Pisos vacacionales (ver §7 octies).
 - 22-12-2026: 0.26.0 (Worker e96d0a9c; la publica RandomStudio con la ronda de Opus 5.6). Los dos a la vez sin pisarse, sin cobertura, cola de reportes y fotos, dictado seguido, Claudie arreglada y tareas baratas (ver §7 bis-b y §7 septies). También: el mapa de Captación ya no vuelve a Jaén al elegir «Por estado» (compartían clave), las redes recién escritas pasan al cliente, el resumen solo a partir de 150 palabras y después de responder.
 - 21-12-2026: 0.25.0 (Studio 4.176.0). Dani: «añadir PDF» en la ficha del negocio: las ideas del PDF entran ya pulidas y se asignan a la semana que se mira o a «En espera» (ver §7 sexies). Servidor: `ideas_pdf_guardar` acepta `pulida`. Hecho por Maggi automático (reporte ropobbs07h4sn).
 - 21-12-2026: 0.24.0 (Studio 4.175.0). Dani: «la ficha que se vea más grande… responsivo… siempre con una X». La ficha del negocio (`FichaNegocio`) lleva la marca `.rmdm-grande` y `CSS_FICHA_GRANDE` (MdmApp.jsx, con `:has()`, sin tocar la Ventana de Fit): en PC centrada, min(1100px, 94vw) × 92vh; en móvil (≤820 px) pantalla entera; X en círculo de 42 px. Hecho por Maggi automático (reporte rg4bo9v7fkoi8).

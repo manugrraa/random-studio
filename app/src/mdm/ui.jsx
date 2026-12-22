@@ -121,8 +121,38 @@ export function Recuperado({ borr }) {
     <Boton peque onClick={borr.descartar || borr.limpiar}>Descartar</Boton><Boton peque onClick={borr.ocultar}>Vale</Boton></div>;
 }
 
+/* (0.27.0, 22-12) MÓVIL: Manu: «que diseñes también todo para móvil, para que sea mucho más fácil de usar». Lo que en el PC se
+ * apunta con el ratón, aquí se toca con el pulgar: los botones, chips y pestañas miden 44 px. useMovil() para dibujar otra cosa. */
+const MQ_MOVIL = "(max-width: 899px)";
+export const esMovil = () => typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(MQ_MOVIL).matches;
+export function useMovil() {
+  const [m, setM] = React.useState(esMovil);
+  React.useEffect(() => { const q = window.matchMedia(MQ_MOVIL), f = () => setM(q.matches); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, []);
+  return m;
+}
+/** Teléfono → { tel, wa } para llamar y para WhatsApp (sin prefijo, España). */
+export function contactoDe(t) { const tel = String(t || "").replace(/[^\d+]/g, ""); return tel ? { tel, wa: tel.startsWith("+") ? tel.slice(1) : tel.length === 9 ? "34" + tel : tel } : {}; }
+export const mapaDe = (lugar) => "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + encodeURIComponent(lugar);
+/** Botones grandes en fila, con el icono encima: ir, llamar, escribir… ops: [{ ic, n, href | onClick, c?, on? }]. */
+export function Acciones({ ops }) {
+  const xs = ops.filter(Boolean); if (!xs.length) return null;
+  return <div style={{ display: "grid", gridTemplateColumns: "repeat(" + Math.min(4, xs.length) + ", minmax(0,1fr))", gap: 8 }}>
+    {xs.map(o => { const st = { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 64, padding: "8px 4px", boxSizing: "border-box", borderRadius: 14, border: "1px solid " + (o.on ? (o.c || AMARILLO) : "rgba(255,255,255,.1)"),
+        background: o.on ? (o.c || AMARILLO) + "22" : "rgba(255,255,255,.06)", color: o.on ? (o.c || AMARILLO) : "var(--text)", fontSize: 13.5, fontWeight: 700, fontFamily: "inherit", textDecoration: "none", textAlign: "center", lineHeight: 1.15, cursor: "pointer", opacity: o.no ? .45 : 1 };
+      const d = <><span style={{ color: o.c || AMARILLO }}><Ic n={o.ic} tam={21} /></span>{o.n}</>;
+      return o.href ? <a key={o.n} href={o.href} target={/^https?:/.test(o.href) ? "_blank" : undefined} rel="noreferrer" style={st}>{d}</a> : <button key={o.n} type="button" disabled={o.no} onClick={o.onClick} style={st}>{d}</button>; })}</div>;
+}
+/** Un apartado que se abre y se cierra (para que lo principal quepa arriba). */
+export function Plegable({ titulo, nota, abierto = false, children }) {
+  const [ab, setAb] = React.useState(abierto);
+  return <div style={{ borderRadius: 14, border: "1px solid var(--border)", background: "rgba(255,255,255,.02)" }}>
+    <button type="button" aria-expanded={ab} onClick={() => setAb(!ab)} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 50, padding: "10px 14px", border: "none", background: "none", color: "var(--text)", fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}>
+      <b style={{ flex: "1 0 auto", fontSize: 15 }}>{titulo}</b>{nota && <span style={{ minWidth: 0, fontSize: 13, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{nota}</span>}<Ic n={ab ? "abajo" : "der"} tam={16} color="var(--text-3)" /></button>
+    {ab && <div style={{ padding: "0 14px 14px", display: "flex", flexDirection: "column", gap: 12 }}>{children}</div>}</div>;
+}
+
 /** (0.8.3) Enlace de texto («Ver todo», «Apuntar una»…): se ve igual, pero se toca en 36 px de alto. */
-export const ENLACE_TXT = { background: "none", border: "none", color: "#FACC15", fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", padding: "10px 6px", margin: "-10px -6px", minHeight: 36 };
+export const ENLACE_TXT = { background: "none", border: "none", color: "#FACC15", fontWeight: 700, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit", padding: "13px 8px", margin: "-13px -8px", minHeight: 44 };
 /** (0.8.3) Volver a cargar al volver a la app (en el iPhone, desde la pantalla de inicio no hay botón de recargar):
  * si ha estado escondida más de 30 s, o cuando alguien lanza «mdm-recargar». Así lo que apunta Dani le sale a Manu. */
 export function useAlVolver(cargar) {
@@ -181,7 +211,7 @@ const P = {
   buscar: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5", camara: "M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
   archivo: "M4 5h16v4H4zM5 9v10h14V9M10 13h4", lista: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   micro: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3", parar: "M7 7h10v10H7z",
-  play: "M8 5v14l11-7z", nota: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
+  play: "M8 5v14l11-7z", onda: "M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2", nota: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
 };
 export function Ic({ n, tam = 18, color = "currentColor", grueso = 2 }) {
   return <svg width={tam} height={tam} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={grueso} strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", display: "block" }}><path d={P[n] || ""} /></svg>;
@@ -193,13 +223,14 @@ export function Logo({ tam = 20 }) {
   return <span style={{ fontFamily: "Sora, Inter, sans-serif", fontWeight: 800, fontSize: tam, letterSpacing: -0.4, whiteSpace: "nowrap" }}>
     <span style={{ color: "#fff" }}>MDM</span> <span style={{ color: AMARILLO }}>Studio</span></span>;
 }
-export function Boton({ children, onClick, tipo = "normal", disabled, style, title, peque, icono, type = "button" }) {
+export function Boton({ children, onClick, tipo = "normal", disabled, style, title, peque, icono, type = "button", ...resto }) {
+  const mv = esMovil();
   const t = { amarillo: { background: "linear-gradient(180deg,#FDE047,#EAB308)", color: "#111", border: "1px solid transparent", boxShadow: "inset 0 1px 0 rgba(255,255,255,.35), 0 4px 12px rgba(0,0,0,.3)" },
     peligro: { background: "rgba(248,113,113,.12)", color: ROJO, border: "1px solid rgba(248,113,113,.35)" },
     normal: { background: "rgba(255,255,255,.07)", color: "var(--text)", border: "1px solid rgba(255,255,255,.1)" },
     nada: { background: "transparent", color: "var(--text-2)", border: "1px solid transparent" } }[tipo];
-  return <button type={type} onClick={onClick} disabled={disabled} title={title}
-    style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: 999, padding: peque ? "7px 13px" : "11px 18px", fontSize: peque ? 13 : 14.5, minHeight: peque ? 36 : 44, boxSizing: "border-box",
+  return <button type={type} onClick={onClick} disabled={disabled} title={title} {...resto}
+    style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: 999, padding: peque ? (mv ? "9px 15px" : "7px 13px") : "11px 18px", fontSize: peque ? (mv ? 14 : 13) : mv ? 15.5 : 14.5, minHeight: peque ? (mv ? 44 : 36) : mv ? 50 : 44, boxSizing: "border-box",
       fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.5 : 1, whiteSpace: "nowrap", fontFamily: "inherit", ...t, ...style }}>
     {icono && <Ic n={icono} tam={peque ? 15 : 17} />}{children}</button>;
 }

@@ -29,7 +29,8 @@ const base = () => ({
   videos: ["2026-11-21", "2026-11-22", "2026-11-23", "2026-11-25", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"].map((f, i) => ({ id: "vcar" + i, negocio: "reachit-carental", idea: "icar" + i,
     titulo: ["Audi Q3", "Mercedes A180", "Motor Renault", "Discos oxidados", "Coches a la carta", "GTI", "Black Friday", "300€ al mes"][i], fase: "publicado", fecha_subida: f, enlace: null, carpeta: null, notas: null,
     historial: [{ fecha: f + "T12:00:00Z", quien: "dueno", a: "publicado" }], creado: f + "T12:00:00Z", creado_por: "dueno" })),
-  nichos: [{ id: "compraventa", nombre: "Compraventa de coches", orden: 0 }, { id: "restauracion", nombre: "Restauración", orden: 1 }, { id: "rivals", nombre: "RIVALS (Roblox)", orden: 3 }],
+  nichos: [{ id: "compraventa", nombre: "Compraventa de coches", orden: 0 }, { id: "restauracion", nombre: "Restauración", orden: 1 }, { id: "rivals", nombre: "RIVALS (Roblox)", orden: 3 }]
+    .map(n => n.id === "compraventa" ? { ...n, ficha: { resumen: "Compraventas y concesionarios. Funciona el precio, la sorpresa y la confianza.", tipos: [{ n: "Vuelta al coche", d: "Por fuera y por dentro, con el precio al final." }, { n: "¿Cuánto crees que cuesta?", d: "El precio como remate." }], visita: ["El coche por fuera: de frente, en diagonal, por detrás y una vuelta entera", "Dentro: el puesto del conductor, el cuadro encendido y el maletero", "Arrancarlo, con el sonido limpio", "Alguien del negocio a cámara, 20 segundos"], cuidado: ["Matrícula y papeles tapados", "El precio, confirmado ese mismo día"] } } : n),
   negocios: [
     { id: "reachit-carental", nombre: "Carental", orden: 0, nicho: "compraventa", contacto: "Antonio", telefono: "600000000", direccion: "Av. de Andalucía 12", ciudad: "Jaén", color: "#22C55E", dias_subida: [1, 3, 5, 6, 0], notas: "", ven: ["udani"] },
     { id: "reachit-telepizzajaen", nombre: "Telepizza Jaén", orden: 1, nicho: "restauracion", contacto: "", telefono: "", direccion: "", ciudad: "Jaén", color: "#EF4444", dias_subida: [2, 4], notas: "Hablar con la dueña para subir más días", ven: [] },
@@ -154,7 +155,7 @@ export function instalar() {
           const id = "reachit-" + nombre.toLowerCase().replace(/[^a-z0-9]+/g, ""); d.negocios.push({ id, nombre, orden: d.negocios.length, nicho: b.nicho || null, contacto: "", telefono: "", direccion: "", ciudad: "", color: null, dias_subida: [], notas: "", ven: [] }); return fin({ id, negocios: negocios() }); }
         case "nicho_crear": { soloAdmin(); const nombre = String(b.nombre || "").trim(); if (nombre.length < 2) throw fallo("Ponle un nombre al nicho");
           d.nichos.push({ id: nombre.toLowerCase().replace(/[^a-z0-9]+/g, "") + d.nichos.length, nombre, orden: d.nichos.length }); return fin({ nichos: d.nichos }); }
-        case "nicho_editar": { soloAdmin(); const n = d.nichos.find(x => x.id === b.id); if (n) n.nombre = String(b.nombre || "").trim(); return fin({ nichos: d.nichos }); }
+        case "nicho_editar": { soloAdmin(); const n = d.nichos.find(x => x.id === b.id); if (n) { if (b.nombre) n.nombre = String(b.nombre).trim(); if ("ficha" in b) n.ficha = b.ficha; } return fin({ nichos: d.nichos }); }
         case "nicho_borrar": { soloAdmin(); d.nichos = d.nichos.filter(x => x.id !== b.id); d.negocios.forEach(n => { if (n.nicho === b.id) n.nicho = null; }); return fin({ nichos: d.nichos, negocios: negocios() }); }
         case "admin_usuarios": soloAdmin(); return { success: true, usuarios: d.usuarios.map(u => { const c = d.claves[u.id];
           return { ...pub(u), email: u.email, creado: u.creado, ultimo: u.ultimo, tiene_clave: !!c, clave_cambiada: c ? c.cambiado : null, clave_debil: !!(c && c.debil),
