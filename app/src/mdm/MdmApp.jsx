@@ -471,7 +471,7 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, cont, onCerrar }) {
     <button key={id} type="button" onClick={() => setPest(id)} style={{ flex: 1, minHeight: esMovil() ? 46 : 38, borderRadius: 10, fontSize: 14.5, fontWeight: 800, cursor: "pointer", fontFamily: "inherit",
       background: pest === id ? AMARILLO_SUAVE : "transparent", color: pest === id ? AMARILLO : "var(--text-2)", border: "1px solid " + (pest === id ? AMARILLO : "var(--border)") }}>{n}</button>)}</div>;
   // (0.27.0) y qué hay que grabar en cada visita según su nicho
-  const ideas = pest === "grabar" ? <QueGrabarNegocio neg={neg} datos={datos} /> : cont && <IdeasNegocio neg={neg} datos={datos} admin={admin} cont={cont} aviso={aviso} />;
+  const ideas = pest === "grabar" ? <QueGrabarNegocio neg={neg} datos={datos} /> : cont && <IdeasNegocio neg={neg} datos={datos} setDatos={setDatos} admin={admin} cont={cont} aviso={aviso} />;
   const ficha = useFicha("rmdm_borrador_ficha_negocio_" + neg.id, neg, neg => ({ nombre: neg.nombre, nicho: neg.nicho || "", color: neg.color || "", dias_subida: neg.dias_subida || [], contacto: neg.contacto, telefono: neg.telefono,
     direcciones: (direccionesNeg(neg).length ? direccionesNeg(neg) : [{ nombre: "", direccion: "", ciudad: "" }]).map(d => ({ ...d })), web: neg.web || "", redes: redesIniciales(neg), notas: neg.notas, ven: neg.ven || [],
     plan_modo: neg.plan_modo === "manual" ? "manual" : "auto", temas: { ...(neg.temas || {}) }, hora_publicar: neg.hora_publicar || "13:00", tarifa: neg.tarifa || "" }),

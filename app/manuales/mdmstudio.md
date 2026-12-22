@@ -439,6 +439,17 @@ semana tal pues ya se asignan a esta».
   vacacionales y alojamientos»; en el mapa que no es de Google se preguntan en vivo (`OSM_EN_VIVO`).
 - La tarea `ideas-mdm-studio` manda 12: 4 de coches, 4 de reformas y 4 de pisos (menos del que tenga más de 25 sin revisar).
 
+## 7 nonies. «Qué investigar» y «Pedir tanda extra» (0.29.0, pedido por Dani en su reporte del 21-12)
+
+Dani: «pon un botón de investigación de ideas y que investigue según cuál» y «pon la investigación rápida por si me cargué todas las ideas».
+- Ficha del negocio › Ideas, arriba (`investigar.jsx › QueInvestigar`). Ninguno de los dos usa IA: solo apuntan. Los puede tocar cualquiera
+  que vea el negocio (acción `negocio_investigar { id, que_investigar?, antes?, tanda_extra? }`; `negocio_guardar` sigue siendo de admin).
+- Supabase (migración `mdm_negocios_que_investigar_tanda_extra`): `mdm_negocios.que_investigar` (1.000 letras), `tanda_extra` (cuándo se
+  pidió; null = no pedida) y `tanda_extra_por`.
+- «Pedida» se quita al llegar ideas de Claude del nicho del negocio (`ideasDesdeClaude`), o a mano con «Quitar».
+- **PENDIENTE**: la tarea `ideas-mdm-studio` (su SKILL.md, fuera de lo que puede tocar Maggi automático) tiene que leer esas columnas en
+  su paso 1 y dar prioridad a los negocios con `tanda_extra`. Hasta entonces el texto se guarda pero la tanda no lo mira.
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -501,6 +512,7 @@ semana tal pues ya se asignan a esta».
   recomienda una más larga.
 
 ## Historial
+- 22-12-2026: 0.29.0 (Studio 4.183.0). Dani: «Qué investigar» y «Pedir tanda extra» en cada negocio (ver §7 nonies; falta que la tarea de ideas lo lea). Hecho por Maggi automático (reporte rueb7z6yari3f; Worker 0fa59695).
 - 22-12-2026: 0.27.0 (Worker e4f14de2; la publica RandomStudio con la ronda de Opus 5.6). Diseñada para el móvil, ficha de cada nicho y los nichos Reformas y Pisos vacacionales (ver §7 octies).
 - 22-12-2026: 0.26.0 (Worker e96d0a9c; la publica RandomStudio con la ronda de Opus 5.6). Los dos a la vez sin pisarse, sin cobertura, cola de reportes y fotos, dictado seguido, Claudie arreglada y tareas baratas (ver §7 bis-b y §7 septies). También: el mapa de Captación ya no vuelve a Jaén al elegir «Por estado» (compartían clave), las redes recién escritas pasan al cliente, el resumen solo a partir de 150 palabras y después de responder.
 - 21-12-2026: 0.25.0 (Studio 4.176.0). Dani: «añadir PDF» en la ficha del negocio: las ideas del PDF entran ya pulidas y se asignan a la semana que se mira o a «En espera» (ver §7 sexies). Servidor: `ideas_pdf_guardar` acepta `pulida`. Hecho por Maggi automático (reporte ropobbs07h4sn).

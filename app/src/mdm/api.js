@@ -85,7 +85,7 @@ function numeroDe(accion, datos) {
   _nuevos.set(k, { n, t: Date.now() }); return { k, n };
 }
 /** Las que se pueden mandar dos veces sin que pase nada: si se corta la red, se reintentan solas una vez. */
-const REPETIBLE = /^(yo|contenido|tareas|reportes|grabaciones|prospectos|tandas|candidatos|idea_ver|siguiente_idea|maps_clave|osm_detalle|admin_usuarios|reporte_responder|video_subida|semana_guardar|semana_grabada|\w+_guardar)$/;
+const REPETIBLE = /^(yo|contenido|tareas|reportes|grabaciones|prospectos|tandas|candidatos|idea_ver|siguiente_idea|maps_clave|osm_detalle|admin_usuarios|reporte_responder|video_subida|semana_guardar|semana_grabada|negocio_investigar|\w+_guardar)$/;
 /** Una petición a /api/mdm. */
 export async function api(accion, datos = {}) {
   const num = numeroDe(accion, datos);

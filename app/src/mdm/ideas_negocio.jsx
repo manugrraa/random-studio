@@ -16,6 +16,7 @@ import React from "react";
 import { api } from "./api";
 import { Chip, FaseChip, FichaVideo, IdeasDePdf, K_PDF, deIso, fechaCorta, iso, lunes, sumar } from "./contenido";
 import { Acciones, contactoDe, direccionesNeg, mapaDe, textoDir, useMovil, AMARILLO, Aviso, Boton, Entrada, Tarjeta, Ventana, VERDE } from "./ui";
+import { QueInvestigar } from "./investigar";   // (0.29.0) Dani: qué investigar y tanda extra
 const { useState, useMemo } = React;
 
 const NARANJA = "#FB923C";
@@ -228,7 +229,7 @@ function FilaVideo({ v, neg, datos, cont, onAbrir, acciones }) {
   </div>;
 }
 /** La sección «Ideas» de la ficha de un negocio. */
-export function IdeasNegocio({ neg, datos, admin, cont, aviso }) {
+export function IdeasNegocio({ neg, datos, setDatos, admin, cont, aviso }) {
   const esta = lunes(cont.hoy);
   const [modo, setModo] = useState("semana"), [semana, setSemana] = useState(esta), [eligiendo, setEligiendo] = useState(null), [abierto, setAbierto] = useState(null);
   // (0.25.0) «Añadir PDF»: "espera" o el lunes de la semana. Si quedó uno a medias de este negocio, se reabre solo.
@@ -258,6 +259,7 @@ export function IdeasNegocio({ neg, datos, admin, cont, aviso }) {
         <div><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700 }}>Tarifa</div><div style={{ fontWeight: 800 }}>{neg.tarifa || (admin ? "Sin poner (en Datos)" : "Sin poner")}</div></div>
         <div><div style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 700 }}>Contratadas</div><div style={{ fontWeight: 800 }}>{contratadas ? contratadas + " ideas a la semana" : "Sin días de subida"}</div></div>
       </div></Tarjeta>}
+    {setDatos && <QueInvestigar neg={neg} datos={datos} setDatos={setDatos} aviso={aviso} />}
     <div style={mv ? { display: "flex", gap: 6, overflowX: "auto", margin: "0 -16px", padding: "0 16px 2px" } : { display: "flex", gap: 5, flexWrap: "wrap" }}>
       {[["semana", "Por semanas"], ["espera", "En espera · " + espera.length], ["grabadas", "Grabadas · " + grabadas.length], ["hechas", "Subidas · " + hechas.length], ["sinsubir", "Sin subir · " + atras.length], ["usadas", "Usadas · " + usadas.length], ["anteriores", "Anteriores"]].map(([id, n]) => <Chip key={id} on={modo === id} onClick={() => setModo(id)}>{n}</Chip>)}</div>
     {modo === "semana" && <>

@@ -132,7 +132,7 @@ export function instalar() {
       const soloAdmin = () => { if (!admin) throw fallo("Esto solo lo puede hacer un administrador", 403); };
       const fin = (x = {}) => { guardar(d); return { success: true, ...x }; };
       // (0.26.0) como el servidor: lo mandado dos veces no se repite (nuevo) y lo que otro ha cambiado no se pisa (antes → choque)
-      const DE = { idea_guardar: ["ideas", "idea"], video_guardar: ["videos", "video"], tarea_guardar: ["tareas", "tarea"], reporte_guardar: ["reportes", "reporte"], grabacion_guardar: ["grabaciones", "grabacion"], prospecto_guardar: ["prospectos", "prospecto"], negocio_guardar: ["negocios", "negocio"] }[accion];
+      const DE = { idea_guardar: ["ideas", "idea"], video_guardar: ["videos", "video"], tarea_guardar: ["tareas", "tarea"], reporte_guardar: ["reportes", "reporte"], grabacion_guardar: ["grabaciones", "grabacion"], prospecto_guardar: ["prospectos", "prospecto"], negocio_guardar: ["negocios", "negocio"], negocio_investigar: ["negocios", "negocio"] }[accion];
       if (DE) {
         const xs = d[DE[0]] = d[DE[0]] || [], ya = b.nuevo && xs.find(x => x.nuevo === b.nuevo);
         if (ya) return { success: true, [DE[1]]: ya, prospectos: zf(d) };
@@ -150,6 +150,9 @@ export function instalar() {
           for (const k of ["nicho", "contacto", "telefono", "direccion", "ciudad", "web", "instagram", "tiktok", "redes", "color", "dias_subida", "notas", "ven", "plan_modo", "temas", "hora_publicar", "tarifa"]) if (k in b) n[k] = b[k];
           if (Array.isArray(b.direcciones)) { n.direcciones = b.direcciones.map(x => ({ nombre: x.nombre || "", direccion: x.direccion || "", ciudad: x.ciudad || "" })).filter(x => x.direccion || x.ciudad); n.direccion = n.direcciones[0] ? n.direcciones[0].direccion : ""; n.ciudad = n.direcciones[0] ? n.direcciones[0].ciudad : ""; }
           if (b.nombre && b.nombre.trim().length >= 2) n.nombre = b.nombre.trim(); return fin({ negocios: negocios() }); }
+        case "negocio_investigar": { const n = negocios().some(x => x.id === b.id) && d.negocios.find(x => x.id === b.id); if (!n) throw fallo("No tienes acceso a ese negocio", 403);   // (0.29.0)
+          if ("que_investigar" in b) n.que_investigar = String(b.que_investigar || "").trim();
+          if ("tanda_extra" in b && !!b.tanda_extra !== !!n.tanda_extra) { n.tanda_extra = b.tanda_extra ? new Date().toISOString() : null; n.tanda_extra_por = b.tanda_extra ? yo.id : null; } return fin({ negocios: negocios() }); }
         case "negocios_ordenar": { soloAdmin(); const ids = b.ids || []; d.negocios.sort((x, y) => ids.indexOf(x.id) - ids.indexOf(y.id)); d.negocios.forEach((n, i) => { n.orden = i; }); return fin({ negocios: negocios() }); }
         case "negocio_crear": { soloAdmin(); const nombre = String(b.nombre || "").trim(); if (nombre.length < 2) throw fallo("Ponle un nombre al negocio");
           const id = "reachit-" + nombre.toLowerCase().replace(/[^a-z0-9]+/g, ""); d.negocios.push({ id, nombre, orden: d.negocios.length, nicho: b.nicho || null, contacto: "", telefono: "", direccion: "", ciudad: "", color: null, dias_subida: [], notas: "", ven: [] }); return fin({ id, negocios: negocios() }); }
