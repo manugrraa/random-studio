@@ -30,16 +30,16 @@ export function Boton({ children, onClick, tipo = "normal", disabled, style, tit
 
 export function Ventana({ titulo, onCerrar, children, ancho = 480 }) {
   useEffect(() => { const h = (e) => { if (e.key === "Escape") onCerrar(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onCerrar]);
-  // solo cierra si se pulsa Y se suelta en el fondo: seleccionar un texto arrastrando hasta fuera cerraba la ventana y se perdía lo escrito
-  const enFondo = useRef(false);
+  // (22-12) Norma suya: una ventana de edición NO se cierra al pulsar fuera (se perdía lo escrito). Solo con la ✕, «Cancelar» o Escape;
+  // por eso la cabecera se queda siempre a la vista, aunque el formulario sea largo. La usa también el perfil Manu
   return (
-    <div onPointerDown={e => { enFondo.current = e.target === e.currentTarget; }} onClick={e => { if (enFondo.current && e.target === e.currentTarget) onCerrar(); }} style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} className="rc-fondo-ventana">
+    <div style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} className="rc-fondo-ventana">
       <div role="dialog" aria-modal="true" aria-label={typeof titulo === "string" ? titulo : undefined} className="rc-ventana"
         style={{ width: "min(" + ancho + "px, 100%)", maxHeight: "92dvh", overflow: "auto", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: "20px 20px 0 0",
           padding: "18px 18px calc(18px + env(safe-area-inset-bottom, 0px))", display: "flex", flexDirection: "column", gap: 14 }}>
-        <div style={{ display: "flex", alignItems: "center" }}>
-          <b style={{ fontSize: 17, flex: 1 }}>{titulo}</b>
-          <button onClick={onCerrar} style={{ fontSize: 18, color: "var(--text-3)", padding: 4 }} title="Cerrar" aria-label="Cerrar">✕</button>
+        <div style={{ display: "flex", alignItems: "center", position: "sticky", top: -18, zIndex: 3, margin: "-18px -18px -4px", padding: "10px 8px 6px 18px", background: "var(--bg-2)" }}>
+          <b style={{ fontSize: 17, flex: 1, minWidth: 0 }}>{titulo}</b>
+          <button type="button" onClick={onCerrar} style={{ fontSize: 18, color: "var(--text-3)", padding: 0, width: 44, height: 44, flex: "none" }} title="Cerrar" aria-label="Cerrar">✕</button>
         </div>
         {children}
       </div>

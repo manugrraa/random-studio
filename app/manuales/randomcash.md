@@ -268,6 +268,7 @@ Versión propia en `src/cash/version.js` (se ve al final de Ajustes). Pruebas en
 - **Servidor**: `bancoApi` va de una en una; `api/cash.js` guarda la fila entera y dos llamadas a la vez se pisaban los avisos.
 
 ## Trampas
+- `ui.jsx › Ventana` (también la usa `src/manu`) no se cierra al pulsar fuera: norma suya para cualquier ventana de edición.
 - Las pantallas usan `est` ya descifrado; nunca guardar `est` fuera de `nube.guardar` (iría en claro).
 - En `vite` dev, cada cambio de código recarga el módulo y RandomCash se bloquea (es normal).
 - `nombreMes(..., true)` da «noviembre de 2026»: capitalizar solo la primera letra (`may`), no con CSS.
