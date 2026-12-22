@@ -794,6 +794,15 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
   /* (5-12, Manu: «un botón de actualizar en el calendario: los vídeos que no le he dado a programar, que se reagrupen») los
    * propuestos ya se recolocan solos cada vez que entra un Short nuevo; el botón además trae las categorías al momento y
    * suelta los que se movieron a mano sin programar, para que entren también en el reparto. Lo programado no se toca. */
+  /* (22-12, Manu: «páralos») los 30 sin programar se sacaron del plan a la vez (yt.pausa): de vuelta también a la vez */
+  const enPausa = items.filter(i => i.estado === "fuera" && i.yt.pausa);
+  const volverTodos = async () => {
+    if (!window.confirm("Los " + enPausa.length + " Shorts parados vuelven al plan y saldrán en los próximos huecos. ¿Seguimos?")) return;
+    setReorganizando(true); let n = 0;
+    for (const i of enPausa) { try { await ponerYtTerminada(i.nombre, { estado: null, cuando: null, pausa: null, antes: null }); n++; } catch (e) {} }
+    setReorganizando(false);
+    toast && toast(n === enPausa.length ? n + " Shorts de vuelta al plan" : "Han vuelto " + n + " de " + enPausa.length + ": repítelo con los que faltan");
+  };
   const reorganizar = async () => {
     const amano = items.filter(i => i.estado === "propuesto" && !i.propuesto && i.cuando && i.yt.cuando);
     if (amano.length && !window.confirm((amano.length === 1 ? "1 Short que moviste a mano sin programar vuelve" : amano.length + " Shorts que moviste a mano sin programar vuelven") + " al reparto por categorías. Lo programado no se toca. ¿Seguimos?")) return;
@@ -911,6 +920,7 @@ export function ProgramarHistorias({ toast, equipos, cabecera, vistaInicial }) {
         {items.some(i => i.estado === "propuesto" && i.cuando >= ahora + dias * 86400000) && <span style={{ fontSize: 12, color: "var(--text-3)" }}>{items.filter(i => i.estado === "propuesto" && i.cuando >= ahora + dias * 86400000).length} propuestos más adelante</span>}
       </div>}
       {esCal && <CalendarioYt modo={vista} setModo={setVista} items={items} horas={horas} recop={recop} recopsCal={recopsCal} abrirRecop={setRecopAbierta} pc={pc} arrastro={arrastro} setArrastro={setArrastro} encima={encima} setEncima={setEncima} soltar={soltar} movible={movible} abrir={setAbierta} />}
+      {vista === "fuera" && enPausa.length > 1 && <button onClick={volverTodos} disabled={reorganizando} style={{ ...boton, alignSelf: "flex-start", padding: "10px 14px" }}>{reorganizando ? "Devolviendo…" : "Devolver al plan los " + enPausa.length + " parados"}</button>}
       {!grupos && !esCal && lista.map(i => fila(i, i.cuando))}
       {!grupos && !esCal && !lista.length && <div style={{ fontSize: 13, color: "var(--text-3)" }}>{vista === "errores" ? "Ningún error." : vista === "publicados" ? "Aún no hay ninguno publicado desde aquí." : "Ninguno fuera del plan."}</div>}
       {recopAbierta && <TarjetaRecop abierta={recopAbierta} recops={recops} recop={recop} pc={pc} toast={toast} onCerrar={() => setRecopAbierta(null)} />}
