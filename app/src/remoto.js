@@ -96,7 +96,7 @@ export function ideasOpciones(args) {
   const a = args || {}, o = {};
   if (["anime", "miedo", "aleatoria"].includes(a.tipo)) o.tipo = a.tipo;
   const v = a.viral;
-  if (v && typeof v === "object" && v.titulo) o.viral = { id: String(v.id || "").slice(0, 60), titulo: String(v.titulo).slice(0, 200), resumen: String(v.resumen || "").slice(0, 600), por_que: String(v.por_que || "").slice(0, 400), plataforma: String(v.plataforma || "").slice(0, 60) };
+  if (v && typeof v === "object" && v.titulo) o.viral = { id: String(v.id || "").slice(0, 60), titulo: String(v.titulo).slice(0, 200), resumen: String(v.resumen || "").slice(0, 600), por_que: String(v.por_que || "").slice(0, 400), fuente: String(v.fuente || "").slice(0, 300), plataforma: String(v.plataforma || "").slice(0, 60) };
   return o;
 }
 
