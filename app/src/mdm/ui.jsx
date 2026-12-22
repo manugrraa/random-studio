@@ -33,6 +33,83 @@ export function useBorradorDe(clave, f, setF, { excluir = [], alRecuperar } = {}
   const b = useBorrador(clave, cambios, (fn) => { congelado.current = true; const d = fn({}); setF(x => ({ ...x, ...d })); if (alRecuperar) alRecuperar(d); }, (x) => !Object.keys(x).length);
   return { ...b, descartar: () => { b.limpiar(); setF(base.current); } };
 }
+/* (0.26.0, 22-12) LA FICHA DE ALGO QUE YA EXISTE (una idea, un vídeo, una tarea…), para que dos personas la tengan abierta a la
+ * vez sin pisarse. Antes cada ficha guardaba TODOS sus campos tal como estaban al abrirla: si Manu aprobaba una idea mientras
+ * Dani le cambiaba las notas, al guardar Dani la idea volvía a «Por revisar». Ahora:
+ *  - se manda solo lo que se ha tocado (paraGuardar), con lo que había al abrirla en `antes`;
+ *  - lo que cambie otro en los campos sin tocar se ve al momento en la ficha abierta;
+ *  - si los dos han cambiado el mismo campo, el servidor no guarda y se pregunta (AvisoChoque).
+ * `aForm(fila)` = la ficha a partir de lo guardado; `aServidor(cambios, f)` = esos cambios como los quiere el servidor. Lleva
+ * también el borrador de siempre (la misma clave), que recuerda lo que había cuando se escribió. */
+/** Que se vea: en una ficha larga, un aviso que sale abajo del todo no lo ve nadie desde arriba (0.26.0). */
+function useAsomar(si) {
+  const ref = React.useRef(null);
+  React.useEffect(() => { if (si && ref.current && ref.current.scrollIntoView) ref.current.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [si]);
+  return ref;
+}
+const nada = (v) => v == null || v === "" ? "" : v;
+const iguales = (a, b) => JSON.stringify(nada(a)) === JSON.stringify(nada(b));
+export function useFicha(clave, fila, aForm, { aServidor = (c) => c, alRecuperar } = {}) {
+  const [f, setF] = React.useState(() => aForm(fila));
+  const base = React.useRef(f), orig = React.useRef(fila), vista = React.useRef(fila), t0 = React.useRef(Date.now()), quieta = React.useRef(false), listo = React.useRef(false);
+  const [recuperado, setRecuperado] = React.useState(false), [choque, setChoque] = React.useState(null);
+  if (!quieta.current && Date.now() - t0.current < 500) base.current = f;   // lo que la propia ventana ajusta al abrirse
+  const cambiosDe = (x) => { const c = {}; for (const k of Object.keys(x)) if (!iguales(x[k], base.current[k])) c[k] = x[k]; return c; };
+  const cambios = cambiosDe(f), hay = Object.keys(cambios).length > 0;
+  const deServidor = (c, x) => aServidor(c, x) || {};
+  // otro la ha cambiado: lo que no se ha tocado aquí se pone al día; lo tocado se queda (y si choca, lo dirá el servidor)
+  React.useEffect(() => {
+    if (vista.current === fila) return;
+    const igual = JSON.stringify(vista.current) === JSON.stringify(fila); vista.current = fila; if (igual) return;
+    const c = cambiosDe(f), claves = Object.keys(deServidor(c, f)), nueva = aForm(fila), o = { ...fila }, b = { ...nueva };
+    for (const k of claves) if (k in orig.current) o[k] = orig.current[k];
+    for (const k of Object.keys(c)) b[k] = base.current[k];
+    quieta.current = true; orig.current = o; base.current = b; setF({ ...nueva, ...c });
+  }, [fila]);   // eslint-disable-line
+  // el borrador de este dispositivo
+  React.useEffect(() => {
+    try { const g = JSON.parse(localStorage.getItem(clave) || "null");
+      if (g && g.datos && Object.keys(g.datos).length) { quieta.current = true; if (g.antes) orig.current = { ...orig.current, ...g.antes }; setF(x => ({ ...x, ...g.datos })); setRecuperado(true); if (alRecuperar) alRecuperar(g.datos); } } catch (e) {}
+    listo.current = true;
+  }, [clave]);   // eslint-disable-line
+  const antesDe = (d) => { const a = {}; for (const k of Object.keys(d)) a[k] = orig.current[k] === undefined ? null : orig.current[k]; return a; };
+  const txt = JSON.stringify(cambios);
+  React.useEffect(() => {
+    if (!listo.current) return;
+    try { if (!hay) localStorage.removeItem(clave); else localStorage.setItem(clave, JSON.stringify({ fecha: Date.now(), datos: cambios, antes: antesDe(deServidor(cambios, f)) })); } catch (e) {}
+  }, [clave, txt]);   // eslint-disable-line
+  const limpiar = () => { try { localStorage.removeItem(clave); } catch (e) {} setRecuperado(false); };
+  return { f, setF, hay, cambios, choque,
+    borr: { recuperado, limpiar, ocultar: () => setRecuperado(false), descartar: () => { limpiar(); setChoque(null); orig.current = fila; base.current = aForm(fila); setF(base.current); } },
+    /** Lo que se manda: solo lo tocado y lo que había. forzar = «Guardar lo mío» tras un choque. */
+    paraGuardar: (forzar) => { const d = deServidor(cambios, f); return { ...d, antes: antesDe(d), ...(forzar ? { forzar: true } : {}) }; },
+    /** En el catch de guardar: si es un choque lo enseña y devuelve true. */
+    esChoque: (e) => { if (!e.choque) return false; setChoque({ campos: Object.keys(e.choque), ahora: e.choque, actual: e.actual }); return true; },
+    sinChoque: () => setChoque(null),
+    /** «Quedarme con lo suyo»: solo en lo que choca; lo demás que se haya escrito sigue ahí. */
+    lodelOtro: () => {
+      const suya = aForm({ ...vista.current, ...choque.ahora }), n = { ...f };
+      for (const k of Object.keys(cambios)) if (Object.keys(deServidor({ [k]: f[k] }, f)).some(s => choque.campos.includes(s))) { n[k] = suya[k]; base.current = { ...base.current, [k]: suya[k] }; }
+      for (const s of choque.campos) orig.current = { ...orig.current, [s]: choque.ahora[s] };
+      setF(n); setChoque(null);
+    } };
+}
+const CAMPO_TXT = { titulo: "el título", texto: "el texto", gancho: "el gancho", guion: "el guion en texto", libreto: "el guion por personajes", formato: "el formato", notas: "las notas", etiquetas: "las etiquetas", estado: "el estado",
+  pulida: "si está pulida", tipo: "el tipo", lista: "la lista", nicho: "el nicho", referencia: "el enlace", a_camara: "si va a cámara", fecha_subida: "el día de subida", hora: "la hora", descripcion: "la descripción", enlace: "el enlace",
+  fase: "la fase", para: "para quién es", negocio: "el negocio", fecha: "la fecha", inicio: "el día o la hora", fin: "la hora de fin", quien: "quién va", lugar: "el sitio", videos: "los vídeos", material: "el material", nombre: "el nombre",
+  contacto: "la persona de contacto", telefono: "el teléfono", direccion: "la dirección", direcciones: "las direcciones", ciudad: "la ciudad", cp: "el código postal", web: "la web", redes: "las redes", tarifa: "la tarifa", color: "el color",
+  dias_subida: "los días de subida", temas: "los temas", hora_publicar: "la hora de publicar", plan_modo: "cómo se llena el plan", ven: "quién lo ve", lleva: "quién lo lleva", proximo_paso: "el próximo paso", proximo_fecha: "el día del próximo paso" };
+/** Lo mismo cambiado por dos: se enseña lo que ha puesto el otro y se elige. */
+export function AvisoChoque({ ficha, onMio, ocupado }) {
+  const c = ficha.choque, ref = useAsomar(!!c); if (!c) return null;
+  const nombres = [...new Set(c.campos.filter(k => k in CAMPO_TXT).map(k => CAMPO_TXT[k]))];
+  const textos = c.campos.filter(k => typeof c.ahora[k] === "string" && c.ahora[k].trim() && !/^\d{4}-\d\d-\d\dT/.test(c.ahora[k])).slice(0, 3);
+  return <div role="alert" ref={ref} style={{ display: "flex", flexDirection: "column", gap: 10, padding: 13, borderRadius: 12, border: "1px solid rgba(251,146,60,.5)", background: "rgba(251,146,60,.08)" }}>
+    <div style={{ fontSize: 14, lineHeight: 1.5 }}><b>Mientras lo editabas, otra persona ha cambiado {nombres.length ? nombres.join(", ") : "lo mismo que tú"}.</b> No se ha guardado nada todavía: elige con cuál te quedas.</div>
+    {textos.map(k => <div key={k} style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.45, whiteSpace: "pre-wrap", maxHeight: 130, overflowY: "auto" }}><b>Lo suyo{c.campos.length > 1 && CAMPO_TXT[k] ? " (" + CAMPO_TXT[k] + ")" : ""}:</b> {c.ahora[k]}</div>)}
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><Boton peque tipo="amarillo" disabled={ocupado} onClick={onMio}>Guardar lo mío</Boton><Boton peque disabled={ocupado} onClick={ficha.lodelOtro}>Quedarme con lo suyo</Boton></div></div>;
+}
+
 /** (0.8.11) Las direcciones de un negocio (varios locales: Telepizza Jaén lleva dos). */
 export const direccionesNeg = (n) => !n ? [] : (n.direcciones && n.direcciones.length ? n.direcciones : (n.direccion || n.ciudad ? [{ nombre: "", direccion: n.direccion || "", ciudad: n.ciudad || "" }] : []));
 export const textoDir = (d) => [d.direccion, d.ciudad].filter(Boolean).join(", ");
@@ -153,8 +230,8 @@ export function Dias({ dias = [], onCambio, tam = 26 }) {
   </div>;
 }
 export function Aviso({ children, tipo = "aviso" }) {
-  const c = tipo === "error" ? ROJO : tipo === "ok" ? VERDE : AMARILLO;
-  return <div style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", borderRadius: 12, background: c + "17", border: "1px solid " + c + "4D", color: "var(--text)", fontSize: 13.5, lineHeight: 1.45 }}>
+  const c = tipo === "error" ? ROJO : tipo === "ok" ? VERDE : AMARILLO, ref = useAsomar(tipo === "error");
+  return <div ref={ref} role={tipo === "error" ? "alert" : undefined} style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "10px 12px", borderRadius: 12, background: c + "17", border: "1px solid " + c + "4D", color: "var(--text)", fontSize: 13.5, lineHeight: 1.45 }}>
     <span style={{ color: c, marginTop: 1 }}><Ic n={tipo === "ok" ? "check" : "aviso"} tam={16} /></span><div style={{ minWidth: 0 }}>{children}</div></div>;
 }
 export function Interruptor({ si, onCambio, disabled }) {

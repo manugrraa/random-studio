@@ -308,7 +308,42 @@ darte la orden… para responderle usas Sonnet, pero para hacer lo que te pida u
   cual (o choca con una regla fija), le proponen con tacto una alternativa que lo complemente (`pregunta`). Ya no se usa
   «manu» al contestar ni se nombra a nadie como quien decide; si una tarea lo pone por un fallo técnico, en la app sale
   «Maggi lo está estudiando» y solo lleva nota. Reglas en `manuales/maggi-respuestas.md`.
-- `maggi-mdm-responder` queda de **reserva**: cada 30 min y solo lo que lleve más de 30 min sin respuesta.
+- `maggi-mdm-responder` queda de **reserva**: solo lo que lleve más de 30 min sin respuesta.
+- **(0.26.0, 22-12) Lo de arriba, corregido.** Claudie NO contestó nunca hasta el 22-12 a las 0:52: `handler` no dejaba pasar
+  `studio_maggi_*` a `studio()` (faltaban en su lista) y todo lo respondía la reserva. Y `MAGGI_DESDE` dejaba fuera para
+  siempre dos reportes de Dani. Ahora:
+  - Se espera a que el reporte lleve 90 s sin tocarse (las fotos y el audio suben después del texto).
+  - Si a un equipo le falla dos veces el mismo reporte, se lo salta (`saltar`) y lo coge la reserva.
+  - Mensajes, respuestas y fotos se añaden dentro de la base de datos (funciones `mdm_reporte_contestar`,
+    `mdm_reporte_maggi` y `mdm_reporte_foto`, solo para el servidor): escribir a la vez ya no pierde nada.
+  - Los avisos al móvil de Maggi no salen de 23:00 a 9:00: esperan a las 9.
+  - Un audio que se quede «procesando» más de 15 min pasa a fallido (con «Volver a pasarlo a texto»).
+- **(22-12) Las dos tareas, baratas.** Antes abrían 62 sesiones al día aunque no hubiera nada. Ahora:
+  - `maggi-mdm-responder` (Sonnet, cada hora de 8 a 23): UNA consulta que cuenta lo que hay; si no hay nada, termina. Si hay
+    un encargo, despierta a la otra con `run_scheduled_task` (hace falta que Manu dé ese permiso una vez a la tarea).
+  - `maggi-mdm-hacer` (Opus, cada 2 h de 9:35 a 23:35, y cuando la despierten).
+  - **Pausa**: con `RandomStudio\PAUSA_PUBLICAR.txt` (de menos de 36 h) no se programa ni se publica nada; el encargo espera en
+    la cola. Lo pone quien vaya a publicar varias cosas a la vez y lo borra al acabar.
+  - Si la persona escribe mientras se hace su encargo, al cerrarlo queda `respondido` y se lee (antes se perdía).
+
+## 7 septies. Los dos a la vez y sin cobertura (0.26.0, 22-12)
+
+- **Lo que cambia uno le sale al otro solo.** Cada acción que guarda toca el timbre (`QUE_CAMBIA` y `sonar` en `api/mdm.js`,
+  Supabase Realtime sin datos). `yo` da el canal (`timbre`); la app escucha (`vivo.js › useTimbre`) y pide otra vez solo esa
+  lista. Una acción nueva que guarde algo: añadirla a `QUE_CAMBIA`.
+- **Nadie pisa al otro.** Las fichas usan `useFicha` (ui.jsx): manda solo los campos tocados y, en `antes`, lo que había al
+  abrir. Si otro ha cambiado ese mismo campo, el servidor responde 409 con `choque` y sale `AvisoChoque` («Guardar lo mío» /
+  «Quedarme con lo suyo»). Lo que cambie otro en lo que no se ha tocado se ve en la ficha abierta. Una ficha nueva de algo que
+  ya existe: SIEMPRE con `useFicha`, nunca mandando todos los campos.
+- **Sin repetir.** Lo nuevo lleva su número (`nuevo`, lo pone `api.js`): si la respuesta se pierde y se manda otra vez, el
+  servidor devuelve lo que ya guardó. Una acción nueva que cree algo: usar `idNuevo()` y mirar antes si ya está.
+- **Sin cobertura.** `bd.js` (IndexedDB) guarda lo último cargado: la app abre al momento y se ve sin red (hoja de rodaje
+  incluida), con el aviso «Sin conexión». Los reportes con audio y fotos van a una cola (`vivo.js › mandarReporte`), se suben por
+  partes y siguen solos al volver la red o al abrir la app; lo pendiente sale arriba en Reportes. Al cerrar sesión se borra lo
+  guardado, no lo pendiente de mandar.
+- Un «No» a «¿Has publicado?» ya contestado por el otro no vuelve a correr el calendario.
+- Probarlo: `?mdmfalsa=1` y `localStorage.rmdm_falsa_sinred = "1"` (o `window.__mdmSinRed = true`); el timbre, con
+  `dispatchEvent(new CustomEvent("mdm-timbre", { detail: "contenido" }))`.
 
 ## 7 ter. Las ideas de cada negocio (0.19.0, pedido por Dani en sus reportes del 21-12)
 
@@ -444,6 +479,7 @@ semana tal pues ya se asignan a esta».
   recomienda una más larga.
 
 ## Historial
+- 22-12-2026: 0.26.0 (Worker e96d0a9c; la publica RandomStudio con la ronda de Opus 5.6). Los dos a la vez sin pisarse, sin cobertura, cola de reportes y fotos, dictado seguido, Claudie arreglada y tareas baratas (ver §7 bis-b y §7 septies). También: el mapa de Captación ya no vuelve a Jaén al elegir «Por estado» (compartían clave), las redes recién escritas pasan al cliente, el resumen solo a partir de 150 palabras y después de responder.
 - 21-12-2026: 0.25.0 (Studio 4.176.0). Dani: «añadir PDF» en la ficha del negocio: las ideas del PDF entran ya pulidas y se asignan a la semana que se mira o a «En espera» (ver §7 sexies). Servidor: `ideas_pdf_guardar` acepta `pulida`. Hecho por Maggi automático (reporte ropobbs07h4sn).
 - 21-12-2026: 0.24.0 (Studio 4.175.0). Dani: «la ficha que se vea más grande… responsivo… siempre con una X». La ficha del negocio (`FichaNegocio`) lleva la marca `.rmdm-grande` y `CSS_FICHA_GRANDE` (MdmApp.jsx, con `:has()`, sin tocar la Ventana de Fit): en PC centrada, min(1100px, 94vw) × 92vh; en móvil (≤820 px) pantalla entera; X en círculo de 42 px. Hecho por Maggi automático (reporte rg4bo9v7fkoi8).
 - 21-12-2026: 0.23.1 (Studio 4.174.1). Criterio de producto al contestar reportes; «Esperando a Manu» → «Maggi lo está estudiando».

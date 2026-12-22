@@ -8,6 +8,7 @@
  * 0.2-0.7 (10-12): captación con mapa, ideas y vídeos, calendario de grabaciones, unión con RandomStudio, ideas de Claude,
  * reportes y tareas (trabajo.jsx). El plan y lo que falta: manuales/mdmstudio.md. */
 import React from "react";
+import { fijarUsuario, useAlTimbre, useTimbre } from "./vivo";   // (0.26.0)
 import { activarPush, api, esIphone, enPantallaInicio, estadoPush, quitarPush } from "./api";
 import { useArrastre, CSS_ARRASTRE } from "../arrastre";
 import { Captacion, CiudadBuscador, EstadoChip, urlRed, useProspectos, vencido } from "./captacion";
@@ -17,7 +18,7 @@ import { HISTORIAL, VERSION_MDM } from "./version";
 import { IdeasNegocio, PreguntaGrabado, porGrabar } from "./ideas_negocio";   // (0.19.0) las ideas de cada negocio por semanas (Dani)
 import { RedesSociales, RedesLectura, redesIniciales, redesParaGuardar, columnasDeRedes, redDe } from "./redes";
 import { Reportes, Tareas, TareasInicio, useReportes, useTareas } from "./trabajo";
-import { direccionesNeg, textoDir, useBorradorDe, Recuperado, useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
+import { direccionesNeg, textoDir, useBorradorDe, useFicha, AvisoChoque, Recuperado, useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
   Selector, Tarjeta, Titulo, VERDE, Ventana, avisoClave, hace, Grupo } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
@@ -51,7 +52,9 @@ button[title="Cerrar"]{min-width:42px;min-height:42px;display:inline-grid;place-
 ${CSS_FICHA_GRANDE}`;
 
 export function MdmApp({ datos, setDatos, recargar, onSalir }) {
+  fijarUsuario(datos.usuario.id);   // (0.26.0) antes de cargar nada: lo guardado en el dispositivo va por usuario
   useAlVolver(recargar);   // (0.8.3) los negocios, el equipo y los permisos, al día al volver a la app
+  useTimbre(datos.timbre); useAlTimbre("yo", recargar);   // (0.26.0) lo que cambia otro sale solo
   const pc = useAncho() >= 900;
   const yo = datos.usuario, admin = yo.rol === "admin";
   const [sec, setSec0] = useState(() => guardado("rmdm_sec", "inicio"));
@@ -120,6 +123,10 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
       <PreguntaGrabado negocio={mGrab[1]} semana={mGrab[2]} cont={cont} aviso={aviso} grande onHecho={() => setPreguntarGrab(null)} />
       <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Con «Sí», todas las ideas de esa semana pasan a Grabadas.</div>
     </div></Ventana>;
+  // (0.26.0) sin cobertura se sigue viendo lo último que se cargó (la hoja de rodaje incluida): se dice de cuándo es
+  const sinRed = !!cont.guardado && !!cont.error && <div role="status" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 12px", marginBottom: 12, borderRadius: 12, border: "1px solid rgba(250,204,21,.4)", background: "rgba(250,204,21,.07)", fontSize: 13, lineHeight: 1.4 }}>
+    <span style={{ color: AMARILLO }}><Ic n="aviso" tam={16} /></span><span style={{ flex: "1 1 200px" }}>Sin conexión: ves lo último que se cargó ({hace(new Date(cont.guardado).toISOString())}). Los reportes se guardan y se mandan solos.</span>
+    <Boton peque onClick={() => window.dispatchEvent(new Event("mdm-recargar"))}>Reintentar</Boton></div>;
   const p = { datos, setDatos, recargar, yo, admin, aviso, vista: vistaOk, setSec, pc, cont, grab, tareas, reportes, abrirReporte, setAbrirReporte };
   const cuerpo = actual === "calendario" ? <Calendario {...p} /> : actual === "tareas" ? <Tareas {...p} /> : actual === "reportes" ? <Reportes {...p} /> : actual === "videos" ? <Videos {...p} /> : actual === "ideas" ? <Ideas {...p} /> : actual === "captacion" ? <Captacion {...p} /> : actual === "negocios" ? <Negocios {...p} />
     : actual === "equipo" ? <Equipo {...p} /> : actual === "ajustes" ? <Ajustes {...p} onSalir={onSalir} /> : actual === "mas" ? <Mas secciones={secciones.filter(s => s.mas)} setSec={setSec} /> : <Inicio {...p} />;
@@ -145,7 +152,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
     <main style={{ flex: 1, minWidth: 0, padding: "22px 28px 40px" }}>
       <div style={{ maxWidth: 1000, margin: "0 auto" }}>
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 14 }}>{selector}</div>
-        {cuerpo}
+        {sinRed}{cuerpo}
       </div>
     </main>
     {ventanaPreg}{ventanaGrab}{pieToast}
@@ -157,7 +164,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
       padding: "calc(10px + env(safe-area-inset-top, 0px)) 14px 10px", display: "flex", alignItems: "center", gap: 10 }}>
       <LogoMarca tam={30} /><Logo tam={16} /><div style={{ flex: 1 }} />{selector}
     </header>
-    <main style={{ padding: "14px 14px calc(96px + env(safe-area-inset-bottom, 0px))" }}>{cuerpo}</main>
+    <main style={{ padding: "14px 14px calc(96px + env(safe-area-inset-bottom, 0px))" }}>{sinRed}{cuerpo}</main>
     {ventanaPreg}{ventanaGrab}
     <nav style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "rgba(12,12,14,.96)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)",
       borderTop: "1px solid var(--border)", display: "flex", padding: "6px 6px calc(6px + env(safe-area-inset-bottom, 0px))" }}>
@@ -338,7 +345,7 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas }) 
         {pasos.slice(0, 6).map(x => <button key={x.id} onClick={() => setSec("captacion")} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", background: "rgba(255,255,255,.03)", border: "1px solid var(--border)",
           borderRadius: 11, padding: "9px 11px", color: "var(--text)", fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>
           <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.nombre}</div>
-            <div style={{ fontSize: 12.5, color: x.proximo_fecha < new Date().toISOString().slice(0, 10) ? ROJO : "var(--text-2)" }}>{x.proximo_paso || "Próximo paso"}</div></div>
+            <div style={{ fontSize: 12.5, color: x.proximo_fecha < hoyI ? ROJO : "var(--text-2)" }}>{x.proximo_paso || "Próximo paso"}</div></div>
           <EstadoChip id={x.estado} /></button>)}
         {pasos.length > 6 && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>y {pasos.length - 6} más</div>}
       </div></Tarjeta>}
@@ -450,11 +457,12 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, cont, onCerrar }) {
     <button key={id} type="button" onClick={() => setPest(id)} style={{ flex: 1, minHeight: 38, borderRadius: 10, fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: "inherit",
       background: pest === id ? AMARILLO_SUAVE : "transparent", color: pest === id ? AMARILLO : "var(--text-2)", border: "1px solid " + (pest === id ? AMARILLO : "var(--border)") }}>{n}</button>)}</div>;
   const ideas = cont && <IdeasNegocio neg={neg} datos={datos} admin={admin} cont={cont} aviso={aviso} />;
-  const [f, setF] = useState(() => ({ nombre: neg.nombre, nicho: neg.nicho || "", color: neg.color || "", dias_subida: neg.dias_subida || [], contacto: neg.contacto, telefono: neg.telefono,
+  const ficha = useFicha("rmdm_borrador_ficha_negocio_" + neg.id, neg, neg => ({ nombre: neg.nombre, nicho: neg.nicho || "", color: neg.color || "", dias_subida: neg.dias_subida || [], contacto: neg.contacto, telefono: neg.telefono,
     direcciones: (direccionesNeg(neg).length ? direccionesNeg(neg) : [{ nombre: "", direccion: "", ciudad: "" }]).map(d => ({ ...d })), web: neg.web || "", redes: redesIniciales(neg), notas: neg.notas, ven: neg.ven || [],
-    plan_modo: neg.plan_modo === "manual" ? "manual" : "auto", temas: { ...(neg.temas || {}) }, hora_publicar: neg.hora_publicar || "13:00", tarifa: neg.tarifa || "" }));
+    plan_modo: neg.plan_modo === "manual" ? "manual" : "auto", temas: { ...(neg.temas || {}) }, hora_publicar: neg.hora_publicar || "13:00", tarifa: neg.tarifa || "" }),
+    { aServidor: (c, f) => { if (!("redes" in c)) return c; const redes = redesParaGuardar(f.redes || [], neg.redes || []); return { ...c, redes, ...columnasDeRedes(redes) }; } });   // (0.11.0) cada red con sus seguidores y su media
+  const { f, setF, borr } = ficha;   // (0.26.0) solo se guarda lo tocado
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
-  const borr = useBorradorDe("rmdm_borrador_ficha_negocio_" + neg.id, f, setF);   // (0.8.10)
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
   const miembros = datos.equipo.filter(u => u.id !== "dueno" && u.rol !== "admin");
   const tel = String(f.telefono || "").replace(/[^\d+]/g, ""), wa = tel ? (tel.startsWith("+") ? tel.slice(1) : tel.length === 9 ? "34" + tel : tel) : "";
@@ -462,11 +470,11 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, cont, onCerrar }) {
   const dirs = (f.direcciones || []).filter(d => d.direccion || d.ciudad);
   const maps = dirs.map((d, i) => ({ n: dirs.length > 1 ? (d.nombre || "Local " + (i + 1)) : "Cómo llegar", url: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([neg.nombre, d.direccion, d.ciudad].filter(Boolean).join(", ")) }));
   const web = f.web ? (/^https?:\/\//.test(f.web) ? f.web : "https://" + f.web) : null;
-  const guardar = async () => {
-    setOcupado(true); setError("");
-    try { const redes = redesParaGuardar(f.redes || [], neg.redes || []);   // (0.11.0) cada red con sus seguidores y su media
-      const r = await api("negocio_guardar", { id: neg.id, ...f, redes, ...columnasDeRedes(redes), nicho: f.nicho || null, color: f.color || null }); borr.limpiar(); setDatos({ ...datos, negocios: r.negocios }); aviso("Guardado"); onCerrar(); }
-    catch (e) { setError(e.message); }
+  const guardar = async (forzar) => {
+    if (!ficha.hay) { borr.limpiar(); onCerrar(); return; }
+    setOcupado(true); setError(""); ficha.sinChoque();
+    try { const r = await api("negocio_guardar", { id: neg.id, ...ficha.paraGuardar(forzar) }); borr.limpiar(); setDatos({ ...datos, negocios: r.negocios }); aviso("Guardado"); onCerrar(); }
+    catch (e) { if (!ficha.esChoque(e)) setError(e.message); }
     setOcupado(false);
   };
   const cols = columnasDeRedes(f.redes || []), otrasRedes = (f.redes || []).filter(r => !["instagram", "tiktok"].includes(r.red) && /^https?:\/\//i.test(r.enlace || ""));
@@ -491,7 +499,7 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, cont, onCerrar }) {
       {neg.notas && <Fila t="Notas"><div style={{ whiteSpace: "pre-wrap" }}>{neg.notas}</div></Fila>}
     </div>}</Ventana>;
   return <Ventana titulo={neg.nombre} onCerrar={onCerrar} ancho={1100}
-    pie={pest === "datos" ? <Boton tipo="amarillo" onClick={guardar} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton> : null}>
+    pie={pest === "datos" ? <Boton tipo="amarillo" onClick={() => guardar()} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton> : null}>
     <span className="rmdm-grande" hidden />{pestanas}{pest === "ideas" ? ideas : <div style={{ display: "flex", flexDirection: "column", gap: 15 }}>
       <Recuperado borr={borr} />
       <Campo etiqueta="Nombre"><Entrada value={f.nombre} onChange={e => pon("nombre", e.target.value)} /></Campo>
@@ -521,6 +529,7 @@ function FichaNegocio({ neg, datos, setDatos, admin, aviso, cont, onCerrar }) {
             <Inicial nombre={u.nombre} color={u.color} tam={28} /><span style={{ flex: 1, fontWeight: 600, color: "var(--text)" }}>{u.nombre}</span>
             <Interruptor si={f.ven.includes(u.id)} onCambio={si => pon("ven", si ? [...f.ven, u.id] : f.ven.filter(x => x !== u.id))} /></div>)}
         </div></Grupo>
+      <AvisoChoque ficha={ficha} ocupado={ocupado} onMio={() => guardar(true)} />
       {error && <Aviso tipo="error">{error}</Aviso>}
     </div>}
   </Ventana>;

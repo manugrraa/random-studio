@@ -5,11 +5,12 @@
  *  - Tareas: la checklist del equipo, para alguien o para todos, con negocio y fecha si hace falta. En Inicio salen
  *    las tuyas pendientes. */
 import React from "react";
-import { api, retranscribir, subirAudio, urlAudio, comprimirFoto, subirFoto, borrarFoto, urlFoto } from "./api";
-import { useBorradorDe, Recuperado, veNegocio, useAlVolver, ErrorCarga, ENLACE_TXT, AMARILLO, Aviso, Boton, Campo, Entrada, Grupo, Ic, Inicial, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { api, retranscribir, urlAudio, comprimirFoto, borrarFoto, urlFoto } from "./api";
+import { mandarReporte, useCarga, useCola } from "./vivo";   // (0.26.0) se pone al día solo y los envíos no se pierden sin cobertura
+import { useBorrador, useBorradorDe, useFicha, AvisoChoque, Recuperado, veNegocio, useAlVolver, ErrorCarga, ENLACE_TXT, AMARILLO, Aviso, Boton, Campo, Entrada, Grupo, Ic, Inicial, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 import { Chip, Pestanas, fechaCorta, iso } from "./contenido";
 
-const { useState, useEffect, useCallback, useRef } = React;
+const { useState, useEffect, useRef } = React;
 const tarea = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 16, width: "100%", boxSizing: "border-box", fontFamily: "inherit", resize: "vertical" };
 const guardadoLS = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
 const guardaLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
@@ -18,12 +19,10 @@ const nombreDe = (datos, id) => (datos.equipo.find(u => u.id === id) || {}).nomb
 
 /* ------------------------------------------------------------------ tareas */
 export function useTareas() {
-  const [lista, setLista] = useState(null), [error, setError] = useState("");
-  const cargar = useCallback(() => api("tareas").then(r => { setLista(r.tareas); setError(""); }).catch(e => setError(e.message)), []);
-  useEffect(() => { cargar(); }, [cargar]);
+  const { d: lista, error, cargar, cambiar } = useCarga("tareas", () => api("tareas").then(r => r.tareas));
   useAlVolver(cargar);
-  const pon = (t) => setLista(x => (x || []).some(y => y.id === t.id) ? x.map(y => y.id === t.id ? t : y) : [...(x || []), t]);
-  const quita = (id) => setLista(x => (x || []).filter(y => y.id !== id));
+  const pon = (t) => cambiar(x => x.some(y => y.id === t.id) ? x.map(y => y.id === t.id ? t : y) : [...x, t]);
+  const quita = (id) => cambiar(x => x.filter(y => y.id !== id));
   return { lista, error, cargar, pon, quita };
 }
 const esMia = (t, yo) => !t.para.length || t.para.includes(yo.id);
@@ -89,20 +88,21 @@ export function Tareas({ datos, yo, admin, aviso, vista, tareas }) {
 }
 
 function FichaTarea({ t, datos, yo, admin, aviso, tareas, onCerrar }) {
-  const [f, setF] = useState({ titulo: t.titulo, notas: t.notas || "", para: t.para || [], negocio: t.negocio || "", fecha: t.fecha || "" });
+  const ficha = useFicha("rmdm_borrador_tarea_" + t.id, t, x => ({ titulo: x.titulo, notas: x.notas || "", para: x.para || [], negocio: x.negocio || "", fecha: x.fecha || "" }));
+  const { f, setF, borr } = ficha;
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
-  const borr = useBorradorDe("rmdm_borrador_tarea_" + t.id, f, setF);   // (0.8.10)
-  const guardar = async () => {
-    setOcupado(true); setError("");
-    try { const r = await api("tarea_guardar", { id: t.id, ...f, negocio: f.negocio || null, fecha: f.fecha || null }); borr.limpiar(); tareas.pon(r.tarea); onCerrar(); }
-    catch (e) { setError(e.message); } finally { setOcupado(false); }
+  const guardar = async (forzar) => {
+    if (!ficha.hay) { borr.limpiar(); onCerrar(); return; }
+    setOcupado(true); setError(""); ficha.sinChoque();
+    try { const r = await api("tarea_guardar", { id: t.id, ...ficha.paraGuardar(forzar) }); borr.limpiar(); tareas.pon(r.tarea); onCerrar(); }
+    catch (e) { if (!ficha.esChoque(e)) setError(e.message); } finally { setOcupado(false); }
   };
   const borrar = async () => {
     if (!confirm("¿Borrar esta tarea?")) return;
     try { await api("tarea_borrar", { id: t.id }); tareas.quita(t.id); onCerrar(); } catch (e) { setError(e.message); }
   };
   return <Ventana titulo="Tarea" onCerrar={onCerrar} ancho={520}
-    pie={<Boton tipo="amarillo" disabled={ocupado || f.titulo.trim().length < 2} onClick={guardar} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
+    pie={<Boton tipo="amarillo" disabled={ocupado || f.titulo.trim().length < 2} onClick={() => guardar()} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Recuperado borr={borr} />
       <Campo etiqueta="Qué hay que hacer"><Entrada value={f.titulo} onChange={e => setF({ ...f, titulo: e.target.value })} /></Campo>
@@ -118,6 +118,7 @@ function FichaTarea({ t, datos, yo, admin, aviso, tareas, onCerrar }) {
       <Campo etiqueta="Notas"><textarea rows={3} value={f.notas} onChange={e => setF({ ...f, notas: e.target.value })} style={tarea} /></Campo>
       <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>La apuntó {t.creado_por === yo.id ? "tú" : nombreDe(datos, t.creado_por)} {hace(t.creado)}.</div>
       {(admin || t.creado_por === yo.id) && <div><Boton peque tipo="peligro" icono="basura" onClick={borrar}>Borrar tarea</Boton></div>}
+      <AvisoChoque ficha={ficha} ocupado={ocupado} onMio={() => guardar(true)} />
       {error && <Aviso tipo="error">{error}</Aviso>}
     </div>
   </Ventana>;
@@ -140,52 +141,61 @@ export function TareasInicio({ datos, yo, aviso, tareas, setSec }) {
 
 /* ------------------------------------------------------------------ reportes */
 export function useReportes() {
-  const [lista, setLista] = useState(null), [error, setError] = useState("");
-  const cargar = useCallback(() => api("reportes").then(r => { setLista(r.reportes); setError(""); }).catch(e => setError(e.message)), []);
-  useEffect(() => { cargar(); }, [cargar]);
+  const { d: lista, error, cargar, cambiar } = useCarga("reportes", () => api("reportes").then(r => r.reportes));
   useAlVolver(cargar);
-  const pon = (r) => setLista(x => (x || []).some(y => y.id === r.id) ? x.map(y => y.id === r.id ? r : y) : [r, ...(x || [])]);
-  const quita = (id) => setLista(x => (x || []).filter(y => y.id !== id));
-  return { lista, error, cargar, pon, quita };
+  const pon = (r) => r && cambiar(x => x.some(y => y.id === r.id) ? x.map(y => y.id === r.id ? r : y) : [r, ...x]);
+  const quita = (id) => cambiar(x => x.filter(y => y.id !== id));
+  const cola = useCola(pon);   // (0.26.0) lo que falta por mandar desde este móvil
+  return { lista, error, cargar, pon, quita, cola };
 }
 
 const SR = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
 const AUDIO_MAX_SEG = 40 * 60;
 
-/** Dictar: el propio navegador pasa la voz a texto (Chrome, Android, iPhone). No hay en el Studio de escritorio. */
+/** Dictar: el propio navegador pasa la voz a texto (Chrome, Android, iPhone). No hay en el Studio de escritorio.
+ * (0.26.0) El navegador se para solo en cuanto hay un silencio y lo que se decía después se perdía sin avisar: ahora sigue
+ * escuchando hasta que se toca «Parar el dictado». Si no deja (sin permiso, sin red), se para y lo dice. */
 function useDictado(onTexto) {
-  const [on, setOn] = useState(false), [parcial, setParcial] = useState("");
-  const rec = useRef(null);
-  const parar = () => { try { rec.current && rec.current.stop(); } catch (e) {} };
-  const empezar = () => {
-    if (!SR || on) return;
-    const r = new SR(); rec.current = r;
+  const [on, setOn] = useState(false), [parcial, setParcial] = useState(""), [error, setError] = useState("");
+  const rec = useRef(null), quiere = useRef(false), cortos = useRef(0), cb = useRef(onTexto); cb.current = onTexto;
+  const parar = () => { quiere.current = false; try { rec.current && rec.current.stop(); } catch (e) {} };
+  const escuchar = () => {
+    const r = new SR(); rec.current = r; const t0 = Date.now(); let ultimo = "";
     r.lang = "es-ES"; r.continuous = true; r.interimResults = true;
     r.onresult = (e) => { let fin = "", par = "";
       for (let i = e.resultIndex; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript) : (par += e.results[i][0].transcript));
-      if (fin) onTexto(fin.trim()); setParcial(par); };
-    r.onend = () => { setOn(false); setParcial(""); };
-    r.onerror = () => { setOn(false); setParcial(""); };
-    try { r.start(); setOn(true); } catch (e) {}
+      if (fin.trim()) cb.current(fin.trim()); ultimo = par; setParcial(par); };
+    r.onend = () => {
+      if (ultimo.trim()) cb.current(ultimo.trim());   // lo último que oyó y no llegó a dar por bueno
+      ultimo = ""; setParcial(""); cortos.current = Date.now() - t0 < 800 ? cortos.current + 1 : 0;
+      if (quiere.current && cortos.current < 4) { setTimeout(() => { if (!quiere.current) { setOn(false); return; } try { escuchar(); } catch (e) { quiere.current = false; setOn(false); } }, 200); return; }
+      quiere.current = false; setOn(false);
+    };
+    r.onerror = (e) => { const x = e && e.error; if (x === "no-speech" || x === "aborted") return;   // un silencio: sigue
+      quiere.current = false; setError(x === "not-allowed" || x === "service-not-allowed" ? "Sin permiso para el micrófono: actívalo en los ajustes del navegador" : x === "network" ? "Sin conexión no se puede dictar: escríbelo o graba un audio" : "El dictado se ha parado"); };
+    r.start();
   };
-  useEffect(() => () => parar(), []);
-  return { puede: !!SR, on, parcial, empezar, parar };
+  const empezar = () => { if (!SR || on) return; setError(""); quiere.current = true; cortos.current = 0; try { escuchar(); setOn(true); } catch (e) { quiere.current = false; } };
+  useEffect(() => () => { quiere.current = false; cb.current = () => {}; try { rec.current && rec.current.abort(); } catch (e) {} }, []);
+  return { puede: !!SR, on, parcial, error, empezar, parar };
 }
 
 /** Grabar un audio con el micrófono (webm/opus en Android y PC; mp4/aac en el iPhone), a 32 kbps. */
 function useGrabadora() {
   const [estado, setEstado] = useState("nada"), [seg, setSeg] = useState(0), [blob, setBlob] = useState(null), [url, setUrl] = useState(null), [error, setError] = useState("");
-  const rec = useRef(null), t0 = useRef(0), reloj = useRef(null);
+  const rec = useRef(null), t0 = useRef(0), reloj = useRef(null), viva = useRef(true);
   const puede = typeof window !== "undefined" && !!(navigator.mediaDevices && window.MediaRecorder);
   const empezar = async () => {
     setError("");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (!viva.current) { stream.getTracks().forEach(x => x.stop()); return; }   // (0.26.0) se cerró la ventana mientras pedía permiso: el micrófono se queda libre
       const tipo = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find(x => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x)) || "";
       const r = new MediaRecorder(stream, { ...(tipo ? { mimeType: tipo } : {}), audioBitsPerSecond: 32000 });
       const trozos = [];
       r.ondataavailable = (e) => { if (e.data && e.data.size) trozos.push(e.data); };
       r.onstop = () => { stream.getTracks().forEach(x => x.stop()); clearInterval(reloj.current);
+        if (!viva.current) return;
         const b = new Blob(trozos, { type: (r.mimeType || tipo || "audio/webm").split(";")[0] }); setBlob(b); setUrl(URL.createObjectURL(b)); setEstado("hecho"); };
       rec.current = r; r.start(1000); t0.current = Date.now(); setSeg(0); setEstado("grabando");
       reloj.current = setInterval(() => { const s = (Date.now() - t0.current) / 1000; setSeg(s); if (s >= AUDIO_MAX_SEG) parar(); }, 500);
@@ -193,7 +203,7 @@ function useGrabadora() {
   };
   const parar = () => { try { if (rec.current && rec.current.state !== "inactive") rec.current.stop(); } catch (e) {} };
   const quitar = () => { if (url) URL.revokeObjectURL(url); setBlob(null); setUrl(null); setSeg(0); setEstado("nada"); };
-  useEffect(() => () => { clearInterval(reloj.current); parar(); }, []);
+  useEffect(() => { viva.current = true; return () => { viva.current = false; clearInterval(reloj.current); parar(); }; }, []);
   return { puede, estado, seg, blob, url, error, empezar, parar, quitar };
 }
 
@@ -211,12 +221,13 @@ const estadoMaggi = (r) => r.maggi === "hecho" ? ["Hecho por Maggi", VERDE] : r.
  * te responda». La conversación del reporte: Maggi pregunta (le llega un aviso al autor) y el autor responde aquí (le llega
  * a Manu, que se lo dice a Maggi). */
 function ConversacionMaggi({ r, datos, puede, reportes, setError }) {
-  const [t, setT] = useState(""), [ocupado, setOcupado] = useState(false);
+  const [x0, setX0] = useState({ t: "" }), [ocupado, setOcupado] = useState(false), t = x0.t, setT = (v) => setX0({ t: v });
+  const borr = useBorrador("rmdm_borrador_respuesta_" + r.id, x0, setX0, (x) => !String(x.t || "").trim());   // (0.26.0) lo escrito no se pierde al cerrar
   const ms = Array.isArray(r.mensajes) ? r.mensajes : [];
   const pregunta = r.maggi === "pregunta";
   const mandar = async () => {
     setOcupado(true); setError("");
-    try { const x = await api("reporte_responder", { id: r.id, texto: t }); reportes.pon(x.reporte); setT(""); } catch (e) { setError(e.message); } finally { setOcupado(false); }
+    try { const x = await api("reporte_responder", { id: r.id, texto: t }); borr.limpiar(); reportes.pon(x.reporte); setT(""); } catch (e) { setError(e.message); } finally { setOcupado(false); }
   };
   if (!ms.length && !puede) return null;
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -247,7 +258,8 @@ function ElegirFotos({ fotos, setFotos, disabled, max = FOTOS_MAX }) {
       .map(file => ({ id: Math.random().toString(36).slice(2), file, url: URL.createObjectURL(file) }));
     if (nuevas.length) setFotos(x => [...x, ...nuevas]);
   };
-  useEffect(() => () => fotos.forEach(f => URL.revokeObjectURL(f.url)), []);
+  const todas = useRef(fotos); todas.current = fotos;
+  useEffect(() => () => todas.current.forEach(f => URL.revokeObjectURL(f.url)), []);   // (0.26.0) antes no soltaba ninguna: miraba la lista vacía del principio
   return <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
     {fotos.map(f => <div key={f.id} style={{ position: "relative", width: 72, height: 72 }}>
       <img src={f.url} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 9, border: "1px solid var(--border)" }} />
@@ -260,7 +272,7 @@ function ElegirFotos({ fotos, setFotos, disabled, max = FOTOS_MAX }) {
 }
 /** Las fotos ya subidas de un reporte: se ven en pequeño, se abren en grande y (el autor o un admin) se quitan o se añaden más. */
 function FotosReporte({ r, puede, reportes, setError }) {
-  const [urls, setUrls] = useState({}), [grande, setGrande] = useState(null), [nuevas, setNuevas] = useState([]), [subiendo, setSubiendo] = useState("");
+  const [urls, setUrls] = useState({}), [grande, setGrande] = useState(null), [nuevas, setNuevas] = useState([]), [subiendo, setSubiendo] = useState(""), [nota, setNota] = useState("");
   const fotos = Array.isArray(r.fotos) ? r.fotos : [];
   useEffect(() => { let vivo = true;
     fotos.forEach(f => { if (!urls[f.k]) urlFoto(r.id, f.k).then(u => vivo && setUrls(x => ({ ...x, [f.k]: u }))).catch(() => {}); });
@@ -270,12 +282,14 @@ function FotosReporte({ r, puede, reportes, setError }) {
     try { reportes.pon(await borrarFoto(r.id, k)); } catch (e) { setError(e.message); }
   };
   const subir = async () => {
-    for (let i = 0; i < nuevas.length; i++) {
-      setSubiendo("Subiendo " + (i + 1) + " de " + nuevas.length + "…");
-      try { reportes.pon(await subirFoto(r.id, await comprimirFoto(nuevas[i].file))); }
-      catch (e) { setError("No se pudo subir la foto: " + e.message); setNuevas(nuevas.slice(i)); setSubiendo(""); return; }
-    }
-    nuevas.forEach(f => URL.revokeObjectURL(f.url)); setNuevas([]); setSubiendo("");
+    setSubiendo("Preparando…"); setNota("");
+    try {
+      const blobs = []; for (const x of nuevas) blobs.push(await comprimirFoto(x.file));
+      const res = await mandarReporte({ rid: r.id, fotos: blobs, paso: setSubiendo, alReporte: reportes.pon });
+      nuevas.forEach(f => URL.revokeObjectURL(f.url)); setNuevas([]);
+      if (res.pendiente) res.error ? setError("Alguna foto no ha subido: " + res.error) : setNota("Sin cobertura: las fotos están guardadas en este dispositivo y suben solas en cuanto vuelva.");
+    } catch (e) { setError("No se pudieron subir las fotos: " + e.message); }
+    setSubiendo("");
   };
   if (!fotos.length && !puede) return null;
   return <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -291,6 +305,7 @@ function FotosReporte({ r, puede, reportes, setError }) {
       <ElegirFotos fotos={nuevas} setFotos={setNuevas} disabled={!!subiendo} max={FOTOS_MAX - fotos.length} />
       {nuevas.length > 0 && <div><Boton peque tipo="amarillo" disabled={!!subiendo} onClick={subir}>{subiendo || "Subir " + nuevas.length + (nuevas.length === 1 ? " foto" : " fotos")}</Boton></div>}
     </>}
+    {nota && <Aviso>{nota}</Aviso>}
     {grande && <div onClick={() => setGrande(null)} style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,.88)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, cursor: "zoom-out" }}>
       <img src={grande} alt="" style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 10 }} /></div>}
   </div>;
@@ -313,6 +328,7 @@ export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes, abrirRe
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
       {[["pendientes", "Pendientes · " + (lista0.length - nHechos)], ["hechos", "Hechos · " + nHechos], ["todos", "Todos"]].map(([id, n]) => <Chip key={id} on={cuales === id} c={id === "hechos" ? VERDE : AMARILLO} onClick={() => setCuales(id)}>{n}</Chip>)}
       <Chip on={soloMaggi} c={MAGGI} onClick={() => setSoloMaggi(!soloMaggi)}>Solo «Para Maggi»</Chip></div>
+    <PorMandar cola={reportes.cola} />
     {!lista.length && <Tarjeta><div style={{ color: "var(--text-3)", fontSize: 14 }}>{cuales === "pendientes" && lista0.length ? "No queda ningún reporte pendiente." : cuales === "hechos" ? "Ninguno marcado como hecho todavía." : "Todavía no hay reportes."}</div></Tarjeta>}
     <div style={{ display: "grid", gridTemplateColumns: pc ? "repeat(auto-fill, minmax(320px, 1fr))" : "1fr", gap: 8 }}>
       {lista.map(x => { const n = x.negocio && datos.negocios.find(y => y.id === x.negocio), u = datos.equipo.find(y => y.id === x.autor) || {};
@@ -337,52 +353,54 @@ export function Reportes({ datos, yo, admin, aviso, vista, pc, reportes, abrirRe
   </div>;
 }
 
+/** (0.26.0) Lo que se ha escrito, grabado o fotografiado sin cobertura y aún no ha llegado: se manda solo. */
+function PorMandar({ cola }) {
+  const xs = (cola && cola.lista) || [];
+  if (!xs.length) return null;
+  return <Tarjeta pad={12} style={{ borderColor: "rgba(250,204,21,.45)" }}>
+    <div style={{ fontWeight: 800, fontSize: 14.5 }}>Por mandar desde este dispositivo</div>
+    <div style={{ fontSize: 12.5, color: "var(--text-3)", margin: "3px 0 9px", lineHeight: 1.45 }}>Está guardado aquí y se manda solo cuando haya cobertura, aunque cierres la app (al volver a abrirla).</div>
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {xs.map(x => <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "8px 10px", borderRadius: 11, border: "1px solid var(--border)" }}>
+        <div style={{ flex: "1 1 170px", minWidth: 0 }}>
+          <div style={{ fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.texto || (x.nuevo ? "Reporte" : "Fotos de un reporte")}</div>
+          <div style={{ fontSize: 12, color: x.error ? ROJO : "var(--text-3)" }}>{x.error || [x.enCurso ? "Mandándolo…" : hace(new Date(x.fecha).toISOString()), x.audio && "audio", x.fotos && (x.fotos === 1 ? "1 foto" : x.fotos + " fotos")].filter(Boolean).join(" · ")}</div></div>
+        {!x.enCurso && <Boton peque onClick={cola.probar}>Mandar ahora</Boton>}
+        {!x.enCurso && <Boton peque tipo="nada" onClick={() => { if (confirm("¿Quitarlo sin mandarlo? Se pierde lo que falta por subir.")) cola.quitar(x.id); }}>Quitar</Boton>}
+      </div>)}
+    </div></Tarjeta>;
+}
+
 function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
   const [f, setF] = useState({ negocio: datos.negocios.some(n => n.id === vista) ? vista : "", titulo: "", texto: "", para_maggi: false });
   const [fotos, setFotos] = useState([]);   // (0.17.0) { id, file, url } por subir
-  const [paso, setPaso] = useState(""), [error, setError] = useState(""), [hecho, setHecho] = useState(null);   // hecho: el reporte ya guardado, falta su audio
+  const [paso, setPaso] = useState(""), [error, setError] = useState("");
   const borr = useBorradorDe("rmdm_borrador_reporte_nuevo", f, setF);   // (0.8.10) el texto; la grabación de audio no se puede guardar así
   const dic = useDictado((t) => setF(x => ({ ...x, texto: (x.texto ? x.texto.replace(/\s+$/, "") + " " : "") + t })));
   const gra = useGrabadora();
+  // (0.26.0) primero se guarda en el móvil y luego se sube por partes (vivo.js): si se corta la cobertura o se cierra la app, lo
+  // que falte se manda solo. Antes había que quedarse en la ventana dándole a «Reintentar», y si se cerraba se perdía.
   const guardar = async () => {
+    const texto = (f.texto + (dic.on && dic.parcial ? (f.texto ? " " : "") + dic.parcial : "")).trim();
     if (dic.on) dic.parar();
     setError(""); setPaso("Guardando…");
     try {
-      let r = hecho || (await api("reporte_guardar", { negocio: f.negocio || null, titulo: f.titulo, texto: f.texto, para_maggi: !!f.para_maggi, con_audio: !!gra.blob, con_fotos: fotos.length > 0 })).reporte;
+      const blobs = []; if (fotos.length) setPaso("Preparando las fotos…"); for (const x of fotos) blobs.push(await comprimirFoto(x.file));
+      const r = await mandarReporte({ datos: { negocio: f.negocio || null, titulo: f.titulo, texto, para_maggi: !!f.para_maggi, con_audio: !!gra.blob, con_fotos: fotos.length > 0 },
+        audio: gra.blob ? { blob: gra.blob, seg: gra.seg } : null, fotos: blobs, paso: setPaso, alReporte: reportes.pon });
       borr.limpiar();
-      reportes.pon(r);
-      if (gra.blob) {
-        setHecho(r);
-        setPaso("Subiendo el audio y pasándolo a texto…");
-        // (0.8.3) si el audio no sube, la ventana se queda abierta con la grabación para reintentarlo (antes se perdía)
-        if (!r.audio) {
-          try { r = await subirAudio(r.id, gra.blob, gra.seg); reportes.pon(r); }
-          catch (e) { setError("El reporte está guardado, pero el audio no ha subido: " + e.message + ". No cierres: dale a «Reintentar»."); setPaso(""); return; }
-        }
-      }
-      // (0.17.0) las fotos, una a una; la que falla y las de detrás se quedan aquí para reintentar
-      if (fotos.length) {
-        setHecho(r);
-        for (let i = 0; i < fotos.length; i++) {
-          setPaso("Subiendo las fotos (" + (i + 1) + " de " + fotos.length + ")…");
-          try { r = await subirFoto(r.id, await comprimirFoto(fotos[i].file)); reportes.pon(r); setHecho(r); }
-          catch (e) { setFotos(fotos.slice(i)); setError("El reporte está guardado, pero " + (fotos.length - i === 1 ? "una foto no ha subido" : (fotos.length - i) + " fotos no han subido") + ": " + e.message + ". No cierres: dale a «Reintentar»."); setPaso(""); return; }
-        }
-      }
-      aviso("Reporte guardado"); onCerrar();
+      aviso(!r.pendiente ? "Reporte guardado" : r.error ? "El reporte está guardado, pero falta algo por subir: míralo arriba en Reportes" : "Sin cobertura: guardado en este dispositivo. Se manda solo en cuanto vuelva"); onCerrar();
     } catch (e) { setError(e.message); setPaso(""); }
   };
-  const hayAlgo = gra.estado === "grabando" || !!gra.blob || !!f.texto.trim() || !!f.titulo.trim() || fotos.length > 0;
   const cerrar = () => {
     if (ocupado) return;
     if (gra.estado === "grabando") { if (!confirm("Estás grabando. ¿Cerrar y tirar la grabación?")) return; }
-    else if (hecho && (gra.blob || fotos.length)) { if (!confirm("Falta por subir " + (gra.blob && !hecho.audio ? "el audio" : "alguna foto") + ". ¿Cerrar y perderlo?")) return; }
-    else if (hayAlgo && !confirm("¿Cerrar sin guardar? Se pierde lo que has puesto.")) return;
+    else if ((gra.blob || fotos.length) && !confirm("¿Cerrar sin guardar? Se pierde" + (gra.blob ? " el audio" : fotos.length === 1 ? " la foto" : "n las fotos") + "; lo escrito se queda como borrador.")) return;
     onCerrar();
   };
   const ocupado = !!paso;
   return <Ventana titulo="Reporte nuevo" onCerrar={cerrar} ancho={580}
-    pie={<Boton tipo="amarillo" disabled={ocupado || gra.estado === "grabando" || (!f.texto.trim() && !gra.blob && !fotos.length)} onClick={guardar} style={{ width: "100%" }}>{paso || (hecho ? "Reintentar" : "Guardar reporte")}</Boton>}>
+    pie={<Boton tipo="amarillo" disabled={ocupado || gra.estado === "grabando" || (!f.texto.trim() && !dic.parcial && !gra.blob && !fotos.length)} onClick={guardar} style={{ width: "100%" }}>{paso || "Guardar reporte"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Recuperado borr={borr} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
@@ -393,15 +411,16 @@ function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
         <textarea rows={6} value={f.texto + (dic.parcial ? (f.texto ? " " : "") + dic.parcial : "")} onChange={e => setF({ ...f, texto: e.target.value })} readOnly={dic.on}
           placeholder="Escríbelo o pulsa «Dictar» y habla" style={{ ...tarea, borderColor: dic.on ? AMARILLO : "var(--border)" }} />
         {dic.puede && <div style={{ marginTop: 8 }}><Boton peque icono={dic.on ? "parar" : "micro"} tipo={dic.on ? "amarillo" : "normal"} onClick={dic.on ? dic.parar : dic.empezar}>{dic.on ? "Parar el dictado" : "Dictar"}</Boton></div>}
+        {dic.error && <div style={{ marginTop: 8, fontSize: 12.5, fontWeight: 400, color: ROJO }}>{dic.error}</div>}
       </Grupo>
       <Grupo etiqueta="Fotos" ayuda="Capturas de pantalla o fotos del sitio. Hasta 10.">
-        <ElegirFotos fotos={fotos} setFotos={setFotos} disabled={ocupado || !!hecho} />
+        <ElegirFotos fotos={fotos} setFotos={setFotos} disabled={ocupado} />
       </Grupo>
       <div style={{ display: "flex", alignItems: "center", gap: 12, background: f.para_maggi ? MAGGI + "14" : "transparent", border: "1px solid " + (f.para_maggi ? MAGGI + "66" : "var(--border)"), borderRadius: 12, padding: "10px 12px" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 800, fontSize: 14 }}>Para Maggi</div>
           <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.4 }}>Un cambio o un fallo de la app. Maggi lo hace y te deja aquí una nota con lo que hizo.</div></div>
-        <Interruptor si={!!f.para_maggi} onCambio={v => setF({ ...f, para_maggi: v })} disabled={!!hecho} />
+        <Interruptor si={!!f.para_maggi} onCambio={v => setF({ ...f, para_maggi: v })} disabled={ocupado} />
       </div>
       {gra.puede && <Grupo etiqueta="O graba un audio" ayuda="Para contarlo largo: se pasa a texto solo y, si es largo, se resume. Hasta 40 min.">
         {gra.estado === "nada" && <Boton icono="micro" onClick={gra.empezar} disabled={dic.on}>Grabar audio</Boton>}
@@ -424,17 +443,19 @@ function NuevoReporte({ datos, vista, aviso, reportes, onCerrar }) {
 function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
   const n = r.negocio && datos.negocios.find(x => x.id === r.negocio), u = datos.equipo.find(x => x.id === r.autor) || {};
   const mio = r.autor === yo.id;
-  const [editar, setEditar] = useState(false), [f, setF] = useState({ titulo: r.titulo || "", texto: r.texto || "", para_maggi: !!r.para_maggi });
-  const borr = useBorradorDe("rmdm_borrador_reporte_" + r.id, f, setF, { alRecuperar: () => setEditar(true) });   // (0.8.10)
+  const [editar, setEditar] = useState(false);
+  const ficha = useFicha("rmdm_borrador_reporte_" + r.id, r, x => ({ titulo: x.titulo || "", texto: x.texto || "", para_maggi: !!x.para_maggi }), { alRecuperar: () => setEditar(true) });
+  const { f, setF, borr } = ficha;
   const [url, setUrl] = useState(null), [cargando, setCargando] = useState(false), [verTrans, setVerTrans] = useState(!r.resumen), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   useEffect(() => { if (r.estado !== "procesando") return; const t = setInterval(reportes.cargar, 8000); return () => clearInterval(t); }, [r.estado]);
   const escuchar = async () => { setCargando(true); try { setUrl(await urlAudio(r.id)); } catch (e) { setError(e.message); } finally { setCargando(false); } };
   const otraVez = async () => { setOcupado(true); setError(""); try { reportes.pon(await retranscribir(r.id)); } catch (e) { setError(e.message); } finally { setOcupado(false); } };
-  const guardar = async () => {
-    setOcupado(true); setError("");
-    try { const x = await api("reporte_guardar", { id: r.id, titulo: f.titulo, texto: f.texto, para_maggi: !!f.para_maggi }); borr.limpiar(); reportes.pon(x.reporte); setEditar(false); }
-    catch (e) { setError(e.message); } finally { setOcupado(false); }
+  const guardar = async (forzar) => {
+    if (!ficha.hay) { borr.limpiar(); setEditar(false); return; }
+    setOcupado(true); setError(""); ficha.sinChoque();
+    try { const x = await api("reporte_guardar", { id: r.id, ...ficha.paraGuardar(forzar) }); borr.limpiar(); reportes.pon(x.reporte); setEditar(false); }
+    catch (e) { if (!ficha.esChoque(e)) setError(e.message); } finally { setOcupado(false); }
   };
   const borrar = async () => {
     if (!confirm("¿Borrar este reporte" + (r.audio ? " y su audio" : "") + ((r.fotos || []).length ? " y sus fotos" : "") + "? No se puede deshacer.")) return;
@@ -442,7 +463,7 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
   };
   const caja = { background: "rgba(255,255,255,.03)", border: "1px solid var(--border)", borderRadius: 11, padding: "10px 12px", fontSize: 14, lineHeight: 1.55, whiteSpace: "pre-line" };
   return <Ventana titulo={r.titulo || (n ? n.nombre : "Reporte")} onCerrar={onCerrar} ancho={620}
-    pie={editar ? <div style={{ display: "flex", gap: 8 }}><Boton tipo="amarillo" disabled={ocupado} onClick={guardar} style={{ flex: 1 }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>
+    pie={editar ? <div style={{ display: "flex", gap: 8 }}><Boton tipo="amarillo" disabled={ocupado} onClick={() => guardar()} style={{ flex: 1 }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>
       <Boton tipo="nada" onClick={() => { borr.descartar(); setEditar(false); }}>Cancelar</Boton></div> : null}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Recuperado borr={borr} />
@@ -477,6 +498,7 @@ function FichaReporte({ r, datos, yo, admin, aviso, reportes, onCerrar }) {
       {!editar && (mio || admin) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <Boton peque icono="lapiz" onClick={() => setEditar(true)}>Editar</Boton>
         <Boton peque tipo="peligro" icono="basura" onClick={borrar}>Borrar</Boton></div>}
+      <AvisoChoque ficha={ficha} ocupado={ocupado} onMio={() => guardar(true)} />
       {error && <Aviso tipo="error">{error}</Aviso>}
     </div>
   </Ventana>;

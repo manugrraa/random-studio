@@ -76,6 +76,8 @@ function guionFalso(id, ms) {
 }
 
 export function instalar() {
+  // (0.26.0) probar sin cobertura: localStorage.rmdm_falsa_sinred = "1" y recargar (o window.__mdmSinRed = true en marcha)
+  window.__mdmSinRed = localStorage.getItem("rmdm_falsa_sinred") === "1";
   window.__mdmApiFalsa = {
     subirAudio: async (id, blob, seg) => { await espera(1500); _audios[id] = URL.createObjectURL(blob); const d = leer(); const r = (d.reportes || []).find(x => x.id === id);
       if (!r) throw fallo("Ese reporte no existe", 404);
@@ -83,7 +85,7 @@ export function instalar() {
         resumen: seg > 40 ? "- Punto importante 1 del audio.\n- Punto importante 2.\nTareas: lo que quede por hacer." : null, actualizado: new Date().toISOString() });
       guardar(d); return r; },
     retranscribir: async (id) => { await espera(1200); const d = leer(); const r = (d.reportes || []).find(x => x.id === id); if (!r) throw fallo("Ese reporte no existe", 404);
-      Object.assign(r, { estado: "listo", error: null, transcripcion: r.transcripcion || "Transcripción de prueba.", resumen: r.resumen || null }); escribir(d); return r; },
+      Object.assign(r, { estado: "listo", error: null, transcripcion: r.transcripcion || "Transcripción de prueba.", resumen: r.resumen || null }); guardar(d); return r; },
     // (0.10) el PDF de mentira: no se lee de verdad, salen 4 ideas de ejemplo (la segunda, repetida de una que ya existe)
     leerPdf: async (archivo) => { await espera(1800);
       if (!/\.pdf$/i.test(archivo.name || "")) throw fallo("Eso no es un PDF");
@@ -98,8 +100,8 @@ export function instalar() {
         g(4, { titulo: "Lo que nadie revisa al comprar", gancho: "Este fallo te cuesta 800 euros y casi nadie lo mira.", a_camara: true,
           guion: "El mecánico enseña a cámara tres cosas que hay que revisar antes de comprar un coche usado: neumáticos, libro de mantenimiento y la correa. Cierra con «en Carental te lo revisamos gratis»." })] }; },
     // (0.17.0) fotos de los reportes (en la de mentira se quedan en la memoria del navegador)
-    subirFoto: async (id, blob) => { await espera(700); const d = leer(); const r = (d.reportes || []).find(x => x.id === id); if (!r) throw fallo("Ese reporte no existe", 404);
-      const k = Math.random().toString(36).slice(2, 10); _audios["f" + k] = URL.createObjectURL(blob); r.fotos = [...(r.fotos || []), { k, tipo: blob.type, tam: blob.size }]; guardar(d); return r; },
+    subirFoto: async (id, blob, k0) => { await espera(700); const d = leer(); const r = (d.reportes || []).find(x => x.id === id); if (!r) throw fallo("Ese reporte no existe", 404);
+      const k = k0 || Math.random().toString(36).slice(2, 10); if ((r.fotos || []).some(x => x.k === k)) return r; _audios["f" + k] = URL.createObjectURL(blob); r.fotos = [...(r.fotos || []), { k, tipo: blob.type, tam: blob.size }]; guardar(d); return r; },
     urlFoto: async (id, k) => { await espera(200); if (!_audios["f" + k]) throw fallo("Esa foto ya no está (en el servidor de mentira se pierde al recargar)", 404); return _audios["f" + k]; },
     borrarFoto: async (id, k) => { await espera(300); const d = leer(); const r = (d.reportes || []).find(x => x.id === id); if (!r) throw fallo("Ese reporte no existe", 404);
       r.fotos = (r.fotos || []).filter(x => x.k !== k); guardar(d); return r; },
@@ -128,6 +130,16 @@ export function instalar() {
       const negocios = () => admin ? d.negocios : d.negocios.filter(n => n.ven.includes(yo.id)).map(n => ({ ...n, ven: undefined }));
       const soloAdmin = () => { if (!admin) throw fallo("Esto solo lo puede hacer un administrador", 403); };
       const fin = (x = {}) => { guardar(d); return { success: true, ...x }; };
+      // (0.26.0) como el servidor: lo mandado dos veces no se repite (nuevo) y lo que otro ha cambiado no se pisa (antes → choque)
+      const DE = { idea_guardar: ["ideas", "idea"], video_guardar: ["videos", "video"], tarea_guardar: ["tareas", "tarea"], reporte_guardar: ["reportes", "reporte"], grabacion_guardar: ["grabaciones", "grabacion"], prospecto_guardar: ["prospectos", "prospecto"], negocio_guardar: ["negocios", "negocio"] }[accion];
+      if (DE) {
+        const xs = d[DE[0]] = d[DE[0]] || [], ya = b.nuevo && xs.find(x => x.nuevo === b.nuevo);
+        if (ya) return { success: true, [DE[1]]: ya, prospectos: zf(d) };
+        const viejo = b.id && xs.find(x => x.id === b.id), nv = (v) => v == null || v === false || (Array.isArray(v) && !v.length) ? "" : typeof v === "object" ? JSON.stringify(v) : String(v).trim();
+        if (viejo && b.antes && !b.forzar) { const c = {}; for (const k of Object.keys(b.antes)) if (k in b && k in viejo && nv(viejo[k]) !== nv(b.antes[k]) && nv(viejo[k]) !== nv(b[k])) c[k] = viejo[k];
+          if (Object.keys(c).length) throw Object.assign(fallo("Alguien ha cambiado esto mientras lo tenías abierto", 409), { choque: c, actual: viejo }); }
+        if (b.nuevo) setTimeout(() => { const d2 = leer(), y = (d2[DE[0]] || []).filter(x => !xs.some(z => z.id === x.id)); if (y.length === 1) { y[0].nuevo = b.nuevo; guardar(d2); } }, 0);
+      }
       switch (accion) {
         case "avisar_reportes": yo.avisar_reportes = !!b.on; return fin({ avisar_reportes: !!b.on });   // (0.18.0)
         case "yo": return { success: true, usuario: { ...pub(yo), email: yo.email, google: yo.id === "dueno", tiene_clave: !!d.claves[yo.id], avisar_reportes: !!yo.avisar_reportes }, negocios: negocios(), nichos: d.nichos, equipo: d.usuarios.map(pub) };

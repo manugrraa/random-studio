@@ -7,11 +7,12 @@
  *  - Calendario del móvil: un enlace privado .ics (Ajustes) con aviso la tarde antes y una hora antes. */
 import React from "react";
 import { api } from "./api";
+import { useCarga } from "./vivo";
 import { YT_BACKEND } from "../datos";
 import { FASES, faseDe, fechaCorta, fechaLarga, iso, deIso, sumar, lunes } from "./contenido";
 import { Libreto, libretoListo } from "./guion";   // (0.12)
-import { direccionesNeg, textoDir, useBorradorDe, Recuperado, veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
-const { useState, useEffect, useCallback } = React;
+import { direccionesNeg, textoDir, useFicha, AvisoChoque, Recuperado, veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+const { useState, useEffect } = React;
 
 export const ESTADOS_GRAB = [
   { id: "por_concretar", n: "Por concretar", c: "#A1A1AA" }, { id: "confirmada", n: "Confirmada", c: "#60A5FA" },
@@ -23,12 +24,11 @@ const diaDe = (isoT) => iso(new Date(isoT));
 const tarea = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 16, width: "100%", boxSizing: "border-box", fontFamily: "inherit", resize: "vertical" };
 
 export function useGrabaciones() {
-  const [lista, setLista] = useState(null), [error, setError] = useState("");
-  const cargar = useCallback(() => api("grabaciones").then(r => { setLista(r.grabaciones); setError(""); }).catch(e => setError(e.message)), []);
-  useEffect(() => { cargar(); }, [cargar]);
+  const { d: lista, error, cargar, cambiar } = useCarga("grabaciones", () => api("grabaciones").then(r => r.grabaciones));
   useAlVolver(cargar);
-  const pon = (g) => setLista(x => (x || []).some(y => y.id === g.id) ? x.map(y => y.id === g.id ? g : y) : [...(x || []), g].sort((a, b) => a.inicio.localeCompare(b.inicio)));
-  const quita = (id) => setLista(x => (x || []).filter(y => y.id !== id));
+  // (0.26.0) se ordena también al cambiar una (antes, al moverla de día se quedaba en su sitio de antes en la Agenda)
+  const pon = (g) => cambiar(x => (x.some(y => y.id === g.id) ? x.map(y => y.id === g.id ? g : y) : [...x, g]).sort((a, b) => Date.parse(a.inicio) - Date.parse(b.inicio)));
+  const quita = (id) => cambiar(x => x.filter(y => y.id !== id));
   return { lista, error, cargar, pon, quita };
 }
 /** Las grabaciones de la vista: un negocio, las mías, o todas. */
@@ -127,12 +127,13 @@ function Mes({ gs, datos, mes, setMes, hoy, diaSel, setDiaSel, tarjeta, pc, onNu
 }
 
 function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada, onHoja }) {
-  const d0 = new Date(g.inicio);
-  const [f, setF] = useState(() => ({ negocio: g.negocio || "", fecha: iso(d0), hIni: hora(g.inicio), hFin: g.fin ? hora(g.fin) : "", quien: g.quien || [], estado: g.estado,
-    lugar: g.lugar || "", videos: (g.videos || []).filter(id => !cont || !cont.videos || cont.videos.some(v => v.id === id)), material: g.material || [], notas: g.notas || "" }));
+  const ficha = useFicha("rmdm_borrador_grab_" + (nueva ? "nueva" : g.id), g, x => ({ negocio: x.negocio || "", fecha: iso(new Date(x.inicio)), hIni: hora(x.inicio), hFin: x.fin ? hora(x.fin) : "", quien: x.quien || [], estado: x.estado,
+    lugar: x.lugar || "", videos: (x.videos || []).filter(id => !cont || !cont.videos || cont.videos.some(v => v.id === id)), material: x.material || [], notas: x.notas || "" }),
+    { aServidor: ({ fecha, hIni, hFin, ...c }, f) => { const t = (h) => { const d = new Date(f.fecha + "T" + h); return isNaN(d) ? null : d.toISOString(); };
+      return { ...c, ...(fecha !== undefined || hIni !== undefined ? { inicio: t(f.hIni || "10:00") } : {}), ...(fecha !== undefined || hFin !== undefined ? { fin: f.hFin ? t(f.hFin) : null } : {}) }; } });
+  const { f, setF, borr } = ficha;   // (0.26.0) solo se guarda lo tocado
   const [otro, setOtro] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
-  const borr = useBorradorDe("rmdm_borrador_grab_" + (nueva ? "nueva" : g.id), f, setF);   // (0.8.10)
   const n = datos.negocios.find(x => x.id === f.negocio);
   // (0.8.3) al cambiar de negocio, la dirección cambia con él si seguía siendo la del anterior (antes se quedaba la del primero)
   const dirDe = (x) => x && direccionesNeg(x)[0] ? textoDir(direccionesNeg(x)[0]) : "";
@@ -148,18 +149,19 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
   const tel = String((n && n.telefono) || "").replace(/[^\d+]/g, ""), wa = tel ? (tel.startsWith("+") ? tel.slice(1) : tel.length === 9 ? "34" + tel : tel) : "";
   const maps = f.lugar ? "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(f.lugar) : null;
   const alterna = (k, v) => pon(k, f[k].includes(v) ? f[k].filter(x => x !== v) : [...f[k], v]);
-  const guardar = async () => {
-    setOcupado(true); setError("");
+  const guardar = async (forzar) => {
+    if (!nueva && !ficha.hay) { borr.limpiar(); onCerrar(); return; }
+    setOcupado(true); setError(""); ficha.sinChoque();
     try {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(f.fecha || "")) throw new Error("Pon el día de la grabación");
       const inicio = new Date(f.fecha + "T" + (f.hIni || "10:00")), fin = f.hFin ? new Date(f.fecha + "T" + f.hFin) : null;
       if (isNaN(inicio) || (fin && isNaN(fin))) throw new Error("Esa hora no vale");
       if (fin && fin <= inicio) throw new Error("La hora de fin tiene que ser después de la de inicio");
-      const r = await api("grabacion_guardar", { ...(nueva ? {} : { id: g.id }), negocio: f.negocio, inicio: inicio.toISOString(), fin: fin ? fin.toISOString() : null,
-        quien: f.quien, estado: f.estado, lugar: f.lugar, videos: f.videos, material: f.material, notas: f.notas });
+      const r = await api("grabacion_guardar", nueva ? { negocio: f.negocio, inicio: inicio.toISOString(), fin: fin ? fin.toISOString() : null,
+        quien: f.quien, estado: f.estado, lugar: f.lugar, videos: f.videos, material: f.material, notas: f.notas } : { id: g.id, ...ficha.paraGuardar(forzar) });
       borr.limpiar(); grab.pon(r.grabacion); aviso(nueva ? "Grabación apuntada" : "Guardada");
       if (nueva) onCreada(r.grabacion.id); else onCerrar();
-    } catch (e) { setError(e.message); }
+    } catch (e) { if (!ficha.esChoque(e)) setError(e.message); }
     setOcupado(false);
   };
   const borrar = async () => { if (!confirm("¿Borrar esta grabación?")) return;
@@ -167,7 +169,7 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
   return <Ventana titulo={nueva ? "Grabación nueva" : "Grabar en " + (n ? n.nombre : "MDM")} onCerrar={onCerrar} ancho={560}
     pie={<div style={{ display: "flex", gap: 8 }}>
       {!nueva && (g.videos || []).length > 0 && <Boton icono="lista" onClick={onHoja}>Hoja de rodaje</Boton>}
-      <Boton tipo="amarillo" disabled={ocupado || !f.negocio} onClick={guardar} style={{ flex: 1 }}>{ocupado ? "Guardando…" : nueva ? "Apuntar" : "Guardar"}</Boton></div>}>
+      <Boton tipo="amarillo" disabled={ocupado || !f.negocio} onClick={() => guardar()} style={{ flex: 1 }}>{ocupado ? "Guardando…" : nueva ? "Apuntar" : "Guardar"}</Boton></div>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Recuperado borr={borr} />
       <Campo etiqueta="Negocio"><Selector value={f.negocio} onChange={e => { pon("negocio", e.target.value); pon("videos", []); }}>{datos.negocios.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</Selector></Campo>
@@ -213,6 +215,7 @@ function FichaGrab({ g, nueva, datos, yo, cont, grab, aviso, onCerrar, onCreada,
       <Campo etiqueta="Notas"><textarea rows={3} value={f.notas} onChange={e => pon("notas", e.target.value)} style={tarea} placeholder="Aparcar detrás, preguntar por Antonio…" /></Campo>
       {!nueva && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Apuntada {hace(g.creado)}{g.creado_por ? " por " + ((datos.equipo.find(u => u.id === g.creado_por) || {}).nombre || "alguien") : ""}.</div>}
       {!nueva && <div><Boton peque tipo="peligro" icono="basura" onClick={borrar}>Borrar</Boton></div>}
+      <AvisoChoque ficha={ficha} ocupado={ocupado} onMio={() => guardar(true)} />
       {error && <Aviso tipo="error">{error}</Aviso>}
     </div>
   </Ventana>;

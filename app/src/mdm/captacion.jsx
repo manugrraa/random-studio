@@ -11,9 +11,10 @@ import React from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { api } from "./api";
+import { useCarga } from "./vivo";
 import { MapaGoogle, ClaveMaps, useClaveMaps, claveMapsActual, BuscarEnGoogle, enlaceIr, enlaceVer } from "./mapa_google";
 import { RedesSociales, redesIniciales, redesParaGuardar, columnasDeRedes, ponRedSiFalta } from "./redes";
-import { useBorrador, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, Dias, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, Ventana, hace } from "./ui";
+import { useBorrador, useFicha, AvisoChoque, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, Dias, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, Ventana, hace } from "./ui";
 const { useEffect, useMemo, useRef, useState, useCallback } = React;
 
 export const ESTADOS = [
@@ -100,9 +101,8 @@ function pin(color, borde, txt) {
 
 /** Los prospectos (todo el equipo los comparte). */
 export function useProspectos() {
-  const [lista, setLista] = useState(null), [error, setError] = useState("");
-  const cargar = useCallback(() => api("prospectos").then(r => { setLista(r.prospectos); setError(""); }).catch(e => setError(e.message)), []);
-  useEffect(() => { cargar(); }, [cargar]);
+  const { d: lista, error, cargar, cambiar } = useCarga("prospectos", () => api("prospectos").then(r => r.prospectos));
+  const setLista = useCallback((xs) => cambiar(() => xs), []);   // eslint-disable-line
   useAlVolver(cargar);
   return { lista, setLista, error, cargar };
 }
@@ -357,8 +357,8 @@ export function EstadoChip({ id }) { const e = estadoDe(id);
 function Tablero({ lista, datos, onAbrir, pc, cuenta, setLista, aviso }) {
   const [estado, setEstado] = useState("abiertos"), [q, setQ] = useState("");
   // (0.8.7) por zonas: cada ciudad es un desplegable con sus zonas y pueblos (una por código postal); en el PC, también por estado
-  const [vista, setVista] = useState(() => { try { return localStorage.getItem("rmdm_capt_vista") || "zonas"; } catch (e) { return "zonas"; } });
-  const ponVista = (v) => { setVista(v); try { localStorage.setItem("rmdm_capt_vista", v); } catch (e) {} };
+  const [vista, setVista] = useState(() => { try { return localStorage.getItem("rmdm_capt_tablero") || "zonas"; } catch (e) { return "zonas"; } });
+  const ponVista = (v) => { setVista(v); try { localStorage.setItem("rmdm_capt_tablero", v); } catch (e) {} };   // (0.26.0) era la misma clave que el sitio del mapa: elegir «Por estado» hacía que el mapa volviera a Jaén
   const [abiertas, setAbiertas] = useState(() => { try { return JSON.parse(localStorage.getItem("rmdm_capt_abiertas") || "null"); } catch (e) { return null; } });
   // (0.12, 16-12) él: «dentro de Córdoba… tiene que ser un desplegable cada uno. No que cuando se despliegue Córdoba salgan
   // todos desplegados». Cada zona o pueblo, plegada (solo su nombre y cuántos hay) hasta que se toca; se recuerda en este dispositivo.
@@ -601,33 +601,27 @@ function EstadoSelector({ valor, onCambio }) {
   </div>;
 }
 function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerrar, zonas }) {
-  const [f, setF] = useState(() => ({ ...p, redes: redesIniciales(p) }));
-  const redes0 = useMemo(() => JSON.stringify(redesIniciales(p)), [p]);
-  useEffect(() => { setF(x => x._ubicNueva ? x : { ...x, lat: p.lat, lon: p.lon, ubic: p.ubic, cp: x.cp || p.cp || "", zona: x._zonaTocada ? x.zona : p.zona || "", ciudad: x.ciudad || p.ciudad || "" }); }, [p.lat, p.lon, p.zona, p.cp]);
-  const [nota, setNota] = useState(""), [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [cliente, setCliente] = useState(null);
+  // (0.26.0) solo se manda lo tocado; lo que cambien otros (o el reloj de Google) en lo demás se pone al día en la ficha abierta
+  const CAMPOS = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "cp", "web", "proximo_fecha", "proximo_paso", "notas"];
+  const ficha = useFicha("rmdm_borrador_negocio_" + p.id, p, x => ({ ...x, redes: redesIniciales(x), _nota: "" }), { aServidor: (c, f) => {
+    const d = {}; for (const k of CAMPOS) if (k in c) d[k] = c[k] == null ? "" : c[k];
+    if ("redes" in c) { d.redes = redesParaGuardar(f.redes || [], p.redes || []); Object.assign(d, columnasDeRedes(d.redes)); }   // (0.11.0)
+    if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic, place_id: f.place_id || "" });   // (0.8.5) solo si se ha cambiado
+    return d; } });
+  const { f, setF, borr } = ficha, nota = f._nota || "", setNota = (v) => pon("_nota", v);
+  const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [cliente, setCliente] = useState(null);
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
-  // (0.8.9) borrador de los cambios sin guardar de esta ficha: si se cierra sin «Guardar», al volver a abrirla se recuperan
-  const igual = (a, b) => String(a == null ? "" : a) === String(b == null ? "" : b);
-  const cambios = {};
-  for (const k of [...TEXTOS_PROS, "tipo", "estado", "lleva"]) if (!igual(f[k], p[k])) cambios[k] = f[k];
-  if (JSON.stringify(f.redes || []) !== redes0) cambios.redes = f.redes;
-  if (f._ubicNueva) Object.assign(cambios, { lat: f.lat, lon: f.lon, ubic: f.ubic, place_id: f.place_id || "", _ubicNueva: true });
-  if (f._zonaTocada) Object.assign(cambios, { zona: f.zona, _zonaTocada: true });
-  if (nota.trim()) cambios._nota = nota;
-  const borr = useBorrador("rmdm_borrador_negocio_" + p.id, cambios, (fn) => { const { _nota, ...d } = fn({}); setF(x => ({ ...x, ...d })); if (_nota) setNota(_nota); }, (x) => !Object.keys(x).length);
   const quien = (id) => (datos.equipo.find(u => u.id === id) || {}).nombre || "Alguien";
   const tel = String(f.telefono || "").replace(/[^\d+]/g, ""), wa = tel ? (tel.startsWith("+") ? tel.slice(1) : tel.length === 9 ? "34" + tel : tel) : "";
   const maps = enlaceIr(f);   // (0.13) a su ficha de Google si la tiene; si no, al punto fiable o al nombre y la dirección
   const web = f.web ? (/^https?:\/\//.test(f.web) ? f.web : "https://" + f.web) : null;
   const cols = columnasDeRedes(f.redes || []);
-  const guardar = async () => {
-    setOcupado(true); setError("");
-    const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "cp", "web", "proximo_fecha", "proximo_paso", "notas"];
-    const d = { id: p.id, nota_cambio: nota }; for (const k of campos) d[k] = f[k] == null ? "" : f[k];
-    d.redes = redesParaGuardar(f.redes || [], p.redes || []); Object.assign(d, columnasDeRedes(d.redes));   // (0.11.0)
-    if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic, place_id: f.place_id || "" }); if (f._zonaTocada) d.zona_nombre = f.zona;   // (0.8.5) solo si se ha cambiado
-    try { const r = await api("prospecto_guardar", d); borr.limpiar(); setLista(r.prospectos); aviso("Guardado"); onCerrar(); }
-    catch (e) { setError(e.message); }
+  const paraMandar = (forzar) => ({ id: p.id, nota_cambio: nota, ...ficha.paraGuardar(forzar), ...(f._zonaTocada ? { zona_nombre: f.zona } : {}) });
+  const guardar = async (forzar) => {
+    if (!ficha.hay) { borr.limpiar(); onCerrar(); return; }
+    setOcupado(true); setError(""); ficha.sinChoque();
+    try { const r = await api("prospecto_guardar", paraMandar(forzar)); borr.limpiar(); setLista(r.prospectos); aviso("Guardado"); onCerrar(); }
+    catch (e) { if (!ficha.esChoque(e)) setError(e.message); }
     setOcupado(false);
   };
   const borrar = async () => {
@@ -636,9 +630,9 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
   };
   const negocio = p.negocio_id && datos.negocios.find(n => n.id === p.negocio_id);
   return <Ventana titulo={p.nombre} onCerrar={onCerrar} ancho={560}
-    pie={<Boton tipo="amarillo" onClick={guardar} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
+    pie={<Boton tipo="amarillo" onClick={() => guardar()} disabled={ocupado} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <Recuperado borr={{ ...borr, descartar: () => { borr.limpiar(); setF({ ...p }); setNota(""); } }} />
+      <Recuperado borr={borr} />
       <Grupo etiqueta="Estado de la negociación"><EstadoSelector valor={f.estado} onCambio={v => pon("estado", v)} /></Grupo>
       {f.estado !== p.estado && <Campo etiqueta="¿Qué ha pasado? (opcional, queda en el historial)"><Entrada value={nota} onChange={e => setNota(e.target.value)} placeholder="Le ha gustado, quiere verlo con su socio…" /></Campo>}
       {(tel || maps || web || cols.instagram || cols.tiktok) && <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -661,12 +655,10 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
           <Boton peque tipo="amarillo" disabled={ocupado} onClick={async () => { setOcupado(true); setError("");
             try {
               // (0.8.3) primero se guarda lo escrito en la ficha (teléfono, contacto…): el cliente se crea con ello
-              const campos = ["nombre", "tipo", "estado", "lleva", "contacto", "telefono", "direccion", "ciudad", "cp", "web", "instagram", "tiktok", "proximo_fecha", "proximo_paso", "notas"];
-              const d = { id: p.id, nota_cambio: nota }; for (const k of campos) d[k] = f[k] == null ? "" : f[k];
-              if (f._ubicNueva) Object.assign(d, { lat: f.lat, lon: f.lon, ubic: f.ubic, place_id: f.place_id || "" }); if (f._zonaTocada) d.zona_nombre = f.zona;
-              await api("prospecto_guardar", d); borr.limpiar();
+              // (0.26.0) con sus redes, sus seguidores y su media: antes lo recién escrito ahí se perdía al pasarlo a cliente
+              if (ficha.hay) { await api("prospecto_guardar", paraMandar()); borr.limpiar(); }
               const r = await api("prospecto_cliente", { id: p.id, nicho: cliente.nicho, dias_subida: cliente.dias }); setLista(r.prospectos); setDatos({ ...datos, negocios: r.negocios }); aviso(p.nombre + " ya es cliente de MDM"); onCerrar(); }
-            catch (e) { setError(e.message); } setOcupado(false); }}>Crear cliente</Boton>
+            catch (e) { if (!ficha.esChoque(e)) setError(e.message); } setOcupado(false); }}>Crear cliente</Boton>
           <Boton peque tipo="nada" onClick={() => setCliente(null)}>Cancelar</Boton></div>
       </div>}
       <CamposProspecto f={f} pon={pon} datos={datos} zonas={zonas} />
@@ -679,6 +671,7 @@ function FichaProspecto({ p, datos, setDatos, yo, admin, aviso, setLista, onCerr
           {h.a && (h.de ? estadoDe(h.de).n + " → " + estadoDe(h.a).n : "añadido como " + estadoDe(h.a).n.toLowerCase())}{h.a && h.nota ? ". " : ""}{h.nota}</div>)}
       </div>
       {(admin || p.creado_por === yo.id) && <div><Boton peque tipo="peligro" icono="basura" onClick={borrar}>Quitar de captación</Boton></div>}
+      <AvisoChoque ficha={ficha} ocupado={ocupado} onMio={() => guardar(true)} />
       {error && <Aviso tipo="error">{error}</Aviso>}
     </div>
   </Ventana>;

@@ -11,6 +11,22 @@ const pantalla = { minHeight: "100dvh", display: "flex", flexDirection: "column"
   padding: "calc(24px + env(safe-area-inset-top, 0px)) 22px calc(24px + env(safe-area-inset-bottom, 0px))", background: "var(--bg, #09090B)",
   fontFamily: "Inter, system-ui, sans-serif", color: "var(--text)", boxSizing: "border-box" };
 
+/** (0.26.0) Si una pantalla se rompe, se dice y se puede seguir (antes se quedaba todo en negro y había que cerrar la app).
+ * «Seguir» vuelve a Inicio; lo escrito a medias está en los borradores y lo que falta por mandar, en su cola. */
+class SiSeRompe extends React.Component {
+  constructor(p) { super(p); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(e) { try { console.error("MDM Studio:", e); } catch (x) {} }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return <div style={pantalla}><LogoMarca tam={64} />
+      <div style={{ fontWeight: 800, fontSize: 18, textAlign: "center" }}>Esta pantalla ha fallado</div>
+      <div style={{ fontSize: 14, color: "var(--text-2)", textAlign: "center", maxWidth: 340, lineHeight: 1.5 }}>Lo que estuvieras escribiendo se ha guardado como borrador. Si vuelve a pasar, mándalo por Reportes con esta frase:</div>
+      <div style={{ fontSize: 12.5, color: "var(--text-3)", maxWidth: 340, textAlign: "center", overflowWrap: "anywhere" }}>{String(this.state.error.message || this.state.error).slice(0, 160)}</div>
+      <Boton tipo="amarillo" onClick={() => { try { localStorage.setItem("rmdm_sec", "inicio"); } catch (e) {} location.reload(); }}>Volver a Inicio</Boton></div>;
+  }
+}
+
 export function MdmEntrada({ codigo }) {
   const [fase, setFase] = useState("cargando");   // cargando | entrar | dentro
   const [datos, setDatos] = useState(null), [error, setError] = useState(""), [ocupado, setOcupado] = useState(false);
@@ -55,7 +71,7 @@ export function MdmEntrada({ codigo }) {
     catch (x) { setError(x.message || String(x)); }
     setOcupado(false);
   };
-  if (fase === "dentro" && datos) return <MdmApp datos={datos} setDatos={setDatos} recargar={mirar} onSalir={() => { salir(); cacheGuardar(null); dentro.current = false; setDatos(null); setFase("entrar"); }} />;
+  if (fase === "dentro" && datos) return <SiSeRompe><MdmApp datos={datos} setDatos={setDatos} recargar={mirar} onSalir={() => { salir(); cacheGuardar(null); dentro.current = false; setDatos(null); setFase("entrar"); }} /></SiSeRompe>;
   if (fase === "cargando") return <div style={pantalla}><LogoMarca tam={88} /><Logo tam={22} /></div>;
   return <div style={pantalla}>
     <LogoMarca tam={84} />

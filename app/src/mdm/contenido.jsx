@@ -9,9 +9,10 @@
  *  - «Revisado» lo marca solo Manu (el servidor lo rechaza a los demás). */
 import React from "react";
 import { api, leerPdf } from "./api";
+import { useAlTimbre, useCarga } from "./vivo";   // (0.26.0) lo que cambia otro sale solo
 import { AsignarIdea, asignarVarias, semanaTxt } from "./ideas_negocio";   // (0.19.0; 0.25.0 asignarVarias para «Añadir PDF» del negocio)
 import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoParaGuardar, libretoPendiente, libretoReciente, libretoTexto, libretoVacio } from "./guion";   // (0.12)
-import { useBorradorDe, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
+import { useFicha, AvisoChoque, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
 export const FASES = [
@@ -70,18 +71,18 @@ export function PreguntaPublicar({ v, cont, aviso, onHecho, grande }) {
 
 /** Ideas y vídeos de todo MDM Studio (lo comparten Inicio, Ideas y Vídeos). */
 export function useContenido() {
-  const [c, setC] = useState({ ideas: null, videos: null, semanas: [], hoy: iso(new Date()) }), [error, setError] = useState("");
-  const cargar = useCallback(() => api("contenido").then(r => { setC({ ideas: r.ideas, videos: r.videos, semanas: r.semanas || [], hoy: r.hoy || iso(new Date()) }); setError(""); })
-    .catch(e => setError(e.message)), []);
-  useEffect(() => { cargar(); }, [cargar]);
+  const { d, error, guardado, cargar, cambiar } = useCarga("contenido", () => api("contenido"));
   useAlVolver(cargar);
-  const ponIdea = (i) => setC(x => ({ ...x, ideas: x.ideas.some(y => y.id === i.id) ? x.ideas.map(y => y.id === i.id ? i : y) : [...x.ideas, i] }));
-  const quitaIdea = (id) => setC(x => ({ ...x, ideas: x.ideas.filter(y => y.id !== id) }));
-  const ponVideo = (v) => setC(x => ({ ...x, videos: x.videos.some(y => y.id === v.id) ? x.videos.map(y => y.id === v.id ? v : y) : [...x.videos, v] }));
-  const quitaVideo = (id) => setC(x => ({ ...x, videos: x.videos.filter(y => y.id !== id) }));
-  const ponVideos = (vs) => setC(x => ({ ...x, videos: vs }));
+  const c = d ? { ideas: d.ideas, videos: d.videos, semanas: d.semanas || [], hoy: iso(new Date()) } : { ideas: null, videos: null, semanas: [], hoy: iso(new Date()) };
+  // (0.26.0) antes, tocar «Sí» en el aviso del móvil con la app cerrada la dejaba en blanco: se quería cambiar una lista que
+  // aún no había llegado. Ahora, si todavía no está, no se toca y se vuelve a pedir (useCarga).
+  const en = (campo, fn) => cambiar(x => ({ ...x, [campo]: fn(x[campo] || []) }));
+  const poner = (campo, y) => y && en(campo, xs => xs.some(x => x.id === y.id) ? xs.map(x => x.id === y.id ? y : x) : [...xs, y]);
+  const ponIdea = (i) => poner("ideas", i), quitaIdea = (id) => en("ideas", xs => xs.filter(y => y.id !== id));
+  const ponVideo = (v) => poner("videos", v), quitaVideo = (id) => en("videos", xs => xs.filter(y => y.id !== id));
+  const ponVideos = (vs) => en("videos", () => vs);
   // (0.22.0) la semana de un negocio con su día de grabación y la respuesta a «¿Grabasteis?»
-  const ponSemana = (s) => s && setC(x => ({ ...x, semanas: (x.semanas || []).some(y => y.id === s.id) ? x.semanas.map(y => y.id === s.id ? s : y) : [...(x.semanas || []), s] }));
+  const ponSemana = (s) => poner("semanas", s);
   // (0.12) las ideas cuyo guion se está escribiendo ahora mismo: se recogen solas en cuanto está (cada 5 s, hasta 3 min)
   const escribiendo = (c.ideas || []).filter(i => libretoReciente(i.libreto)).map(i => i.id).slice(0, 4).join(",");
   useEffect(() => {
@@ -89,7 +90,7 @@ export function useContenido() {
     const t = setInterval(() => { for (const id of escribiendo.split(",")) api("idea_ver", { id }).then(r => { if (r.idea && !libretoReciente(r.idea.libreto)) ponIdea(r.idea); }).catch(() => {}); }, 5000);
     return () => clearInterval(t);
   }, [escribiendo]);
-  return { ...c, error, cargar, ponIdea, quitaIdea, ponVideo, quitaVideo, ponVideos, ponSemana };
+  return { ...c, error, guardado, cargar, ponIdea, quitaIdea, ponVideo, quitaVideo, ponVideos, ponSemana };
 }
 /** Los negocios de la vista elegida (General y Mío: todos los que ve). */
 export const negociosDeVista = (datos, vista) => vista === "general" || vista === "mio" ? datos.negocios : datos.negocios.filter(n => n.id === vista);
@@ -442,8 +443,9 @@ function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) 
   const [fecha, setFecha] = useState(base.fecha || "");
   const [tipo, setTipo] = useState("video");   // (0.8.12) fotos y vídeos por igual
   const [cands, setCands] = useState(null), [titulo, setTitulo] = useState(base.tema ? base.tema + ": " : ""), [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [saltada, setSaltada] = useState(null);
-  useEffect(() => { if (!negocio) return; setCands(null);
-    api("siguiente_idea", { negocio, fecha }).then(r => setCands(r.candidatas || [])).catch(e => { setError(e.message); setCands([]); }); }, [negocio, fecha]);
+  useEffect(() => { if (!negocio) return; let vale = true; setCands(null);   // (0.26.0) si se cambia de negocio deprisa, la respuesta del anterior no cuenta
+    api("siguiente_idea", { negocio, fecha }).then(r => vale && setCands(r.candidatas || [])).catch(e => { if (vale) { setError(e.message); setCands([]); } });
+    return () => { vale = false; }; }, [negocio, fecha]);
   const crear = async (idea) => {
     setOcupado(true); setError("");
     try { const r = await api("video_guardar", { negocio, fecha_subida: fecha || null, tipo, ...(idea ? { idea } : { titulo }) }); cont.ponVideo(r.video); aviso(tipo === "foto" ? "Foto apuntada" : "Vídeo apuntado"); onCreado(r.video.id); }
@@ -466,8 +468,9 @@ function NuevoVideo({ base, datos, setDatos, aviso, cont, onCerrar, onCreado }) 
   // bajado de Instagram/TikTok (los candidatos sin programar), y si no hay nada, cómo bajarlo.
   const conConv = CONVERTIDORES.has(negocio);
   const [bajados, setBajados] = useState(null);
-  useEffect(() => { setBajados(null); if (!conConv) return;
-    api("candidatos", { negocio }).then(r => setBajados((r.candidatos || []).filter(c => !(cont.videos || []).some(v => v.convertido === c.id)))).catch(() => setBajados([])); }, [negocio]);   // eslint-disable-line
+  useEffect(() => { setBajados(null); if (!conConv) return; let vale = true;
+    api("candidatos", { negocio }).then(r => vale && setBajados((r.candidatos || []).filter(c => !(cont.videos || []).some(v => v.convertido === c.id)))).catch(() => vale && setBajados([]));
+    return () => { vale = false; }; }, [negocio]);   // eslint-disable-line
   const usarBajado = async (c) => {
     setOcupado(true); setError("");
     const tema = fecha && (neg && neg.temas || {})[deIso(fecha).getDay()];
@@ -549,25 +552,26 @@ function ListaFases({ actual, admin, ocupado, onFase }) {
 }
 
 export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
-  const [f, setF] = useState(() => ({ titulo: v.titulo, descripcion: v.descripcion || "", tipo: v.tipo === "foto" ? "foto" : "video", fecha_subida: v.fecha_subida || "", hora: v.hora || "", enlace: v.enlace || "", notas: v.notas || "" }));
+  const ficha = useFicha("rmdm_borrador_video_" + v.id, v, x => ({ titulo: x.titulo, descripcion: x.descripcion || "", tipo: x.tipo === "foto" ? "foto" : "video", fecha_subida: x.fecha_subida || "", hora: x.hora || "", enlace: x.enlace || "", notas: x.notas || "" }));
+  const { f, setF, borr } = ficha;   // (0.26.0) solo se guarda lo tocado
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [cambiarIdea, setCambiarIdea] = useState(null);
-  const borr = useBorradorDe("rmdm_borrador_video_" + v.id, f, setF);   // (0.8.10)
   const neg = datos.negocios.find(n => n.id === v.negocio), idea = v.idea && (cont.ideas || []).find(i => i.id === v.idea);
   const quien = (id) => id === "studio" ? "RandomStudio" : (datos.equipo.find(u => u.id === id) || {}).nombre || "Alguien";
   const guardar = async (extra, cerrar = true) => {
     setOcupado(true); setError("");
     try { const r = await api("video_guardar", { id: v.id, ...extra }); cont.ponVideo(r.video); if (cerrar) { borr.limpiar(); aviso("Guardado"); onCerrar(); } return r.video; }
-    catch (e) { setError(e.message); }
+    catch (e) { if (cerrar && ficha.esChoque(e)) return; if (e.choque && e.actual) { cont.ponVideo(e.actual); setError("Otra persona la acaba de cambiar: ya está al día. Mira si sigue haciendo falta."); } else setError(e.message); }
     finally { setOcupado(false); }
   };
-  const fase = async (id) => { const r = await guardar({ fase: id }, false); if (r) aviso(r.titulo + ": " + faseDe(id).n.toLowerCase()); };
+  const guardarFicha = (forzar) => { ficha.sinChoque(); if (!ficha.hay) { borr.limpiar(); onCerrar(); return; } guardar(ficha.paraGuardar(forzar)); };
+  const fase = async (id) => { const r = await guardar({ fase: id, antes: { fase: v.fase } }, false); if (r) aviso(r.titulo + ": " + faseDe(id).n.toLowerCase()); };
   const borrar = async () => { if (!confirm("¿Quitar «" + v.titulo + "» del plan?")) return;
     try { await api("video_borrar", { id: v.id }); cont.quitaVideo(v.id); aviso("Quitado del plan"); onCerrar(); } catch (e) { setError(e.message); } };
   const [buscandoIdea, setBuscandoIdea] = useState(false);
   const abrirCambio = () => { setCambiarIdea([]); setBuscandoIdea(true);
     api("siguiente_idea", { negocio: v.negocio, fecha: f.fecha_subida || null, excepto: v.id }).then(r => setCambiarIdea(r.candidatas || [])).catch(e => { setError(e.message); setCambiarIdea(null); }).finally(() => setBuscandoIdea(false)); };
   return <Ventana titulo={v.titulo} onCerrar={onCerrar} ancho={560}
-    pie={<Boton tipo="amarillo" disabled={ocupado} onClick={() => guardar({ titulo: f.titulo, descripcion: f.descripcion, tipo: f.tipo, fecha_subida: f.fecha_subida || null, hora: f.hora || null, enlace: f.enlace, notas: f.notas })} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
+    pie={<Boton tipo="amarillo" disabled={ocupado} onClick={() => guardarFicha()} style={{ width: "100%" }}>{ocupado ? "Guardando…" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Recuperado borr={borr} />
       <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text-2)" }}>
@@ -591,7 +595,7 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
       </div> : <div><Boton peque icono="idea" onClick={abrirCambio}>Ponerle una idea del carrete</Boton></div>}
       {cambiarIdea && <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {buscandoIdea ? <div style={{ fontSize: 13, color: "var(--text-3)" }}>Buscando…</div> : !cambiarIdea.length ? <Aviso>No queda ninguna idea del carrete que valga para este vídeo. Apunta ideas nuevas en Ideas.</Aviso> : cambiarIdea.slice(0, 5).map(c => { const i = (cont.ideas || []).find(x => x.id === c.idea); if (!i) return null;
-          return <button key={c.idea} type="button" onClick={async () => { const r = await guardar({ idea: c.idea, titulo: "" }, false); if (r) { setF(x => ({ ...x, titulo: r.titulo })); setCambiarIdea(null); aviso("Idea cambiada"); } }}
+          return <button key={c.idea} type="button" onClick={async () => { const r = await guardar({ idea: c.idea, titulo: "" }, false); if (r) { setCambiarIdea(null); aviso("Idea cambiada"); } }}
             style={{ display: "flex", alignItems: "center", gap: 8, textAlign: "left", padding: "8px 10px", borderRadius: 10, border: "1px solid var(--border)", background: "transparent", color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
             <span style={{ flex: 1, fontWeight: 700, fontSize: 13.5 }}>{i.titulo}</span><span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{c.usos ? "hecha " + c.usos : "nueva"}</span></button>; })}
       </div>}
@@ -611,6 +615,7 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
           <span style={{ color: "var(--text-3)" }}>{hace(h.fecha)} · {quien(h.quien)}: </span>{!h.a ? h.nota : <>{h.de ? faseDe(h.de).n + " → " + faseDe(h.a).n : "apuntado como " + faseDe(h.a).n.toLowerCase()}{h.nota ? " (" + h.nota + ")" : ""}</>}</div>)}
       </div>
       <div><Boton peque tipo="peligro" icono="basura" onClick={borrar}>Quitar del plan</Boton></div>
+      <AvisoChoque ficha={ficha} ocupado={ocupado} onMio={() => guardarFicha(true)} />
       {error && <Aviso tipo="error">{error}</Aviso>}
     </div>
   </Ventana>;
@@ -627,11 +632,11 @@ function proximaTanda(hoy) {
 }
 function IdeasClaude({ cont }) {
   const [ts, setTs] = useState(null);
-  const cargar = () => api("tandas").then(d => setTs(d.tandas || [])).catch(() => setTs([]));
-  useEffect(() => { cargar(); const t = setInterval(cargar, 60000); return () => clearInterval(t); }, []);
+  const cargar = useCallback(() => api("tandas").then(d => setTs(d.tandas || [])).catch(() => setTs(x => x || [])), []);
+  useEffect(() => { cargar(); }, [cargar]);
+  useAlTimbre("contenido", cargar);   // (0.26.0) antes preguntaba cada minuto; ahora, cuando llegan ideas
   const viva = (ts || []).find(t => t.estado === "pendiente" || t.estado === "trabajando");
   const ultima = (ts || []).find(t => t.estado === "hecha");
-  useEffect(() => { if (ultima) cont.cargar && cont.cargar(); }, [ultima && ultima.id]);
   const est = viva ? ESTADO_TANDA[viva.estado] : null;
   return <Tarjeta pad={12}>
     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -665,7 +670,7 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo }) {
   const [conPdf, setConPdf] = useState(() => !!guardadoLS(K_PDF, null));   // (0.10) si quedó un PDF a medias, se reabre
   const ponPest = (p) => { setPest(p); guardaLS("rmdm_ideas_pest", p); };
   const ponNicho = (n) => { setNicho(n); guardaLS("rmdm_ideas_nicho", n); };
-  if (!cont.ideas) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{cont.error || "Cargando…"}</div>;
+  if (!cont.ideas) return <ErrorCarga error={cont.error} onReintentar={cont.cargar} />;
   // (18-12) él: «la idea en MDM Studio quiero que la dividas por nicho… y que se puedan filtrar por nicho, porque ahora
   // mismo has juntado las de RDeRandom con las de los concesionarios». Las tres pestañas filtran por nicho (con «Todos») y,
   // en «Todos», salen en secciones: una por nicho.
@@ -903,14 +908,16 @@ function EditorLista({ valor, onCambio }) {
   </div>;
 }
 function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerrar }) {
-  const [f, setF] = useState(() => ({ nicho: idea.nicho || (!admin && nichos[0] ? nichos[0].id : ""), titulo: idea.titulo || "", gancho: idea.gancho || "", guion: idea.guion || "", formato: idea.formato || "",
-    a_camara: !!idea.a_camara, referencia: idea.referencia || "", etiquetas: (idea.etiquetas || []).join(", "), notas: idea.notas || "", estado: idea.estado || "aprobada",
-    pulida: !!idea.pulida, tipo: idea.tipo === "lista" ? "lista" : "guion", lista: Array.isArray(idea.lista) ? idea.lista : [] }));   // (0.23.0)
+  const ficha = useFicha("rmdm_borrador_idea_" + (nueva ? "nueva" : idea.id), idea, i => ({ nicho: i.nicho || (!admin && nichos[0] ? nichos[0].id : ""), titulo: i.titulo || "", gancho: i.gancho || "", guion: i.guion || "", formato: i.formato || "",
+    a_camara: !!i.a_camara, referencia: i.referencia || "", etiquetas: (i.etiquetas || []).join(", "), notas: i.notas || "", estado: i.estado || "aprobada",
+    pulida: !!i.pulida, tipo: i.tipo === "lista" ? "lista" : "guion", lista: Array.isArray(i.lista) ? i.lista : [], libreto: null }),   // (0.23.0) · libreto: el que se está editando a mano (null = sin tocar)
+    { aServidor: (c) => ({ ...c, ...("etiquetas" in c ? { etiquetas: c.etiquetas.split(",").map(x => x.trim()).filter(Boolean) } : {}), ...("lista" in c ? { lista: c.lista.map(x => String(x || "").trim()).filter(Boolean) } : {}),
+      ...("libreto" in c ? { libreto: libretoParaGuardar(c.libreto) } : {}) }) });
+  const { f, setF, borr } = ficha;   // (0.26.0) solo se guarda lo tocado; el guion a medias también queda en el borrador
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const pon = (k, v) => setF(x => ({ ...x, [k]: v }));
-  const borr = useBorradorDe("rmdm_borrador_idea_" + (nueva ? "nueva" : idea.id), f, setF);   // (0.8.10)
   // (0.12) el guion por personajes: se ve; «Editar» lo cambia a mano (se manda al guardar); «Rehacer con IA» lo reescribe ya
-  const [lib, setLib] = useState(null), [escribiendo, setEscribiendo] = useState(false);   // lib = el que se está editando (null = sin tocar)
+  const lib = f.libreto, setLib = (l) => pon("libreto", l), [escribiendo, setEscribiendo] = useState(false);
   const escribirYa = async () => {
     if (lib && !confirm("Vas a perder lo que has cambiado en el guion. ¿Reescribirlo con IA?")) return;
     setEscribiendo(true); setError("");
@@ -919,19 +926,19 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
     setEscribiendo(false);
   };
   const us = nueva ? [] : (cont.videos || []).filter(v => v.idea === idea.id);
-  const guardar = async () => {
-    setOcupado(true); setError("");
-    try { const r = await api("idea_guardar", { ...(nueva ? {} : { id: idea.id }), ...f, etiquetas: f.etiquetas.split(",").map(x => x.trim()).filter(Boolean),
-        lista: f.lista.map(x => String(x || "").trim()).filter(Boolean),
-        ...(lib ? { libreto: libretoParaGuardar(lib) } : {}) });
+  const guardar = async (forzar) => {
+    if (!nueva && !ficha.hay) { borr.limpiar(); onCerrar(); return; }
+    setOcupado(true); setError(""); ficha.sinChoque();
+    try { const { libreto, ...todo } = f;
+      const r = await api("idea_guardar", nueva ? { ...todo, etiquetas: f.etiquetas.split(",").map(x => x.trim()).filter(Boolean), lista: f.lista.map(x => String(x || "").trim()).filter(Boolean) } : { id: idea.id, ...ficha.paraGuardar(forzar) });
       borr.limpiar(); cont.ponIdea(r.idea); aviso(nueva ? "Idea apuntada" : "Guardada"); onCerrar(); }
-    catch (e) { setError(e.message); }
+    catch (e) { if (!ficha.esChoque(e)) setError(e.message); }
     setOcupado(false);
   };
   const borrar = async () => { if (!confirm("¿Borrar «" + idea.titulo + "»?")) return;
     try { await api("idea_borrar", { id: idea.id }); cont.quitaIdea(idea.id); aviso("Borrada"); onCerrar(); } catch (e) { setError(e.message); } };
   return <Ventana titulo={nueva ? "Idea nueva" : idea.titulo} onCerrar={onCerrar} ancho={560}
-    pie={<Boton tipo="amarillo" disabled={ocupado || f.titulo.trim().length < 2} onClick={guardar} style={{ width: "100%" }}>{ocupado ? "Guardando…" : nueva ? "Apuntar" : "Guardar"}</Boton>}>
+    pie={<Boton tipo="amarillo" disabled={ocupado || f.titulo.trim().length < 2} onClick={() => guardar()} style={{ width: "100%" }}>{ocupado ? "Guardando…" : nueva ? "Apuntar" : "Guardar"}</Boton>}>
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <Recuperado borr={borr} />
       <Campo etiqueta="Título"><Entrada value={f.titulo} onChange={e => pon("titulo", e.target.value)} placeholder="Coche de 3.000 € vs de 30.000 €" autoFocus={nueva} /></Campo>
@@ -987,6 +994,7 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
       {!nueva && <AsignarIdea idea={idea} datos={datos} cont={cont} aviso={aviso} />}
       {!nueva && idea.origen === "carental" && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Importada de los vídeos ya hechos de Carental.</div>}
       {!nueva && (admin || idea.creada_por === yo.id) && !us.length && <div><Boton peque tipo="peligro" icono="basura" onClick={borrar}>Borrar</Boton></div>}
+      <AvisoChoque ficha={ficha} ocupado={ocupado} onMio={() => guardar(true)} />
       {error && <Aviso tipo="error">{error}</Aviso>}
     </div>
   </Ventana>;

@@ -141,7 +141,7 @@ export async function asignarIdea({ cont, neg, idea, semana, ocupados: ocupadosY
   const libres = Array.from({ length: 7 }, (_, i) => sumar(semana, i)).filter(f => f >= cont.hoy && (neg.dias_subida || []).includes(deIso(f).getDay()) && !ocupados.has(f));
   for (const f of libres) {
     try { const r = await api("video_guardar", { negocio: neg.id, idea: idea.id, fecha_subida: f, semana }); cont.ponVideo(r.video); ocupados.add(f); return { v: r.video, txt: neg.nombre + ": " + fechaCorta(f) }; }
-    catch (e) { if (e.status !== 409 && !/3 días/.test(e.message)) throw e; }   // la misma idea en otro negocio a menos de 3 días: el siguiente día libre
+    catch (e) { if (!/3 días/.test(e.message)) throw e; }   // la misma idea en otro negocio a menos de 3 días: el siguiente día libre
   }
   const r = await api("video_guardar", { negocio: neg.id, idea: idea.id, semana });
   cont.ponVideo(r.video);
