@@ -8,7 +8,7 @@ import React from "react";
 import { EntradaApp } from "../entrada_app";
 import { FitApp } from "./FitApp";
 import { canjear, cuentaSocial, entrarGoogle, modo, ponerModo } from "./social";
-import { Logo } from "./ui";
+import { Logo, tx } from "./ui";
 const { useState, useEffect } = React;
 
 export function FitEntrada({ codigo, conPerfil }) {
@@ -36,10 +36,10 @@ export function FitEntrada({ codigo, conPerfil }) {
   return (
     <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, padding: "calc(24px + env(safe-area-inset-top, 0px)) 24px 24px", background: "var(--bg, #09090B)", textAlign: "center", fontFamily: "Inter, system-ui, sans-serif" }}>
       <Logo tam={36} />
-      <div style={{ fontSize: 15, color: "var(--text-2, #A3A3A3)", maxWidth: 330, lineHeight: 1.55 }}>Tu rutina, tus entrenos y tu progreso, y los de tu grupo. Es privado: entra con tu cuenta de Google y, en cuanto te acepten, estás dentro.</div>
-      <button onClick={entrar} disabled={ocupado} style={{ marginTop: 6, padding: "14px 24px", borderRadius: 12, fontWeight: 800, fontSize: 15.5, color: "#1a0b00", background: "#FF7A1A", border: "none", opacity: ocupado ? .6 : 1, minWidth: 240 }}>
+      <div style={{ fontSize: tx(15), color: "var(--text-2, #A3A3A3)", maxWidth: 330, lineHeight: 1.55 }}>Tu rutina, tus entrenos y tu progreso, y los de tu grupo. Es privado: entra con tu cuenta de Google y, en cuanto te acepten, estás dentro.</div>
+      <button onClick={entrar} disabled={ocupado} style={{ marginTop: 6, padding: "14px 24px", borderRadius: 12, fontWeight: 800, fontSize: tx(15.5), color: "#1a0b00", background: "#FF7A1A", border: "none", opacity: ocupado ? .6 : 1, minWidth: 240 }}>
         {ocupado ? "Un momento…" : "Entrar con Google"}</button>
-      <div style={{ fontSize: 12, color: "var(--text-3, #737373)", maxWidth: 300 }}>Solo se usa tu nombre y tu correo. Nada de tu Google se publica.</div>
-      {error && <div style={{ fontSize: 13, color: "#F87171", maxWidth: 320, lineHeight: 1.5 }}>{error}</div>}
+      <div style={{ fontSize: tx(12), color: "var(--text-3, #737373)", maxWidth: 300 }}>Solo se usa tu nombre y tu correo. Nada de tu Google se publica.</div>
+      {error && <div style={{ fontSize: tx(13), color: "#F87171", maxWidth: 320, lineHeight: 1.5 }}>{error}</div>}
     </div>);
 }

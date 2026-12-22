@@ -5,6 +5,17 @@ const { useState, useEffect, useRef, useCallback, useLayoutEffect } = React;
 
 export const NARANJA = "#FF7A1A", NARANJA_SUAVE = "rgba(255,122,26,0.13)", VERDE = "#22C55E", VERDE_SUAVE = "rgba(34,197,94,0.13)", ROJO = "#F87171", AZUL = "#60A5FA", AMARILLO = "#FBBF24";
 
+/* (22-12) Él: «que diseñes también todo para móvil… mucho más fácil de usar». La letra pequeña crece un poco SOLO en el móvil:
+ * --rf-letra la pone FitApp por debajo de 820 px; en el PC (y en RandomFood y MDM, que usan estas piezas) vale 1. */
+export const tx = (n) => "calc(" + n + "px * var(--rf-letra, 1))";
+const MOVIL = "(max-width: 820px)";
+/** ¿Es un móvil? (cambia solo si se gira o se estrecha la ventana) */
+export function useMovil() {
+  const [m, setM] = useState(() => typeof window !== "undefined" && !!window.matchMedia && window.matchMedia(MOVIL).matches);
+  useEffect(() => { const q = window.matchMedia(MOVIL), f = () => setM(q.matches); f(); q.addEventListener("change", f); return () => q.removeEventListener("change", f); }, []);
+  return m;
+}
+
 const P = {
   hoy: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   rutinas: "M4 6h16M4 12h16M4 18h10",
@@ -27,6 +38,8 @@ const P = {
   peso: "M4 8h16v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM9 8V6a3 3 0 0 1 6 0v2",
   nube: "M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.6 1.5A3.5 3.5 0 0 0 7 18z",
   minimizar: "M6 9l6 6 6-6",
+  menos: "M5 12h14",
+  deshacer: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   info: "M12 16v-5M12 8h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
   copiar: "M9 9h10v10H9zM5 15V5h10",
   carpeta: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
@@ -57,7 +70,7 @@ export function Tarjeta({ titulo, accion, children, style, pad = 16, onClick }) 
   return (
     <section onClick={onClick} style={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: pad, display: "flex", flexDirection: "column", gap: 12, minWidth: 0, cursor: onClick ? "pointer" : undefined, ...style }}>
       {(titulo || accion) && <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 20 }}>
-        <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "var(--text-2)", flex: 1, textTransform: "uppercase", letterSpacing: ".04em" }}>{titulo}</h3>{accion}</div>}
+        <h3 style={{ margin: 0, fontSize: tx(13), fontWeight: 700, color: "var(--text-2)", flex: 1, textTransform: "uppercase", letterSpacing: ".04em" }}>{titulo}</h3>{accion}</div>}
       {children}
     </section>);
 }
@@ -66,8 +79,8 @@ export function Boton({ children, onClick, tipo = "normal", disabled, style, tit
   const t = { naranja: { background: NARANJA, color: "#1a0b00", border: "1px solid " + NARANJA }, verde: { background: VERDE, color: "#04150a", border: "1px solid " + VERDE },
     rojo: { background: "rgba(248,113,113,.12)", color: ROJO, border: "1px solid rgba(248,113,113,.35)" },
     normal: { background: "var(--card-2)", color: "var(--text)", border: "1px solid var(--border)" }, nada: { background: "transparent", color: "var(--text-2)", border: "1px solid transparent" } }[tipo];
-  return <button type={type} onClick={onClick} disabled={disabled} title={title}
-    style={{ ...t, borderRadius: 10, padding: peque ? "6px 10px" : "11px 16px", fontSize: peque ? 12.5 : 14, fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? .5 : 1, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, ...style }}>
+  return <button type={type} onClick={onClick} disabled={disabled} title={title} className={peque ? "rf-peque" : "rf-boton"}
+    style={{ ...t, borderRadius: 10, padding: peque ? "6px 10px" : "11px 16px", fontSize: peque ? tx(12.5) : tx(14), fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? .5 : 1, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, ...style }}>
     {icono && <Ic n={icono} tam={peque ? 14 : 16} />}{children}</button>;
 }
 
@@ -140,15 +153,15 @@ export function Pregunta({ titulo, texto, inicial = "", placeholder, numerico, a
   return (
     <Ventana titulo={titulo} onCerrar={onCerrar} ancho={420} pie={<><Boton onClick={onCerrar} style={{ flex: 1 }}>Cancelar</Boton>
       <Boton tipo="naranja" style={{ flex: 1 }} onClick={() => onAceptar(v.trim())}>{aceptar}</Boton></>}>
-      {texto && <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>{texto}</div>}
+      {texto && <div style={{ fontSize: tx(13.5), color: "var(--text-2)", lineHeight: 1.5 }}>{texto}</div>}
       <Entrada autoFocus value={v} inputMode={numerico ? "numeric" : undefined} placeholder={placeholder} onChange={e => setV(e.target.value)} onKeyDown={e => { if (e.key === "Enter") onAceptar(v.trim()); }} />
       {extra}
     </Ventana>);
 }
 
 export function Campo({ etiqueta, children, ayuda }) {
-  return <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--text-2)", minWidth: 0 }}>
-    {etiqueta}{children}{ayuda && <span style={{ fontWeight: 400, color: "var(--text-3)", fontSize: 12 }}>{ayuda}</span>}</label>;
+  return <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: tx(12.5), fontWeight: 600, color: "var(--text-2)", minWidth: 0 }}>
+    {etiqueta}{children}{ayuda && <span style={{ fontWeight: 400, color: "var(--text-3)", fontSize: tx(12) }}>{ayuda}</span>}</label>;
 }
 export const estiloInput = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 16, width: "100%", boxSizing: "border-box", fontFamily: "inherit", minWidth: 0 };
 export const Entrada = React.forwardRef((p, ref) => <input ref={ref} {...p} style={{ ...estiloInput, ...(p.style || {}) }} onKeyDown={e => { e.stopPropagation(); p.onKeyDown && p.onKeyDown(e); }} />);
@@ -175,22 +188,22 @@ export const Selector = ({ children, ...p }) => <select {...p} style={{ ...estil
 /** envolver: en vez de desplazarse de lado, las opciones bajan de línea (para 4 o más opciones largas en el móvil). */
 export function Seg({ opciones, valor, onCambio, envolver }) {
   // (4.134.2) flexShrink 0: con overflowX, dentro de una columna con scroll (la Ventana) se encogía hasta no verse
-  return <div style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: 3, flexShrink: 0, ...(envolver ? { flexWrap: "wrap" } : { overflowX: "auto" }) }}>
+  return <div className="rf-seg" style={{ display: "flex", gap: 4, background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: 3, flexShrink: 0, ...(envolver ? { flexWrap: "wrap" } : { overflowX: "auto" }) }}>
     {opciones.map(o => { const on = o.id === valor; return <button key={o.id} type="button" onClick={() => onCambio(o.id)}
-      style={{ flex: envolver ? "1 1 auto" : 1, borderRadius: 8, padding: opciones.length > 4 ? "7px 4px" : "7px 10px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap", background: on ? NARANJA_SUAVE : "transparent", color: on ? NARANJA : "var(--text-2)" }}>{o.nombre}</button>; })}
+      style={{ flex: envolver ? "1 1 auto" : 1, borderRadius: 8, padding: opciones.length > 4 ? "7px 4px" : "7px 10px", fontSize: tx(13), fontWeight: 700, whiteSpace: "nowrap", background: on ? NARANJA_SUAVE : "transparent", color: on ? NARANJA : "var(--text-2)" }}>{o.nombre}</button>; })}
   </div>;
 }
 
 export function Vacio({ texto, children, icono = "chispa" }) {
   return <div style={{ textAlign: "center", padding: "26px 12px", color: "var(--text-3)", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-    <Ic n={icono} tam={30} grueso={1.6} /><span style={{ fontSize: 14, maxWidth: 360, lineHeight: 1.5 }}>{texto}</span>{children}</div>;
+    <Ic n={icono} tam={30} grueso={1.6} /><span style={{ fontSize: tx(14), maxWidth: 360, lineHeight: 1.5 }}>{texto}</span>{children}</div>;
 }
 
 export function Cifra({ etiqueta, valor, color, nota, peque }) {
   return <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-    <span style={{ fontSize: 11.5, color: "var(--text-3)", fontWeight: 600, textTransform: "uppercase", letterSpacing: ".04em" }}>{etiqueta}</span>
+    <span style={{ fontSize: tx(11.5), color: "var(--text-3)", fontWeight: 600, textTransform: "uppercase", letterSpacing: ".04em" }}>{etiqueta}</span>
     <span style={{ fontSize: peque ? 17 : 22, fontWeight: 800, color: color || "var(--text)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{valor}</span>
-    {nota && <span style={{ fontSize: 11.5, color: "var(--text-3)" }}>{nota}</span>}
+    {nota && <span style={{ fontSize: tx(11.5), color: "var(--text-3)" }}>{nota}</span>}
   </div>;
 }
 
@@ -209,7 +222,7 @@ function useAncho() {
 /** Línea con puntos (evolución de un ejercicio o del peso corporal). puntos: [{x: etiqueta, y: número, info}] */
 export function Linea({ puntos, alto = 170, color = NARANJA, unidad = "kg", vacio = "Aún no hay datos." }) {
   const [ref, W] = useAncho(); const [sobre, setSobre] = useState(null);
-  if (!puntos || puntos.length < 2) return <div ref={ref} style={{ height: alto, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)", fontSize: 13, textAlign: "center", padding: 8 }}>{puntos && puntos.length === 1 ? "Una marca: " + puntos[0].y.toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " " + unidad + ". Con la siguiente sale la gráfica." : vacio}</div>;
+  if (!puntos || puntos.length < 2) return <div ref={ref} style={{ height: alto, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)", fontSize: tx(13), textAlign: "center", padding: 8 }}>{puntos && puntos.length === 1 ? "Una marca: " + puntos[0].y.toLocaleString("es-ES", { maximumFractionDigits: 1 }) + " " + unidad + ". Con la siguiente sale la gráfica." : vacio}</div>;
   const ys = puntos.map(p => p.y); let mn = Math.min(...ys), mx = Math.max(...ys); if (mx - mn < 1) { mx += 1; mn -= 1; } const m = (mx - mn) * 0.12; mn -= m; mx += m;
   const izq = 34, der = 8, arr = 10, ab = 22, H = alto;
   const x = (i) => izq + i / (puntos.length - 1) * (W - izq - der), y = (v) => arr + (1 - (v - mn) / (mx - mn)) * (H - arr - ab);
@@ -224,7 +237,7 @@ export function Linea({ puntos, alto = 170, color = NARANJA, unidad = "kg", vaci
         <text x={izq} y={H - 6} fontSize="10.5" fill="var(--text-3)">{puntos[0].x}</text>
         <text x={W - der} y={H - 6} fontSize="10.5" fill="var(--text-3)" textAnchor="end">{puntos[puntos.length - 1].x}</text>
       </svg>}
-      {sobre != null && <div style={{ position: "absolute", top: 0, left: Math.min(Math.max(x(sobre) - 70, 0), Math.max(0, W - 150)), background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: 8, padding: "4px 8px", fontSize: 12, pointerEvents: "none", whiteSpace: "nowrap" }}>
+      {sobre != null && <div style={{ position: "absolute", top: 0, left: Math.min(Math.max(x(sobre) - 70, 0), Math.max(0, W - 150)), background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: 8, padding: "4px 8px", fontSize: tx(12), pointerEvents: "none", whiteSpace: "nowrap" }}>
         <b>{puntos[sobre].y.toLocaleString("es-ES", { maximumFractionDigits: 1 })} {unidad}</b> · {puntos[sobre].x}{puntos[sobre].info && <div style={{ color: "var(--text-3)" }}>{puntos[sobre].info}</div>}</div>}
     </div>);
 }
@@ -237,9 +250,9 @@ export function Barras({ datos, alto = 130, color = NARANJA, marca }) {
       {marca ? <div style={{ position: "absolute", left: 0, right: 0, bottom: 18 + marca / mx * (alto - 24), borderTop: "1px dashed var(--text-3)", opacity: .6 }} /> : null}
       {datos.map((d, i) => (
         <div key={i} title={d.nota || ""} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }}>
-          <span style={{ fontSize: 10.5, color: "var(--text-3)", fontWeight: 700 }}>{d.valor ? (d.texto != null ? d.texto : d.valor) : ""}</span>
+          <span style={{ fontSize: tx(10.5), color: "var(--text-3)", fontWeight: 700 }}>{d.valor ? (d.texto != null ? d.texto : d.valor) : ""}</span>
           <span style={{ width: "62%", maxWidth: 26, height: Math.max(2, d.valor / mx * (alto - 40)), background: d.valor ? (d.color || color) : "var(--border)", borderRadius: "5px 5px 2px 2px" }} />
-          <span style={{ fontSize: 10.5, color: "var(--text-3)", whiteSpace: "nowrap" }}>{d.etiqueta}</span>
+          <span style={{ fontSize: tx(10.5), color: "var(--text-3)", whiteSpace: "nowrap" }}>{d.etiqueta}</span>
         </div>))}
     </div>);
 }
@@ -248,7 +261,7 @@ export function Barras({ datos, alto = 130, color = NARANJA, marca }) {
 export function BarraObjetivo({ etiqueta, valor, min = 10, max = 20, tope = 24 }) {
   const pct = (v) => Math.min(100, v / tope * 100);
   const col = valor >= min && valor <= max ? VERDE : valor > max ? AMARILLO : valor >= min / 2 ? NARANJA : ROJO;
-  return <div style={{ display: "grid", gridTemplateColumns: "92px 1fr 34px", alignItems: "center", gap: 8, fontSize: 13 }}>
+  return <div style={{ display: "grid", gridTemplateColumns: "92px 1fr 34px", alignItems: "center", gap: 8, fontSize: tx(13) }}>
     <span style={{ color: "var(--text-2)", fontWeight: 600 }}>{etiqueta}</span>
     <div style={{ position: "relative", height: 10, background: "var(--card-2)", borderRadius: 99 }}>
       <div style={{ position: "absolute", left: pct(min) + "%", width: (pct(max) - pct(min)) + "%", top: 0, bottom: 0, background: "rgba(34,197,94,.14)", borderRadius: 99 }} />
@@ -262,3 +275,14 @@ export const mmss = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floo
 export const fechaLarga = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-").map(Number); const t = new Date(y, m - 1, d).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }); return t.charAt(0).toUpperCase() + t.slice(1); };
 export const fechaCorta = (iso) => { if (!iso) return ""; const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("es-ES", { day: "numeric", month: "short" }); };
 export const miles = (n) => Math.round(n).toLocaleString("es-ES");
+
+/** (22-12) Menú que sube desde abajo, para el móvil: filas altas con icono, nombre y una nota. opciones: [{ ic, nombre, nota, rojo, hacer }] */
+export function HojaMenu({ titulo, opciones, onCerrar }) {
+  return <Ventana titulo={titulo} onCerrar={onCerrar} arrastrable>
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      {opciones.filter(Boolean).map((o, i) => <button key={o.nombre} type="button" onClick={() => { onCerrar(); o.hacer(); }}
+        style={{ display: "flex", alignItems: "center", gap: 14, minHeight: 54, padding: "6px 2px", textAlign: "left", borderTop: i ? "1px solid var(--border)" : "none", color: o.rojo ? ROJO : "var(--text)" }}>
+        <Ic n={o.ic} tam={21} color={o.rojo ? ROJO : "var(--text-2)"} /><span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 700 }}>{o.nombre}</span>
+        {o.nota && <span style={{ fontSize: tx(14), color: "var(--text-3)" }}>{o.nota}</span>}</button>)}
+    </div></Ventana>;
+}

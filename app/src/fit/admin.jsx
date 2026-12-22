@@ -9,7 +9,7 @@
 import React from "react";
 import { api } from "./social";
 import { Avatar, Nombre, Verificado } from "./avatar";
-import { Boton, Cifra, Entrada, fechaCorta, Ic, NARANJA, ROJO, Seg, Tarjeta, Vacio } from "./ui";
+import { Boton, Cifra, Entrada, fechaCorta, Ic, NARANJA, ROJO, Seg, Tarjeta, Vacio, tx } from "./ui";
 const { useState, useEffect, useCallback } = React;
 
 /** dueno: Manu (verifica y da o quita el panel); si no, es alguien a quien él dio el panel (aprueba, rechaza y modera). */
@@ -39,7 +39,7 @@ export function PanelAdmin({ toast, yo, onCambio, dueno }) {
     try { await api("admin_hacer", { id: u.id, si }); toast(si ? (u.nombre || "Esa persona") + " ya es administrador" : "Ya no es administrador"); cargar(); }
     catch (e) { toast(e.message); cargar(); }
   };
-  if (error) return <Tarjeta titulo="Administración"><div style={{ color: ROJO, fontSize: 14 }}>{error}</div><Boton onClick={cargar} style={{ alignSelf: "flex-start" }}>Reintentar</Boton></Tarjeta>;
+  if (error) return <Tarjeta titulo="Administración"><div style={{ color: ROJO, fontSize: tx(14) }}>{error}</div><Boton onClick={cargar} style={{ alignSelf: "flex-start" }}>Reintentar</Boton></Tarjeta>;
   if (!lista) return <div style={{ color: "var(--text-3)" }}>Cargando…</div>;
   const norm = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const cuenta = (e) => lista.filter(u => e === "todas" || u.estado === e).length;
@@ -66,11 +66,11 @@ export function PanelAdmin({ toast, yo, onCambio, dueno }) {
               <Avatar maniqui={u.maniqui} tam={46} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                  <Nombre u={{ ...u, nombre: u.nombre || u.nombre_google || "Sin nombre" }} estilo={{ fontWeight: 800, fontSize: 15 }} />
-                  {(u.admin || esJefe) && <span style={{ flex: "none", display: "inline-flex", alignItems: "center", gap: 3, fontSize: 11, fontWeight: 800, color: NARANJA, background: "rgba(255,122,26,.13)", borderRadius: 6, padding: "2px 6px" }}><Ic n="escudo" tam={12} />{esJefe ? "Dueño" : "Admin"}</span>}
+                  <Nombre u={{ ...u, nombre: u.nombre || u.nombre_google || "Sin nombre" }} estilo={{ fontWeight: 800, fontSize: tx(15) }} />
+                  {(u.admin || esJefe) && <span style={{ flex: "none", display: "inline-flex", alignItems: "center", gap: 3, fontSize: tx(11), fontWeight: 800, color: NARANJA, background: "rgba(255,122,26,.13)", borderRadius: 6, padding: "2px 6px" }}><Ic n="escudo" tam={12} />{esJefe ? "Dueño" : "Admin"}</span>}
                 </div>
-                <div style={{ fontSize: 12.5, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.usuario ? "@" + u.usuario : "sin usuario todavía"}{u.email ? " · " + u.email : ""}</div>
-                <div style={{ fontSize: 12, color: "var(--text-3)" }}>{u.publicaciones || 0} {u.publicaciones === 1 ? "publicación" : "publicaciones"} · entró el {fechaCorta(String(u.creado).slice(0, 10))}{u.ultimo ? " · visto el " + fechaCorta(String(u.ultimo).slice(0, 10)) : ""}</div>
+                <div style={{ fontSize: tx(12.5), color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.usuario ? "@" + u.usuario : "sin usuario todavía"}{u.email ? " · " + u.email : ""}</div>
+                <div style={{ fontSize: tx(12), color: "var(--text-3)" }}>{u.publicaciones || 0} {u.publicaciones === 1 ? "publicación" : "publicaciones"} · entró el {fechaCorta(String(u.creado).slice(0, 10))}{u.ultimo ? " · visto el " + fechaCorta(String(u.ultimo).slice(0, 10)) : ""}</div>
               </div>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>

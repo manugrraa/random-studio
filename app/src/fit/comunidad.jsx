@@ -7,7 +7,7 @@
  *  - Manu (admin): las solicitudes pendientes con Aprobar / Rechazar y la lista de gente. */
 import React from "react";
 import { api } from "./social";
-import { Boton, Entrada, fechaCorta, Ic, miles, mmss, NARANJA, NARANJA_SUAVE, ROJO, Tarjeta, Vacio, Ventana, VERDE } from "./ui";
+import { Boton, Entrada, fechaCorta, Ic, miles, mmss, NARANJA, NARANJA_SUAVE, ROJO, Tarjeta, Vacio, Ventana, VERDE, tx, useMovil } from "./ui";
 const { useState, useEffect, useCallback } = React;
 
 import { Avatar, COLORES, Nombre } from "./avatar";
@@ -23,7 +23,7 @@ const hace = (iso) => {
 /** Una tarjeta del feed: quién, la rutina, duración, volumen, los ejercicios y los récords. */
 export function TarjetaFeed({ fila, usuario, onPerfil, yo, admin, toast, onBorrada }) {
   const t = fila.tarjeta || {}, u = usuario || {};
-  const [todo, setTodo] = useState(false);
+  const [todo, setTodo] = useState(false), [recsTodos, setRecsTodos] = useState(false), movil = useMovil();
   // (2-12) él: «que se pueda dar like y comentar»
   const [likes, setLikes] = useState(fila.likes || 0), [megusta, setMegusta] = useState(!!fila.megusta), [ncom, setNcom] = useState(fila.comentarios || 0), [verCom, setVerCom] = useState(false);
   const darLike = async () => {
@@ -42,33 +42,35 @@ export function TarjetaFeed({ fila, usuario, onPerfil, yo, admin, toast, onBorra
         <button onClick={() => onPerfil && onPerfil(fila.usuario_id)} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", background: "none", border: "none", color: "inherit", padding: 0, flex: 1, minWidth: 0 }}>
           <Avatar maniqui={u.maniqui} tam={42} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <Nombre u={u} estilo={{ fontWeight: 800, fontSize: 15 }} />
-            <div style={{ fontSize: 12, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.usuario ? "@" + u.usuario + " · " : ""}{hace(fila.creado)}</div>
+            <Nombre u={u} estilo={{ fontWeight: 800, fontSize: tx(15) }} />
+            <div style={{ fontSize: tx(12), color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{u.usuario ? "@" + u.usuario + " · " : ""}{hace(fila.creado)}</div>
           </div>
         </button>
-        {admin && <button onClick={() => setMenu(!menu)} title="Opciones" style={{ background: "none", border: "none", color: "var(--text-3)", fontSize: 20, lineHeight: 1, padding: "2px 6px" }}>⋯</button>}
+        {admin && <button className="rf-toque" onClick={() => setMenu(!menu)} title="Opciones" style={{ background: "none", border: "none", color: "var(--text-3)", fontSize: 20, lineHeight: 1, padding: "2px 6px" }}>⋯</button>}
       </div>
       {menu && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Boton peque tipo="rojo" icono="basura" onClick={borrarPub}>Borrar publicación</Boton><Boton peque tipo="nada" onClick={() => setMenu(false)}>Cancelar</Boton></div>}
       <div style={{ fontWeight: 800, fontSize: 17, overflowWrap: "anywhere" }}>{t.nombre || "Entreno"}</div>
-      <div style={{ display: "flex", gap: "6px 18px", fontSize: 13, color: "var(--text-2)", flexWrap: "wrap" }}>
-        <span><b style={{ color: "var(--text)", fontSize: 15 }}>{t.min || 0}</b> min</span>
-        <span><b style={{ color: "var(--text)", fontSize: 15 }}>{miles(t.vol || 0)}</b> kg</span>
-        <span><b style={{ color: "var(--text)", fontSize: 15 }}>{t.series || 0}</b> {t.series === 1 ? "serie" : "series"}</span>
+      <div style={{ display: "flex", gap: "6px 18px", fontSize: tx(13), color: "var(--text-2)", flexWrap: "wrap" }}>
+        <span><b style={{ color: "var(--text)", fontSize: tx(15) }}>{t.min || 0}</b> min</span>
+        <span><b style={{ color: "var(--text)", fontSize: tx(15) }}>{miles(t.vol || 0)}</b> kg</span>
+        <span><b style={{ color: "var(--text)", fontSize: tx(15) }}>{t.series || 0}</b> {t.series === 1 ? "serie" : "series"}</span>
       </div>
-      {(t.records || []).length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: 13, color: VERDE }}>
-        {t.records.map((r, i) => <span key={i} style={{ display: "flex", gap: 6 }}><Ic n="trofeo" tam={14} /> <span><b>{r.nombre}</b>: {(r.que || []).join(", ")}</span></span>)}</div>}
+      {(t.records || []).length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 3, fontSize: tx(13), color: VERDE }}>
+        {(movil && !recsTodos && t.records.length > 3 ? t.records.slice(0, 2) : t.records).map((r, i) => <span key={i} style={{ display: "flex", gap: 6 }}><Ic n="trofeo" tam={14} /> <span><b>{r.nombre}</b>: {(r.que || []).join(", ")}</span></span>)}
+        {/* (22-12) en el móvil, seis récords seguidos tapaban el entreno: los dos primeros y el resto a un toque */}
+        {movil && t.records.length > 3 && <button className="rf-enlace" onClick={() => setRecsTodos(!recsTodos)} style={{ alignSelf: "flex-start", color: VERDE, fontWeight: 700 }}>{recsTodos ? "Ver menos" : "Ver los " + t.records.length + " récords"}</button>}</div>}
       <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
         {(todo ? ejs : ejs.slice(0, 4)).map((e, i) => (
-          <div key={i} style={{ fontSize: 13.5, display: "flex", gap: 8, minWidth: 0 }}>
+          <div key={i} style={{ fontSize: tx(13.5), display: "flex", gap: 8, minWidth: 0 }}>
             <span style={{ flex: 1, minWidth: 0, color: "var(--text)", overflowWrap: "anywhere" }}>{e.nombre}</span>
             <span style={{ color: "var(--text-3)", whiteSpace: "nowrap" }}>{(e.series || []).filter(s => s.t !== "a").length} × {(() => { const ss = (e.series || []).filter(s => s.t !== "a"); const m = ss.reduce((a, s) => (s.kg || 0) > (a.kg || 0) ? s : a, ss[0] || {}); return e.tipo === "cardio" ? (m.min || 0) + " min" : e.tipo === "tiempo" ? (m.seg || 0) + " s" : (m.kg ? String(m.kg).replace(".", ",") + " kg × " : "") + (m.reps || 0); })()}</span>
           </div>))}
-        {ejs.length > 4 && <button onClick={() => setTodo(!todo)} style={{ alignSelf: "flex-start", fontSize: 12.5, color: NARANJA, fontWeight: 700, background: "none", border: "none", padding: 0 }}>{todo ? "Ver menos" : "Ver los " + ejs.length + " ejercicios"}</button>}
+        {ejs.length > 4 && <button className="rf-enlace" onClick={() => setTodo(!todo)} style={{ alignSelf: "flex-start", fontSize: tx(12.5), color: NARANJA, fontWeight: 700, background: "none", border: "none", padding: 0 }}>{todo ? "Ver menos" : "Ver los " + ejs.length + " ejercicios"}</button>}
       </div>
       <div style={{ display: "flex", gap: 18, borderTop: "1px solid var(--border)", paddingTop: 10 }}>
-        <button onClick={darLike} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, color: megusta ? "#EF4444" : "var(--text-2)", fontWeight: 700, fontSize: 14 }}>
+        <button className="rf-toque" aria-label="Me gusta" onClick={darLike} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, color: megusta ? "#EF4444" : "var(--text-2)", fontWeight: 700, fontSize: tx(14) }}>
           <Ic n="corazon" tam={21} relleno={megusta} color={megusta ? "#EF4444" : "currentColor"} />{likes || ""}</button>
-        <button onClick={() => setVerCom(true)} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, color: "var(--text-2)", fontWeight: 700, fontSize: 14 }}>
+        <button className="rf-toque" aria-label="Comentarios" onClick={() => setVerCom(true)} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", padding: 0, color: "var(--text-2)", fontWeight: 700, fontSize: tx(14) }}>
           <Ic n="comentario" tam={21} />{ncom || ""}</button>
       </div>
       {verCom && <Comentarios fila={fila} titulo={t.nombre} yo={yo} admin={admin} toast={toast} onCerrar={() => setVerCom(false)} onCuenta={setNcom} />}
@@ -109,20 +111,20 @@ function Comentarios({ fila, titulo, yo, admin, toast, onCerrar, onCuenta }) {
     <div key={c.id} style={{ display: "flex", gap: 10, alignItems: "flex-start", marginLeft: hijo ? 44 : 0 }}>
       <Avatar maniqui={u.maniqui} tam={hijo ? 28 : 34} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}><Nombre u={u} estilo={{ fontWeight: 700, fontSize: 13 }} /> <span style={{ color: "var(--text-3)", whiteSpace: "nowrap" }}>· {hace(c.creado)}</span></div>
-        <div style={{ fontSize: 14.5, lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{String(c.texto).split(/(@[a-z0-9_.]+)/).map((p, i) => p.startsWith("@") ? <b key={i} style={{ color: NARANJA }}>{p}</b> : p)}</div>
-        <div style={{ display: "flex", gap: 16, marginTop: 4, fontSize: 12.5, fontWeight: 700, color: "var(--text-3)" }}>
-          <button onClick={() => responder(c)} style={{ background: "none", border: "none", padding: 0, color: "inherit", fontWeight: 700 }}>Responder</button>
-          {(mio || admin) && <button onClick={() => borrar(c)} style={{ background: "none", border: "none", padding: 0, color: "inherit", fontWeight: 700 }}>Borrar</button>}
+        <div style={{ fontSize: tx(13), display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}><Nombre u={u} estilo={{ fontWeight: 700, fontSize: tx(13) }} /> <span style={{ color: "var(--text-3)", whiteSpace: "nowrap" }}>· {hace(c.creado)}</span></div>
+        <div style={{ fontSize: tx(14.5), lineHeight: 1.45, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{String(c.texto).split(/(@[a-z0-9_.]+)/).map((p, i) => p.startsWith("@") ? <b key={i} style={{ color: NARANJA }}>{p}</b> : p)}</div>
+        <div style={{ display: "flex", gap: 16, marginTop: 4, fontSize: tx(12.5), fontWeight: 700, color: "var(--text-3)" }}>
+          <button className="rf-enlace" onClick={() => responder(c)} style={{ background: "none", border: "none", padding: 0, color: "inherit", fontWeight: 700 }}>Responder</button>
+          {(mio || admin) && <button className="rf-enlace" onClick={() => borrar(c)} style={{ background: "none", border: "none", padding: 0, color: "inherit", fontWeight: 700 }}>Borrar</button>}
         </div>
       </div>
-      <button onClick={() => like(c)} title={c.megusta ? "Quitar el me gusta" : "Me gusta"} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, background: "none", border: "none", padding: "2px 0 0", color: c.megusta ? "#EF4444" : "var(--text-3)", fontSize: 11, fontWeight: 700, minWidth: 24 }}>
+      <button className="rf-toque" onClick={() => like(c)} title={c.megusta ? "Quitar el me gusta" : "Me gusta"} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, background: "none", border: "none", padding: "2px 0 0", color: c.megusta ? "#EF4444" : "var(--text-3)", fontSize: tx(11), fontWeight: 700, minWidth: 24 }}>
         <Ic n="corazon" tam={16} relleno={!!c.megusta} color={c.megusta ? "#EF4444" : "currentColor"} />{c.likes || ""}</button>
     </div>); };
   return (
     <Ventana titulo={"Comentarios" + (titulo ? " · " + titulo : "")} onCerrar={onCerrar} ancho={520}
       pie={<div style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
-        {resp && <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-2)" }}>
+        {resp && <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: tx(12.5), color: "var(--text-2)" }}>
           <span style={{ flex: 1 }}>Respondiendo a <b>{resp.nombre}</b></span>
           <button onClick={() => { setResp(null); if (resp.usuario) setTxt(t => t.replace(new RegExp("^@" + resp.usuario.replace(/\./g, "\\.") + "\\s?"), "")); }} style={{ background: "none", border: "none", color: "var(--text-3)", padding: 2 }}><Ic n="x" tam={14} /></button>
         </div>}
@@ -131,9 +133,9 @@ function Comentarios({ fila, titulo, yo, admin, toast, onCerrar, onCuenta }) {
           <Boton tipo="naranja" onClick={enviar} disabled={!txt.trim() || enviando}>{enviando ? "…" : "Enviar"}</Boton>
         </div>
       </div>}>
-      {error && <div style={{ color: ROJO, fontSize: 13.5 }}>{error}</div>}
-      {!cs && !error && <div style={{ color: "var(--text-3)", fontSize: 13.5 }}>Cargando…</div>}
-      {cs && !cs.length && <div style={{ color: "var(--text-3)", fontSize: 14 }}>Nadie ha comentado todavía. Sé el primero.</div>}
+      {error && <div style={{ color: ROJO, fontSize: tx(13.5) }}>{error}</div>}
+      {!cs && !error && <div style={{ color: "var(--text-3)", fontSize: tx(13.5) }}>Cargando…</div>}
+      {cs && !cs.length && <div style={{ color: "var(--text-3)", fontSize: tx(14) }}>Nadie ha comentado todavía. Sé el primero.</div>}
       {principales.map(c => <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 10 }}>{uno(c, false)}{respuestasDe(c.id).map(r => uno(r, true))}</div>)}
     </Ventana>);
 }
@@ -150,8 +152,8 @@ function PerfilDe({ id, onCerrar, yo, admin, toast }) {
       {u && <>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <Avatar maniqui={u.maniqui} tam={72} />
-          <div style={{ minWidth: 0 }}><Nombre u={u} estilo={{ fontWeight: 800, fontSize: 19 }} /><div style={{ color: "var(--text-3)", fontSize: 13 }}>@{u.usuario}</div>
-            <div style={{ color: "var(--text-2)", fontSize: 13, marginTop: 4 }}>{d.feed.length} {d.feed.length === 1 ? "entreno publicado" : "entrenos publicados"}</div></div>
+          <div style={{ minWidth: 0 }}><Nombre u={u} estilo={{ fontWeight: 800, fontSize: 19 }} /><div style={{ color: "var(--text-3)", fontSize: tx(13) }}>@{u.usuario}</div>
+            <div style={{ color: "var(--text-2)", fontSize: tx(13), marginTop: 4 }}>{d.feed.length} {d.feed.length === 1 ? "entreno publicado" : "entrenos publicados"}</div></div>
         </div>
         {d.feed.map(f => <TarjetaFeed key={f.id} fila={f} usuario={u} yo={yo} admin={admin} toast={toast} onBorrada={(id) => setD(x => ({ ...x, feed: x.feed.filter(y => y.id !== id) }))} />)}
         {!d.feed.length && <Vacio icono="historial" texto="Todavía no ha publicado ningún entreno." />}
@@ -176,14 +178,14 @@ export function Comunidad({ yo, admin, toast, irAdmin }) {
   return (
     <div className="rf-rejilla">
       <div style={{ display: "flex", flexDirection: "column", gap: 12, gridColumn: "1 / -1", minWidth: 0, maxWidth: 680, width: "100%", margin: "0 auto" }}>
-        {admin && pendientes > 0 && <button onClick={irAdmin} style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderRadius: 12, border: "1px solid rgba(251,191,36,.4)", background: "rgba(251,191,36,.1)", color: "#FBBF24", fontWeight: 800, fontSize: 14, textAlign: "left" }}>
+        {admin && pendientes > 0 && <button onClick={irAdmin} style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderRadius: 12, border: "1px solid rgba(251,191,36,.4)", background: "rgba(251,191,36,.1)", color: "#FBBF24", fontWeight: 800, fontSize: tx(14), textAlign: "left" }}>
           <span style={{ flex: 1 }}>{pendientes} {pendientes === 1 ? "persona quiere entrar" : "personas quieren entrar"}</span><span>Abrir el panel</span></button>}
         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
           <Avatar maniqui={yo && yo.maniqui} tam={36} />
-          <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, color: "var(--text-2)" }}>Al terminar un entreno se publica aquí solo. Por orden de llegada, sin algoritmo.</div>
+          <div style={{ flex: 1, minWidth: 0, fontSize: tx(13.5), color: "var(--text-2)" }}>Al terminar un entreno se publica aquí solo. Por orden de llegada, sin algoritmo.</div>
           <Boton peque onClick={() => cargar(false)} disabled={cargando}>{cargando ? "…" : "Actualizar"}</Boton>
         </div>
-        {error && <div style={{ color: ROJO, fontSize: 13.5 }}>{error}</div>}
+        {error && <div style={{ color: ROJO, fontSize: tx(13.5) }}>{error}</div>}
         {feed && feed.map(f => <TarjetaFeed key={f.id} fila={f} usuario={us[f.usuario_id]} onPerfil={setPerfil} yo={yo} admin={admin} toast={toast} onBorrada={(id) => setFeed(l => l.filter(x => x.id !== id))} />)}
         {feed && !feed.length && <Vacio icono="entrenador" texto="Aún no hay entrenos publicados. Termina uno y saldrá el primero." />}
         {feed && feed.length > 0 && !fin && <Boton onClick={() => cargar(true)} disabled={cargando}>Ver más</Boton>}

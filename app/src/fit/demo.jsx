@@ -8,7 +8,7 @@
 // y se enseña desde ahí (al instante desde la segunda vez, también sin red); los de la rutina de hoy se bajan antes de
 // abrirlos (precargarDemos); mientras llega se ve «Cargando», si falla se reintenta, y si no arranca solo, un botón.
 import React, { useEffect, useRef, useState } from "react";
-import { Seg } from "./ui";
+import { Seg, tx } from "./ui";
 
 const BASE = "https://manugrraa.github.io/random-studio/fit-videos/";
 let indice = null, version = "0", pidiendo = null;
@@ -86,7 +86,7 @@ function Video({ src }) {
     {url && <video ref={ref} key={url} src={url} autoPlay muted loop playsInline preload="auto" disablePictureInPicture
       onLoadedData={() => { setListo(true); reproducir(); }} onPlaying={() => setParado(false)}
       style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />}
-    {!listo && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)", fontSize: 13 }}>Cargando…</div>}
+    {!listo && <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-3)", fontSize: tx(13) }}>Cargando…</div>}
     {listo && parado && <button onClick={reproducir} aria-label="Ver la demostración"
       style={{ position: "absolute", inset: 0, margin: "auto", width: 64, height: 64, borderRadius: "50%", border: "none", background: "rgba(0,0,0,.55)", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
       <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z" /></svg></button>}

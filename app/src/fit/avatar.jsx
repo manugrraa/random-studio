@@ -3,7 +3,7 @@
  * camiseta y un extra. El maniquí de los ejercicios es otra cosa (musculos.jsx): básico, solo cambia el cuerpo (sexo).
  * Se guarda en el perfil (fit_usuarios.maniqui): { sexo, piel, pelo, colorPelo, ropa, extra }. */
 import React from "react";
-import { NARANJA, NARANJA_SUAVE } from "./ui";
+import { NARANJA, NARANJA_SUAVE, tx } from "./ui";
 
 export const COLORES = ["#FF7A1A", "#22C55E", "#3B82F6", "#A855F7", "#EF4444", "#EAB308", "#14B8A6", "#EC4899", "#E5E5E5", "#334155"];
 export const PIELES = ["#F6D7C0", "#E8B895", "#C98D63", "#9A6440", "#5E3B24"];
@@ -72,15 +72,15 @@ export function Avatar({ maniqui, tam = 40 }) {
 export function EditorAvatar({ valor, onCambio }) {
   const a = avatarDe(valor);
   const pon = (k, v) => onCambio({ ...a, [k]: v });
-  const fila = (titulo, hijos) => <div><div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-2)", margin: "4px 0 6px" }}>{titulo}</div><div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>{hijos}</div></div>;
-  const circulo = (col, on, fn) => <button key={col} type="button" onClick={fn} style={{ width: 36, height: 36, borderRadius: 99, background: col, border: on ? "3px solid #fff" : "3px solid transparent", boxShadow: "0 0 0 1px var(--border)" }} />;
-  const opcion = (k, [v, nombre]) => { const on = a[k] === v; return <button key={v || "n"} type="button" onClick={() => pon(k, v)} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: 6, borderRadius: 12, border: "1.5px solid " + (on ? NARANJA : "var(--border)"), background: on ? NARANJA_SUAVE : "var(--card)", color: on ? NARANJA : "var(--text-2)", fontSize: 11, fontWeight: 700 }}>
+  const fila = (titulo, hijos) => <div><div style={{ fontSize: tx(13), fontWeight: 700, color: "var(--text-2)", margin: "4px 0 6px" }}>{titulo}</div><div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>{hijos}</div></div>;
+  const circulo = (col, on, fn) => <button key={col} className="rf-color" type="button" onClick={fn} style={{ width: 36, height: 36, borderRadius: 99, background: col, border: on ? "3px solid #fff" : "3px solid transparent", boxShadow: "0 0 0 1px var(--border)" }} />;
+  const opcion = (k, [v, nombre]) => { const on = a[k] === v; return <button key={v || "n"} type="button" onClick={() => pon(k, v)} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, padding: 6, borderRadius: 12, border: "1.5px solid " + (on ? NARANJA : "var(--border)"), background: on ? NARANJA_SUAVE : "var(--card)", color: on ? NARANJA : "var(--text-2)", fontSize: tx(11), fontWeight: 700 }}>
     <Avatar maniqui={{ ...a, [k]: v }} tam={46} />{nombre}</button>; };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 14 }}>
         <Avatar maniqui={a} tam={120} />
-        <button type="button" onClick={() => onCambio(avatarAlAzar(a.sexo))} style={{ padding: "10px 14px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card-2)", color: "var(--text)", fontWeight: 700 }}>Otro al azar</button>
+        <button className="rf-peque" type="button" onClick={() => onCambio(avatarAlAzar(a.sexo))} style={{ padding: "10px 14px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card-2)", color: "var(--text)", fontWeight: 700 }}>Otro al azar</button>
       </div>
       {fila("Piel", PIELES.map(c => circulo(c, a.piel === c, () => pon("piel", c))))}
       {fila("Peinado", PELOS.map(p => opcion("pelo", p)))}

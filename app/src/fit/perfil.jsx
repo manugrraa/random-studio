@@ -11,7 +11,7 @@
 import React from "react";
 import * as M from "./modelo";
 import { Avatar, Nombre } from "./avatar";
-import { Boton, Cifra, Ic, miles, NARANJA, Seg, Tarjeta, Ventana } from "./ui";
+import { Boton, Cifra, Ic, miles, NARANJA, Seg, Tarjeta, Ventana, tx } from "./ui";
 import { Calendario, ListaEntrenos } from "./vistas";
 const { useState, useEffect } = React;
 
@@ -44,9 +44,9 @@ export function Perfil({ est, yo, admin, abrirEntreno, editar, ir, toast }) {
           <div style={{ flex: 1, minWidth: 0 }}>
             {conPerfil ? <>
               <Nombre u={yo} estilo={{ fontWeight: 800, fontSize: 20 }} />
-              <div style={{ fontSize: 13.5, color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{yo.usuario}</div>
-            </> : <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.45 }}>Crea tu perfil (usuario y avatar) para salir en la comunidad.</div>}
-            <div style={{ fontSize: 13, color: "var(--text-2)", marginTop: 4 }}><b style={{ color: "var(--text)" }}>{todo.entrenos}</b> {todo.entrenos === 1 ? "entreno" : "entrenos"} · <b style={{ color: "var(--text)" }}>{mes.dias}</b> {mes.dias === 1 ? "día" : "días"} este mes</div>
+              <div style={{ fontSize: tx(13.5), color: "var(--text-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>@{yo.usuario}</div>
+            </> : <div style={{ fontSize: tx(14), color: "var(--text-2)", lineHeight: 1.45 }}>Crea tu perfil (usuario y avatar) para salir en la comunidad.</div>}
+            <div style={{ fontSize: tx(13), color: "var(--text-2)", marginTop: 4 }}><b style={{ color: "var(--text)" }}>{todo.entrenos}</b> {todo.entrenos === 1 ? "entreno" : "entrenos"} · <b style={{ color: "var(--text)" }}>{mes.dias}</b> {mes.dias === 1 ? "día" : "días"} este mes</div>
           </div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
@@ -71,7 +71,7 @@ export function Perfil({ est, yo, admin, abrirEntreno, editar, ir, toast }) {
       {!yaEsApp() && <Tarjeta titulo="RandomFit como una app">
         <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <span style={{ width: 42, height: 42, borderRadius: 11, background: "rgba(255,122,26,.13)", color: NARANJA, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ic n="movil" tam={22} /></span>
-          <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5 }}>Ponla en tu pantalla de inicio: se abre con su icono, a pantalla completa y sin la barra del navegador.</div>
+          <div style={{ flex: 1, minWidth: 0, fontSize: tx(13.5), color: "var(--text-2)", lineHeight: 1.5 }}>Ponla en tu pantalla de inicio: se abre con su icono, a pantalla completa y sin la barra del navegador.</div>
         </div>
         <Boton tipo="naranja" onClick={() => setTuto(true)} style={{ alignSelf: "flex-start" }}>Cómo se hace</Boton>
       </Tarjeta>}
@@ -101,10 +101,10 @@ function Compartir({ onCerrar, admin, toast, tutorial }) {
     <Ventana titulo="Compartir RandomFit" onCerrar={onCerrar} ancho={460} pie={<>
       {puede && <Boton tipo="naranja" icono="compartir" onClick={compartir} style={{ flex: 1 }}>Compartir</Boton>}
       <Boton tipo={puede ? "normal" : "naranja"} icono="copiar" onClick={copiar} style={{ flex: 1 }}>Copiar enlace</Boton></>}>
-      <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>Es un enlace para abrir en el navegador del móvil (o del ordenador). Se entra con la cuenta de Google y {admin ? "tú apruebas a cada persona desde el panel de administrador." : "Manu aprueba a cada persona: RandomFit es privado."}</div>
+      <div style={{ fontSize: tx(14), color: "var(--text-2)", lineHeight: 1.5 }}>Es un enlace para abrir en el navegador del móvil (o del ordenador). Se entra con la cuenta de Google y {admin ? "tú apruebas a cada persona desde el panel de administrador." : "Manu aprueba a cada persona: RandomFit es privado."}</div>
       <input id="rf-enlace" readOnly value={ENLACE_FIT} onFocus={e => e.target.select()}
-        style={{ width: "100%", background: "var(--card-2)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 14, fontFamily: "inherit" }} />
-      <button onClick={tutorial} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", padding: "10px 0", color: NARANJA, fontWeight: 700, fontSize: 14 }}>
+        style={{ width: "100%", background: "var(--card-2)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: tx(14), fontFamily: "inherit" }} />
+      <button onClick={tutorial} style={{ display: "flex", alignItems: "center", gap: 10, textAlign: "left", padding: "10px 0", color: NARANJA, fontWeight: 700, fontSize: tx(14) }}>
         <Ic n="movil" tam={18} /><span style={{ flex: 1 }}>Cómo ponerla en la pantalla de inicio</span><Ic n="der" tam={16} /></button>
     </Ventana>);
 }
@@ -136,12 +136,12 @@ export function PantallaInicio({ onCerrar }) {
       {so === "android" && avisoInstalar && <Boton tipo="naranja" icono="movil" onClick={instalar}>Instalar ahora</Boton>}
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {PASOS[so].map(([t, ic], i) => <div key={so + i} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-          <span style={{ width: 28, height: 28, borderRadius: 99, background: NARANJA, color: "#1a0b00", fontWeight: 800, fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{i + 1}</span>
-          <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, lineHeight: 1.5, color: "var(--text)", paddingTop: 3 }}>{t}</span>
+          <span style={{ width: 28, height: 28, borderRadius: 99, background: NARANJA, color: "#1a0b00", fontWeight: 800, fontSize: tx(14), display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>{i + 1}</span>
+          <span style={{ flex: 1, minWidth: 0, fontSize: tx(14.5), lineHeight: 1.5, color: "var(--text)", paddingTop: 3 }}>{t}</span>
           {ic && <span style={{ width: 34, height: 34, borderRadius: 9, border: "1px solid var(--border)", background: "var(--card-2)", color: "var(--text-2)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}><Ic n={ic} tam={18} grueso={ic === "puntos" ? 3 : 2} /></span>}
         </div>)}
       </div>
-      <div style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.5, background: "rgba(255,122,26,.08)", border: "1px solid rgba(255,122,26,.25)", borderRadius: 12, padding: "10px 12px" }}>
+      <div style={{ fontSize: tx(13.5), color: "var(--text-2)", lineHeight: 1.5, background: "rgba(255,122,26,.08)", border: "1px solid rgba(255,122,26,.25)", borderRadius: 12, padding: "10px 12px" }}>
         Te sale el icono naranja de RandomFit. Ábrela siempre desde ahí: va a pantalla completa, como una app.{so === "iphone" ? " La primera vez que la abras desde el icono, el iPhone te pedirá entrar otra vez con Google (guarda la sesión aparte de Safari)." : ""}</div>
     </Ventana>);
 }

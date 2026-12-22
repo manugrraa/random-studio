@@ -4,7 +4,7 @@
 import React from "react";
 import * as M from "./modelo";
 import { guardarEnCurso, guardarLocal, hayPendiente, leerEnCurso, leerLocal, olvidarAqui, sincronizar } from "./nube";
-import { Boton, Ic, Logo, mmss, NARANJA, Pregunta, ROJO, Tarjeta } from "./ui";
+import { Boton, Ic, Logo, mmss, NARANJA, Pregunta, ROJO, Tarjeta, tx, VERDE } from "./ui";
 import { Ajustes, ApuntarPeso, DetalleEntreno, Ejercicios, Entrenador, Hoy, Progreso, registrarCrearPropio, Rutinas } from "./vistas";
 import { Perfil } from "./perfil";
 import { EntrenoEnMarcha, ResumenEntreno, VigiaDescanso } from "./entreno";
@@ -36,6 +36,7 @@ const ESTILOS = `
 .rf-fila.hecha{background:rgba(34,197,94,.10)}
 .rf-num{background:var(--card-2);border:1px solid var(--border);border-radius:8px;padding:9px 4px;color:var(--text);font-size:16px;font-weight:700;text-align:center;width:100%;box-sizing:border-box;font-family:inherit;min-width:0;font-variant-numeric:tabular-nums}
 .rf-num::placeholder{color:var(--text-3);font-weight:500}
+.rf-pasos,.rf-barra{display:none}
 .rf-fila.hecha .rf-num{background:transparent;border-color:transparent}
 .rf-rir{font-size:14px;padding:9px 2px}
 .rf-check{height:38px;border-radius:9px!important;display:flex;align-items:center;justify-content:center}
@@ -65,7 +66,68 @@ html.rs-app-aparte{min-height:calc(100% + env(safe-area-inset-top,0px))}
   .rf-abajo.seis button{font-size:10px;letter-spacing:-.25px}
   .rf-app button.rf-marcha,button.rf-marcha{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
 }
-@media (max-width: 380px){ .rf-fila{grid-template-columns:32px minmax(46px,1fr) minmax(48px,1fr) minmax(42px,.9fr) 34px 40px;gap:4px} }
+/* (22-12) Él: «que diseñes también todo para móvil… mucho más fácil de usar»: todo lo que se toca, 44 px; la letra pequeña, un
+   poco más grande; los campos nunca por debajo de 16 px (el iPhone hacía zoom al tocar el RIR o la nota de la rutina) */
+@media (max-width: 820px){
+  :root{--rf-letra:1.09}
+  .rf-app input:not([type=checkbox]),.rf-app select,.rf-app textarea,.rf-ventana input:not([type=checkbox]),.rf-ventana select,.rf-ventana textarea,.rf-entreno input{font-size:16px!important}
+  .rf-app select,.rf-ventana select{min-height:46px}
+  .rf-peque{min-height:44px;padding:8px 14px!important}
+  .rf-boton{min-height:48px}
+  .rf-seg button,.rf-chip{min-height:44px}
+  .rf-chip{padding:6px 15px!important}
+  .rf-toque{min-width:44px!important;min-height:44px;display:flex;align-items:center;justify-content:center}
+  .rf-enlace{min-height:44px}
+  .rf-notas{min-height:44px;margin:0 4px -4px!important}
+  .rf-llenar button{flex:1 1 auto}
+  .rf-color{width:44px!important;height:44px!important}
+  .rf-cuest{height:100dvh}
+  .rf-cuest>div{flex-shrink:0}
+  .rf-cuest>div:nth-child(2){min-height:0;flex-shrink:1!important}
+  .rf-cuest input{font-size:16px!important}
+  .rf-cabecera{padding-right:6px}
+  .rf-cabecera button{min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center}
+  .rf-ventana button[title=Cerrar]{min-width:44px;min-height:44px;margin:-8px -8px -8px 0;display:flex;align-items:center;justify-content:center}
+  .rf-entreno header{gap:4px!important;padding-left:4px!important;padding-right:10px!important}
+  .rf-linea{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rf-entreno header button{min-width:44px;min-height:44px;justify-content:center}
+  .rf-entreno button[title=Opciones]{min-width:48px;min-height:44px;margin:-8px -6px 0 0}
+  .rf-tabla{gap:6px}
+  .rf-fila{grid-template-columns:40px minmax(54px,1.1fr) minmax(56px,1fr) minmax(48px,.9fr) 44px 50px}
+  .rf-fila:not(.rf-cab) button,.rf-fila .rf-num{min-height:46px}
+  .rf-check{height:46px}
+  .rf-fila.toca{background:rgba(255,122,26,.10);box-shadow:inset 0 0 0 1px rgba(255,122,26,.35)}
+  .rf-dos{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+  .rf-tres{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+  .rf-tres button{flex-direction:column;padding:10px 4px!important;gap:5px!important;white-space:normal!important;line-height:1.2;text-align:center}
+  .rf-iconos{justify-content:space-between;background:var(--card-2);border-radius:12px}
+  .rf-iconos button{min-width:52px;min-height:46px;display:flex;align-items:center;justify-content:center;color:var(--text-2)!important}
+  .rf-iconos button:last-child{color:${ROJO}!important}
+  .rf-series{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important}
+  .rf-serie{padding:3px!important}
+  .rf-serie button{min-width:40px;min-height:44px;display:flex;align-items:center;justify-content:center;font-size:15px!important}
+  .rf-serie .rf-num{width:auto!important;flex:1;background:var(--card)}
+  .rf-abajo button{font-size:11.5px;min-height:46px}
+  .rf-toast{bottom:auto!important;top:calc(70px + env(safe-area-inset-top,0px))}
+  /* la barra de la serie que toca */
+  .rf-barra{display:flex;flex-direction:column;gap:8px;position:fixed;left:0;right:0;bottom:0;z-index:220;padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg-2);border-top:1px solid var(--border);border-radius:18px 18px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.45);max-width:620px;margin:0 auto;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .rf-barra-fila{display:flex;gap:10px;align-items:center}
+  .rf-barra-descanso{display:flex;align-items:center;gap:6px;margin:-8px -12px 0;padding:5px 12px 5px 16px;border-bottom:1px solid var(--border);position:relative;overflow:hidden;border-radius:18px 18px 0 0}
+  .rf-barra-descanso button{min-width:54px;min-height:44px;padding:0 10px;border-radius:10px;background:var(--card-2);font-weight:800;font-size:15px}
+  .rf-ir{width:46px;min-height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--text-2)!important}
+  .rf-pasos{display:flex;flex:1;min-width:0;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+  .rf-mas{width:50px;flex:none;min-height:56px;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
+  .rf-mas:active,.rf-ir:active,.rf-deshacer:active{background:var(--card-2)!important}
+  .rf-pasos-n{flex:1;min-width:0;padding:0!important;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+  .rf-pasos-n b{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums}
+  .rf-pasos-n span{font-size:12px;color:var(--text-3);white-space:nowrap}
+  .rf-entreno button.rf-hecha{flex:1;min-height:58px;border-radius:14px;background:${VERDE};color:#04150a;font-size:18px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px}
+  .rf-hecha:active{filter:brightness(.85)}
+  .rf-deshacer{width:58px;height:58px;flex:none;border-radius:14px!important;border:1px solid var(--border)!important;display:flex;align-items:center;justify-content:center;color:var(--text-2)!important}
+}
+@media (max-width: 350px){ :root{--rf-letra:1} .rf-aldia,.rf-cuantas{display:none} .rf-boton{padding:11px 11px!important} .rf-tres{grid-template-columns:repeat(3,minmax(0,1fr))} .rf-tres button{font-size:12.5px!important} .rf-mas{width:42px} .rf-ir{width:40px} }
+@media (max-width: 820px) and (max-height: 700px){ .rf-barra{gap:6px} .rf-mas{min-height:48px} .rf-entreno button.rf-hecha{min-height:50px} .rf-deshacer{height:50px} }
+@media (max-width: 380px){ .rf-fila{grid-template-columns:32px minmax(42px,1fr) minmax(50px,1fr) minmax(42px,.9fr) 36px 44px;gap:4px} }
 @media (min-width: 821px){ .rf-solo-movil{display:none!important} .rf-fondo-ventana{align-items:center!important;padding:24px!important} .rf-ventana{border-radius:18px!important} }
 .rf-fondo-ventana button{background:none;border:none;color:inherit;font:inherit;cursor:pointer}
 .rf-ventana input{min-width:0}
@@ -268,13 +330,13 @@ export function FitApp({ cuenta = "dueno" }) {
     olvidarAqui(); salirSocial();   /* primero olvidar (con el modo aún puesto: claves «_s») */ try { localStorage.removeItem("rf_yo_s"); } catch (e) {} location.reload();
   };
   const entrarOtraVez = () => entrarGoogle().then(t => { if (t) location.reload(); }).catch(e => toast(e.message));
-  const avisoSesion = caducada && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", marginBottom: 12, borderRadius: 12, background: "rgba(251,191,36,.1)", border: "1px solid rgba(251,191,36,.4)", fontSize: 13.5, lineHeight: 1.45, color: "var(--text-2)" }}>
+  const avisoSesion = caducada && <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", marginBottom: 12, borderRadius: 12, background: "rgba(251,191,36,.1)", border: "1px solid rgba(251,191,36,.4)", fontSize: tx(13.5), lineHeight: 1.45, color: "var(--text-2)" }}>
     <span style={{ flex: 1, minWidth: 180 }}><b style={{ color: "#FBBF24" }}>Tu sesión de Google ha caducado.</b> Puedes seguir entrenando: todo se guarda en este dispositivo y se sube al entrar.</span>
     <Boton peque tipo="naranja" onClick={entrarOtraVez}>Entrar de nuevo</Boton></div>;
 
   if (fase !== "abierto") return <><style>{ESTILOS}</style><div className="rf-app" style={{ alignItems: "center", justifyContent: "center", padding: 20 }}>
     {fase === "cargando" && <span style={{ color: "var(--text-3)" }}>Abriendo RandomFit…</span>}
-    {fase === "error" && <Tarjeta style={{ maxWidth: 420 }}><Logo /><div style={{ color: ROJO, fontSize: 14 }}>{aviso}</div><Boton tipo="naranja" onClick={abrirApp}>Reintentar</Boton></Tarjeta>}
+    {fase === "error" && <Tarjeta style={{ maxWidth: 420 }}><Logo /><div style={{ color: ROJO, fontSize: tx(14) }}>{aviso}</div><Boton tipo="naranja" onClick={abrirApp}>Reintentar</Boton></Tarjeta>}
   </div></>;
 
   // (2-12) alguien nuevo: primero el cuestionario; luego, hasta que Manu le acepte, la espera
@@ -285,7 +347,7 @@ export function FitApp({ cuenta = "dueno" }) {
     <div className="rf-app" style={{ alignItems: "center", justifyContent: "center", padding: 24, flexDirection: "column", gap: 16, textAlign: "center" }}>
       <Logo tam={30} />
       {yo && <Avatar maniqui={yo.maniqui} tam={90} />}
-      <div style={{ fontSize: 15, color: "var(--text-2)", maxWidth: 340, lineHeight: 1.55 }}>
+      <div style={{ fontSize: tx(15), color: "var(--text-2)", maxWidth: 340, lineHeight: 1.55 }}>
         {avisoSesion}{!yo ? (yoError ? "No se pudo conectar con RandomFit: " + yoError : "Conectando…") : yo.estado === "rechazado" ? "Esta cuenta no tiene acceso a RandomFit." : <>Hola, <b style={{ color: "var(--text)" }}>{yo.nombre}</b>. Tu rutina ya está preparada. RandomFit es privado: en cuanto Manu acepte tu cuenta, entras.</>}</div>
       <div style={{ display: "flex", gap: 8 }}>
         <Boton tipo="naranja" onClick={mirarYo}>Comprobar ahora</Boton>
@@ -305,8 +367,8 @@ export function FitApp({ cuenta = "dueno" }) {
         <header className="rf-cabecera">
           <span className="rf-solo-movil" style={{ flex: 1 }}><Logo tam={19} /></span>
           <span style={{ flex: 1 }} className="rf-solo-pc" />
-          <span style={{ fontSize: 12, color: sync === "sin" ? ROJO : "var(--text-3)", display: "flex", alignItems: "center", gap: 5 }} title={sync === "sin" ? "Se guarda en este dispositivo y se subirá al volver la conexión" + (aviso ? " (" + aviso + ")" : "") : "Guardado en tu nube privada"}>
-            <Ic n="nube" tam={15} />{sync === "guardando" ? "Guardando…" : sync === "sin" ? (caducada ? "Sin sesión" : "Sin conexión") : "Al día"}</span>
+          <span style={{ fontSize: tx(12), color: sync === "sin" ? ROJO : "var(--text-3)", display: "flex", alignItems: "center", gap: 5 }} title={sync === "sin" ? "Se guarda en este dispositivo y se subirá al volver la conexión" + (aviso ? " (" + aviso + ")" : "") : "Guardado en tu nube privada"}>
+            <Ic n="nube" tam={15} />{sync === "guardando" ? "Guardando…" : sync === "sin" ? (caducada ? "Sin sesión" : "Sin conexión") : <span className="rf-aldia">Al día</span>}</span>
           <span className="rf-solo-movil" style={{ display: "flex", gap: 2 }}>
             <button onClick={() => ir("entrenador")} title="Entrenador" style={{ padding: 6, color: vista === "entrenador" ? NARANJA : "var(--text-2)" }}><Ic n="chispa" /></button>
             <button onClick={() => ir("ejercicios")} title="Ejercicios" style={{ padding: 6, color: vista === "ejercicios" ? NARANJA : "var(--text-2)" }}><Ic n="ejercicios" /></button>
@@ -317,9 +379,9 @@ export function FitApp({ cuenta = "dueno" }) {
           {avisoSesion}
           <h1 style={{ fontSize: 22, margin: "2px 0 14px", fontWeight: 800, fontFamily: "Sora, Inter, sans-serif" }}>{nombreVista}</h1>
           {vista === "comunidad" && (yo && yo.usuario ? <Comunidad key={feedV} yo={yo} admin={admin} toast={toast} irAdmin={() => ir("admin")} />
-            : <Tarjeta titulo="Comunidad"><div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.5 }}>{yoError ? "No se pudo conectar con la comunidad: " + yoError : "Crea tu perfil (usuario y maniquí) para salir en el feed y ver el de los demás."}</div>
+            : <Tarjeta titulo="Comunidad"><div style={{ fontSize: tx(14), color: "var(--text-2)", lineHeight: 1.5 }}>{yoError ? "No se pudo conectar con la comunidad: " + yoError : "Crea tu perfil (usuario y maniquí) para salir en el feed y ver el de los demás."}</div>
               {!yoError && <Boton tipo="naranja" onClick={() => setCuest("perfil")} style={{ alignSelf: "flex-start" }}>Crear mi perfil</Boton>}{yoError && <Boton onClick={mirarYo} style={{ alignSelf: "flex-start" }}>Reintentar</Boton>}</Tarjeta>)}
-          {vista === "admin" && (admin ? <PanelAdmin toast={toast} yo={yo} onCambio={setPendientes} dueno={dueno} /> : <Tarjeta><div style={{ fontSize: 14, color: "var(--text-2)" }}>Solo para el administrador.</div></Tarjeta>)}
+          {vista === "admin" && (admin ? <PanelAdmin toast={toast} yo={yo} onCambio={setPendientes} dueno={dueno} /> : <Tarjeta><div style={{ fontSize: tx(14), color: "var(--text-2)" }}>Solo para el administrador.</div></Tarjeta>)}
           {vista === "hoy" && <Hoy est={est} empezar={empezar} enCurso={!!enCurso} ir={ir} abrirEntreno={setDetalle} apuntarPeso={() => setPeso(true)} />}
           {vista === "rutinas" && <Rutinas est={est} cambiar={cambiar} empezar={empezar} enCurso={!!enCurso} toast={toast} />}
           {vista === "progreso" && <Progreso est={est} cambiar={cambiar} apuntarPeso={() => setPeso(true)} abrirEntreno={setDetalle} />}
@@ -330,11 +392,11 @@ export function FitApp({ cuenta = "dueno" }) {
             {yo && yo.usuario && <Tarjeta titulo="Tu perfil en la comunidad" style={{ marginBottom: 12 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 <Avatar maniqui={yo.maniqui} tam={56} />
-                <div style={{ flex: 1, minWidth: 0 }}><Nombre u={yo} estilo={{ fontWeight: 800, fontSize: 16 }} /><div style={{ fontSize: 13, color: "var(--text-3)" }}>@{yo.usuario}</div></div>
+                <div style={{ flex: 1, minWidth: 0 }}><Nombre u={yo} estilo={{ fontWeight: 800, fontSize: 16 }} /><div style={{ fontSize: tx(13), color: "var(--text-3)" }}>@{yo.usuario}</div></div>
                 <Boton peque onClick={() => setCuest("perfil")}>Cambiar</Boton>
               </div>
               {admin && <Boton icono="escudo" onClick={() => ir("admin")} style={{ alignSelf: "flex-start" }}>Panel de administrador</Boton>}
-              <label style={{ display: "flex", alignItems: "flex-start", gap: 10, fontSize: 14, color: "var(--text-2)", lineHeight: 1.4 }}>
+              <label style={{ display: "flex", alignItems: "flex-start", gap: 10, fontSize: tx(14), color: "var(--text-2)", lineHeight: 1.4 }}>
                 <input type="checkbox" style={{ width: 18, height: 18, flex: "none", marginTop: 1 }} checked={(est.ajustes || {}).publicar !== false} onChange={e => cambiar(x => M.ponerObjeto(x, "ajustes", { publicar: e.target.checked }))} />
                 Publicar mis entrenos en el feed al terminarlos</label>
               {cuenta === "social" && <Boton tipo="nada" onClick={() => salir(true)} style={{ alignSelf: "flex-start" }}>Cerrar sesión</Boton>}
@@ -345,7 +407,7 @@ export function FitApp({ cuenta = "dueno" }) {
       </div>
       <nav className={"rf-abajo" + (admin ? " seis" : "")}>
         {VISTAS.filter(v => v.abajo && (!v.soloAdmin || admin)).map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)} style={{ position: "relative" }}><Ic n={v.ic} tam={21} /><span>{v.corto || v.nombre}</span>
-          {v.id === "admin" && pendientes > 0 && <b style={{ position: "absolute", top: 0, left: "calc(50% + 6px)", minWidth: 17, height: 17, padding: "0 4px", boxSizing: "border-box", borderRadius: 99, background: ROJO, color: "#fff", fontSize: 10.5, lineHeight: "17px", textAlign: "center" }}>{pendientes}</b>}</button>)}
+          {v.id === "admin" && pendientes > 0 && <b style={{ position: "absolute", top: 0, left: "calc(50% + 6px)", minWidth: 17, height: 17, padding: "0 4px", boxSizing: "border-box", borderRadius: 99, background: ROJO, color: "#fff", fontSize: tx(10.5), lineHeight: "17px", textAlign: "center" }}>{pendientes}</b>}</button>)}
       </nav>
       {enCurso && !abierto && <button className="rf-marcha" onClick={() => setAbierto(true)}>
         <Ic n="play" tam={18} relleno color="#1a0b00" /><span style={{ flex: 1, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{enCurso.nombre}</span>
@@ -368,6 +430,6 @@ export function FitApp({ cuenta = "dueno" }) {
           olvidarAqui(); salirSocial();   /* primero olvidar (con el modo aún puesto: claves «_s») */ try { ["rf_yo_s", "rf_vista", "rf_progreso"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
           alert("Tu cuenta de RandomFit se ha borrado."); location.reload(); }} />}
       {peso && <ApuntarPeso est={est} cambiar={cambiar} onCerrar={() => setPeso(false)} />}
-      {toastTxt && <div style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(150px + env(safe-area-inset-bottom,0px))", zIndex: 400, background: "var(--card-2)", border: "1px solid var(--border-2)", borderRadius: 12, padding: "10px 16px", fontSize: 14, fontWeight: 600, boxShadow: "var(--sombra-2)", maxWidth: "90vw", textAlign: "center" }}>{toastTxt}</div>}
+      {toastTxt && <div className="rf-toast" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(150px + env(safe-area-inset-bottom,0px))", zIndex: 400, background: "var(--card-2)", border: "1px solid var(--border-2)", borderRadius: 12, padding: "10px 16px", fontSize: tx(14), fontWeight: 600, boxShadow: "var(--sombra-2)", maxWidth: "90vw", textAlign: "center" }}>{toastTxt}</div>}
     </div></>);
 }
