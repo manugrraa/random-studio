@@ -387,3 +387,24 @@ almacenamiento».
   (`editor-abierto`) espera: puede estar editándolo aún. Queda en el registro: «subido a Drive a «…»: borrados del PC…».
 - **Desde el móvil**, «Exportar» vuelve a bajar antes los clips que falten (`clipsEnDrive` + `colaBajarClips`).
 - El botón «Visto bueno · borrar sus clips del PC» sigue para borrarlos a mano antes de que se suba.
+
+## Un montaje más listo y una receta por negocio (22-12, `RandomClon/clon`, sin tocar la app)
+Manu: «los vídeos vamos a tener que hacerlos mucho mejor, porque hay fallillos de inteligencia… debe analizar los vídeos como tú
+los has editado y luego lo que yo he corregido». Se compararon los 25 montajes con lo que dejó él (`_trabajo/random_editor/registro`).
+- **Dos causas en el código:** (1) la regla «palabra estirada = duda» cortaba números y siglas (170.000, TDI, 143); (2) Whisper
+  oía por trocitos y se inventaba lo que se dice lejos o flojo, así que se perdían réplicas enteras.
+- **Oír** (`concesionario.py`): `segunda_escucha` (el bruto entero, con el volumen igualado) + `aprendizaje.correcciones_oido`
+  (lo que él ha corregido antes) → `corregir` elige con las dos → `situar` pone cada palabra en su momento.
+- **Cortar:** `dicho.es_duda` nunca quita datos; `_sin_palabras_cortadas`; `_aire_suyo` (nada antes, 0,13 s después de la última).
+- **`revisar(plan)`**, una vez, antes de montar: tomas repetidas, arranques en falso, lo que dice quien graba, fichas con números que
+  no se oyen, datos sin ficha, réplicas que faltan, finales a medias. Claude lo arregla o lo explica en las notas.
+- **`comprobar(proyecto)`**, antes de entregar: vuelve a escuchar el montaje y apunta en las notas («PARA MIRAR») frases sin subtítulo,
+  más de 1 s sin voz y textos fuera de la zona que se ve. También los números y nombres dudosos.
+- **Recetas** (`negocios.py`, `cerebro/negocios/`): COMUN.md + coches, reformas, pisosvacacionales, comida o general. Los nombres son
+  los de los nichos de MDM. Se deduce del nombre del perfil o de la carpeta; se fija en `perfiles.json` o con
+  `clon.py brutosmontar … --tipo reformas`. Carental lee solo CARENTAL.md. En lo que no son coches: color más suave y los planos
+  apaisados se amplían en vez de tumbarse.
+- **Lo aprendido viaja:** él edita en el portátil y se monta en el Ordenador. Al exportar un vídeo de un negocio se apunta el resumen en
+  `cerebro/negocios/aprendido_<perfil>.json`, que va en el paquete «clon».
+- `Herramientas/alinear-voz` (355 MB) NO va en el paquete: sin ella el montaje funciona, con los tiempos de Whisper.
+- Medir otra vez: `_ronda_opus56/carental/remontar.py` (monta en copias aparte) y `parecido.py` (compara con lo suyo).
