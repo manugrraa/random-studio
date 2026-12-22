@@ -4,7 +4,7 @@ import * as M from "./modelo";
 import { aMovimientos, CAMPOS, entender, leerArchivo, meter, repasar } from "./importar";
 import { PreguntarClaude, RarosTarjeta, ResumenTarjeta } from "./vistas3";
 import { LineaEstado, PagoPanel } from "./vistas4";
-import { BarrasMeses, Boton, Campo, Chips, Cifra, colorImporte, conSigno, Dona, Entrada, GraficaSaldo, ROJO, ROJO_SUAVE, Selector, Tarjeta, Vacio, Ventana, VERDE, VERDE_SUAVE } from "./ui";
+import { BarrasMeses, Boton, Campo, Chips, Cifra, colorImporte, conSigno, Dona, Entrada, GraficaSaldo, guardarArchivo, Pie, ROJO, ROJO_SUAVE, Selector, Tarjeta, Vacio, Ventana, useMovil, VERDE, VERDE_SUAVE } from "./ui";
 const { useState, useMemo, useRef } = React;
 const { euros, hoy } = M;
 
@@ -90,7 +90,7 @@ export function Inicio({ est, oculto, ir, abrirMov, abrirSub, cambiar }) {
     </div>);
 }
 
-function Bienvenida({ ir }) {
+export function Bienvenida({ ir }) {
   return <Tarjeta style={{ maxWidth: 560, margin: "20px auto" }}>
     <Vacio emoji="👋" texto="Conecta tu BBVA y RandomCash crea la cuenta sola, con su saldo y tus movimientos. Si prefieres, créala a mano e importa el Excel de bbva.es.">
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
@@ -115,13 +115,18 @@ export function FilaMov({ est, m, oculto, onClick }) {
 }
 
 // ================================================================== MOVIMIENTOS
+const sinTilde = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+/** Los movimientos que pasan los filtros (el PC y el móvil usan el mismo). */
+export function filtrarMovs(est, { q, cat, cuenta, mes, tipo }) {
+  const qq = sinTilde(q).trim(), qn = /^[-+]?[\d.,]+\s*€?$/.test(qq) ? qq.replace(/[-+€\s.]/g, "") : null;      // «12,5» encuentra 12,50 €
+  return est.movs.filter(m => !m.borrado && (!cat || m.categoria === cat) && (!cuenta || m.cuenta === cuenta) && (!mes || m.fecha.startsWith(mes))
+    && (!tipo || (tipo === "gasto" ? m.importe < 0 : m.importe > 0)) && (!qq || sinTilde(m.concepto + " " + (m.nota || "")).includes(qq) || String(Math.abs(m.importe)).includes(qq) || (qn && Math.abs(m.importe).toFixed(2).replace(".", ",").startsWith(qn))));
+}
 export function Movimientos({ est, oculto, abrirMov }) {
   const [q, setQ] = useState(""), [cat, setCat] = useState(""), [cuenta, setCuenta] = useState(""), [mes, setMes] = useState(""), [tipo, setTipo] = useState("");
   const [cuantos, setCuantos] = useState(150);
   const meses = [...new Set(est.movs.map(m => M.mesDe(m.fecha)))].sort().reverse();
-  const qq = q.trim().toLowerCase(), qn = /^[-+]?[\d.,]+\s*€?$/.test(qq) ? qq.replace(/[-+€\s.]/g, "") : null;      // «12,5» encuentra 12,50 €
-  const lista = est.movs.filter(m => !m.borrado && (!cat || m.categoria === cat) && (!cuenta || m.cuenta === cuenta) && (!mes || m.fecha.startsWith(mes))
-    && (!tipo || (tipo === "gasto" ? m.importe < 0 : m.importe > 0)) && (!qq || (m.concepto + " " + (m.nota || "")).toLowerCase().includes(qq) || String(Math.abs(m.importe)).includes(qq) || (qn && Math.abs(m.importe).toFixed(2).replace(".", ",").startsWith(qn))));
+  const lista = filtrarMovs(est, { q, cat, cuenta, mes, tipo });
   const suma = lista.filter(m => !M.esTraspaso(est, m)).reduce((a, m) => a + m.importe, 0);
   const dias = []; for (const m of lista.slice(0, cuantos)) { const u = dias[dias.length - 1]; if (u && u.fecha === m.fecha) u.movs.push(m); else dias.push({ fecha: m.fecha, movs: [m] }); }
   return (
@@ -148,14 +153,14 @@ export function Movimientos({ est, oculto, abrirMov }) {
 export function EditarMov({ est, mov, onGuardar, onBorrar, onCerrar }) {
   const nuevo = !mov.id;
   const [f, setF] = useState(() => ({ fecha: hoy(), concepto: "", nota: "", cuenta: (est.cuentas.find(c => !c.borrado) || {}).id || "", categoria: "", ...mov,
-    signo: mov.importe > 0 ? 1 : -1, cantidad: mov.importe ? String(Math.abs(mov.importe)).replace(".", ",") : "" }));
+    signo: mov.importe > 0 || mov.esIngreso ? 1 : -1, cantidad: mov.importe ? String(Math.abs(mov.importe)).replace(".", ",") : "" }));
   const poner = (k, v) => setF(x => ({ ...x, [k]: v }));
   const cats = est.categorias.filter(c => f.signo > 0 ? c.tipo !== "gasto" : c.tipo !== "ingreso");
   const importe = M.cent(M.aEuros(f.cantidad)) * f.signo;
   const ok = f.concepto.trim() && f.fecha && isFinite(importe) && importe !== 0 && f.cuenta;
   const guardar = () => {
     const cat = f.categoria || M.adivinarCategoria(est, f.concepto, importe);
-    const { signo, cantidad, ...resto } = f;
+    const { signo, cantidad, esIngreso, ...resto } = f;
     onGuardar({ ...resto, concepto: f.concepto.trim(), importe, categoria: cat, origen: f.origen || "manual" }, !nuevo && mov.categoria !== cat);
   };
   return (
@@ -178,12 +183,12 @@ export function EditarMov({ est, mov, onGuardar, onBorrar, onCerrar }) {
             <input type="checkbox" checked={!!f.pendiente} onChange={e => poner("pendiente", e.target.checked)} style={{ marginTop: 3 }} />
             <span><b style={{ color: "#F59E0B" }}>⏳ Retenido</b>: lo has pagado pero el banco aún no lo ha cobrado. Se resta ya de tu dinero y se quita solo cuando el banco cobre ese mismo importe.</span>
           </label>)}
-      <div style={{ display: "flex", gap: 8 }}>
+      <Pie>
         {!nuevo && <Boton tipo="rojo" onClick={() => onBorrar(mov)}>Borrar</Boton>}
         <span style={{ flex: 1 }} />
         <Boton onClick={onCerrar}>Cancelar</Boton>
         <Boton tipo="verde" disabled={!ok} onClick={guardar}>Guardar</Boton>
-      </div>
+      </Pie>
     </Ventana>);
 }
 
@@ -192,7 +197,7 @@ export function Suscripciones({ est, oculto, abrirSub, cambiar, ir }) {
   const act = M.subsActivas(est).filter(s => s.tipo !== "ingreso");
   const ingresos = M.subsActivas(est).filter(s => s.tipo === "ingreso");
   const alMes = act.reduce((a, s) => a + M.alMes(s), 0);
-  const sug = M.detectarSuscripciones(est);
+  const sug = M.detectarSuscripciones(est), movil = useMovil(), [verSug, setVerSug] = useState(false), [diaCal, setDiaCal] = useState(null);
   const canceladas = est.subs.filter(s => !s.borrado && s.estado === "cancelada");
   const ahorro = canceladas.reduce((a, s) => a + M.alMes(s), 0);
   const ordenadas = act.slice().sort((a, b) => M.proximoReal(a).localeCompare(M.proximoReal(b)));
@@ -212,15 +217,16 @@ export function Suscripciones({ est, oculto, abrirSub, cambiar, ir }) {
         </div>
       </Tarjeta>
 
-      {sug.length > 0 && <Tarjeta titulo="🔍 Cobros que se repiten" style={{ gridColumn: "1 / -1", border: "1px solid rgba(34,197,94,.35)" }}>
+      {sug.length > 0 && <Tarjeta titulo="🔍 Cobros que se repiten" style={{ gridColumn: "1 / -1", border: "1px solid rgba(34,197,94,.35)", order: movil ? 3 : 0 }}>
         <span style={{ fontSize: 12.5, color: "var(--text-3)", marginTop: -6 }}>Los he encontrado en tus movimientos. ¿Son suscripciones o recibos fijos?</span>
-        {sug.slice(0, 12).map(s => (
+        {sug.slice(0, movil && !verSug ? 3 : 12).map(s => (
           <div key={s.patron} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <span style={{ flex: "1 1 160px", minWidth: 0 }}><b style={{ fontSize: 14 }}>{s.nombre}</b>
               <span style={{ display: "block", fontSize: 12, color: "var(--text-3)" }}>{euros(s.importe, oculto)} {CADA[s.cada]} · {s.veces} cobros · el último {fechaCorta(s.ultimo)}</span></span>
             <Boton peque tipo="verde" onClick={() => anadir(s)}>Sí, añadir</Boton>
             <Boton peque tipo="nada" onClick={() => noEs(s)}>No es</Boton>
           </div>))}
+        {movil && !verSug && sug.length > 3 && <Boton onClick={() => setVerSug(true)}>Ver las {Math.min(12, sug.length)}</Boton>}
       </Tarjeta>}
 
       <Tarjeta titulo="Tus suscripciones" style={{ gridColumn: "1 / -1" }}>
@@ -238,23 +244,24 @@ export function Suscripciones({ est, oculto, abrirSub, cambiar, ir }) {
         {!ordenadas.length && <Vacio emoji="🔁" texto="Aún no hay suscripciones. Añádelas a mano o importa tus movimientos y te propongo las que encuentre." />}
       </Tarjeta>
 
-      {calendario.length > 0 && <Tarjeta titulo="Calendario de cobros (30 días)">
-        <Calendario cobros={calendario} oculto={oculto} />
+      {calendario.length > 0 && <Tarjeta titulo="Calendario de cobros (30 días)" style={{ order: movil ? 2 : 0 }}>
+        <Calendario cobros={calendario} oculto={oculto} elegido={diaCal} onElegir={f => setDiaCal(d => d === f ? null : f)} />
+        {diaCal && calendario.filter(c => c.fecha === diaCal).map((c, i) => <button key={i} type="button" onClick={() => abrirSub(c.sub)} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14.5, textAlign: "left", color: "var(--text)", padding: "4px 0" }}><span style={{ color: "var(--text-3)" }}>{fechaCorta(c.fecha)}</span><b style={{ flex: 1 }}>{c.sub.nombre}</b><b style={{ color: ROJO }}>{euros(-c.importe, oculto)}</b></button>)}
       </Tarjeta>}
 
-      <Tarjeta titulo="💶 Ingresos">
+      <Tarjeta titulo="💶 Ingresos" style={{ order: movil ? 4 : 0 }}>
         <span style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.5 }}>Lo que te entra (fijo y variable) está en <b>Balance</b>, junto con todos los gastos.{ingresos.length ? " Tienes " + ingresos.length + "." : ""}</span>
         {ir && <Boton peque style={{ alignSelf: "flex-start" }} onClick={() => ir("balance")}>Ir a Balance →</Boton>}
       </Tarjeta>
 
-      {canceladas.length > 0 && <Tarjeta titulo="Canceladas">
+      {canceladas.length > 0 && <Tarjeta titulo="Canceladas" style={{ order: movil ? 5 : 0 }}>
         {canceladas.map(s => <button key={s.id} onClick={() => abrirSub(s)} style={{ display: "flex", gap: 10, padding: "4px 0", color: "var(--text-3)", textAlign: "left", textDecoration: "line-through" }}>
           <span style={{ flex: 1 }}>{s.nombre}</span><span>{euros(s.importe, oculto)}</span></button>)}
       </Tarjeta>}
     </div>);
 }
 
-function Calendario({ cobros, oculto }) {
+function Calendario({ cobros, oculto, elegido, onElegir }) {
   const ini = M.aFecha(hoy()), dias = [];
   for (let i = 0; i < 35; i++) { const d = new Date(ini); d.setDate(ini.getDate() - ((ini.getDay() + 6) % 7) + i); dias.push(M.fechaISO(d)); }
   const por = {}; for (const c of cobros) (por[c.fecha] = por[c.fecha] || []).push(c);
@@ -262,8 +269,8 @@ function Calendario({ cobros, oculto }) {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
       {["L", "M", "X", "J", "V", "S", "D"].map(d => <span key={d} style={{ fontSize: 11, color: "var(--text-3)", textAlign: "center" }}>{d}</span>)}
       {dias.map(f => { const cs = por[f] || [], t = cs.reduce((a, c) => a - c.importe, 0), pasado = f < hoy(); return (
-        <div key={f} title={cs.map(c => c.sub.nombre + ": " + euros(-c.importe, oculto)).join("\n")}
-          style={{ minHeight: 44, borderRadius: 8, padding: 3, background: cs.length ? ROJO_SUAVE : "var(--card-2)", opacity: pasado ? .35 : 1, outline: f === hoy() ? "1.5px solid " + VERDE : "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}>
+        <div key={f} onClick={cs.length ? () => onElegir(f) : undefined} role={cs.length ? "button" : undefined} title={cs.map(c => c.sub.nombre + ": " + euros(-c.importe, oculto)).join("\n")}
+          style={{ minHeight: 44, borderRadius: 8, padding: 3, background: cs.length ? ROJO_SUAVE : "var(--card-2)", opacity: pasado ? .35 : 1, cursor: cs.length ? "pointer" : "default", outline: f === elegido ? "1.5px solid " + ROJO : f === hoy() ? "1.5px solid " + VERDE : "none", display: "flex", flexDirection: "column", alignItems: "center", gap: 1 }}>
           <span style={{ fontSize: 11, color: "var(--text-2)" }}>{M.aFecha(f).getDate()}</span>
           {cs.length > 0 && <span style={{ fontSize: 10, fontWeight: 800, color: ROJO }}>{oculto ? "•" : Math.round(t) + "€"}</span>}
         </div>); })}
@@ -309,20 +316,20 @@ export function EditarSub({ est, sub, onGuardar, onBorrar, onCerrar, cambiar, oc
       </>}
       <Campo etiqueta="Nota"><Entrada value={f.nota || ""} onChange={e => poner("nota", e.target.value)} /></Campo>
 
-      <div style={{ display: "flex", gap: 8 }}>
+      <Pie>
         {!nuevo && <Boton tipo="rojo" onClick={() => onBorrar(sub)}>Borrar</Boton>}
         <span style={{ flex: 1 }} />
         <Boton onClick={onCerrar}>Cancelar</Boton>
         <Boton tipo="verde" disabled={!f.nombre.trim() || !(importe > 0)} onClick={guardar}>Guardar</Boton>
-      </div>
+      </Pie>
     </Ventana>);
 }
 
 // ================================================================== INFORMES
 export function Informes({ est, oculto }) {
   const [mes, setMes] = useState(hoy().slice(0, 7));
-  const meses = M.mesesAtras(12);
-  const datos = meses.map(m => ({ mes: m, etiqueta: M.nombreMes(m), ...M.resumenMes(est, m) }));
+  const meses = M.mesesAtras(12), movil = useMovil();
+  const datos = meses.slice(movil ? -6 : 0).map(m => ({ mes: m, etiqueta: M.nombreMes(m), ...M.resumenMes(est, m) }));
   const r = M.resumenMes(est, mes);
   const ant = (() => { const d = M.aFecha(mes + "-01"); d.setMonth(d.getMonth() - 1); return M.resumenMes(est, M.fechaISO(d).slice(0, 7)); })();
   const cats = Object.entries(r.porCat).sort((a, b) => b[1] - a[1]);
@@ -332,11 +339,11 @@ export function Informes({ est, oculto }) {
   const exportar = () => {
     const filas = [["Fecha", "Concepto", "Importe", "Categoría", "Cuenta", "Nota"], ...est.movs.filter(m => !m.borrado).map(m => [m.fecha, m.concepto, String(m.importe).replace(".", ","), M.catDe(est, m.categoria).nombre, (est.cuentas.find(c => c.id === m.cuenta) || {}).nombre || "", m.nota || ""])];
     const csv = "﻿" + filas.map(f => f.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(";")).join("\r\n");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "RandomCash movimientos " + hoy() + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    guardarArchivo(new File([csv], "RandomCash movimientos " + hoy() + ".csv", { type: "text/csv" })).catch(() => {});
   };
   return (
     <div className="rc-rejilla">
-      <PreguntarClaude est={est} />
+      <div style={{ gridColumn: "1 / -1", minWidth: 0, order: movil ? 9 : 0 }}><PreguntarClaude est={est} /></div>
       <Tarjeta titulo="Mes a mes" style={{ gridColumn: "1 / -1" }} accion={<Boton peque onClick={exportar}>Exportar a Excel</Boton>}>
         <BarrasMeses datos={datos} oculto={oculto} elegido={mes} onElegir={setMes} />
         <div style={{ display: "flex", gap: 14, fontSize: 12, color: "var(--text-3)" }}><span><b style={{ color: VERDE }}>■</b> entró</span><span><b style={{ color: ROJO }}>■</b> salió</span><span>Toca un mes para verlo</span></div>
@@ -376,7 +383,7 @@ export function Informes({ est, oculto }) {
 export function Cuentas({ est, oculto, cambiar, toast, inicial, banco }) {
   const [editando, setEditando] = useState(inicial && inicial.nueva ? {} : null);
   const [importando, setImportando] = useState(null);
-  const vivas = est.cuentas.filter(c => !c.borrado);
+  const vivas = est.cuentas.filter(c => !c.borrado), movil = useMovil();
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <Tarjeta titulo="Tus cuentas" accion={<Boton peque tipo="verde" onClick={() => setEditando({})}>+ Cuenta</Boton>}>
@@ -394,14 +401,15 @@ export function Cuentas({ est, oculto, cambiar, toast, inicial, banco }) {
         {!vivas.length && <Vacio emoji="🏦" texto="Crea tu cuenta del BBVA (y si quieres una de efectivo) con el dinero que tienes hoy." />}
       </Tarjeta>
       {banco && <BancoTarjeta {...banco} />}
-      <Tarjeta titulo="Cómo bajar el Excel del BBVA">
+      <Tarjeta>
+        <details open={!movil}><summary style={{ fontSize: 14, fontWeight: 700, color: "var(--text-2)", cursor: "pointer", lineHeight: movil ? "42px" : "28px" }}>Cómo bajar el Excel del BBVA</summary>
         <ol style={{ margin: 0, paddingLeft: 20, fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.7 }}>
           <li>Entra en <b>bbva.es</b> desde el ordenador (en la app del móvil no siempre deja).</li>
           <li>Abre tu cuenta → <b>Movimientos</b> y elige las fechas (cuantas más, mejor detecto las suscripciones).</li>
           <li>Pulsa <b>Descargar</b> o el icono de Excel y guarda el archivo.</li>
           <li>Aquí: <b>📥 Importar Excel</b> en tu cuenta. Los que ya estén no se repiten.</li>
         </ol>
-        <span style={{ fontSize: 12, color: "var(--text-3)" }}>Con el BBVA automático (arriba) no hace falta: sirve para traer meses antiguos.</span>
+        <span style={{ fontSize: 12, color: "var(--text-3)" }}>Con el BBVA automático (arriba) no hace falta: sirve para traer meses antiguos.</span></details>
       </Tarjeta>
       {editando && <EditarCuenta est={est} cuenta={editando} onCerrar={() => setEditando(null)} cambiar={cambiar} />}
       {importando && <Importar est={est} cuenta={importando} onCerrar={() => setImportando(null)} cambiar={cambiar} toast={toast} />}
@@ -434,10 +442,10 @@ function EditarCuenta({ est, cuenta, onCerrar, cambiar }) {
       <Campo etiqueta="Dinero que tiene HOY (€)" ayuda={nueva ? "Con esto empieza la gráfica de tu dinero." : "Si no cuadra con el banco, pon aquí lo que dice el banco y lo ajusto."}>
         <Entrada inputMode="decimal" value={f.saldoTxt} placeholder="0,00" onChange={e => poner("saldoTxt", e.target.value.replace(/[^\d.,-]/g, ""))} style={{ fontSize: 20, fontWeight: 800 }} /></Campo>
       <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5 }}><input type="checkbox" checked={!!f.fuera} onChange={e => poner("fuera", e.target.checked)} /> No contarla en «Tu dinero»</label>
-      <div style={{ display: "flex", gap: 8 }}>
+      <Pie>
         {!nueva && <Boton tipo="rojo" onClick={borrar}>Borrar</Boton>}<span style={{ flex: 1 }} />
         <Boton onClick={onCerrar}>Cancelar</Boton><Boton tipo="verde" disabled={!f.nombre.trim()} onClick={guardar}>Guardar</Boton>
-      </div>
+      </Pie>
     </Ventana>);
 }
 
@@ -480,10 +488,10 @@ function Importar({ est, cuenta, onCerrar, cambiar, toast }) {
           {!movs.length && <div style={{ fontSize: 13, color: "var(--text-3)", padding: 8 }}>No encuentro movimientos: revisa qué columna es la fecha y cuál el importe.</div>}
         </div>
       </>}
-      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+      <Pie><span style={{ flex: 1 }} />
         <Boton onClick={onCerrar}>Cancelar</Boton>
         <Boton tipo="verde" disabled={!movs.length} onClick={confirmar}>Importar {nuevos.length || ""}</Boton>
-      </div>
+      </Pie>
     </Ventana>);
 }
 

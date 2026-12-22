@@ -26,7 +26,7 @@ export function textoEstado(st, s) {
 }
 export function LineaEstado({ est, s }) {
   const t = textoEstado(M.estadoPago(est, s), s);
-  return <span style={{ display: "block", fontSize: 12, color: t.color, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.ic} {t.txt}</span>;
+  return <span style={{ display: "block", fontSize: 12, color: t.color, lineHeight: 1.35 }}>{t.ic} {t.txt}</span>;
 }
 
 /** Dentro de una suscripción o ingreso: cómo va este periodo, con qué movimiento se pagó y enlazar otro a mano. */

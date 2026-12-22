@@ -87,6 +87,19 @@ export function claveConcepto(t) {
     .replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim().split(" ").filter(w => w.length > 1).slice(0, 3).join(" ");
 }
 
+/** El concepto como se lee: «PAGO CON TARJETA MERCADONA JAEN» → «Mercadona Jaen», «BIZUM // OTROS // ENVIADO: ANA CINE» → «Bizum a Ana
+ *  Cine». Lo que escribió él se queda tal cual. En la ficha se ve siempre el concepto entero. */
+export function conceptoCorto(t) {
+  const c = String(t || "").replace(/\s+/g, " ").trim(); if (!c) return "Movimiento";
+  if (c !== c.toUpperCase()) return c;
+  const bonito = (x) => x.toLowerCase().replace(/(^|[\s(&/-])([a-zñáéíóúü])/g, (m, a, b) => a + b.toUpperCase());
+  const p = c.split(/\s*\/\/\s*/).filter(Boolean), ult = p[p.length - 1];
+  if (/^BIZUM/.test(c)) { const m = ult.match(/^(ENVIADO|RECIBIDO)(?: (?:A|DE))?\s*:?\s*(.*)$/); return m ? "Bizum " + (m[1] === "ENVIADO" ? "a " : "de ") + (bonito(m[2]) || "alguien") : p.length > 1 ? "Bizum · " + bonito(ult) : bonito(c); }
+  const PREF = /^(PAGO CON TARJETA|COMPRA CON TARJETA|COMPRA TARJ\w*|PAGO TARJ\w*|TRANSFERENCIA (RECIBIDA|REALIZADA|EMITIDA|INMEDIATA)|TRANSFERENCIA|ADEUDO|RECIBO|CARGO|COMPRA|PAGO)\b\s*(DE|DEL|EN|A|POR)?\b\s*:?\s*/;
+  const x = (p.length > 1 && PREF.test(p[0]) ? ult : c).replace(PREF, "").replace(/\b[\dX*]{6,}\b/g, "").replace(/\s+/g, " ").trim();
+  return bonito(x.length >= 3 ? x : c);
+}
+
 /** Categoría para un movimiento nuevo: primero lo que él enseñó (reglas), luego lo sabido, luego por el signo. */
 export function adivinarCategoria(est, concepto, importe) {
   const k = claveConcepto(concepto);
@@ -202,9 +215,12 @@ export function detectarSuscripciones(est) {
     const k = claveConcepto(m.concepto); if (!k || k.length < 3) continue;
     (grupos[k] = grupos[k] || []).push(m);
   }
+  // las que apuntó a mano (sin patrón) también cuentan: no se le vuelve a proponer Spotify si ya la tiene
+  const aMano = vivos(est.subs).filter(s => !s.patron && s.tipo !== "ingreso").map(s => ({ imp: Number(s.importe) || 0, pal: palabrasDe(s.nombre) })), textoDe = (m) => " " + normTxt(m.concepto) + " ";
   const out = [];
   for (const [k, ms] of Object.entries(grupos)) {
     if (ms.length < 2 || yaPatron.has(k) || descartadas.has(k)) continue;
+    if (aMano.some(s => ms.some(m => s.pal.some(p => textoDe(m).includes(" " + p + " ")) && Math.abs(-m.importe - s.imp) <= Math.max(1, s.imp * 0.25)))) continue;
     ms.sort((a, b) => a.fecha.localeCompare(b.fecha));
     const saltos = ms.slice(1).map((m, i) => diasEntre(ms[i].fecha, m.fecha)).filter(d => d > 2);
     if (!saltos.length) continue;
@@ -674,6 +690,15 @@ export function balance(est) {
   return { mes, entro: r.entra, salio: r.sale, faltaEntra, faltaSale, faltaEntraTotal: sum(faltaEntra), faltaSaleTotal: sum(faltaSale),
     acabaMes: r.entra + sum(faltaEntra) - r.sale - sum(faltaSale),
     normal: { fijosIn, varIn, otrosIn, entra: entraMes, fijosOut, diaADia, sale: saleMes, sobra: entraMes - saleMes, meses: conDatos.length } };
+}
+/** Cómo va el mes, de un vistazo: lo gastado y lo que entró hasta hoy, y lo que llevaba el mes pasado A ESTAS ALTURAS. */
+export function vaElMes(est) {
+  const h = hoy(), mes = h.slice(0, 7), d = aFecha(h), mesAntes = fechaISO(new Date(d.getFullYear(), d.getMonth() - 1, 1)).slice(0, 7);
+  const dias = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), diasAntes = new Date(d.getFullYear(), d.getMonth(), 0).getDate(), dia = d.getDate();
+  // el último día de un mes se compara con el mes pasado entero (el 28 de febrero, con todo enero)
+  const tope = mesAntes + "-" + String(dia === dias ? diasAntes : Math.min(dia, diasAntes)).padStart(2, "0");
+  const r = resumenMes(est, mes), antesTotal = resumenMes(est, mesAntes).sale, antes = resumenMes({ ...est, movs: est.movs.filter(m => m.fecha <= tope) }, mesAntes).sale;
+  return { mes, mesAntes, dia, dias, entra: r.entra, sale: r.sale, antes, antesTotal, cats: Object.entries(r.porCat).sort((a, b) => b[1] - a[1]) };
 }
 /** Mes a mes (los últimos n): entró, salió y lo que quedó. */
 export function mesAMes(est, n = 6) {

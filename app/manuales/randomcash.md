@@ -267,6 +267,21 @@ Versión propia en `src/cash/version.js` (se ve al final de Ajustes). Pruebas en
   lo que falta. «Olvidar en este dispositivo» ahora borra de verdad (antes se volvía a bajar al momento).
 - **Servidor**: `bancoApi` va de una en una; `api/cash.js` guarda la fila entera y dos llamadas a la vez se pisaban los avisos.
 
+## El móvil, con pantallas propias (1.2.0, 22-12)
+Él: «si es necesario, directamente que diseñes también todo para móvil… a veces lo que está diseñado por ordenador no queda tan bien,
+aunque sea responsive». `src/cash/movil.jsx`; se elige con `ui.useMovil()` (≤ 820 px). El PC usa las de siempre (`vistas*.jsx`).
+- **Apuntar** (`ApuntarMovil`, el + del centro): teclado de números propio (no sale el del iPhone), las 7 categorías que más usa
+  (lo apuntado a mano pesa más), «de siempre» (repite un gasto con un toque), Hoy/fecha, cuenta (recuerda la última, `rc_cuenta`; si no,
+  la de efectivo) y concepto opcional. 4,50 € en Comer fuera = 6 toques. Se guarda y sale «Deshacer» 6 s. «Más datos» = formulario entero.
+- **Inicio** (`InicioMovil`): tu dinero y cuánto puede gastar AL DÍA; tarjeta del mes (`modelo.vaElMes`: gastado y entrado, barra con la
+  raya de hoy, y si va por encima o por debajo del mes pasado a estas alturas); lo que viene; últimos; gráfica.
+- **Movimientos** en lista con filtros en una tira (selectores nativos) y `conceptoCorto`; **ficha** (`FichaMovil`): concepto entero y
+  cambiar la categoría de un toque. **Barra**: Inicio, Movs, +, Suscrip. y Más (Balance, Metas, Informes, Cuentas, Ajustes).
+- **Ventanas**: `Pie` deja los botones pegados abajo y `useTeclado` (visualViewport) sube la hoja por encima del teclado del iPhone.
+  Los campos van a 16 px en pantallas táctiles (menos = el iPhone hace zoom). Archivos: `guardarArchivo` (compartir en el móvil).
+- **Comprobarlo**: `tools/pruebas_cash/capturas.mjs` recorre todas las pantallas (`pantallas.mjs`) en 393×852, 360×740 y 430×932 con datos
+  inventados y avisa de desbordes, botones de menos de 36 px y letra pequeña en los campos. Pasarlo al tocar cualquier pantalla.
+
 ## Trampas
 - `ui.jsx › Ventana` (también la usa `src/manu`) no se cierra al pulsar fuera: norma suya para cualquier ventana de edición.
 - Las pantallas usan `est` ya descifrado; nunca guardar `est` fuera de `nube.guardar` (iría en claro).

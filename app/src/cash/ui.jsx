@@ -3,6 +3,28 @@ import React from "react";
 import { aFecha, euros, eurosCorto } from "./modelo";
 const { useState, useEffect, useRef, useCallback, useLayoutEffect } = React;
 
+/** ¿Pantalla de móvil? (el mismo corte que los estilos: 820 px). Cambia solo al girar o al estrechar la ventana. */
+export function useMovil() {
+  const [si, setSi] = useState(() => !!window.matchMedia && window.matchMedia("(max-width: 820px)").matches);
+  useEffect(() => { const q = window.matchMedia("(max-width: 820px)"), h = () => setSi(q.matches); h(); q.addEventListener("change", h); return () => q.removeEventListener("change", h); }, []);
+  return si;
+}
+/** Lo que tapa el teclado del móvil (px). En el iPhone el teclado va ENCIMA de la página: sin esto, «Guardar» quedaba debajo. */
+export function useTeclado() {
+  const [px, setPx] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport; if (!vv) return;
+    const h = () => { const n = Math.round(window.innerHeight - vv.height - vv.offsetTop); setPx(n > 90 && vv.scale < 1.05 ? n : 0); };
+    vv.addEventListener("resize", h); vv.addEventListener("scroll", h); return () => { vv.removeEventListener("resize", h); vv.removeEventListener("scroll", h); };
+  }, []);
+  return px;
+}
+const TACTIL = typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+/** Guarda un archivo: en el móvil, la hoja de compartir (en el iPhone la descarga de un blob no va bien); en el PC, descarga. */
+export async function guardarArchivo(f) {
+  if (!window.studioFS && TACTIL && navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: f.name });
+  const a = document.createElement("a"), u = URL.createObjectURL(f); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
 export const VERDE = "#22C55E", VERDE_SUAVE = "rgba(34,197,94,0.12)", ROJO = "#F87171", ROJO_SUAVE = "rgba(248,113,113,0.12)";
 export const colorImporte = (n) => n > 0 ? VERDE : n < 0 ? ROJO : "var(--text-2)";
 export const conSigno = (n, oculto) => oculto ? "•••• €" : Math.abs(n) < 0.005 ? euros(0) : (n > 0 ? "+" : n < 0 ? "−" : "") + euros(Math.abs(n));
@@ -28,14 +50,20 @@ export function Boton({ children, onClick, tipo = "normal", disabled, style, tit
     style={{ ...t, borderRadius: 11, padding: peque ? "6px 10px" : "10px 14px", fontSize: peque ? 12.5 : 14, fontWeight: 700, cursor: disabled ? "default" : "pointer", opacity: disabled ? .5 : 1, whiteSpace: "nowrap", ...style }}>{children}</button>;
 }
 
-export function Ventana({ titulo, onCerrar, children, ancho = 480 }) {
+/** Los botones de una ventana: pegados abajo, siempre a la vista (también con el teclado abierto). */
+export function Pie({ children }) {
+  return <div className="rc-pie" style={{ position: "sticky", bottom: "calc(-18px - env(safe-area-inset-bottom, 0px))", zIndex: 3, margin: "0 -18px calc(-18px - env(safe-area-inset-bottom, 0px))", padding: "10px 18px calc(14px + env(safe-area-inset-bottom, 0px))", background: "var(--bg-2)", display: "flex", gap: 8, alignItems: "center" }}>{children}</div>;
+}
+export function Ventana({ titulo, nombre, onCerrar, children, ancho = 480 }) {
+  const teclado = useTeclado();
+  useEffect(() => { const a = document.activeElement; if (teclado && a && a.closest && a.closest(".rc-ventana")) a.scrollIntoView({ block: "center" }); }, [teclado]);
   useEffect(() => { const h = (e) => { if (e.key === "Escape") onCerrar(); }; window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h); }, [onCerrar]);
   // (22-12) Norma suya: una ventana de edición NO se cierra al pulsar fuera (se perdía lo escrito). Solo con la ✕, «Cancelar» o Escape;
   // por eso la cabecera se queda siempre a la vista, aunque el formulario sea largo. La usa también el perfil Manu
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} className="rc-fondo-ventana">
-      <div role="dialog" aria-modal="true" aria-label={typeof titulo === "string" ? titulo : undefined} className="rc-ventana"
-        style={{ width: "min(" + ancho + "px, 100%)", maxHeight: "92dvh", overflow: "auto", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: "20px 20px 0 0",
+    <div style={{ position: "fixed", inset: "0 0 " + teclado + "px 0", zIndex: 100, background: "rgba(0,0,0,.6)", display: "flex", alignItems: "flex-end", justifyContent: "center" }} className="rc-fondo-ventana">
+      <div role="dialog" aria-modal="true" aria-label={nombre || (typeof titulo === "string" ? titulo : undefined)} className="rc-ventana"
+        style={{ width: "min(" + ancho + "px, 100%)", maxHeight: teclado ? "calc(100% - 8px)" : "92dvh", boxSizing: "border-box", overflow: "auto", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: "20px 20px 0 0",
           padding: "18px 18px calc(18px + env(safe-area-inset-bottom, 0px))", display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", alignItems: "center", position: "sticky", top: -18, zIndex: 3, margin: "-18px -18px -4px", padding: "10px 8px 6px 18px", background: "var(--bg-2)" }}>
           <b style={{ fontSize: 17, flex: 1, minWidth: 0 }}>{titulo}</b>
@@ -50,7 +78,7 @@ export function Campo({ etiqueta, children, ayuda }) {
   return <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 12.5, fontWeight: 600, color: "var(--text-2)" }}>
     {etiqueta}{children}{ayuda && <span style={{ fontWeight: 400, color: "var(--text-3)", fontSize: 12 }}>{ayuda}</span>}</label>;
 }
-export const estiloInput = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: 15, width: "100%", boxSizing: "border-box", fontFamily: "inherit", minWidth: 0 };
+export const estiloInput = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 10, padding: "11px 12px", color: "var(--text)", fontSize: TACTIL ? 16 : 15, width: "100%", boxSizing: "border-box", fontFamily: "inherit", minWidth: 0 };
 export const Entrada = (p) => <input {...p} style={{ ...estiloInput, ...(p.style || {}) }} onKeyDown={e => { e.stopPropagation(); p.onKeyDown && p.onKeyDown(e); }} />;
 export const Selector = ({ children, ...p }) => <select {...p} style={{ ...estiloInput, ...(p.style || {}) }}>{children}</select>;
 

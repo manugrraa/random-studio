@@ -4,7 +4,7 @@
 import React from "react";
 import * as M from "./modelo";
 import { bancoApi } from "./nube";
-import { Boton, Campo, Chips, Cifra, Entrada, ROJO, ROJO_SUAVE, Selector, Tarjeta, Vacio, Ventana, VERDE, VERDE_SUAVE } from "./ui";
+import { Boton, Campo, Chips, Cifra, Entrada, Pie, ROJO, ROJO_SUAVE, Selector, Tarjeta, Vacio, Ventana, VERDE, VERDE_SUAVE } from "./ui";
 const { useState, useEffect } = React;
 const { euros, hoy } = M;
 const may = (t) => String(t || "").charAt(0).toUpperCase() + String(t || "").slice(1);
@@ -78,7 +78,7 @@ function EditarPresupuestos({ est, cambiar, onCerrar }) {
         <span style={{ flex: 1, fontSize: 14 }}>{c.emoji} {c.nombre} {media[c.id] ? <span style={{ color: "var(--text-3)", fontSize: 12 }}>({euros(media[c.id])})</span> : null}</span>
         <Entrada inputMode="decimal" placeholder="—" value={v[c.id]} onChange={e => setV(x => ({ ...x, [c.id]: e.target.value.replace(/[^\d.,]/g, "") }))} style={{ width: 110, textAlign: "right" }} />
       </div>)}
-      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}><Boton onClick={onCerrar}>Cancelar</Boton><Boton tipo="verde" onClick={guardar}>Guardar</Boton></div>
+      <Pie><span style={{ flex: 1 }} /><Boton onClick={onCerrar}>Cancelar</Boton><Boton tipo="verde" onClick={guardar}>Guardar</Boton></Pie>
     </Ventana>);
 }
 
@@ -95,10 +95,10 @@ function EditarHucha({ hucha, cambiar, onCerrar }) {
         <Campo etiqueta="Cuánto (€)"><Entrada inputMode="decimal" value={f.metaTxt} onChange={e => poner("metaTxt", e.target.value.replace(/[^\d.,]/g, ""))} /></Campo>
         <Campo etiqueta="Para cuándo (opcional)"><Entrada type="date" value={f.fecha || ""} onChange={e => poner("fecha", e.target.value)} /></Campo>
       </div>
-      <div style={{ display: "flex", gap: 8 }}>
+      <Pie>
         {!nueva && <Boton tipo="rojo" onClick={() => { if (window.confirm("¿Borrar la hucha «" + f.nombre + "»?")) { cambiar(e => M.borrar(e, "huchas", hucha.id), "Hucha borrada"); onCerrar(); } }}>Borrar</Boton>}
         <span style={{ flex: 1 }} /><Boton onClick={onCerrar}>Cancelar</Boton><Boton tipo="verde" disabled={!f.nombre.trim() || !(aNum(f.metaTxt) > 0)} onClick={guardar}>Guardar</Boton>
-      </div>
+      </Pie>
     </Ventana>);
 }
 
@@ -110,7 +110,7 @@ function Aportar({ hucha, cambiar, onCerrar }) {
     <Ventana titulo={hucha.emoji + " " + hucha.nombre} onCerrar={onCerrar}>
       <div style={{ display: "flex", gap: 8 }}><Boton tipo={!sacar ? "verde" : "normal"} style={{ flex: 1 }} onClick={() => setSacar(false)}>Apartar</Boton><Boton tipo={sacar ? "rojo" : "normal"} style={{ flex: 1 }} onClick={() => setSacar(true)}>Sacar</Boton></div>
       <Campo etiqueta="Importe (€)" ayuda="Es solo para llevar la cuenta: no mueve dinero de ningún sitio."><Entrada autoFocus inputMode="decimal" value={t} onChange={e => setT(e.target.value.replace(/[^\d.,]/g, ""))} style={{ fontSize: 22, fontWeight: 800 }} /></Campo>
-      <Boton tipo="verde" disabled={!ok} onClick={guardar}>Guardar</Boton>
+      <Pie><Boton tipo="verde" disabled={!ok} onClick={guardar} style={{ flex: 1 }}>Guardar</Boton></Pie>
     </Ventana>);
 }
 

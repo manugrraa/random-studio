@@ -7,11 +7,12 @@ import { abrirCaja, abrirConFaceId, activarFaceId, cambiarCodigo, cambiarPin, ci
 import { abrirDatos, bancoApi, cabeceraNueva, cargarDoc, guardar, hayNuevoEnNube, olvidarAqui, traerNube } from "./nube";
 import { abrirDelServidor } from "./cripto";
 import { aArchivo, deArchivo, guardarCopia, leerCopia, listarCopias } from "./copias";
-import { Boton, Campo, Entrada, Logo, Selector, Tarjeta, VERDE, ROJO, Ventana } from "./ui";
-import { Cuentas, EditarMov, EditarSub, Informes, Inicio, Movimientos, Suscripciones } from "./vistas";
+import { Boton, Campo, Entrada, guardarArchivo, Logo, Selector, Tarjeta, useMovil, VERDE, ROJO, Ventana } from "./ui";
+import { Bienvenida, Cuentas, EditarMov, filtrarMovs, EditarSub, Informes, Inicio, Movimientos, Suscripciones } from "./vistas";
 import { AvisosTarjeta, Metas } from "./vistas3";
 import { Balance } from "./vistas4";
 import { VERSION_CASH } from "./version";
+import { ApuntarMovil, BarraMovil, ESTILOS_MOVIL, FichaMovil, Icono, InicioMovil, MasMovil, MovimientosMovil } from "./movil";
 const { useState, useEffect, useRef, useCallback } = React;
 
 const BLOQUEO_MS = 5 * 60000;          // sin tocar nada 5 min (o 2 min en segundo plano): se bloquea
@@ -29,9 +30,12 @@ const ESTILOS = `
 .rc-mas{position:fixed;right:20px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:18px;background:${VERDE}!important;color:#04150a!important;font-size:30px!important;font-weight:800!important;box-shadow:0 10px 30px rgba(34,197,94,.35);z-index:30}
 @media (max-width: 460px){ .rc-sync-txt{display:none} }
 html,body{overscroll-behavior:none}
+.rc-fuera{box-sizing:border-box}
+.rc-fuera > *{margin:auto}
 @media (max-width: 820px){
   /* (1-12) en el iPhone la pagina no se mueve: solo se desplaza el contenido, asi la barra de abajo no baila al arrastrar */
   .rc-app{height:100dvh;overflow:hidden}
+  .rc-app.rc-fuera{overflow-y:auto;overflow-x:hidden}
   .rc-cuerpo{height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
   .rc-lado{display:none}
   .rc-rejilla{grid-template-columns:minmax(0,1fr)}
@@ -70,7 +74,11 @@ export function CashApp() {
   useEffect(() => { esperandoRef.current = esperandoBanco; if (!esperandoBanco) setUrlBanco(""); }, [esperandoBanco]);
 
   useEffect(() => { document.title = "RandomCash"; }, []);
-  const toast = useCallback((t) => { setToastTxt(t); clearTimeout(toast._t); toast._t = setTimeout(() => setToastTxt(""), 3200); }, []);
+  // «atras» (opcional): lo que hace «Deshacer»; con él, el aviso se queda más rato
+  const [deshacer, setDeshacer] = useState(null), tToast = useRef(null);
+  const toast = useCallback((t, atras) => { setToastTxt(t); setDeshacer(() => atras || null); clearTimeout(tToast.current); tToast.current = setTimeout(() => { setToastTxt(""); setDeshacer(null); }, atras ? 6000 : 3200); }, []);
+  const movil = useMovil(), [mas, setMas] = useState(false), [completo, setCompleto] = useState(false);      // completo: el formulario entero, también en el móvil
+  useEffect(() => { if (mov || sub || mas) { setToastTxt(""); setDeshacer(null); } }, [mov, sub, mas]);        // al abrir una hoja, el aviso no la tapa
 
   // 1) cargar el documento cifrado
   const cargar = useCallback(async () => {
@@ -249,7 +257,7 @@ export function CashApp() {
   const ir = (v, args) => { setVista(v); setVistaArgs(args || null); try { localStorage.setItem("rc_vista", v); } catch (e) {} window.scrollTo(0, 0); const cu = document.querySelector(".rc-cuerpo"); if (cu) cu.scrollTop = 0; };
   const ponerOculto = () => { setOculto(o => { try { localStorage.setItem("rc_oculto", o ? "0" : "1"); } catch (e) {} return !o; }); };
 
-  if (fase !== "abierto") return <><style>{ESTILOS}</style><div className="rc-app" style={{ alignItems: "center", justifyContent: "center", padding: 20 }}>
+  if (fase !== "abierto") return <><style>{ESTILOS + ESTILOS_MOVIL}</style><div className="rc-app rc-fuera" style={{ padding: "calc(20px + env(safe-area-inset-top,0px)) 20px calc(20px + env(safe-area-inset-bottom,0px))" }}>
     {fase === "cargando" && <span style={{ color: "var(--text-3)" }}>Abriendo RandomCash…</span>}
     {fase === "error" && <Tarjeta style={{ maxWidth: 420 }}><Logo /><div style={{ color: ROJO, fontSize: 14 }}>{aviso}</div><Boton tipo="verde" onClick={cargar}>Reintentar</Boton></Tarjeta>}
     {fase === "crear" && <CrearPin onCrear={crear} onArchivo={desdeArchivo} />}
@@ -261,10 +269,14 @@ export function CashApp() {
   const guardarMov = (m, aprenderCat) => {
     cambiar(e => { let x = M.poner(e, "movs", m); if (aprenderCat) x = M.aprender(x, x.movs.find(y => y.id === m.id) || m, m.categoria); return { ...x, movs: M.nuevosArriba(x.movs) }; },
       aprenderCat ? "Guardado · lo recordaré para los próximos de este comercio" : "Guardado");
-    setMov(null);
+    setMov(null); setCompleto(false);
   };
+  // apuntado desde el móvil: se guarda del tirón y, si se equivocó, «Deshacer»
+  const apuntado = (m) => { const id = M.nuevoId(); guardarMov({ ...m, id }, false); toast("Apuntado: " + m.concepto + " " + (m.importe < 0 ? "−" : "+") + M.euros(Math.abs(m.importe)), () => cambiar(e => M.borrarMov(e, id), "Deshecho")); };
+  const cerrarMov = () => { setMov(null); setCompleto(false); };
+  const borrarMov = (m) => { if (!window.confirm("¿Borrar «" + m.concepto + "»?")) return; cambiar(e => M.borrarMov(e, m.id), "Movimiento borrado"); cerrarMov(); };
   return (
-    <><style>{ESTILOS}</style>
+    <><style>{ESTILOS + ESTILOS_MOVIL}</style>
     <div className="rc-app">
       <nav className="rc-lado">
         <div style={{ padding: "4px 12px 18px" }}><Logo tam={21} /></div>
@@ -275,16 +287,22 @@ export function CashApp() {
       <div className="rc-cuerpo">
         <header className="rc-cabecera">
           <span className="rc-solo-movil" style={{ flex: 1 }}><Logo tam={19} /></span>
+          {movil ? <>
+            {sync !== "ok" && <span role="status" style={{ fontSize: 13, fontWeight: 600, color: sync === "sin" ? ROJO : "var(--text-3)" }}>{sync === "sin" ? "Sin conexión" : "Guardando…"}</span>}
+            <button type="button" className="rc-icono" onClick={ponerOculto} aria-label={oculto ? "Enseñar las cifras" : "Ocultar las cifras"}><Icono n={oculto ? "ojoNo" : "ojo"} tam={22} /></button>
+            <button type="button" className="rc-icono" onClick={bloquear} aria-label="Bloquear" title="Bloquear" style={{ marginRight: -10 }}><Icono n="candado" tam={21} /></button>
+          </> : <>
           <span style={{ fontSize: 12, color: sync === "sin" ? ROJO : "var(--text-3)" }} title={sync === "sin" ? "Se guarda en este dispositivo y se subirá al volver la conexión" : "Cifrado y sincronizado"}>
             {sync === "guardando" ? "⏳" : sync === "sin" ? "●" : "🔒"}<span className="rc-sync-txt">{sync === "guardando" ? " Guardando…" : sync === "sin" ? " Sin conexión" : " Sincronizado"}</span></span>
           <Boton peque tipo="nada" onClick={ponerOculto} title={oculto ? "Enseñar las cifras" : "Ocultar las cifras"}>{oculto ? "🙈" : "👁"}</Boton>
-          <span className="rc-solo-movil" style={{ display: "contents" }}><Boton peque tipo="nada" onClick={() => ir("cuentas")} title="Cuentas">🏦</Boton><Boton peque tipo="nada" onClick={() => ir("ajustes")} title="Ajustes">⚙️</Boton></span>
-          <Boton peque tipo="nada" onClick={bloquear} title="Bloquear">🔒</Boton>
+          <Boton peque tipo="nada" onClick={bloquear} title="Bloquear">🔒</Boton></>}
         </header>
-        <main className="rc-contenido">
-          <h1 style={{ fontSize: 22, margin: "2px 0 14px", fontWeight: 800 }}>{(VISTAS.find(v => v.id === vista) || VISTAS[0]).nombre}</h1>
-          {vista === "inicio" && <Inicio est={est} oculto={oculto} ir={ir} abrirMov={setMov} abrirSub={setSub} cambiar={cambiar} />}
-          {vista === "movs" && <Movimientos est={est} oculto={oculto} abrirMov={setMov} />}
+        <main className={"rc-contenido" + (movil && !["inicio", "movs"].includes(vista) ? " rc-letra" : "")}>
+          {!(movil && vista === "inicio") && <h1 style={{ fontSize: movil ? 24 : 22, margin: movil ? "0 0 12px" : "2px 0 14px", fontWeight: 800 }}>{(VISTAS.find(v => v.id === vista) || VISTAS[0]).nombre}</h1>}
+          {vista === "inicio" && movil && <InicioMovil est={est} oculto={oculto} ir={ir} abrirMov={setMov} abrirSub={setSub} cambiar={cambiar} bienvenida={<Bienvenida ir={ir} />} />}
+          {vista === "movs" && movil && <MovimientosMovil est={est} oculto={oculto} abrirMov={setMov} filtrar={filtrarMovs} />}
+          {vista === "inicio" && !movil && <Inicio est={est} oculto={oculto} ir={ir} abrirMov={setMov} abrirSub={setSub} cambiar={cambiar} />}
+          {vista === "movs" && !movil && <Movimientos est={est} oculto={oculto} abrirMov={setMov} />}
           {vista === "subs" && <Suscripciones est={est} oculto={oculto} abrirSub={setSub} cambiar={cambiar} ir={ir} />}
           {vista === "balance" && <Balance est={est} oculto={oculto} abrirSub={setSub} abrirMov={setMov} />}
           {vista === "informes" && <Informes est={est} oculto={oculto} />}
@@ -293,14 +311,15 @@ export function CashApp() {
           {vista === "ajustes" && <Ajustes est={est} cambiar={cambiar} toast={toast} cabecera={cabecera} clave={clave} guardarYa={guardarYa} bloquear={bloquear} olvidar={olvidar} />}
         </main>
       </div>
-      {est.cuentas.some(c => !c.borrado) && <button className="rc-mas" onClick={() => setMov({})} title="Apuntar un movimiento">+</button>}
-      <nav className="rc-abajo">
-        {VISTAS.filter(v => v.id !== "ajustes" && v.id !== "cuentas").map(v => <button key={v.id} className={vista === v.id ? "on" : ""} onClick={() => ir(v.id)}><span className="ic">{v.ic}</span>{v.corto || v.nombre}</button>)}
-      </nav>
-      {mov && <EditarMov est={est} mov={mov} onCerrar={() => setMov(null)} onGuardar={guardarMov} onBorrar={(m) => { if (!window.confirm("¿Borrar «" + m.concepto + "»?")) return; cambiar(e => M.borrarMov(e, m.id), "Movimiento borrado"); setMov(null); }} />}
+      {!movil && est.cuentas.some(c => !c.borrado) && <button className="rc-mas" onClick={() => setMov({})} title="Apuntar un movimiento">+</button>}
+      {movil && <BarraMovil vista={vista} ir={ir} mas={mas} abrirMas={() => setMas(true)} apuntar={() => setMov({})} hayCuentas={est.cuentas.some(c => !c.borrado)} />}
+      {mas && movil && <MasMovil est={est} oculto={oculto} ir={ir} bloquear={bloquear} onCerrar={() => setMas(false)} />}
+      {mov && movil && !completo && !mov.id && <ApuntarMovil est={est} mov={mov} onCerrar={cerrarMov} onGuardar={apuntado} masDetalles={(m) => { setMov(m); setCompleto(true); }} />}
+      {mov && movil && !completo && mov.id && <FichaMovil est={est} mov={mov} oculto={oculto} onCerrar={cerrarMov} onGuardar={guardarMov} onBorrar={borrarMov} editar={(m) => { setMov(m); setCompleto(true); }} />}
+      {mov && (!movil || completo) && <EditarMov est={est} mov={mov} onCerrar={cerrarMov} onGuardar={guardarMov} onBorrar={borrarMov} />}
       {sub && <EditarSub est={est} sub={sub} cambiar={cambiar} oculto={oculto} onCerrar={() => setSub(null)} onGuardar={(s) => { cambiar(e => M.poner(e, "subs", s), "Guardada"); setSub(null); }} onBorrar={(s) => { if (!window.confirm("¿Borrar «" + s.nombre + "»?")) return; cambiar(e => M.borrar(e, "subs", s.id), "Suscripción borrada"); setSub(null); }} />}
       {tapado && <div style={{ position: "fixed", inset: 0, zIndex: 500, background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}><Logo tam={30} /></div>}
-      {toastTxt && <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: "calc(150px + env(safe-area-inset-bottom,0px))", zIndex: 200, background: "var(--card-2)", border: "1px solid var(--border-2)", borderRadius: 12, padding: "10px 16px", fontSize: 14, fontWeight: 600, boxShadow: "var(--sombra-2)", maxWidth: "90vw" }}>{toastTxt}</div>}
+      {toastTxt && <div role="status" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)", bottom: movil ? "calc(76px + env(safe-area-inset-bottom,0px))" : "calc(150px + env(safe-area-inset-bottom,0px))", zIndex: 200, background: "var(--card-2)", border: "1px solid var(--border-2)", borderRadius: 12, padding: "10px 16px", fontSize: 14, fontWeight: 600, boxShadow: "var(--sombra-2)", width: "max-content", maxWidth: "90vw", boxSizing: "border-box", display: "flex", alignItems: "center", gap: 14 }}><span>{toastTxt}</span>{deshacer && <button type="button" onClick={() => { const f = deshacer; setDeshacer(null); setToastTxt(""); f(); }} style={{ color: VERDE, fontWeight: 800, fontSize: 15, minHeight: 40, padding: "0 4px" }}>Deshacer</button>}</div>}
     </div></>);
 }
 
@@ -402,10 +421,9 @@ function CopiasTarjeta({ est, cambiar, toast, cabecera, clave }) {
   useEffect(() => { releer(); }, []);
   const con = async (fn) => { setOcupado(true); try { await fn(); } catch (e) { if (!esCancelado(e)) toast("❌ " + (e.message || e)); } setOcupado(false); };
   const ahora = async () => ({ cabecera: cabecera.current, datos: await cifrarDatos(clave.current, est), cambio: Date.now() });
-  const guardarArchivo = () => con(async () => {
+  const sacar = () => con(async () => {
     const nombre = "RandomCash copia " + M.hoy() + ".json", f = new File([aArchivo(await ahora())], nombre, { type: "application/json" });
-    if (!window.studioFS && navigator.canShare && navigator.canShare({ files: [f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) await navigator.share({ files: [f], title: nombre });
-    else { const a = document.createElement("a"), u = URL.createObjectURL(f); a.href = u; a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+    await guardarArchivo(f);
     toast("💾 Copia cifrada guardada");
   });
   const recuperar = (d) => con(async () => {
@@ -422,7 +440,7 @@ function CopiasTarjeta({ est, cambiar, toast, cabecera, clave }) {
     <Tarjeta titulo="💾 Copia de seguridad">
       <span style={{ fontSize: 13.5, color: "var(--text-2)", lineHeight: 1.55 }}>Cada día que abres RandomCash se guarda aquí, cifrada, la copia de ese día (las 10 últimas). Para tener una fuera, guárdala en un archivo: también va cifrada, solo se abre con tu PIN o tu código.</span>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <Boton disabled={ocupado} onClick={guardarArchivo}>Guardar en un archivo</Boton>
+        <Boton disabled={ocupado} onClick={sacar}>Guardar en un archivo</Boton>
         <Boton tipo="nada" disabled={ocupado} onClick={() => arch.current.click()}>Recuperar de un archivo</Boton>
         <input ref={arch} type="file" accept=".json,application/json" style={{ display: "none" }} onChange={e => { const f = e.target.files[0]; e.target.value = ""; if (f) con(async () => { const d = deArchivo(await f.text()); await recuperar(d); }); }} />
       </div>
