@@ -120,8 +120,8 @@ export function rejilla(p) {
       return { ...c, en, hasta, ...(kf !== c.kf ? { kf } : {}) };
     });
     // dos clips que iban pegados y, al redondear cada uno, se pisan UN fotograma: el de delante acaba donde empieza el
-    // siguiente (los solapes de verdad, de más de un fotograma, no se tocan)
-    if(pi.tipo !== "subtitulos"){
+    // siguiente (los solapes de verdad, de más de un fotograma, no se tocan; 22-12: también en los subtítulos)
+    if(clips.length > 1){
       const orden = clips.map((c, i) => [c, i]).sort((a, b) => a[0].en - b[0].en);
       for(let j = 0; j + 1 < orden.length; j++){
         const [a, ia] = orden[j], b = orden[j + 1][0];
@@ -255,6 +255,9 @@ export const eliminar = (p, ids) => ({...p, pistas: p.pistas.map(pi=> pi.bloquea
 // pegar (o duplicar) en la línea: en la principal detrás del clip que pisa el cabezal; en audio, donde quepa
 export function pegar(p, cs, t, trasCadaUno) {
   let ps = p.pistas;
+  // (22-12) la copia de un clip enlazado va pegada a la de su pareja: primero las de la principal y las demás, en su sitio
+  const sitioDe = new Map();
+  cs = [...cs].sort((a, b)=>(b.pista === "v1") - (a.pista === "v1"));
   const base = Math.min(...cs.map(c=>c.en)), nuevos = [];
   const enl2 = new Map();                 // (17-12) las copias se enlazan entre ellas, nunca con los originales
   cs.forEach((c, k)=>{
@@ -267,6 +270,10 @@ export function pegar(p, cs, t, trasCadaUno) {
       if(p.magnetica) n.en = pos - 0.0005 + k * 0.00001;
       else { n.en = trasCadaUno ? fin(c) : t + (c.en - base); Object.assign(n, sinPisar(ps.find(x=>x.id==="v1"), n)); }
       ps = ps.map(x=>x.id!=="v1" ? x : {...x, clips:[...x.clips, n]});
+      if(n.enlace) sitioDe.set(n.enlace, [p.magnetica ? pos : n.en, c.en]);
+    } else if(n.enlace && sitioDe.has(n.enlace) && ps.some(x=>x.id === c.pista && !x.bloqueada)){
+      const [en, en0] = sitioDe.get(n.enlace); n.en = Math.max(0, qf(en + (c.en - en0)));
+      ps = ps.map(x=>x.id !== c.pista ? x : {...x, clips:[...x.clips, n]});      // (si pisa a otro, ese aún se tiene que correr con la principal)
     } else {
       n.en = trasCadaUno ? fin(c) : t + (c.en - base);
       ps = colocar(ps, n, c.pista, (p.pistas.find(x=>x.id===c.pista) || {}).tipo || (n.tipo === "texto" ? "texto" : n.tipo === "sub" ? "subtitulos" : "audio"));
@@ -288,20 +295,26 @@ export function extraerAudio(p, ids) {
 }
 
 // quitar el aire: fuera de la principal los silencios (en tiempo del archivo) de cada clip
-export function quitarAire(p, aires) {
-  let quitados = 0, corrido = 0;
-  const q = {...p, pistas: p.pistas.map(pi=>pi.id!=="v1" ? pi : {...pi, clips: [...pi.clips].sort((a,b)=>a.en-b.en).flatMap(c=>{
-    let trozos = [[c.desde, c.hasta]];
-    (aires[c.ruta]||[]).forEach(([a,b])=>{
-      trozos = trozos.flatMap(([x,y])=> (b<=x || a>=y) ? [[x,y]] : [[x,Math.max(x,a)],[Math.min(y,b),y]].filter(([u,v])=>v-u>0.05));
+/* 22-12: antes partía a mano SOLO los clips de la principal: con la cámara enlazada (RDeRandom) todos los trozos se
+   quedaban con el mismo enlace y la cámara perdía los suyos, y un efecto de sonido encima de la segunda mitad de un clip
+   no se corría. Ahora cada silencio es un tramo que se quita de la línea de tiempo (quitarTramos): todo va junto. */
+export function quitarAire(p, aires, mover = true) {
+  const v1 = p.pistas.find(x=>x.id==="v1"); if(!v1 || v1.bloqueada) return [p, 0];
+  fijarFps(p.fps || 30);
+  const MIN = 0.05, rangos = [];
+  v1.clips.forEach(c=>{
+    if(!c.ruta || c.imagen) return;
+    const ini = c.en, final = fin(c);
+    (aires[c.ruta] || []).forEach(([a, b])=>{
+      let x = c.en + (Math.max(a, c.desde) - c.desde) / vel(c), y = c.en + (Math.min(b, c.hasta) - c.desde) / vel(c);
+      if(!(y > x)) return;
+      x = x - ini < MIN ? ini : Math.ceil(x * FPS - 1e-6) / FPS;              // (un resto de menos de 0,05 s se va con el silencio)
+      y = final - y < MIN ? final : Math.floor(y * FPS + 1e-6) / FPS;
+      if(y - x > MIN) rangos.push([x, y]);
     });
-    quitados += trozos.length - 1;
-    let en = c.en - corrido;
-    const res = trozos.map(([x,y],k)=>{ const d0 = (x - c.desde) / vel(c), n = {...c, id:k ? uid() : c.id, desde:x, hasta:y, en, kf: kfTramo(c, d0, d0 + (y - x) / vel(c))}; en += (y - x) / vel(c); return n; });
-    corrido += largo(c) - (en - (c.en - corrido));        // lo que se ha quitado de este clip: lo de detrás se corre
-    return res;
-  })})};
-  return [q, quitados];
+  });
+  if(!rangos.length) return [p, 0];
+  return [quitarTramos(p, rangos, { subs: false, mover }), rangos.length];
 }
 
 // el volumen de un clip en un instante (con sus fundidos), para la previsualización
@@ -386,6 +399,15 @@ export function quitarRoces(clips, fps) {
   }
   return algo ? cs : clips;
 }
+/* 22-12: al quitar un trozo del vídeo, un rótulo se corría hasta montarse en el de delante y se iba a una pista nueva. El
+   de delante termina donde empieza el siguiente (si le queda al menos 0,3 s): como los cortaría él. */
+function acortarTextos(clips, pi, fps) {
+  if(pi.tipo !== "texto") return clips;
+  const cs = [...clips].sort((a, b)=>a.en - b.en); let algo = false;
+  for(let i = 0; i + 1 < cs.length; i++){ const a = cs[i], b = cs[i + 1];
+    if(fin(a) - b.en > 0.5 / (fps || 30) && b.en - a.en >= 0.3){ cs[i] = {...a, hasta: +(a.desde + (b.en - a.en) * vel(a)).toFixed(4)}; algo = true; } }
+  return algo ? cs : clips;
+}
 export function normalizar(p, limpiarSubs = true) {
   /* (16-12, él: «sigue pasando esto de que se mueven los canales») al ABRIR un proyecto esto iba antes que la rejilla, con
      los fps del proyecto anterior (30 al arrancar): un proyecto a 60 redondeaba mal los largos, unos clips «pisaban» a sus
@@ -395,7 +417,10 @@ export function normalizar(p, limpiarSubs = true) {
   for(const pi of p.pistas || []){
     const clips = (pi.clips || []).map(c=>{
       if(pi.tipo === "texto" && c.tipo !== "texto" && c.tipo !== "contador"){ const d = c.desde < TEXTO0 / 2 ? TEXTO0 - c.desde : 0; return {...c, tipo:"texto", desde:c.desde + d, hasta:c.hasta + d, dur_src:1e9}; }
-      if(pi.tipo === "subtitulos" && !c.tipo) return {...c, tipo:"sub"};
+      if(pi.tipo === "subtitulos" && !c.tipo) c = {...c, tipo:"sub"};
+      // (22-12) una tarjeta que empezaba ANTES del segundo 0 (el montaje las hacía así) se corría entera al 0 y salía tarde
+      if(pi.tipo === "subtitulos" && c.en < 0 && fin(c) > 0){ const d = -c.en;
+        c = {...c, en: 0, hasta: +(c.hasta - d * vel(c)).toFixed(4), ...(c.palabras ? {palabras: c.palabras.map(w=>[+Math.max(0, w[0] - d).toFixed(3), +Math.max(0.02, w[1] - d).toFixed(3), ...w.slice(2)])} : {})}; }
       return c;
     });
     if(pi.id === "v1"){ out.push({...pi, clips}); continue; }
@@ -542,7 +567,7 @@ export function seguirVoz(antes, p) {
     cambio = true;
   }
   if(!cambio) return p;
-  return {...p, pistas: p.pistas.map(pi=>pi === ps ? {...pi, clips: nuevas.sort((a, b)=>a.en - b.en)} : pi)};
+  return {...p, pistas: p.pistas.map(pi=>pi === ps ? {...pi, clips: sinPisarSubs(nuevas, p.fps)} : pi)};       // (22-12: dos frases que se juntan al cortar no se montan)
 }
 
 /* 15-12 (él: «algunos clips del V2 se han ido para arriba y han creado un V3, pero si lo bajo caben perfectos; yo no he hecho
@@ -558,9 +583,11 @@ export function recolocar(p, antes) {
   const movido = (c, pi) => enAntes.get(c.id) !== pi.id + "|" + c.en;
   let pistas = p.pistas.map(pi=>({...pi, clips: [...pi.clips]}));
   const fuera = [];                                    // [clip, pista de donde sale]
+  let roces = false;
   for(const pi of pistas){
     if(pi.id === "v1" || pi.tipo === "subtitulos" || pi.bloqueada) continue;
-    pi.clips = quitarRoces(pi.clips, p.fps);           // (17-12: un fotograma de más no manda nada a otra pista)
+    const lisos = acortarTextos(quitarRoces(pi.clips, p.fps), pi, p.fps);           // (17-12: un fotograma de más no manda nada a otra pista)
+    if(lisos.length !== pi.clips.length || lisos.some(c=>!pi.clips.includes(c))){ pi.clips = lisos; roces = true; }
     const quedan = [];
     for(const c of [...pi.clips].sort((a, b)=>a.en - b.en)){
       const choca = quedan.find(x=>pisa(c, x));
@@ -571,7 +598,8 @@ export function recolocar(p, antes) {
     }
     if(quedan.length !== pi.clips.length) pi.clips = quedan;
   }
-  if(!fuera.length) return p;
+  // (22-12, fallo: si nadie cambiaba de pista se devolvía el proyecto sin los roces quitados y se quedaban montados)
+  if(!fuera.length) return roces ? {...p, pistas} : p;
   for(const [c, pi0] of fuera){
     const i0 = pistas.findIndex(x=>x.id === pi0.id);
     const candidatas = pistas.map((x, i)=>[x, i]).filter(([x])=>x.tipo === pi0.tipo && x.id !== pi0.id && x.id !== "v1" && !x.bloqueada)
@@ -586,30 +614,51 @@ export function recolocar(p, antes) {
   return {...p, pistas};
 }
 
-/* QUITAR TRAMOS de la línea de tiempo (editar por texto, muletillas — Descript): cada [a, b] sale de la principal
-   y todo lo de detrás se corre; en los subtítulos se quitan esas palabras. */
-export function quitarTramos(p, rangos) {
+/* QUITAR TRAMOS de la línea de tiempo (editar por texto, muletillas — Descript; y el aire): cada [a, b] sale de la
+   principal y todo lo de detrás se corre; en los subtítulos se quitan esas palabras.
+   `subs: false` = las tarjetas no se tocan aquí (el aire no tiene palabras: las coloca subsSiguen/seguirVoz, que no borra
+   ninguna) · `mover: false` = lo que hay en las demás pistas se queda donde está («Conectados» apagado). */
+export function quitarTramos(p, rangos, { subs = true, mover = true } = {}) {
   if((p.pistas.find(x=>x.id==="v1") || {}).bloqueada) return p;
-  rangos = [...rangos].map(([a, b])=>[Math.max(0, a), b]).filter(([a, b])=>b - a > 0.02).sort((x, y)=>y[0] - x[0]);
+  fijarFps(p.fps || 30);
+  // (22-12) en fotogramas enteros y sin tramos que se pisen: si no, el mismo trozo se descontaba dos veces
+  rangos = [...rangos].map(([a, b])=>[Math.max(0, qf(a)), qf(b)]).filter(([a, b])=>b - a > 0.02).sort((x, y)=>x[0] - y[0])
+    .reduce((l, r)=>{ const u = l[l.length - 1]; if(u && r[0] <= u[1] + 1e-6) u[1] = Math.max(u[1], r[1]); else l.push([...r]); return l; }, []).reverse();
   for(const [a, b] of rangos){
     const L = b - a, v1 = p.pistas.find(x=>x.id==="v1"); if(!v1) break;
     const bajo = t => new Set(v1.clips.filter(c=>t > c.en + 0.01 && t < fin(c) - 0.01).map(c=>c.id));
     p = dividir(p, bajo(a), a);
     const v1b = p.pistas.find(x=>x.id==="v1");
     p = dividir(p, new Set(v1b.clips.filter(c=>b > c.en + 0.01 && b < fin(c) - 0.01).map(c=>c.id)), b);
+    // (22-12, fallo: con la cámara enlazada se quitaba el trozo de la principal y el de la cámara se quedaba suelto y se
+    // iba a una pista nueva) el trozo quitado se va con su pareja, esté en la pista que esté
+    const v1c = p.pistas.find(x=>x.id==="v1"), dentro = c => c.en >= a - 0.01 && fin(c) <= b + 0.01;
+    const fuera = conEnlazados(p, new Set(v1c.clips.filter(dentro).map(c=>c.id)));
+    const enlV1 = new Set(v1c.clips.map(c=>c.enlace).filter(Boolean));
+    const t2 = t => t <= a ? t : t < b ? a : t - L;                 // dónde queda cada instante
     p = {...p, pistas: p.pistas.map(pi=>{
       if(pi.bloqueada) return pi;
-      if(pi.id === "v1") return {...pi, clips: pi.clips.filter(c=>!(c.en >= a - 0.01 && fin(c) <= b + 0.01)).map(c=>c.en >= b - 0.01 ? {...c, en: +(c.en - L).toFixed(4)} : c)};
-      if(pi.tipo === "subtitulos") return {...pi, clips: pi.clips.flatMap(c=>{
-        if(c.en >= b - 0.01) return [{...c, en: +(c.en - L).toFixed(4)}];
-        if(fin(c) <= a + 0.01 || !c.palabras) return [c];
-        const ws = c.palabras.filter(w=>!(c.en + w[0] >= a - 0.02 && c.en + w[1] <= b + 0.02)).map(w=>c.en + w[0] >= b - 0.02 ? [+(w[0] - L).toFixed(3), +(w[1] - L).toFixed(3), ...w.slice(2)] : w);
+      if(pi.id === "v1") return {...pi, clips: pi.clips.filter(c=>!fuera.has(c.id)).map(c=>c.en >= b - 0.01 ? {...c, en: qf(c.en - L)} : c)};
+      if(pi.tipo === "subtitulos") return !subs ? pi : {...pi, clips: pi.clips.flatMap(c=>{
+        if(c.en >= b - 1e-6) return [{...c, en: qf(c.en - L)}];
+        if(fin(c) <= a + 1e-6) return [c];
+        const en = qf(t2(c.en)), final = Math.max(en + 1 / FPS, t2(fin(c)));
+        if(!c.palabras || !c.palabras.length) return c.en >= a - 1e-6 && fin(c) <= b + 1e-6 ? [] : [{...c, en, hasta: +(c.desde + (final - en) * vel(c)).toFixed(4)}];
+        // (22-12, fallo: una tarjeta a caballo del corte se quedaba con palabras antes de su propio principio)
+        const ws = c.palabras.filter(w=>{ const m = c.en + (w[0] + w[1]) / 2; return m < a || m >= b; })
+          .map(w=>{ const x = t2(c.en + w[0]), y = Math.max(x + 0.02, t2(c.en + w[1])); return [+(x - en).toFixed(3), +(y - en).toFixed(3), ...w.slice(2)]; });
         if(!ws.length) return [];
-        const quitado = Math.max(0, Math.min(fin(c), b) - Math.max(c.en, a));
-        return [{...c, palabras: ws, texto: ws.map(w=>w[2]).join(" "), nombre: ws.map(w=>w[2]).join(" "), hasta: +(c.hasta - quitado * vel(c)).toFixed(4)}];
+        const texto = ws.length === c.palabras.length ? c.texto : ws.map(w=>w[2]).join(" ");
+        return [{...c, en, palabras: ws, texto, nombre: texto, hasta: +(c.desde + (final - en) * vel(c)).toFixed(4)}];
       })};
-      return {...pi, clips: pi.clips.map(c=>c.en >= b - 0.01 ? {...c, en: +(c.en - L).toFixed(4)} : c.en > a ? {...c, en: a} : c)};
+      return {...pi, clips: pi.clips.filter(c=>!fuera.has(c.id)).map(c=>{
+        if(!mover && !(c.enlace && enlV1.has(c.enlace))) return c;       // (los enlazados van siempre con su pareja)
+        // (22-12) un rótulo dura lo que el trozo que rotula: si se le quita un pedazo por dentro, se acorta lo mismo
+        if(pi.tipo === "texto"){ const en = qf(t2(c.en)), dur = t2(fin(c)) - en; if(dur < 0.1 && largo(c) > 0.1 && c.en >= a - 1e-6) return null;
+          return en === c.en && Math.abs(dur - largo(c)) < 1e-6 ? c : {...c, en, hasta: +(c.desde + Math.max(1 / FPS, dur) * vel(c)).toFixed(4)}; }
+        return c.en >= b - 0.01 ? {...c, en: qf(c.en - L)} : c.en > a ? {...c, en: a} : c; }).filter(Boolean)};
     })};
+    if(subs) p = {...p, pistas: p.pistas.map(pi=>pi.tipo === "subtitulos" && !pi.bloqueada ? {...pi, clips: sinPisarSubs(pi.clips, p.fps)} : pi)};
   }
   return recolocar(p, null);          // (lo que queda pisándose: a otra pista con sitio; 15-12)
 }
@@ -766,7 +815,7 @@ export function enlazar(antes, despues) {
     quietos.forEach(([c])=>{
       const v = vel(c);
       const desde = Math.max(0, c.desde + dIni * v), hasta = Math.min(c.dur_src ?? 1e9, c.hasta + dFin * v);
-      if(hasta - desde < f1 * v) return;
+      if(hasta - desde < f1 * v * 0.9) return;          // (22-12: con margen; un trozo de UN fotograma no se copiaba a su cámara)
       const d = ahora.get(c.id);
       cambios.set(c.id, {...d, en: Math.max(0, qf(c.en + dEn + (desde - (c.desde + dIni * v)) / v)), desde: +desde.toFixed(4), hasta: +hasta.toFixed(4)});
     });
@@ -978,3 +1027,30 @@ export function conectadosDe(p, ids) {
   });
   return out;
 }
+
+/* ===== 22-12 · UN CAMBIO, DE PRINCIPIO A FIN =====
+   Todo lo que pasa después de cualquier cambio (rejilla, principal magnética, enlazados, subtítulos, conectados y voz), en
+   un solo sitio. Antes cada pantalla tenía su copia y la del móvil se había quedado atrás: allí «Quitar antes/después»
+   recortaba el vídeo y no su cámara, y los subtítulos no seguían a los cortes. */
+export function aplicarCambio(antes, nuevo, conectadosOn = true) {
+  // (22-12, fallo: con la principal magnética, duplicar o soltar un clip justo en un corte lo ponía detrás del SIGUIENTE: la
+  // rejilla redondeaba su «un pelín antes» y empataban) primero el orden de la principal, luego la rejilla
+  fijarFps(nuevo.fps || 30);
+  const d = ordenar(rejilla(ordenar(nuevo)));
+  // (si al copiar el cambio se quita o se mueve algo de la principal magnética, se vuelve a cerrar y sus parejas le siguen)
+  let e = enlazar(antes, d); if(e !== d && antes.magnetica){ const o = ordenar(e); e = enlazar(e, o); }
+  const n = subsSiguen(antes, e), c = conectadosOn ? conectar(antes, n) : n;
+  return seguirVoz(antes, rejilla(e !== d ? recolocar(c, antes) : c));
+}
+/* 17-12: los montajes de RDeRandom (cámara con máscara encima del mismo vídeo) se abren con cada trozo de cámara
+   ENLAZADO a su trozo de vídeo, una sola vez (si luego los desenlazas, se quedan así) */
+export function enlazarRdr(q) {
+  // (1.6.1: `enlacesAuto` 2 = pasada otra vez para los trozos retocados un fotograma, que la 1.6.0 dejaba sin enlazar;
+  // solo se enlazan los que no tienen pareja)
+  // (1.7.1: `enlacesAuto` 3 = además, las parejas que se llevaban un fotograma o dos se igualan a la de la principal)
+  if(!q.rderandom || q.enlacesAuto === 3 || !q.pistas.some(pi=>pi.id==="vcam")) return q;
+  const sueltos = new Set(q.pistas.filter(pi=>pi.id==="vcam" || pi.id==="v1").flatMap(pi=>pi.clips.filter(c=>!c.enlace).map(c=>c.id)));
+  return {...alinearParejas(sueltos.size > 1 ? enlazarElegidos(q, sueltos)[0] : q), enlacesAuto: 3};
+}
+/** Un proyecto recién leído, puesto en orden (el mismo camino en el PC y en el móvil). */
+export const alAbrir = pr => enlazarRdr(subsArriba(quitarVaciadas(null, ordenar(rejilla(normalizar({...nuevoProyecto(), ...pr}))), true)));

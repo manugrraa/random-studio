@@ -14,7 +14,8 @@ import { crearReloj } from "../editor/reloj";
 import { crearMotorAudio } from "../editor/motorAudio";
 import { I } from "../editor/iconos";
 import { prepararMedios, ponerResolutor, quitarResolutor, proveedorAudio, urlDe, archivo, limpiarCache, guardarEnMovil } from "./medios_movil";
-import { HojaVolumen, HojaVelocidad, HojaPistas, HojaMarcadores, ESTILOS_HOJAS } from "./hojas_movil";
+import { HojaVolumen, HojaVelocidad, HojaPistas, HojaMarcadores, HojaAnimacion, ESTILOS_HOJAS } from "./hojas_movil";
+import { NuevoVideo, subirVideo, puedeSubir, ESTILOS_NUEVO } from "./nuevo_movil";
 import { Teclado, HojaMeterTexto, HojaEstiloTexto, HojaSubtitulos, HojaTarjeta, HojaGuion, PRESETS_BASE, estiloPara, ESTILOS_TEXTOS } from "./textos_movil";
 import { plantillaDe } from "../editor/Subtitulos";
 import { HojaEncuadre, HojaColor, HojaMascara, HojaFormato, HojaAtributos, CapaGestos, ICONOS3, ESTILOS_ENCUADRE } from "./encuadre_movil";
@@ -34,6 +35,7 @@ const tareaPendiente = (e) => {
 };
 const TITULO_TAREA = { subtitulos: "Generando los subtítulos", aire: "Quitando el aire", voz: "Mejorando la voz", tts: "Generando la voz", biblio: "Metiendo el sonido", efecto: "Metiendo el efecto", cara: "Siguiendo la cara" };
 const uid = () => Math.random().toString(36).slice(2, 10);
+const sinAcentos = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const hace = (iso) => {
   const s = (Date.now() - Date.parse(iso || 0)) / 1000;
   if (!(s >= 0)) return "";
@@ -46,7 +48,12 @@ const ultimaDe = (e) => new Date(Math.max(Date.parse(e.fecha || 0) || 0, Date.pa
 const durTxt = (s) => { s = Math.round(s || 0); return s < 60 ? s + " s" : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " min"; };
 
 /** Las llamadas a la nube de un perfil (en las pruebas se cambian por unas de memoria). */
-export const apiNube = (perfil) => ({
+export const apiNube = (perfil, nombrePerfil) => ({
+  // (22-12) crear un vídeo con los del carrete
+  puedeSubir: () => puedeSubir(perfil),
+  subirVideo: (f, nombre, alProg, parar) => subirVideo(perfil, nombrePerfil, f, nombre, alProg, parar),
+  crearNuevo: async (nombre, items) => { const id = uid() + uid().slice(0, 2), fecha = new Date().toISOString();
+    await N.cambiarIndice(perfil, (i) => { i.nuevos = i.nuevos || {}; i.nuevos[id] = { id, nombre, perfil, items, estado: "pendiente", fecha, act: fecha }; }, true); return id; },
   leerIndice: () => N.leerIndice(perfil),
   fechaIndice: () => N.fecha(perfil, N.codigoIndice(perfil)),
   leerProyecto: (id) => N.leerProyecto(perfil, id),
@@ -61,7 +68,7 @@ export const apiNube = (perfil) => ({
 
 /* ============================== la ventana entera ============================== */
 export function EditorMovil({ perfil, nombrePerfil, onCerrar, toast, api: apiDada, abrir: abrirDado }) {
-  const api = useMemo(() => apiDada || apiNube(perfil), [perfil, apiDada]);
+  const api = useMemo(() => apiDada || apiNube(perfil, nombrePerfil), [perfil, apiDada]);
   const [abierto, setAbierto] = useState(null);
   const abiertoRef = useRef(null); abiertoRef.current = abierto;
   // el gesto de «atrás» del móvil: del editor a la lista, y de la lista fuera
@@ -78,15 +85,15 @@ export function EditorMovil({ perfil, nombrePerfil, onCerrar, toast, api: apiDad
   const cerrar = () => { try { history.back(); } catch (e) { onCerrar(); } };
   return (
     <div className="em-raiz">
-      <style>{ESTILOS + ESTILOS_HOJAS + ESTILOS_TEXTOS + ESTILOS_ENCUADRE + ESTILOS_PC}</style>
+      <style>{ESTILOS + ESTILOS_HOJAS + ESTILOS_TEXTOS + ESTILOS_ENCUADRE + ESTILOS_PC + ESTILOS_NUEVO}</style>
       {abierto
         ? <Editor key={abierto.id} api={api} id={abierto.id} entrada0={abierto} onVolver={() => setAbierto(null)} toast={toast}/>
-        : <Lista api={api} perfil={perfil} nombrePerfil={nombrePerfil} onAbrir={setAbierto} onCerrar={cerrar} buscar0={abrirDado}/>}
+        : <Lista toast={toast} api={api} perfil={perfil} nombrePerfil={nombrePerfil} onAbrir={setAbierto} onCerrar={cerrar} buscar0={abrirDado}/>}
     </div>);
 }
 
 /* ============================== la lista de proyectos ============================== */
-function Lista({ api, nombrePerfil, onAbrir, onCerrar, buscar0 }) {
+function Lista({ api, toast, perfil, nombrePerfil, onAbrir, onCerrar, buscar0 }) {
   const [ind, setInd] = useState(null), [err, setErr] = useState(""), [minis, setMinis] = useState({});
   const fe = useRef(null);
   const cargar = async () => { try { const i = await api.leerIndice(); setInd(i); setErr(""); } catch (e) { setErr(e.message || String(e)); } };
@@ -99,7 +106,7 @@ function Lista({ api, nombrePerfil, onAbrir, onCerrar, buscar0 }) {
     let n = 0;
     const iv = setInterval(async () => {
       if (document.hidden) return;
-      if (!buscarRef.current && (n++ % 3)) return;                 // (cada 15 s; esperando un proyecto, cada 5 s)
+      if (!buscarRef.current && !esperaRef.current && (n++ % 3)) return;                 // (cada 15 s; esperando un proyecto, cada 5 s)
       try { const f = await api.fechaIndice(); if (f !== fe.current) { fe.current = f; cargar(); } } catch (e) {}
     }, 5000);
     return () => clearInterval(iv);
@@ -120,6 +127,18 @@ function Lista({ api, nombrePerfil, onAbrir, onCerrar, buscar0 }) {
         .then(cargar).catch(x => setBuscar(b => ({ ...b, error: "No se pudo pedir al PC: " + (x.message || x) })));
     }
   }, [ind, buscar]);
+  // (22-12) el vídeo que se acaba de crear aquí: se abre solo en cuanto el PC lo tiene
+  const [creando, setCreando] = useState(false), [busca, setBusca] = useState("");
+  const [esperaNuevo, setEsperaNuevo] = useState(() => { try { const x = JSON.parse(localStorage.getItem("em_espera_nuevo") || "null"); return x && x.perfil === perfil && Date.now() - x.t < 6 * 3600000 ? x.id : null; } catch (e) { return null; } });
+  const esperar = (id) => { setEsperaNuevo(id); try { if (id) localStorage.setItem("em_espera_nuevo", JSON.stringify({ id, perfil, t: Date.now() })); else localStorage.removeItem("em_espera_nuevo"); } catch (e) {} };
+  const esperaRef = useRef(null); esperaRef.current = esperaNuevo;
+  useEffect(() => {
+    if (!ind || !esperaNuevo) return;
+    const n = (ind.nuevos || {})[esperaNuevo]; if (!n) return;
+    if (n.estado === "error") { esperar(null); return; }
+    const e = n.estado === "listo" && (ind.proyectos || {})[n.proyecto];
+    if (e) { esperar(null); onAbrir(e); }
+  }, [ind, esperaNuevo]);
   const abrirTarjeta = (e) => { if (e.faltan) setBuscar({ nombre: e.nombre, equipo: e.equipo && e.equipo.id }); else onAbrir(e); };
   useEffect(() => {
     if (!ind) return;
@@ -159,13 +178,16 @@ function Lista({ api, nombrePerfil, onAbrir, onCerrar, buscar0 }) {
           </div>;
         })()}
         {!ind && !err && <div className="em-vacio">Cargando…</div>}
+        {ind && api.subirVideo && <button className="em-nuevo" onClick={() => setCreando(true)}>{I.mas} Nuevo vídeo desde el móvil</button>}
+        {creando && <NuevoVideo perfil={perfil} api={api} toast={toast} onCerrar={() => setCreando(false)} onCreado={(id) => { setCreando(false); esperar(id); cargar(); }}/>}
+        {lista.length > 6 && <input className="em-buscar" type="search" value={busca} onChange={ev => setBusca(ev.target.value)} placeholder="Buscar un proyecto"/>}
         {nuevos.map(n => <div key={n.id} className="em-aviso">{n.estado === "error" ? "No se pudo preparar «" + n.nombre + "»: " + (n.error || "") : "El PC está preparando «" + n.nombre + "» (" + (n.items || []).length + " clips)…"}</div>)}
         {ind && !lista.length && <div className="em-vacio">
           <b>Aún no hay proyectos</b>
           Aparecen aquí solos cuando se guardan en el RandomEditor del PC o cuando la cola termina de montar un vídeo.
           También puedes elegir clips en Brutos y tocar «Editar en el móvil».
         </div>}
-        {lista.map(e => {
+        {lista.filter(e => !busca.trim() || sinAcentos(e.nombre).includes(sinAcentos(busca.trim()))).map(e => {
           const pend = e.movil && e.movil.version > aplicadaV(e);
           const ex = e.exp && e.pedido && e.exp.pedido === e.pedido.id ? e.exp : null;
           const pedidoSinEmpezar = e.pedido && (!e.exp || e.exp.pedido !== e.pedido.id);
@@ -210,12 +232,14 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
   const p = pRef.current;
   const cerrarGesto = () => { const g = gesto.current; if (!g) return; gesto.current = null; if (g !== pRef.current) { pasado.current = [...pasado.current.slice(-100), g]; futuro.current = []; } };
   const poner = (nuevo) => { if (nuevo === pRef.current) return; cerrarGesto(); nuevo = M.quitarVaciadas(pRef.current, nuevo); pasado.current = [...pasado.current.slice(-100), pRef.current]; futuro.current = []; pRef.current = nuevo; sucio.current = true; repintar(); };
-  const cambiar = (f) => poner(M.rejilla(M.conectar(pRef.current, M.ordenar(M.rejilla(f(pRef.current))))));
+  // (22-12) el mismo recorrido que en el PC: aquí faltaba lo de los clips ENLAZADOS («Quitar antes» recortaba el vídeo y no su
+  // cámara) y lo de los subtítulos, que siguen a los cortes
+  const cambiar = (f) => poner(M.aplicarCambio(pRef.current, f(pRef.current)));
   const deshacer = () => { cerrarGesto(); if (!pasado.current.length) return; futuro.current = [pRef.current, ...futuro.current]; pRef.current = pasado.current.pop(); sucio.current = true; repintar(); };
   const rehacer = () => { cerrarGesto(); if (!futuro.current.length) return; pasado.current = [...pasado.current, pRef.current]; pRef.current = futuro.current.shift(); sucio.current = true; repintar(); };
   const alGesto = (fase, nuevo) => {
     if (fase === "inicio") gesto.current = pRef.current;
-    else if (fase === "durante") { const n = M.ordenar(M.rejilla(nuevo)); pRef.current = M.rejilla(gesto.current ? M.conectar(gesto.current, n) : n); repintar(); }
+    else if (fase === "durante") { pRef.current = gesto.current ? M.aplicarCambio(gesto.current, nuevo) : M.rejilla(M.ordenar(M.rejilla(nuevo))); repintar(); }
     else { const g = gesto.current; gesto.current = null; if (g && g !== pRef.current) { pRef.current = M.quitarVaciadas(g, pRef.current); pasado.current = [...pasado.current.slice(-100), g]; futuro.current = []; sucio.current = true; repintar(); } }
   };
 
@@ -241,9 +265,9 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
       if (!vivo) return;
       doc.current.porId = r.porId;
       ponerResolutor(r.porId);
-      motor.current = crearMotorAudio({ trozo: proveedorAudio(r.audio), sinTempo: true });
+      motor.current = crearMotorAudio({ trozo: proveedorAudio(r.audio), sinTempo: true, maxTrozos: 16 });
       setOndas(r.ondas);
-      pRef.current = M.quitarVaciadas(null, M.ordenar(M.rejilla(M.normalizar({ ...M.nuevoProyecto(), ...p0 }))), true);
+      pRef.current = M.alAbrir(p0);
       pasado.current = []; futuro.current = []; sucio.current = false;
       if (r.faltan.length) toast && toast(r.faltan.length + " archivos no se pudieron traer de Drive: " + (r.faltan[0].error || ""));
       setListo(true);
@@ -296,6 +320,14 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
   });
   // (si no hubo red, se vuelve a intentar)
   useEffect(() => { if (estG !== "error") return; const t = setTimeout(() => guardarYa(false), 10000); return () => clearTimeout(t); }, [estG]);
+  /* 22-12 (reproducido: el gesto de «atrás» del móvil, o cambiar de app, justo después de un corte lo perdía): se guardaba a
+     los 2 s de parar y al salir sin tocar «‹» esa espera se cancelaba. Ahora se guarda en el acto al salir y al ocultarse. */
+  const guardarRef = useRef(null); guardarRef.current = guardarYa;
+  useEffect(() => {
+    const oculto = () => { if (document.visibilityState === "hidden") { if (gesto.current) alGesto("fin"); guardarRef.current(true); } };
+    document.addEventListener("visibilitychange", oculto); window.addEventListener("pagehide", oculto);
+    return () => { document.removeEventListener("visibilitychange", oculto); window.removeEventListener("pagehide", oculto); if (gesto.current) alGesto("fin"); guardarRef.current(true); };
+  }, []);
   const volver = async () => { setJugando(0); await guardarYa(true); onVolver(); };
   // (13-12, 4.114.2) «Guardar» a la vista: ya se guardaba solo cada 2 s, pero no se veía y él creyó que no se podía guardar.
   // Al pulsarlo se guarda YA, se avisa al PC al momento (timbre) y se mira cuándo lo ha pasado a su proyecto.
@@ -327,7 +359,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
   const setJugando = (v) => { jugandoRef.current = v; setJugandoE(v); };
   const fps = (p && p.fps) || 30;
   const ir = (t) => { if (!pRef.current) return; t = Math.max(0, Math.min(M.total(pRef.current), t)); if (!jugandoRef.current) t = M.cuantiza(t, fps); reloj.poner(t); vista.current && vista.current.sincronizar(t, 0); };
-  useEffect(() => { if (!listo) return; const t = setTimeout(() => motor.current && motor.current.precargar(pRef.current), 400); return () => clearTimeout(t); }, [p, listo]);
+  useEffect(() => { if (!listo) return; const t = setTimeout(() => motor.current && motor.current.precargar(pRef.current, reloj.t), 400); return () => clearTimeout(t); }, [p, listo]);
   const pPrograma = useRef(null);
   useEffect(() => {
     if (!jugandoRef.current || !motor.current || !motor.current.disponible) { pPrograma.current = p; return; }
@@ -385,13 +417,14 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     return new Set((e.length ? e : bajo.filter(c => c.pista === "v1")).map(c => c.id));
   };
   const elegidos = todosC.filter(c => sel.has(c.id));
+  const conPareja = () => { const s = M.conEnlazados(pRef.current, sel); return todosC.filter(c => s.has(c.id)).sort((a, b) => a.en - b.en); };
   const hayBajo = p ? objetivos().size > 0 : false;
   const op = {
     dividir: () => { detener(); const ids = objetivos(); if (!ids.size) return toast && toast("La vara no está encima de ningún clip"); cambiar(q => M.dividir(q, ids, M.cuantiza(reloj.t, fps))); },
     borrar: () => {
       detener(); if (!sel.size) return toast && toast("Toca primero el clip que quieres borrar");
       const enV1 = new Set(elegidos.filter(c => c.pista === "v1").map(c => c.id)), otros = new Set(elegidos.filter(c => c.pista !== "v1").map(c => c.id));
-      cambiar(q => M.eliminar(M.borrarCerrando(q, enV1), otros)); setSel(new Set());
+      cambiar(q => M.eliminar(M.borrarCerrando(q, M.conEnlazados(q, enV1)), otros)); setSel(new Set());
     },
     lado: (izq) => {
       detener(); const ids = objetivos(); if (!ids.size) return toast && toast("La vara no está encima de ningún clip");
@@ -401,7 +434,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     },
     duplicar: () => {
       detener(); if (!sel.size) return toast && toast("Toca primero el clip que quieres duplicar");
-      let nuevos = []; cambiar(q => { const [r, n] = M.pegar(q, elegidos.slice().sort((a, b) => a.en - b.en), reloj.t, true); nuevos = n; return r; }); setSel(new Set(nuevos));
+      let nuevos = []; cambiar(q => { const [r, n] = M.pegar(q, conPareja(), reloj.t, true); nuevos = n; return r; }); setSel(new Set(nuevos));
     },
     silenciar: () => {
       if (!sel.size) return toast && toast("Toca primero el clip que quieres silenciar");
@@ -421,8 +454,8 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     // (7-12, M1) lo que faltaba del PC, con su misma lógica
     copiar: (cortar) => {
       if (!sel.size) return toast && toast("Toca primero el clip");
-      porta.current = elegidos.slice().sort((a, b) => a.en - b.en); setHayPorta(true);
-      if (cortar) { detener(); const enV1 = new Set(elegidos.filter(c => c.pista === "v1").map(c => c.id)), otros = new Set(elegidos.filter(c => c.pista !== "v1").map(c => c.id)); cambiar(q => M.eliminar(M.borrarCerrando(q, enV1), otros)); setSel(new Set()); }
+      porta.current = conPareja(); setHayPorta(true);
+      if (cortar) { detener(); const enV1 = new Set(elegidos.filter(c => c.pista === "v1").map(c => c.id)), otros = new Set(elegidos.filter(c => c.pista !== "v1").map(c => c.id)); cambiar(q => M.eliminar(M.borrarCerrando(q, M.conEnlazados(q, enV1)), otros)); setSel(new Set()); }
       toast && toast(cortar ? "Cortado: pégalo donde pongas la vara" : "Copiado: pégalo donde pongas la vara");
     },
     pegar: () => {
@@ -560,7 +593,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     if (hoja === "mejorar-voz" && !(uno && sonoro(uno))) setHoja(null);
     if (hoja === "texto" && !(uno && esTexto(uno))) setHoja(null);
     if (hoja === "tarjeta" && !(uno && esSub(uno))) setHoja(null);
-    if (["encuadre", "color", "mascara"].includes(hoja) && !(uno && visual(uno))) setHoja(null);
+    if (["encuadre", "color", "mascara", "animacion"].includes(hoja) && !(uno && visual(uno))) setHoja(null);
     if (hoja === "atributos" && !sel.size) setHoja(null);
   }, [sel]);
   const [iman, setIman0] = useState(() => { try { return localStorage.getItem("em_iman") !== "0"; } catch (e) { return true; } });
@@ -676,6 +709,8 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
         cara={unoVisual.ruta && !M.IMAGEN.test(unoVisual.ruta) && !unoVisual.efecto ? <SeguirCaraMovil c={unoVisual} onPedir={pedirAlPC}/> : null}/>
     : hoja === "color" && unoVisual ? <HojaColor c={unoVisual} cambiarClip={cambiarClip} alGesto={alGesto} onCerrar={cerrarHoja}/>
     : hoja === "mascara" && unoVisual ? <HojaMascara c={unoVisual} W={W} H={H} predef={info && info.textos && info.textos.mascaras} cambiarClip={cambiarClip} alGesto={alGesto} onCerrar={cerrarHoja}/>
+    : hoja === "animacion" && unoVisual ? <HojaAnimacion c={unoVisual} cambiarClip={cambiarClip} alGesto={alGesto} onCerrar={cerrarHoja}
+        onVer={(cual, d) => { detener(); ir(cual === "entrada" ? unoVisual.en : Math.max(unoVisual.en, fin(unoVisual) - d - 0.3)); setTimeout(jugar, 60); setTimeout(() => detener(), (d + 0.6) * 1000 + 60); }}/>
     : hoja === "formato" ? <HojaFormato p={p} ponerFormato={ponerFormato} onCerrar={cerrarHoja}/>
     : hoja === "atributos" && portaAtrib.current ? <HojaAtributos pa={portaAtrib.current} marcados={marcadosAtrib} setMarcados={setMarcadosAtrib} nElegidos={destinosAtrib(false)} nPista={destinosAtrib(true)}
         onPegar={pegarAtributos} onOlvidar={() => { portaAtrib.current = null; setHoja(null); }} onCerrar={cerrarHoja}/>
@@ -693,6 +728,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
         {unoVisual && <Boton icono={ICONOS3.encuadre} texto="Encuadre" onClick={() => setHoja("encuadre")}/>}
         {unoVisual && <Boton icono={I.mascara} texto="Máscara" onClick={() => setHoja("mascara")}/>}
         {unoVisual && <Boton icono={ICONOS3.color} texto="Color" onClick={() => setHoja("color")}/>}
+        {unoVisual && <Boton icono={ANIMACION} texto="Animación" onClick={() => setHoja("animacion")} on={!!unoVisual.anim}/>}
         <Boton icono={I.dividir} texto="Dividir" onClick={op.dividir} apagado={!hayBajo}/>
         {elegidos.some(sonoro) && <Boton icono={I.sonido} texto="Volumen" onClick={() => setHoja("volumen")}/>}
         {uno && sonoro(uno) && <Boton icono={I.voz} texto="Mejorar voz" onClick={() => setHoja("mejorar-voz")} on={!!(uno.voz && uno.voz.ruta)}/>}
@@ -706,6 +742,8 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
         {hayPorta && <Boton icono={I.pegar} texto="Pegar en la vara" onClick={op.pegar}/>}
         {uno && claseDe(uno) && <Boton icono={I.copiar} texto="Copiar atributos" onClick={copiarAtributos}/>}
         {hayPegarAtrib && <Boton icono={ICONOS3.pegarAtrib} texto="Pegar atributos" onClick={() => setHoja("atributos")}/>}
+        {elegidos.some(c => c.enlace) && <Boton icono={CADENA_ROTA} texto="Desenlazar" onClick={() => { let n = 0; cambiar(q => { const [r, k] = M.desenlazar(q, sel); n = k; return r; }); toast && toast(n ? "Desenlazados: ahora cada uno va por su cuenta" : "No estaba enlazado"); }}/>}
+        {elegidos.length > 1 && <Boton icono={CADENA} texto="Enlazar" onClick={() => { let n = 0; cambiar(q => { const [r, k] = M.enlazarElegidos(q, sel); n = k; return r; }); toast && toast(n ? "Enlazados: se cortan, se mueven y se borran juntos" : "No hay nada que enlazar"); }}/>}
         {elegidos.some(c => pistaDe(c).tipo === "video" && sonoro(c) && !c.silencio) && <Boton icono={I.extraer} texto="Extraer sonido" onClick={op.extraer}/>}
         {elegidos.some(sonoro) && <Boton icono={todosMudos ? I.sonido : I.mudo} texto={todosMudos ? "Con sonido" : "Silenciar"} onClick={op.silenciar}/>}
       </div>
@@ -735,10 +773,8 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     <div className="em-editor">
       <div className="em-cab">
         <button className="em-ico" onClick={volver} aria-label="Volver">{FLECHA_IZQ}</button>
-        <div className="em-titulo pequeno">{doc.current.nombre}<span>{estG === "guardando" ? "Guardando…" : estG === "error" ? "Sin conexión"
+        <div className="em-titulo pequeno">{doc.current.nombre.replace(/^[^-]{2,24} - /, "")}<span>{estG === "guardando" ? "Guardando…" : estG === "error" ? "Sin conexión"
           : enPC ? "Guardado en el PC" : estG === "guardado" ? "Guardado" : "Se guarda solo"}</span></div>
-        <button className="em-ico" onClick={deshacer} disabled={!pasado.current.length} aria-label="Deshacer">{I.deshacer}</button>
-        <button className="em-ico" onClick={rehacer} disabled={!futuro.current.length} aria-label="Rehacer">{I.rehacer}</button>
         <button className="em-guardar" onClick={guardarAhora} disabled={estG === "guardando"}>{estG === "guardando" ? "…" : "Guardar"}</button>
         <button className="em-exportar" onClick={() => { detener(); setExportar(true); }}>Exportar</button>
       </div>
@@ -748,10 +784,14 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
           cambiarClip={cambiarClip} alGesto={alGesto} onEmpezar={detener}/>}
         {completa && <button className="em-salir-completa" onClick={(e) => { e.stopPropagation(); setCompleta(false); }} aria-label="Salir de pantalla completa">{I.cerrar}</button>}</div>
       <div className="em-transporte">
-        <Tiempo reloj={reloj} fps={fps}/><span className="em-total">/ {tcLargo(dur, fps)}</span>
+        {/* (22-12) deshacer y rehacer, junto al vídeo (como en CapCut): arriba no dejaban sitio ni para el nombre */}
+        <span className="em-tiempos"><Tiempo reloj={reloj} fps={fps}/><span className="em-total">/ {tcLargo(dur, fps).replace(/^00:/, "")}</span></span>
         <button className="em-ico" onClick={() => op.saltar(-1)} aria-label="Corte anterior">{I.atras}</button>
         <button className="em-play" onClick={jugar} aria-label={jugando ? "Pausa" : "Reproducir"}>{jugando ? I.pausa : I.play}</button>
         <button className="em-ico" onClick={() => op.saltar(1)} aria-label="Corte siguiente">{I.adelante}</button>
+        <span className="em-hueco"/>
+        <button className="em-ico" onClick={deshacer} disabled={!pasado.current.length} aria-label="Deshacer">{I.deshacer}</button>
+        <button className="em-ico" onClick={rehacer} disabled={!futuro.current.length} aria-label="Rehacer">{I.rehacer}</button>
         <button className="em-ico" onClick={() => setCompleta(true)} aria-label="Pantalla completa">{I.completa}</button>
       </div>
       <Linea p={p} filas={filasP} reloj={reloj} sel={sel} setSel={setSel} ir={ir} detener={detener} jugandoRef={jugandoRef} porId={doc.current.porId} medios={doc.current.medios}
@@ -1052,8 +1092,8 @@ function HojaExportar({ api, id, nombre, guardarYa, onCerrar, toast }) {
   };
   const guardar = async () => { try { const r = await guardarEnMovil(video.blob, nombre); if (r === "descargado") toast && toast("Descargado"); } catch (er) { if (er && er.name !== "AbortError") toast && toast(er.message || String(er)); } };
   return (
-    <div className="em-hoja-fondo" onClick={onCerrar}>
-      <div className="em-hoja" onClick={ev => ev.stopPropagation()}>
+    <div className="em-hoja-fondo">{/* (22-12, su norma: nada se cierra al tocar fuera; solo con la X o el gesto de atrás) */}
+      <div className="em-hoja">
         <div className="em-hoja-cab"><b>Exportar</b><button className="em-ico" onClick={onCerrar} aria-label="Cerrar">{I.cerrar}</button></div>
         {err && <div className="em-aviso mal">{err}</div>}
         {!ind && !err && <div className="em-vacio">Cargando…</div>}
@@ -1086,6 +1126,9 @@ function HojaExportar({ api, id, nombre, guardarYa, onCerrar, toast }) {
 const S = (d) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;
 const FLECHA_IZQ = S(<path d="M15 18l-6-6 6-6"/>);
 const FLECHA_DER = S(<path d="M9 18l6-6-6-6"/>);
+const CADENA = S(<><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/></>);
+const CADENA_ROTA = S(<><path d="M12 5.2l1.5-1.7a5 5 0 017 7l-2.2 2.2M12 18.8l-1.5 1.7a5 5 0 01-7-7l2.2-2.2"/><path d="M8 3v3M3 8h3M16 21v-3M21 16h-3"/></>);
+const ANIMACION = S(<><rect x="10" y="6" width="11" height="12" rx="2"/><path d="M3 9h4M2 12h5M3 15h4"/></>);
 const FLECHA_CIRCULO = S(<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>);
 
 const ESTILOS = `
@@ -1139,8 +1182,11 @@ const ESTILOS = `
 .em-visor{position:relative;flex:1 1 0;min-height:160px;display:flex;align-items:center;justify-content:center;background:#000;padding:6px 0;overflow:hidden}
 .em-transporte{display:flex;align-items:center;gap:2px;height:46px;padding:0 8px;flex:none;border-bottom:1px solid var(--border)}
 .em-tiempo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:var(--gold)}
-.em-total{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--text-3);margin-left:5px;flex:1}
-.em-play{width:46px;height:40px;border:none;border-radius:12px;background:var(--card-2);display:grid;place-items:center;margin-right:6px}
+.em-total{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--text-3)}
+.em-tiempos{display:flex;flex-direction:column;line-height:1.25;flex:none;min-width:66px}
+.em-hueco{flex:1}
+.em-transporte .em-ico{width:40px}
+.em-play{width:46px;height:40px;border:none;border-radius:12px;background:var(--card-2);display:grid;place-items:center;margin:0 2px;flex:none}
 .em-linea{position:relative;flex:none;height:clamp(190px,34dvh,330px);background:var(--track)}
 .em-linea.baja{height:clamp(110px,16dvh,150px)}
 .em-lcaja{position:absolute;inset:0;overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}

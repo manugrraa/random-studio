@@ -22,6 +22,11 @@ export const I = {
   rehacer: S(<><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></>),
   iman: S(<><path d="M6 3v8a6 6 0 0012 0V3"/><path d="M6 7h4M14 7h4"/></>),
   marcador: S(<path d="M6 3h12v18l-6-4-6 4z"/>, {fill:true, w:16}),
+  // (22-12: fuera los emojis de las pistas)
+  candado: S(<><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></>, {w:15}),
+  candadoAbierto: S(<><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 017.5-2"/></>, {w:15}),
+  programar: S(<><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></>, {w:15}),
+  mudoChico: S(<><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></>, {w:11, sw:2.6}),
   mudo: S(<><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></>),
   sonido: S(<><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></>),
   extraer: S(<><path d="M3 6h12v8H3z"/><path d="M7 18v2M11 18v3M15 17v4M19 15v6"/></>),

@@ -244,8 +244,10 @@ async function hacerTarea(perfil, e) {
     await poner({ estado: "haciendo", frac: 0.05, paso: PASO_TAREA[q.que] || "Haciéndolo" });
     if (q.que === "subtitulos") {
       const pistaS = p.pistas.find(x => x.tipo === "subtitulos");
-      const oida = p.pistas.find(x => x.id === p.subs_pista && (x.tipo === "video" || x.tipo === "audio")) || p.pistas.find(x => x.id === "v1");
-      if (!oida || !oida.clips.some(c => c.ruta)) throw new Error("La pista que escuchan los subtítulos está vacía");
+      // (22-12: `subs_pista` puede ser varias o «*»; con la principal vacía decía que no había nada que escuchar)
+      const sp = p.subs_pista, ids = Array.isArray(sp) ? sp : sp ? [sp] : ["v1"];
+      const oida = p.pistas.filter(x => (x.tipo === "video" || x.tipo === "audio") && (sp === "*" || ids.includes(x.id) || x.id === "v1"));
+      if (!oida.some(x => x.clips.some(c => c.ruta))) throw new Error("La pista que escuchan los subtítulos está vacía");
       const plant = String(q.plantilla || (pistaS && pistaS.plantilla) || lsJ("red_subs_plantilla", "shorts"));
       const max = String(q.palabras || lsJ("red_subs_palabras", 3));
       const ia = q.ia !== false, ctx = String(q.contexto || "").trim();

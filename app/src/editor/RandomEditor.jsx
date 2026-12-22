@@ -69,6 +69,11 @@ function Contador({ reloj, fps }) {
   return <span ref={el} style={{fontFamily:"ui-monospace, Consolas, monospace",fontSize:13,color:"var(--gold)",minWidth:92,display:"inline-block"}}>{tcLargo(reloj.t, fps)}</span>;
 }
 
+// el nombre tal como queda en el disco (= redNombre de electron/main.cjs)
+const nombreSeguro = n => String(n || "").replace(/[<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
+
+const leerBorradores = () => { try { return (JSON.parse(localStorage.getItem("red_borradores")) || []).filter(b=>b && b.p && Date.now() - b.t < 30 * 86400000 && (b.p.pistas || []).some(pi=>(pi.clips || []).length)); } catch(e){ return []; } };
+
 export function RandomEditor({ toast }) {
   // ---- el proyecto y su historial (en refs: cada cambio entra UNA vez, también los arrastres)
   const pRef = useRef(M.nuevoProyecto());
@@ -82,14 +87,9 @@ export function RandomEditor({ toast }) {
   // (8/11, fase 2: clips CONECTADOS, Final Cut) lo que hay encima de un clip de la principal se mueve con él
   const conectadosRef = useRef(true);
   // (17-12) antes de los conectados: los ENLAZADOS hacen lo mismo que su pareja y los SUBTÍTULOS siguen a los cortes de
-  // la principal (las dos cosas siempre, con «Conectados» o sin él)
-  // (si al copiar el cambio se quita o se mueve algo de la principal magnética, se vuelve a cerrar y sus parejas le siguen)
-  const conectados = (antes, despues) => { let e = M.enlazar(antes, despues); if(e !== despues && pRef.current.magnetica){ const o = M.ordenar(e); e = M.enlazar(e, o); }
-    const n = M.subsSiguen(antes, e), c = conectadosRef.current ? M.conectar(antes, n) : n;
-    return e !== despues ? M.recolocar(c, antes) : c; };
-  // (16/11, fase 2) todo cambio pasa por la REJILLA de fotogramas (y la principal se encadena en fotogramas enteros)
-  // (18-12) + los subtítulos siguen a su voz (M.seguirVoz)
-  const cambiar = f => { const a = pRef.current; poner(M.seguirVoz(a, M.rejilla(conectados(a, M.ordenar(M.rejilla(f(a))))))); };
+  // la principal (las dos cosas siempre, con «Conectados» o sin él); 16/11: todo pasa por la REJILLA de fotogramas
+  // (22-12) todo ese recorrido, en M.aplicarCambio: el mismo en el PC, en el móvil y en lo que el PC hace para el móvil
+  const cambiar = f => { const a = pRef.current; poner(M.aplicarCambio(a, f(a), conectadosRef.current)); };
   const deshacer = () => { cerrarGesto(); if(!pasado.current.length) return; futuro.current = [pRef.current, ...futuro.current]; pRef.current = pasado.current.pop(); sucio.current = true; repintar(x=>x+1); };
   // (8/11, fase 2: HISTORIAL visible, como DaVinci) volver de golpe a cualquier punto (y volver adelante)
   const [menuHist, setMenuHist] = useState(false);
@@ -98,7 +98,7 @@ export function RandomEditor({ toast }) {
   const rehacer = () => { cerrarGesto(); if(!futuro.current.length) return; pasado.current = [...pasado.current, pRef.current]; pRef.current = futuro.current.shift(); sucio.current = true; repintar(x=>x+1); };
   const alGesto = (fase, nuevo) => {
     if(fase === "inicio") gesto.current = pRef.current;
-    else if(fase === "durante"){ const n = M.ordenar(M.rejilla(nuevo)), g0 = gesto.current || pRef.current; pRef.current = M.seguirVoz(g0, M.rejilla(gesto.current ? conectados(gesto.current, n) : n)); sucio.current = true; repintar(x=>x+1); }
+    else if(fase === "durante"){ pRef.current = gesto.current ? M.aplicarCambio(gesto.current, nuevo, conectadosRef.current) : M.seguirVoz(pRef.current, M.rejilla(M.ordenar(M.rejilla(nuevo)))); sucio.current = true; repintar(x=>x+1); }
     else { const g = gesto.current; gesto.current = null; if(g && g !== pRef.current){ pRef.current = M.quitarVaciadas(g, pRef.current); horas.current.set(pRef.current, Date.now()); pasado.current = [...pasado.current.slice(-150), g]; futuro.current = []; repintar(x=>x+1); } }
   };
 
@@ -193,26 +193,40 @@ export function RandomEditor({ toast }) {
   const colaProxy = useRef({ pedidos:new Set(), cola:[], activos:0 });
   const pedidos = useRef(new Set());
   const est = useRef({}); est.current = { sel, porta, zoom, iman, herramienta };
-  const guardandoClip = useRef(false);
+  const guardandoClip = useRef(null);              // (el estado exacto que se está guardando en el clip)
+  // 22-12: cada proyecto abierto tiene su clave: lo que tarda (subtítulos, exportar) se aplica al proyecto que lo pidió
+  const claveProy = useRef(M.uid()), tareaDe = useRef(null), ultimoFin = useRef(null);
+  // (el resultado de la tarea se apunta en cuanto llega: el aviso de «ha terminado» podía ganar al repintado y se perdía)
+  useEffect(()=>window.studioFS.onClonProgreso && window.studioFS.onClonProgreso(ev=>{ if(ev.evento === "inicio") ultimoFin.current = null; else if(ev.evento === "fin") ultimoFin.current = ev; }),[]);
   // las tareas del clon se oyen en las dos ventanas: aquí solo cuentan las del editor
   const [tareaClon, lanzar, cerrarTarea] = useTarea(ev=>{
     if(!["exportar","guardarclip","redsubs"].includes(ev.tarea)) return;
+    const f = ultimoFin.current; ultimoFin.current = null;
     if(ev.tarea === "redsubs"){
-      const f = (tareaClonRef.current && tareaClonRef.current.eventos || []).find(e=>e.evento==="fin");
+      const de = tareaDe.current; tareaDe.current = null;
+      if(!ev.codigo && f && f.clips && de && de.clave !== claveProy.current){ subsAOtro(de, f); return; }
       if(!ev.codigo && f && f.clips){ cambiar(q=>M.ponerSubtitulos(q, f.clips, f.plantilla)); /* (al rehacerlos se queda su estilo) */ toast(`${f.clips.length} tarjetas de subtítulos (${f.palabras} palabras)${f.corregidas != null ? ` · la IA corrigió ${f.corregidas} tramo(s)` : ""}`); }
       else if(ev.codigo) toast("No se pudieron generar los subtítulos");
       return;
     }
     if(guardandoClip.current){
-      guardandoClip.current = false;
-      if(!ev.codigo){ sucio.current = false; repintar(x=>x+1); toast("Cambios guardados en el clip: el montaje del clon ya usa esta versión"); }
+      const estado = guardandoClip.current; guardandoClip.current = null;
+      // (22-12: solo está todo guardado si no se ha tocado nada mientras se rehacía)
+      if(!ev.codigo){ if(pRef.current === estado) { sucio.current = false; borradorQuitar(); } repintar(x=>x+1); toast("Cambios guardados en el clip: el montaje del clon ya usa esta versión"); }
       vista.current && vista.current.sincronizar(reloj.t, 0);
       return;
     }
-    if(!ev.codigo){ const f = (tareaClonRef.current && tareaClonRef.current.eventos || []).find(e=>e.evento==="fin"); toast("Exportado" + (f && f.salida ? ": " + f.salida : "")); if(f && f.salida) setExportado(f.salida); }
+    if(!ev.codigo){ toast("Exportado" + (f && f.salida ? ": " + f.salida : "")); if(f && f.salida) setExportado(f.salida); }
   });
 
-  const tareaClonRef = useRef(null); tareaClonRef.current = tareaClon;
+  // (22-12, fallo: si abrías otro proyecto mientras escuchaba, los subtítulos caían en el que estuviera abierto) a SU proyecto
+  const subsAOtro = async (de, f) => {
+    const r = de.nombre ? await window.studioFS.redAbrir(de.nombre) : null;
+    if(!r || !r.proyecto){ toast("Los subtítulos eran de un proyecto que ya no está abierto y no estaba guardado: vuelve a generarlos en él"); return; }
+    const q0 = M.alAbrir(r.proyecto), g = await window.studioFS.redGuardar(M.aplicarCambio(q0, M.ponerSubtitulos(q0, f.clips, f.plantilla)));
+    M.fijarFps(pRef.current.fps || 30);
+    toast(g && g.ok ? `Subtítulos puestos en «${de.nombre}» (${f.clips.length} tarjetas): los verás al abrirlo` : "No se pudieron guardar los subtítulos en «" + de.nombre + "»");
+  };
   const tarea = tareaClon && ["exportar","guardarclip","redsubs"].includes(tareaClon.args[0]) ? tareaClon : null;
   const dur = M.total(p);
   const v1 = p.pistas.find(x=>x.id==="v1");
@@ -236,10 +250,13 @@ export function RandomEditor({ toast }) {
   },[]);
   // guardado automático cada 45 s (proyectos con nombre; un clip no: guardarlo rehace el vídeo)
   // (17-12, él: «casi me lo vuela»: autoguardado cada 10 s en vez de 45, y al cerrar o actualizar se guarda antes)
-  useEffect(()=>{ const iv = setInterval(()=>{ if(sucio.current && !gesto.current && pRef.current.nombre.trim() && !pRef.current.clip) guardar(true); }, 10000); return ()=>clearInterval(iv); },[]);
+  useEffect(()=>{ const iv = setInterval(()=>{ if(!sucio.current || gesto.current) return; if(pRef.current.nombre.trim() && !pRef.current.clip && !escribiendoNombre.current) fijas.current.guardarAuto(true).then(r=>{ if(!r && sucio.current) fijas.current.borradorAuto(); }); else fijas.current.borradorAuto(); }, 10000); return ()=>clearInterval(iv); },[]);
   useEffect(()=>{ const q = window.studioFS && window.studioFS.onEditorGuardarYa && window.studioFS.onEditorGuardarYa(async ()=>{
-    let ok = false; try { if(!sucio.current) ok = true; else if(pRef.current.nombre.trim() && !pRef.current.clip) ok = !!(await guardar(true)); } catch(e){}
+    let ok = false; escribiendoNombre.current = false; if(gesto.current) alGesto("fin"); try { if(!sucio.current) ok = true; else if(pRef.current.nombre.trim() && !pRef.current.clip) ok = !!(await fijas.current.guardarAuto(true)) && !sucio.current; } catch(e){}
+    if(!ok) fijas.current.borradorAuto();
     window.studioFS.editorGuardadoYa(ok); }); return ()=>{ q && q(); }; },[]);
+  // (22-12) lo que se quedó sin guardar la última vez (proyecto sin nombre, un clip, un cierre a la fuerza)
+  useEffect(()=>{ setBorrador(leerBorradores()[0] || null); },[]);
   // el título de la ventana
   const avisado = useRef(null);
   useEffect(()=>{
@@ -286,7 +303,7 @@ export function RandomEditor({ toast }) {
   // (16/11, fase 2) la vara PARADA siempre en un fotograma exacto (reproduciendo va continua, con el sonido)
   const ir = t => { t = Math.max(0, Math.min(M.total(pRef.current), t)); if(!jugandoRef.current) t = M.cuantiza(t, fpsRef.current); reloj.poner(t); vista.current && vista.current.sincronizar(t, 0); };
   // los trozos de sonido que usa el proyecto, preparados de antemano (al abrirlo y al cambiarlo, sin esperar)
-  useEffect(()=>{ const id = setTimeout(()=>motor.current.precargar(pRef.current), 400); return ()=>clearTimeout(id); },[p]);
+  useEffect(()=>{ const id = setTimeout(()=>motor.current.precargar(pRef.current, reloj.t), 400); return ()=>clearTimeout(id); },[p]);
   // cambió el proyecto mientras suena (mover, recortar, volumen…): se vuelve a programar desde donde va
   const pPrograma = useRef(null);
   useEffect(()=>{ if(!jugandoRef.current || !motor.current.disponible){ pPrograma.current = p; return; }
@@ -428,6 +445,7 @@ export function RandomEditor({ toast }) {
     if(!oidas.some(pi=>pi.clips.some(c=>c.ruta && !c.imagen && !c.efecto))){ toast((oidas.length === 1 ? etiquetaPista(pRef.current, oidas[0]) + " está vacía" : "Las pistas elegidas están vacías") + ": no hay nada que escuchar. Elige otra en «Escuchar»"); return; }
     if(pistaSubs && !window.confirm("Ya hay subtítulos. ¿Volver a generarlos? (los cambios a mano en sus tarjetas se pierden; Ctrl+Z los recupera)")) return;
     const r = await window.studioFS.redGuardarTmp({...pRef.current, nombre: pRef.current.nombre || "Sin título"}); if(r.error){ toast(r.error); return; }
+    tareaDe.current = { clave: claveProy.current, nombre: enDisco.current };
     try { await lanzar(["redsubs", r.ruta, (pistaSubs && pistaSubs.plantilla) || subsPid, String(subsMax), ...(subsIa ? ["--ia", ...(subsCtx.trim() ? ["--contexto", subsCtx.trim()] : [])] : [])]); } catch(e){ toast(e.message); }
   };
   /* 30-11 (4.25, él: «que en los subtítulos se pueda seleccionar la pista a la que le quieras hacer los subtítulos»: su
@@ -504,9 +522,10 @@ export function RandomEditor({ toast }) {
   const cerrarHuecos = ids => { cambiar(q=>M.cerrarHuecos(q, ids)); toast("Huecos cerrados (Ctrl+Z para deshacer)"); };
   // 8/11 (Premiere «Track Select Forward», A): todo lo que hay del cabezal a la derecha, para correrlo de golpe
   const elegirDesdeAqui = t => { const n = M.desdeAqui(pRef.current, t); setSel(n); toast(n.size + " elementos del cabezal en adelante: arrástralos" + (pRef.current.magnetica ? " (la principal magnética se queda)" : "")); };
-  const copiar = cortar => { const s = est.current.sel; if(!s.size) return; setPorta(todos.filter(c=>s.has(c.id)).sort((a,b)=>a.en-b.en)); if(cortar) eliminar(); };
+  // (22-12) el clip enlazado se copia y se duplica CON su pareja (antes salía el vídeo sin su cámara)
+  const copiar = cortar => { if(!est.current.sel.size) return; const s = M.conEnlazados(pRef.current, est.current.sel); setPorta(todos.filter(c=>s.has(c.id)).sort((a,b)=>a.en-b.en)); if(cortar) eliminar(); };
   const pegar = (cs, tras) => { cs = cs || est.current.porta; if(!cs.length) return; let nuevos = []; cambiar(q=>{ const [r, n] = M.pegar(q, cs, reloj.t, tras); nuevos = n; return r; }); setSel(new Set(nuevos)); };
-  const duplicar = () => { const s = est.current.sel; if(s.size) pegar(todos.filter(c=>s.has(c.id)).sort((a,b)=>a.en-b.en), true); };
+  const duplicar = () => { const s = M.conEnlazados(pRef.current, est.current.sel); if(s.size) pegar(todos.filter(c=>s.has(c.id)).sort((a,b)=>a.en-b.en), true); };
   const silenciar = () => { const s = est.current.sel; if(!s.size) return; const m = todos.filter(c=>s.has(c.id)).every(c=>c.silencio);
     cambiar(q=>({...q, pistas: q.pistas.map(pi=>pi.bloqueada ? pi : ({...pi, clips: pi.clips.map(c=>s.has(c.id) ? {...c, silencio:!m} : c)}))})); };
   const extraer = () => { const s = est.current.sel; if(s.size) { cambiar(q=>M.extraerAudio(q, s)); toast("Audio extraído a una pista (el vídeo se queda mudo)"); } };
@@ -754,32 +773,63 @@ export function RandomEditor({ toast }) {
     if(enGesto && gesto.current) alGesto("durante", f(pRef.current)); else cambiar(f); };
 
   // ---- guardar / abrir / exportar / modo clip
-  const guardar = async callado => {
-    const pr = pRef.current;
-    if(!pr.nombre.trim()){ if(!callado) toast("Ponle un nombre al proyecto (arriba)"); return null; }
+  /* 22-12 (repaso entero): tres formas de perder trabajo al guardar, las tres reproducidas y arregladas:
+     - lo que se cambiaba MIENTRAS se guardaba quedaba como «guardado» y no volvía a escribirse;
+     - el autoguardado escribía con el nombre a medio teclear (de ahí «Balón de» junto a «Balón de baloncesto»);
+     - ponerle a un proyecto el nombre de OTRO lo pisaba a los 10 s sin decir nada.
+     Y los errores del autoguardado (disco lleno, sin permiso) ya se dicen, una vez. */
+  const enDisco = useRef("");                    // el nombre con el que este proyecto está guardado («» = nunca)
+  const escribiendoNombre = useRef(false), falloAviso = useRef(false), guardandoP = useRef(null);
+  const guardarUno = async callado => {
+    const nombre = nombreSeguro(pRef.current.nombre);
+    if(!nombre){ if(!callado) toast("Ponle un nombre al proyecto (arriba)"); return null; }
+    if(nombre.toLowerCase() !== enDisco.current.toLowerCase()){
+      if(callado && escribiendoNombre.current) return null;
+      const l = ((await window.studioFS.redLista()) || {}).lista || [];
+      if(l.some(x=>x.nombre.toLowerCase() === nombre.toLowerCase())){
+        if(callado){ if(!falloAviso.current){ falloAviso.current = true; toast(`Ya hay un proyecto «${nombre}»: este no se está guardando solo. Cámbiale el nombre o pulsa Guardar para decidir`); } return null; }
+        if(!window.confirm(`Ya hay OTRO proyecto que se llama «${nombre}».\n\nAceptar: reemplazarlo por este.\nCancelar: no guardar (cámbiale el nombre a este).`)) return null;
+      }
+    }
+    const pr = pRef.current;                     // (lo último, ya decidido el nombre)
     const r = await window.studioFS.redGuardar(pr);
-    if(r.error){ if(!callado) toast(r.error); return null; }
-    sucio.current = false; repintar(x=>x+1);
+    if(!r || r.error){ if(!callado || !falloAviso.current) toast("No se pudo guardar: " + ((r && r.error) || "sin respuesta")); if(callado) falloAviso.current = true; return null; }
+    enDisco.current = r.nombre || nombre; falloAviso.current = false;
+    if(pRef.current === pr){ sucio.current = false; borradorQuitar(); }
+    repintar(x=>x+1);
     window.studioFS.redLista().then(x=>setProyectos(x.lista||[]));
     if(!callado) toast("Proyecto guardado");
     return r.ruta;
   };
-  /* 17-12: los montajes de RDeRandom (cámara con máscara encima del mismo vídeo) se abren con cada trozo de cámara
-     ENLAZADO a su trozo de vídeo, una sola vez (si luego los desenlazas, se quedan así) */
-  const enlazarRdr = q => {
-    // (1.6.1: `enlacesAuto` 2 = pasada otra vez para los trozos retocados un fotograma, que la 1.6.0 dejaba sin enlazar;
-    // solo se enlazan los que no tienen pareja)
-    // (1.7.1: `enlacesAuto` 3 = además, las parejas que se llevaban un fotograma o dos se igualan a la de la principal)
-    if(!q.rderandom || q.enlacesAuto === 3 || !q.pistas.some(pi=>pi.id==="vcam")) return q;
-    const sueltos = new Set(q.pistas.filter(pi=>pi.id==="vcam" || pi.id==="v1").flatMap(pi=>pi.clips.filter(c=>!c.enlace).map(c=>c.id)));
-    return {...M.alinearParejas(sueltos.size > 1 ? M.enlazarElegidos(q, sueltos)[0] : q), enlacesAuto: 3};
+  // (de uno en uno: el autoguardado y Ctrl+S a la vez no se cruzan)
+  const guardar = async callado => { while(guardandoP.current) await guardandoP.current; const t = guardarUno(callado); guardandoP.current = t.catch(()=>{}).then(()=>{ guardandoP.current = null; }); return t; };
+  /* 22-12: un proyecto SIN nombre (o un clip abierto) no se autoguarda en ningún sitio: si se iba la luz o se cerraba la
+     ventana, se perdía entero. Ahora hay un borrador en este equipo, cada 10 s, y al volver a abrir el editor se ofrece. */
+  // (uno por proyecto empezado, los 4 últimos: empezar otro no se lleva por delante el que aún no has recuperado)
+  const [borrador, setBorrador] = useState(null);
+  const borradorPoner = () => { const q = pRef.current; if(!q.pistas.some(pi=>pi.clips.length)) return;
+    const l = [{ id: claveProy.current, t: Date.now(), p: q }, ...leerBorradores().filter(x=>x.id !== claveProy.current)].slice(0, 4);
+    while(l.length){ try { localStorage.setItem("red_borradores", JSON.stringify(l)); return; } catch(e){ l.pop(); } } };
+  const borradorQuitar = id => { try { localStorage.setItem("red_borradores", JSON.stringify(leerBorradores().filter(x=>x.id !== (id || claveProy.current)))); } catch(e){} };
+  estable("guardarAuto", guardar); estable("borradorAuto", borradorPoner);
+  // antes de abrir otra cosa: lo que tiene nombre se guarda solo; solo se pregunta si no se ha podido
+  const antesDeCambiar = async que => {
+    if(gesto.current) alGesto("fin");
+    if(!sucio.current) return true;
+    if(!pRef.current.clip && pRef.current.nombre.trim() && await guardar(true)) return true;
+    borradorPoner();
+    return window.confirm("Hay cambios sin guardar. ¿" + que + " igualmente?");
   };
-  const cargarProyecto = pr => { pRef.current = enlazarRdr(M.subsArriba(M.quitarVaciadas(null, M.ordenar(M.rejilla(M.normalizar({...M.nuevoProyecto(), ...pr}))), true))); pasado.current = []; futuro.current = []; sucio.current = false; setSel(new Set()); repintar(x=>x+1); setTimeout(()=>{ ir(0); ajustar(); }, 60); };
+  // (17-12: la cámara de los montajes de RDeRandom se enlaza a su vídeo al abrir; M.alAbrir)
+  // guardadoComo: el nombre con el que está en el disco (sin él, es nuevo y el primer guardado mira si ese nombre ya existe)
+  const cargarProyecto = (pr, guardadoComo) => { claveProy.current = M.uid(); enDisco.current = guardadoComo || ""; falloAviso.current = false;
+    pRef.current = M.alAbrir(pr); pasado.current = []; futuro.current = []; gesto.current = null; sucio.current = false; setExportado(null); setYaExiste(null); setEligiendoMini(null);
+    setSel(new Set()); repintar(x=>x+1); setTimeout(()=>{ ir(0); ajustar(); }, 60); };
   const abrir = async nombre => {
-    if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Abrir otro proyecto igualmente?")) return;
-    const r = await window.studioFS.redAbrir(nombre); if(r.error){ toast(r.error); return; } cargarProyecto(r.proyecto);
+    if(!(await antesDeCambiar("Abrir otro proyecto"))) return;
+    const r = await window.studioFS.redAbrir(nombre); if(r.error){ toast(r.error); return; } cargarProyecto(r.proyecto, nombre);
   };
-  const nuevo = () => { if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Empezar uno nuevo?")) return; cargarProyecto(M.nuevoProyecto()); };
+  const nuevo = async () => { if(!(await antesDeCambiar("Empezar uno nuevo"))) return; cargarProyecto(M.nuevoProyecto()); };
   /* (6-12, 4.48.0) LO EDITADO EN EL MÓVIL llega a un proyecto de este equipo (lo aplica la ventana principal). Si es el que
      está abierto aquí y no hay nada sin guardar, se recarga solo; si hay cambios sin guardar, se avisa (guardar aquí
      pisaría lo del móvil). Si el PC también lo había tocado, lo del móvil va aparte como «… (móvil)». */
@@ -790,10 +840,18 @@ export function RandomEditor({ toast }) {
       window.studioFS.redLista().then(x=>setProyectos(x.lista||[])).catch(()=>{});
       const actual = pRef.current.nombre;
       if(d.copia){ if(actual && d.nombre.indexOf(actual) === 0) toast("Lo editado en el móvil está aparte, en «" + d.nombre + "» (este también se había tocado aquí)"); return; }
-      if(!actual || d.nombre !== actual) return;
-      if(sucio.current){ toast("Se ha editado «" + actual + "» en el móvil. Si guardas aquí, pisarás esos cambios: ábrelo de nuevo para verlos"); return; }
+      if(!actual || d.nombre.toLowerCase() !== nombreSeguro(actual).toLowerCase()) return;
+      /* (22-12, fallo: decía «si guardas aquí, pisarás esos cambios»… y el autoguardado los pisaba solo a los 10 s) con
+         cambios sin guardar aquí, lo del móvil se aparta en «… (móvil)» antes de que el autoguardado escriba encima */
+      if(sucio.current){
+        const r = await window.studioFS.redAbrir(d.nombre);
+        if(r && r.proyecto){ const { id_movil, ...m } = r.proyecto, nom = nombreSeguro(d.nombre.slice(0, 66) + " (móvil)");
+          const g = await window.studioFS.redGuardar({...m, nombre: nom});
+          toast(g && g.ok ? "Has editado «" + actual + "» en el móvil y aquí a la vez: lo del móvil queda aparte, en «" + nom + "», y aquí sigues con lo tuyo" : "Has editado «" + actual + "» en el móvil y no he podido guardar aparte esa versión: guarda esto con otro nombre");
+          window.studioFS.redLista().then(x=>setProyectos(x.lista||[])).catch(()=>{}); }
+        return; }
       const t = reloj.t, r = await window.studioFS.redAbrir(d.nombre);
-      if(r && !r.error && r.proyecto){ cargarProyecto(r.proyecto); setTimeout(()=>ir(t), 120); toast("Cambios del móvil cargados en «" + actual + "»"); }
+      if(r && !r.error && r.proyecto){ cargarProyecto(r.proyecto, d.nombre); setTimeout(()=>ir(t), 120); toast("Cambios del móvil cargados en «" + actual + "»"); }
     });
   },[]);
   // (4.23.2, él: «dame la opción de montarlo sin IA… montar con IA o montar en RandomEditor») los clips de una carpeta de
@@ -804,7 +862,7 @@ export function RandomEditor({ toast }) {
      `carpeta_clips` del proyecto (sale la primera en Clips) y la línea de tiempo empieza vacía. Si el proyecto ya existe,
      se abre el suyo tal cual y, si no tenía la carpeta, se le pone. */
   const abrirArchivos = async (rutas, nombre, clips, carpetaClips) => {
-    if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Abrir la carpeta igualmente?")) return;
+    if(!(await antesDeCambiar("Abrir la carpeta"))) return;
     nombre = String(nombre || "").trim();
     if(carpetaClips){
       const lista = (Array.isArray(clips) && clips.length ? clips : rutas.map(r=>({ ruta:r, nombre:r.split(/[\\/]/).pop().replace(/\.[^.]+$/, "") })))
@@ -812,14 +870,14 @@ export function RandomEditor({ toast }) {
       const carpeta = { nombre: String(carpetaClips), clips: lista };
       let r = null; if(nombre){ r = await window.studioFS.redAbrir(nombre); }
       const hay = r && !r.error && r.proyecto;
-      cargarProyecto(hay ? {...r.proyecto, carpeta_clips: carpeta} : {...M.nuevoProyecto(), nombre, carpeta_clips: carpeta});
+      cargarProyecto(hay ? {...r.proyecto, carpeta_clips: carpeta} : {...M.nuevoProyecto(), nombre, carpeta_clips: carpeta}, hay ? nombre : "");
       try { localStorage.setItem("red_pestana", "clips"); } catch(e){}
       setTimeout(async ()=>{ if(nombre) await guardar(true);
         toast(hay ? "«" + nombre + "»: tu proyecto; sus " + lista.length + " clips, en la carpeta «" + carpeta.nombre + "» de Clips"
                   : lista.length + " clips en la carpeta «" + carpeta.nombre + "» de Clips: mete los que quieras, en tu orden"); }, 120);
       return;
     }
-    if(nombre){ const r = await window.studioFS.redAbrir(nombre); if(r && !r.error && r.proyecto){ cargarProyecto(r.proyecto); toast("«" + nombre + "»: tu proyecto de esta carpeta"); return; } }
+    if(nombre){ const r = await window.studioFS.redAbrir(nombre); if(r && !r.error && r.proyecto){ cargarProyecto(r.proyecto, nombre); toast("«" + nombre + "»: tu proyecto de esta carpeta"); return; } }
     cargarProyecto({...M.nuevoProyecto(), nombre});
     let n = 0;
     for(const ruta of rutas){
@@ -865,21 +923,21 @@ export function RandomEditor({ toast }) {
   };
   const lanzarExport = async args => { try { await lanzar(args); } catch(e){ toast(e.message); } };
   const abrirClip = async (carpeta, archivo) => {
-    if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Abrir el clip igualmente?")) return;
+    if(!(await antesDeCambiar("Abrir el clip"))) return;
     try { const ev = await consultar(["redabrirclip", carpeta, archivo]); cargarProyecto(ev.find(e=>e.evento==="hecho").proyecto); }
     catch(e){ toast(e.message); }
   };
   // 28/10: una recopilación entera (cada momento seguido, en su orden) como proyecto nuevo, listo para
   // meterle lo que falte. Si ya hay un proyecto suyo guardado, se pregunta cuál abrir
   const abrirRecopilacion = async carpeta => {
-    if(sucio.current && !window.confirm("Hay cambios sin guardar. ¿Abrir la recopilación igualmente?")) return;
+    if(!(await antesDeCambiar("Abrir la recopilación"))) return;
     try {
       const ev = await consultar(["redrecop", carpeta]); const pr = ev.find(e=>e.evento==="hecho").proyecto;
       if(pr.existe && window.confirm(`Ya tienes un proyecto «${pr.nombre}».
 
 Aceptar: abrir ese proyecto (con lo que ya le pusiste).
 Cancelar: empezar de nuevo con los clips de la recopilación.`)){
-        const r = await window.studioFS.redAbrir(pr.nombre); if(!r.error){ cargarProyecto(r.proyecto); return; }
+        const r = await window.studioFS.redAbrir(pr.nombre); if(!r.error){ cargarProyecto(r.proyecto, pr.nombre); return; }
       }
       const { existe, ...limpio } = pr;
       cargarProyecto(limpio); sucio.current = true; repintar(x=>x+1);
@@ -890,15 +948,25 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
     const c = pRef.current.clip; if(!c) return;
     if(!v1 || !v1.clips.length){ toast("La pista principal está vacía: para quitarlo entero, descarta el clip en Clips"); return; }
     setJugando(0); await vista.current.soltar();
-    const r = await window.studioFS.redGuardarTmp(pRef.current); if(r.error){ toast(r.error); return; }
-    guardandoClip.current = true;
-    try { await lanzar(["guardarclip", r.ruta, c.carpeta, c.archivo]); } catch(e){ guardandoClip.current = false; toast(e.message); }
+    const estado = pRef.current, r = await window.studioFS.redGuardarTmp(estado); if(r.error){ toast(r.error); return; }
+    guardandoClip.current = estado;
+    try { await lanzar(["guardarclip", r.ruta, c.carpeta, c.archivo]); } catch(e){ guardandoClip.current = null; toast(e.message); }
   };
   const volverAlOriginal = async () => {
     const c = pRef.current.clip; if(!c || !window.confirm("¿Volver al clip original? Se pierden los cambios guardados de este clip.")) return;
     await vista.current.soltar();
     try { await consultar(["original", c.carpeta, c.archivo]); sucio.current = false; toast("Clip original recuperado"); await abrirClip(c.carpeta, c.archivo); } catch(e){ toast(e.message); }
   };
+  /* 22-12: VOLVER A UN GUARDADO ANTERIOR (el historial se pierde al cerrar; los guardados, no). Se abre como un cambio más:
+     Ctrl+Z vuelve a lo de ahora. Sin el permiso «redversiones» en el Studio, el botón no sale. */
+  const [versiones, setVersiones] = useState(null);
+  useEffect(()=>{ if(!menuHist) return; setVersiones(null); const n = enDisco.current; if(!n) return; let vivo = true;
+    consultar(["redversiones", n]).then(ev=>{ const h = ev.find(e=>e.evento==="hecho"); if(vivo && h) setVersiones(h.versiones || []); }).catch(()=>{}); return ()=>{ vivo = false; }; },[menuHist]);
+  const volverAVersion = async v => {
+    try { const h = (await consultar(["redversiones", enDisco.current, v.id])).find(e=>e.evento==="hecho"); if(!h || !h.proyecto) return;
+      setMenuHist(false); setJugando(0); poner(M.alAbrir({...h.proyecto, nombre: pRef.current.nombre})); setSel(new Set());
+      toast(`Así estaba el ${new Date(v.t).toLocaleString("es-ES", {day:"numeric", month:"long", hour:"2-digit", minute:"2-digit"})}. Ctrl+Z para volver a lo de ahora`);
+    } catch(e){ toast(e.message); } };
   const formato = f => { const [w,h] = M.LIENZOS[f]; cambiar(q=>({...q, formato:f, ancho:w, alto:h})); };
   const ajustar = () => { const w = (document.querySelector(".rd-linea")||{}).clientWidth || 1000; setZoom(Math.max(0.5, Math.min(2000, (w - 140) / Math.max(5, M.total(pRef.current))))); };
 
@@ -1016,12 +1084,13 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
        <div className="rd-barra-izq">
         <span className="rd-logo" style={{fontFamily:"'Sora',sans-serif",fontWeight:800,fontSize:15,marginRight:6}}>Random<span style={{color:"var(--gold)"}}>Editor</span>
           <span title={HISTORIAL_EDITOR.slice(0, 5).map(h=>h.v + " · " + h.que).join("\n")} style={{fontFamily:"ui-monospace, Consolas, monospace",fontWeight:500,fontSize:10.5,color:"#777",marginLeft:6}}>{VERSION_EDITOR}</span></span>
-        {p.clip && <span className="rd-etiqueta">✂ Clip</span>}
-        <input value={p.nombre} readOnly={!!p.clip} onChange={e=>{ pRef.current = {...pRef.current, nombre:e.target.value}; sucio.current = true; repintar(x=>x+1); }}
+        {p.clip && <span className="rd-etiqueta" style={{display:"inline-flex",alignItems:"center",gap:5}}>{I.cuchilla} Clip</span>}
+        <input value={p.nombre} readOnly={!!p.clip} onFocus={()=>{ escribiendoNombre.current = true; }} onBlur={()=>{ escribiendoNombre.current = false; falloAviso.current = false; }}
+          onKeyDown={e=>{ if(e.key === "Enter") e.target.blur(); }} onChange={e=>{ pRef.current = {...pRef.current, nombre:e.target.value}; sucio.current = true; repintar(x=>x+1); }}
           placeholder="Nombre del proyecto" className="rd-input rd-nombre" style={{fontWeight:650}} title={p.nombre}/>
         <span className="rd-estado" style={{fontSize:11.5,color:sucio.current?"var(--gold)":"#777"}}>{sucio.current ? "sin guardar" : (p.nombre ? "guardado" : "")}</span>
         <button onClick={nuevo} className="rd-btn">Nuevo</button>
-        <select value="" onChange={e=>e.target.value && abrir(e.target.value)} className="rd-btn"><option value="">Abrir…</option>{proyectos.map(x=><option key={x.nombre} value={x.nombre}>{x.nombre}</option>)}</select>
+        <select value="" onChange={e=>e.target.value && abrir(e.target.value)} className="rd-btn" style={{width:96}}>{/* (22-12: con un nombre largo en la lista ocupaba media barra y escondía «Quitar el aire», «Portada»…) */}<option value="">Abrir…</option>{proyectos.map(x=><option key={x.nombre} value={x.nombre}>{x.nombre}</option>)}</select>
         {!p.clip && <button onClick={()=>guardar()} className="rd-btn" title="Ctrl+S">Guardar</button>}
         <span className="rd-sep"/>
         {Object.entries(M.LIENZOS).map(([k,[w,h,et]])=><button key={k} onClick={()=>formato(k)} className={"rd-btn"+(p.formato===k?" on":"")}>{et}</button>)}
@@ -1066,7 +1135,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             </div></div>, document.body)}
         </div>
         {exportado && !p.clip && <button className="rd-btn on" title={"Abre el programador de RandomStudio con «" + exportado.split(/[\\/]/).pop() + "» resaltado: arrástralo al día y la red"}
-          onClick={()=>{ window.studioFS.editorProgramar && window.studioFS.editorProgramar(exportado); }}>📅 Programar<span className="rd-opc2"> en redes</span></button>}
+          onClick={()=>{ window.studioFS.editorProgramar && window.studioFS.editorProgramar(exportado); }}>{I.programar} Programar<span className="rd-opc2"> en redes</span></button>}
         {p.clip && <button onClick={guardarCambios} disabled={ocupado} className="rd-btn primario" title="Ctrl+S · rehace el clip con estos cambios, en su sitio">Guardar cambios</button>}
        </div>
       </div>
@@ -1283,6 +1352,11 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
                   <kbd>{j === ahora ? "ahora" : h ? new Date(h).toLocaleTimeString().slice(0, 8) : ""}</kbd></button>);
               }
               return filas; })()}
+            {versiones && versiones.length > 0 && <div style={{borderTop:"1px solid #333",marginTop:4,paddingTop:4}}>
+              <div style={{padding:"4px 10px",fontSize:10.5,fontWeight:700,color:"#888",letterSpacing:0.4}}>GUARDADOS ANTERIORES</div>
+              {versiones.map(v=><button key={v.id} onClick={()=>volverAVersion(v)}><span>{v.original ? "La primera versión" : new Date(v.t).toLocaleDateString("es-ES", {weekday:"long", day:"numeric", month:"long"})}</span>
+                <kbd>{new Date(v.t).toLocaleTimeString().slice(0, 5)}</kbd></button>)}
+            </div>}
           </div></div>, document.body)}
         <span className="rd-sep"/>
         <button onClick={dividir} className="rd-ico" title="Dividir en el cabezal (Ctrl+B)">{I.dividir}</button>
@@ -1317,7 +1391,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
       </div>
       {eligiendoMini && (
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"8px 12px",background:"rgba(212,175,55,0.14)",borderTop:"1px solid #D4AF37",borderBottom:"1px solid #D4AF37",fontSize:12.5}}>
-          <span>📸 <b>Elige la miniatura:</b> mueve el cabezal al fotograma que quieras (se ve en el visor, con sus textos) y pulsa «Usar este fotograma».</span>
+          <span><b>Elige la miniatura:</b> mueve el cabezal al fotograma que quieras (se ve en el visor, con sus textos) y pulsa «Usar este fotograma».</span>
           <span style={{flex:1}}/>
           {/* (6/11, él: «el final es el final, no hay más»): sin elegir nada; se exporta lo que hay en el timeline */}
           <button className="rd-btn primario" onClick={()=>{ const c = eligiendoMini; cambiar(q=>({...q, portada: M.cuantiza(reloj.t, fps)})); setEligiendoMini(null); exportarYa(c); }}>
@@ -1330,6 +1404,16 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           <span><b>Igualar el volumen:</b> pulsa en la línea de tiempo el clip que suena bien (la referencia).</span>
           <span style={{flex:1}}/>
           <button className="rd-btn" onClick={()=>setEligiendoRef(false)}>Cancelar (Esc)</button>
+        </div>)}
+      {/* (22-12) lo que se quedó sin guardar la última vez */}
+      {borrador && (
+        <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"8px 12px",background:"rgba(212,175,55,0.14)",borderTop:"1px solid #D4AF37",borderBottom:"1px solid #D4AF37",fontSize:12.5}}>
+          <span><b>Hay trabajo sin guardar</b> del {new Date(borrador.t).toLocaleString("es-ES", {day:"numeric", month:"long", hour:"2-digit", minute:"2-digit"})}: {borrador.p.nombre ? "«" + borrador.p.nombre + "»" : "un proyecto sin nombre"}, {tc(M.total(borrador.p), borrador.p.fps || 30)} de vídeo.</span>
+          <span style={{flex:1}}/>
+          <button className="rd-btn primario" onClick={async ()=>{ const b = borrador; if(!(await antesDeCambiar("Recuperar lo que no se guardó"))) return; setBorrador(null); cargarProyecto(b.p, "");
+            claveProy.current = b.id; sucio.current = true; repintar(x=>x+1); toast(b.p.nombre ? "Recuperado: revisa el nombre y guárdalo" : "Recuperado: ponle un nombre arriba y se guardará solo"); }}>Recuperar</button>
+          <button className="rd-btn" onClick={()=>setBorrador(null)}>Luego</button>
+          <button className="rd-btn" onClick={()=>{ if(window.confirm("¿Borrar ese trabajo sin guardar? No se puede recuperar.")){ borradorQuitar(borrador.id); setBorrador(leerBorradores()[0] || null); } }}>Borrarlo</button>
         </div>)}
       {yaExiste && (
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"8px 12px",background:"rgba(248,113,113,0.12)",borderTop:"1px solid #f87171",borderBottom:"1px solid #f87171",fontSize:12.5}}>

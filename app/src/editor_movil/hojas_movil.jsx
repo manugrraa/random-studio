@@ -8,6 +8,7 @@ import React from "react";
 import * as M from "../editor/modelo";
 import { largo, vel } from "../editor/modelo";
 import { I } from "../editor/iconos";
+import { ENTRADAS, SALIDAS, DUR0 } from "../editor/Animacion";
 
 const { useRef } = React;
 
@@ -43,6 +44,23 @@ export function Hoja({ titulo, onCerrar, children, sub }) {
       </div>
       <div className="hm-hoja-cuerpo">{children}</div>
     </div>);
+}
+
+/* ---------------- ANIMACIÓN DE ENTRADA Y SALIDA (22-12) ---------------- */
+export function HojaAnimacion({ c, cambiarClip, alGesto, onVer, onCerrar }) {
+  const [cual, setCual] = React.useState("entrada");
+  const a = c.anim || {}, v = a[cual] || {}, dur = v.dur ?? DUR0, max = Math.max(0.2, Math.min(3, largo(c)));
+  const poner = (patch, g) => { const n = { dur: DUR0, ...v, ...patch }, anim = { ...a }; if (n.tipo) anim[cual] = n; else delete anim[cual];
+    const x = { ...c }; if (Object.keys(anim).length) x.anim = anim; else delete x.anim; cambiarClip(x, g); };
+  const d = (x) => +Math.max(0.1, Math.min(max, x)).toFixed(2);
+  return (
+    <Hoja titulo="Animación" onCerrar={onCerrar}>
+      <div className="hm-chips">{[["entrada", "Al entrar"], ["salida", "Al salir"]].map(([k, n]) => <button key={k} className={"hm-chip" + (cual === k ? " on" : "")} onClick={() => setCual(k)}>{n}</button>)}</div>
+      <div className="hm-chips">{(cual === "entrada" ? ENTRADAS : SALIDAS).map(([t, n]) => <button key={t || "no"} className={"hm-chip" + ((v.tipo || "") === t ? " on" : "")} onClick={() => { poner({ tipo: t }); if (t && onVer) setTimeout(() => onVer(cual, dur), 30); }}>{n}</button>)}</div>
+      {v.tipo && <Regulador nombre="Duración" texto={dur.toFixed(2) + " s"} valor={Math.min(dur, max)} min={0.1} max={max} paso={0.05} alGesto={alGesto}
+        onCambio={(x, g) => poner({ dur: d(x) }, g)} onMenos={() => poner({ dur: d(dur - 0.05) })} onMas={() => poner({ dur: d(dur + 0.05) })}/>}
+      {v.tipo && onVer && <button className="hm-boton" onClick={() => onVer(cual, dur)}>Ver la {cual}</button>}
+    </Hoja>);
 }
 
 /* ---------------- VOLUMEN Y FUNDIDOS ---------------- */

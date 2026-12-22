@@ -38,7 +38,7 @@ export function PanelVoces({ info, generar, onMeter }) {
     try {
       const r = await generar(voz, texto);
       const v = info.voces.find(x=>x.id===voz) || {nombre:voz};
-      onMeter({ ruta:r.ruta, dur:r.dur, nombre:`🗣 ${v.nombre}: ${texto.trim().slice(0, 40)}` }, velocidad, tono, r.aviso);
+      onMeter({ ruta:r.ruta, dur:r.dur, nombre:`Voz ${v.nombre}: ${texto.trim().slice(0, 40)}` }, velocidad, tono, r.aviso);
     } finally { setOcupado(""); }
   };
   const lenta = !(info.voces.find(x=>x.id===voz) || {}).rapida;

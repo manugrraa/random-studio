@@ -115,6 +115,7 @@ function procesarVoz(perfil, ruta, mejorar, aislar) {
     const p = spawn("python", [path.join(dir, "clon.py"), "redvozproc", ruta, String(mejorar || 0), aislar ? "si" : "no"], { cwd: dir, env, windowsHide: true });
     let out = "";
     const tope = setTimeout(() => { try { p.kill(); } catch (x) {} }, 180000);
+    p.stdout.setEncoding("utf8");             // (22-12: con tildes en la ruta, a veces llegaba rota y se quitaba la voz mejorada)
     p.stdout.on("data", d => { out += d; });
     p.on("error", () => { clearTimeout(tope); ok(null); });
     p.on("close", () => {

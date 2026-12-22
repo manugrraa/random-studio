@@ -19,11 +19,13 @@ const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("./hijos.cjs");
 const clonkit = require("./clonkit.cjs");
+// (22-12) en las pruebas, el clon de mentira (RANDOMCLON_DIR), como main.cjs: si no, una prueba escribía en los proyectos de verdad
+const clonDir = () => process.env.RANDOMCLON_DIR || clonkit.clonDir();
 const carpetas = require("./carpetas.cjs");
 const brutosDe = (c) => (c && (c.grabaciones || c.bruto)) || null;   // (15-12) la carpeta de Brutos (en RDeRandom, «Vídeos RDR\\Sin Editar»)
 const drive = require("./drive.cjs");
 
-const RED = () => path.join(clonkit.clonDir(), "_trabajo", "random_editor");
+const RED = () => path.join(clonDir(), "_trabajo", "random_editor");
 const proyectosDir = () => path.join(RED(), "proyectos");
 const cacheDir = () => path.join(RED(), "movil");
 const nombreSeguro = n => String(n || "").replace(/[<>:"/\\|?*]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -186,7 +188,7 @@ async function hacerImagen(ruta, dest) {
 let _subs = null;
 async function subsPlantillas() {
   if (_subs && Date.now() - _subs.t < 10 * 60000) return _subs.v;
-  const CLON = clonkit.clonDir();
+  const CLON = clonDir();
   if (!existe(path.join(CLON, "clon.py"))) return null;
   const r = await new Promise(ok => {
     const p = spawn("python", [path.join(CLON, "clon.py"), "redsubsplant"], { cwd: CLON, env: { ...process.env, PYTHONIOENCODING: "utf-8" }, windowsHide: true });
@@ -206,7 +208,7 @@ const TEXTO_TITULO = { fuente: SEGOE_BLACK, tam: 96, color: "#ffffff", borde: 10
 const TEXTO_NORMAL = { fuente: SEGOE_BLACK, tam: 72, color: "#ffffff", borde: 8, color_borde: "#000000", sombra: false, x: 540, y: 960, max_ancho: 960, una_linea: false };
 function textosInfo() {
   let estilos = [], mascaras = [];
-  try { const d = leerJson(path.join(clonkit.clonDir(), "_trabajo", "random_editor", "predefinidos.json"), {}) || {};
+  try { const d = leerJson(path.join(clonDir(), "_trabajo", "random_editor", "predefinidos.json"), {}) || {};
     if (Array.isArray(d.textos)) estilos = d.textos.slice(0, 60);
     if (Array.isArray(d.mascaras)) mascaras = d.mascaras.slice(0, 60); } catch (x) {}
   return { titulo: TEXTO_TITULO, normal: TEXTO_NORMAL, estilos, mascaras };
@@ -439,7 +441,7 @@ ipcMain.handle("movil-exportar", async (e, perfil, nombre) => {
   if (!p) return { error: "No está el proyecto «" + nombre + "» en este equipo" };
   exportando = n;
   try {
-    const CLON = clonkit.clonDir();
+    const CLON = clonDir();
     if (!existe(path.join(CLON, "clon.py"))) return { error: "Este equipo no tiene el programa de montaje" };
     const per = /^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil || "")) ? String(perfil) : null;
     const env = { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONDONTWRITEBYTECODE: "1" };
@@ -451,6 +453,7 @@ ipcMain.handle("movil-exportar", async (e, perfil, nombre) => {
       const pr = spawn("python", args, { cwd: CLON, env, windowsHide: true });
       const tope = setTimeout(() => { try { spawn("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { windowsHide: true }); } catch (x) {} }, 90 * 60000);
       let resto = "";
+      pr.stdout.setEncoding("utf8");          // (22-12: una «ó» partida entre dos avisos rompía el nombre del archivo)
       pr.stdout.on("data", d => {
         resto += d; const ls = resto.split("\n"); resto = ls.pop();
         for (const l of ls) { try { const j = JSON.parse(l.trim());
@@ -510,18 +513,18 @@ ipcMain.handle("movil-nuevo", async (e, nombre, rutas, perfil) => {
     const base = n; let k = 2;
     while (existe(path.join(proyectosDir(), n + ".json"))) n = nombreSeguro(base + " (" + (k++) + ")");
     const v1 = { id: "v1", tipo: "video", nombre: "Principal", clips: [] };
-    let en = 0, fps = 30, primero = true;
+    // (22-12) a 60, como los que crea él en el PC: con los fps del primer vídeo, uno del iPhone dejaba el proyecto a 46 o 120
+    let en = 0; const fps = 60;
     const uid = () => Math.random().toString(36).slice(2, 10);
     for (const r of rutas || []) {
       if (!existe(r)) continue;
       const inf = await info(r);
       if (!(inf.dur > 0)) continue;
-      if (primero && inf.video && inf.fps) { fps = inf.fps > 0 && inf.fps <= 120 ? Math.round(inf.fps) : 30; primero = false; }
       v1.clips.push({ id: uid(), ruta: r, nombre: path.basename(r), desde: 0, hasta: inf.dur, dur_src: inf.dur, en, vol: 1, silencio: false });
       en += inf.dur;
     }
     if (!v1.clips.length) return { error: "Ninguno de esos clips está en este equipo" };
-    const p = { nombre: n, formato: "vertical", ancho: 1080, alto: 1920, fps, magnetica: true, marcadores: [], perfil: perfil || null,
+    const p = { nombre: n, formato: "vertical", ancho: 1080, alto: 1920, fps, resolucion: 1080, magnetica: true, marcadores: [], perfil: perfil || null,
       pistas: [v1, { id: "a1", tipo: "audio", nombre: "Audio 1", clips: [] }], guardado: new Date().toISOString(), creado_movil: true };
     escribirJson(path.join(proyectosDir(), n + ".json"), p, true);
     return { ok: true, nombre: n };
@@ -549,14 +552,19 @@ ipcMain.handle("movil-poner-perfil", async (e, nombre, perfil) => {
    La ventana (src/movil_pc.js) aplica lo editado en el móvil, lee el proyecto de aquí, lanza el clon (subtítulos, aire,
    voces, mejorar voz, cara, biblioteca, efectos), cambia el proyecto con la misma lógica del editor del PC y lo escribe;
    luego lo vuelve a publicar. Estas son sus tres piezas. */
+const leidos = new Map();                     // (22-12) nombre → fecha del archivo cuando se leyó para una tarea del móvil
 ipcMain.handle("movil-leer", async (e, nombre) => {
   const f = path.join(proyectosDir(), nombreSeguro(nombre) + ".json"), p = leerJson(f, null);
+  try { leidos.set(nombreSeguro(nombre), fs.statSync(f).mtimeMs); } catch (x) {}
   return p ? { ok: true, proyecto: p } : { error: "No está el proyecto «" + nombre + "» en este equipo" };
 });
 ipcMain.handle("movil-escribir", async (e, nombre, proyecto) => {
   try {
     const n = nombreSeguro(nombre), f = path.join(proyectosDir(), n + ".json");
     if (!existe(f) || !proyecto || !Array.isArray(proyecto.pistas)) return { error: "Proyecto no válido" };
+    // (22-12, fallo: una tarea del móvil tarda minutos; si entretanto él lo guardaba en el editor del PC, se perdía lo del PC)
+    const visto = leidos.get(n); leidos.delete(n);
+    if (visto && Math.abs(fs.statSync(f).mtimeMs - visto) > 5) return { error: "Mientras se hacía, este proyecto se ha cambiado en el PC: no se ha tocado. Vuelve a pedirlo" };
     escribirJson(f, { ...proyecto, nombre: n, guardado: new Date().toISOString() }, true);
     // (lo escribe el móvil a través del PC: no cuenta como «tocado en el PC» al aplicar lo siguiente)
     const mt = fs.statSync(f).mtimeMs;
@@ -569,7 +577,7 @@ const CLON_MOVIL = new Set(["redsubs", "redaire", "redtts", "redvozproc", "redca
 /** El clon con unos argumentos (solo los de esa lista); «@proyecto» se cambia por el archivo del proyecto. Devuelve sus eventos. */
 ipcMain.handle("movil-clon", async (e, perfil, args, nombre) => {
   if (!Array.isArray(args) || !CLON_MOVIL.has(args[0]) || !args.every(a => typeof a === "string")) return { error: "Orden no válida" };
-  const CLON = clonkit.clonDir();
+  const CLON = clonDir();
   if (!existe(path.join(CLON, "clon.py"))) return { error: "Este equipo no tiene el programa de montaje" };
   const a = args.map(x => x === "@proyecto" ? path.join(proyectosDir(), nombreSeguro(nombre) + ".json") : x);
   const per = /^[a-z0-9][a-z0-9-]{1,39}$/.test(String(perfil || "")) ? String(perfil) : undefined;
@@ -582,6 +590,7 @@ ipcMain.handle("movil-clon", async (e, perfil, args, nombre) => {
     const eventos = []; let resto = "", err = "";
     const leer = (ls) => { for (const l of ls) { const s = l.trim(); if (!s.startsWith("{")) continue; try { const j = JSON.parse(s); eventos.push(j);
       if (j.evento === "progreso") avisar(e, { tarea: true, frac: Number(j.total) > 0 ? Math.min(0.99, (Number(j.hechos) || 0) / Number(j.total)) : null, paso: j.paso || j.mensaje || null }); } catch (x) {} } };
+    pr.stdout.setEncoding("utf8");
     pr.stdout.on("data", d => { resto += d; const ls = resto.split("\n"); resto = ls.pop(); leer(ls); });
     pr.stderr.on("data", d => { err = (err + String(d)).slice(-1500); });
     pr.on("error", x => { clearTimeout(tope); ok({ error: x.message }); });

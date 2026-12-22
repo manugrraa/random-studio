@@ -97,9 +97,9 @@ export function RecorteAudio({ c, onda, fps, alGesto, cambiarClip }) {
   return (
     <div style={{display:"flex",flexDirection:"column",gap:6}}>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",fontSize:12,color:"#ccc"}}>
-        <span>✂️ Qué trozo suena</span>
+        <span>Qué trozo suena</span>
         <span style={{display:"flex",gap:4}}>
-          <button onClick={()=>setIman(v=>!v)} style={{...mini, color: iman ? "#D4AF37" : "#888"}} title="Los bordes caen en los golpes de la onda">🧲 {iman ? "Golpes" : "Libre"}</button>
+          <button onClick={()=>setIman(v=>!v)} style={{...mini, color: iman ? "#D4AF37" : "#888"}} title="Los bordes caen en los golpes de la onda">{iman ? "Imán: golpes" : "Imán: libre"}</button>
           <button onClick={escuchar} style={{...mini, color:"#fff"}}>{oyendo ? "■ Parar" : "▶ Escuchar"}</button>
         </span>
       </div>

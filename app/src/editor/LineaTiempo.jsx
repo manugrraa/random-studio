@@ -55,7 +55,7 @@ const Clip = memo(function Clip({ c, pista, zoom, elegido, cuchilla, onDown, onM
       {/* (16-12) el clip de referencia de «Igualar el volumen» */}
       {referencia && <div style={{position:"absolute",left:4,bottom:3,fontSize:9,fontWeight:800,padding:"1px 5px",borderRadius:4,background:"#4ade80",color:"#000",zIndex:3,pointerEvents:"none"}}>REFERENCIA</div>}
       {w > 30 && <div style={{position:"absolute",left:5,top:pista.tipo==="texto"||pista.tipo==="subtitulos"?Math.max(1, (h - 13) / 2):3,right:5,fontSize:10.5,fontWeight:700,color:"#fff",textShadow:"0 1px 3px #000",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",pointerEvents:"none"}}>
-        {c.tipo === "texto" || c.tipo === "sub" ? (c.tipo === "texto" ? "T  " : "") + (c.texto || "").split("\n").join(" ") : (c.efecto ? "✦ " : c.imagen ? "▣ " : c.silencio ? "🔇 " : "") + c.nombre}</div>}
+        {c.silencio && c.ruta && !c.efecto && !c.imagen && <span style={{display:"inline-block",verticalAlign:"-1px",marginRight:3}}>{I.mudoChico}</span>}{c.tipo === "texto" || c.tipo === "sub" ? (c.tipo === "texto" ? "T  " : "") + (c.texto || "").split("\n").join(" ") : (c.efecto ? "✦ " : c.imagen ? "▣ " : "") + c.nombre}</div>}
       {/* (17-12) enlazado con otro clip: una cadenita abajo a la izquierda */}
       {c.enlace && w > 22 && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"
         style={{position:"absolute",left:5,bottom:3,filter:"drop-shadow(0 1px 2px #000)",pointerEvents:"none",opacity:0.9}}><title>Enlazado</title>
@@ -646,12 +646,12 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
             <div key={pi.id} style={{height:AL[pi.tipo],marginTop:6,display:"flex",alignItems:"center",gap:4,padding:"0 6px"}}>
               {/* (4.27) la principal, en dorado; las demás de vídeo, con su botón para hacerla principal */}
               <span title={pi.id==="v1" ? "Pista principal" : undefined} style={{fontSize:10.5,fontWeight:800,color:pi.id==="v1"?"var(--gold)":pi.tipo==="texto"?"#a78bfa":pi.tipo==="subtitulos"?"#5eead4":"#888",width:22}}>{pi.tipo==="video" ? "V" + (proyecto.pistas.filter(x=>x.tipo==="video").length - proyecto.pistas.filter(x=>x.tipo==="video").indexOf(pi)) : pi.tipo==="subtitulos" ? "SUB" : pi.tipo==="texto" ? "T"+(proyecto.pistas.filter(x=>x.tipo==="texto").indexOf(pi)+1) : "A"+(proyecto.pistas.filter(x=>x.tipo==="audio").indexOf(pi)+1)}</span>
-              <button onClick={()=>onPista("muda", pi.id)} title={pi.muda ? "Pista silenciada" : "Silenciar la pista"} className={"rd-ico"+(pi.muda?" on":"")} style={{width:24,height:24}}>{pi.muda ? "🔇" : "🔊"}</button>
+              <button onClick={()=>onPista("muda", pi.id)} title={pi.muda ? "Pista silenciada" : "Silenciar la pista"} className={"rd-ico"+(pi.muda?" on":"")} style={{width:24,height:24}}>{pi.muda ? I.mudo : I.sonido}</button>
               {pi.tipo==="audio" && <button onClick={()=>onPista("ducking", pi.id)} title={pi.ducking ? "Baja sola cuando se habla (auto ducking): pulsa para quitarlo" : "Bajar sola cuando se habla (auto ducking, para la música)"}
                 className={"rd-ico"+(pi.ducking?" on":"")} style={{width:24,height:24,fontSize:10.5,fontWeight:800}}>↘</button>}
               {pi.tipo==="video" && <button onClick={()=>pi.id!=="v1" && onPista("principal", pi.id)} className={"rd-ico"+(pi.id==="v1"?" on":"")} style={{width:22,height:24}}
                 title={pi.id==="v1" ? "Es la pista principal (la base al exportar y la que escuchan los subtítulos)" : "Hacer principal: la base al exportar, la que escuchan los subtítulos y a la que se pegan los clips conectados"}>{I.principal}</button>}
-              <button onClick={()=>onPista("bloqueada", pi.id)} title={pi.bloqueada ? "Pista bloqueada" : "Bloquear la pista"} className={"rd-ico"+(pi.bloqueada?" on":"")} style={{width:24,height:24}}>{pi.bloqueada ? "🔒" : "🔓"}</button>
+              <button onClick={()=>onPista("bloqueada", pi.id)} title={pi.bloqueada ? "Pista bloqueada" : "Bloquear la pista"} className={"rd-ico"+(pi.bloqueada?" on":"")} style={{width:24,height:24}}>{pi.bloqueada ? I.candado : I.candadoAbierto}</button>
               {/* (4.26) también las de vídeo vacías (menos la principal) */}
               {!pi.clips.length && pi.id!=="v1" && (pi.tipo!=="audio" || proyecto.pistas.filter(x=>x.tipo==="audio").length>1) &&
                 <button onClick={()=>onPista("quitar", pi.id)} title="Quitar la pista vacía" className="rd-ico" style={{width:20,height:24}}>×</button>}

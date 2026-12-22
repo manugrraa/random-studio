@@ -113,3 +113,19 @@ carpetaClips}` (como «Montar en el RandomEditor»): su proyecto tal cual y TODO
 transformación». En `InspectorSub` (Subtitulos.jsx) el texto de la tarjeta, «Dictar» y su ayuda van arriba, y debajo
 «Sitio de este subtítulo» (horizontal, altura, tamaño), «Como todos» y «Guardar como plantilla»; las palabras con sus
 colores, al final. En `InspectorTexto` ya era así. Probado con `prueba_insp.mjs` (caja a 102 px, sitio a 291 px).
+
+## Cada palabra en su momento exacto (22-12, RandomEditor 1.19.0)
+Whisper acierta qué se dice, pero reparte los tiempos a ojo. `clon/alinear.py` casa su texto con el sonido letra a letra
+(alineación CTC) y corrige solo los tiempos: nunca cambia, quita ni añade una palabra. Va en el procesador, unos 6 s por minuto.
+
+| Grabación | Fallos de más de 0,1 s, Whisper | Con la alineación |
+|---|---|---|
+| 1 (41 arranques de voz) | 27 % | 2 % |
+| 2 (18) | 28 % | 6 % |
+| 3 (36) | 35 % | 17 % |
+
+- Modelo: jonatasgrosman/wav2vec2-large-xlsr-53-spanish (Apache 2.0), pasado a ONNX de 8 bits, en
+  `Herramientas/alinear-voz` (355 MB). Sin él (otro equipo), salen los tiempos de Whisper como siempre. `RS_ALINEAR=0` lo apaga.
+- Se usa en todo lo que pasa por `subtitulos._whisper`: el editor, lo pedido desde el móvil y los montajes.
+- El sonido temporal lleva un nombre distinto cada vez: dos transcripciones a la vez se pisaban el archivo.
+- Ninguna tarjeta empieza antes del segundo 0 y dos tarjetas no se montan al cortar.

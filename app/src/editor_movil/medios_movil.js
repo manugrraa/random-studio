@@ -78,10 +78,11 @@ export async function limpiarCache() {
 /** Un archivo (por su id de Drive y su nombre): de la caché del móvil o de Drive. Devuelve el Blob. */
 export async function archivo(id, nombre, alProg) {
   const c = await deCache(nombre);
-  if (c && c.size) { alProg && alProg(c.size, c.size); return c; }
+  // (22-12: solo se apuntaba el uso de los del proyecto; las miniaturas de la lista se borraban y se volvían a bajar cada vez)
+  if (c && c.size) { usado([nombre]); alProg && alProg(c.size, c.size); return c; }
   if (!id) throw new Error("Falta en Drive: " + nombre);
   const b = await deDrive(id, nombre, alProg);
-  await aCache(nombre, b);
+  await aCache(nombre, b); usado([nombre]);
   return b;
 }
 /** Lo mismo, como dirección para un <img>/<video> (se reutiliza mientras la página esté abierta). */

@@ -54,6 +54,10 @@ function crearApi(paquete) {
   let catalogo = null;
   window.__pruebaMovil.catalogo = () => catalogo;
   return {
+    // (22-12) crear desde el carrete: «sube» despacio y a los 5 s el PC de mentira lo tiene (el mismo proyecto de prueba)
+    subirVideo: async (f, n, prog, parar) => { for (let k = 1; k <= 8; k++) { await new Promise(r => setTimeout(r, 250)); if (parar && parar.ya) throw new Error("Cancelado"); prog(f.size * k / 8); } return { id: "drive" + n.length, bytes: f.size }; },
+    crearNuevo: async (nombre, items) => { ind.nuevos.n1 = { id: "n1", nombre, items, estado: "pendiente", fecha: ahora(), act: ahora() }; window.__pruebaMovil.pedido = items; tocado();
+      setTimeout(() => { ind.nuevos.n1 = { ...ind.nuevos.n1, estado: "listo", proyecto: paquete.id }; tocado(); }, 5000); return "n1"; },
     leerCatalogo: async () => catalogo && copia(catalogo),
     pedirCatalogo: async () => { setTimeout(() => { catalogo = {
       v: 1, voces: [{ id: "alex", nombre: "Alex", que: "Hombre, natural", rapida: true }, { id: "dora_animada", nombre: "Dora animada", que: "Mujer, con energía", rapida: false }],

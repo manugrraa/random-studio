@@ -15,7 +15,7 @@ pruebas, trampas conocidas, historial corto de versiones.
 | RandomEditor en el móvil (y la barra adaptable del PC) | [randomeditor-movil.md](randomeditor-movil.md) |
 | **Compatibilidad con el móvil: reglas para TODO código nuevo** | [compatibilidad-movil.md](compatibilidad-movil.md) |
 | Cuentas de Claude (de cuál se gasta) | [claude-cuentas.md](claude-cuentas.md) |
-| RandomEditor (motor, visor, línea de tiempo) | (pendiente: ver memoria randomeditor-motor-nuevo) |
+| RandomEditor (guardar, cambios, sonido y exportar) | [randomeditor-motor.md](randomeditor-motor.md) |
 | RandomChat y alertas | [randomchat-alertas.md](randomchat-alertas.md) |
 | Brutos de un negocio (MDM): Drive, terminados, perfiles locales | [brutos-negocios.md](brutos-negocios.md) |
 | RandomCash (sus cuentas, cifradas; ventana en PC y cash.html en el móvil) | [randomcash.md](randomcash.md) |

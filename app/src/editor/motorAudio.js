@@ -10,6 +10,10 @@
 import { fin, largo, local, vel, volumenEn, IMAGEN } from "./modelo";
 
 const L = 30;                       // segundos por trozo
+/* 22-12 (repaso, vídeos largos): cada trozo descodificado son ~11 MB y se guardaban TODOS para siempre: una hora de montaje
+   se comía 1,4 GB, y abrir otro proyecto sumaba. Ahora se guardan los últimos que se usan, se programa solo el minuto y pico
+   que viene (y se va reponiendo mientras suena) y el resto del proyecto se deja preparado en el disco, no en memoria. */
+const TOPE_TROZOS = 36, HORIZONTE = 75;
 // medio segundo de silencio (WAV 8 kHz mono): el <audio> que pone el iPhone en modo «reproducción»
 const SILENCIO = (() => { try { const n = 4000, b = new ArrayBuffer(44 + n), d = new DataView(b), w = (o, t) => { for(let i = 0; i < t.length; i++) d.setUint8(o + i, t.charCodeAt(i)); };
   w(0, "RIFF"); d.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
@@ -61,25 +65,35 @@ export function crearMotorAudio(op = {}) {
   };
   const clave = (ruta, k, tempo) => ruta + "|" + k + "|" + tempo.toFixed(4);
 
+  // (lo que está sonando conserva su sonido aunque salga de aquí: solo habría que volver a leerlo si se repite)
+  const tope = op.maxTrozos || TOPE_TROZOS;
+  let nUso = 0;
+  function soltarViejos() {
+    const l = [...trozos.entries()].filter(([, t]) => t.buf);
+    if(l.length > tope) l.sort((a, b) => a[1].uso - b[1].uso).slice(0, l.length - tope).forEach(([k]) => trozos.delete(k));
+  }
+
   function trozo(ruta, k, tempo) {
     const kk = clave(ruta, k, tempo);
     let t = trozos.get(kk);
-    if(t) return t;
-    t = { estado: "cargando", buf: null };
+    // (22-12, fallo: un clip que aún se estaba bajando de Drive daba error UNA vez y se quedaba mudo hasta reiniciar) se reintenta
+    if(t && t.estado === "error" && performance.now() - t.fallo > 4000){ trozos.delete(kk); t = null; }
+    if(t){ t.uso = ++nUso; return t; }
+    t = { estado: "cargando", buf: null, uso: ++nUso };
     t.prom = (async () => {
       try {
         if(propio){
           const r = await op.trozo(ctx(), ruta, k, L);
           if(!r || r.sin){ t.estado = "sin"; return t; }
-          t.buf = r.buf; t.estado = "listo"; return t;
+          t.buf = r.buf; t.estado = "listo"; soltarViejos(); return t;
         }
         const r = await fs.redAudioTrozo(ruta, k, L, tempo);
         if(r && r.sin){ t.estado = "sin"; return t; }
         if(!r || !r.ok) throw new Error((r && r.error) || "sin respuesta");
         const bytes = r.datos instanceof Uint8Array ? r.datos : new Uint8Array(r.datos);
         t.buf = await ctx().decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-        t.estado = "listo";
-      } catch(e){ t.estado = "error"; t.error = e.message; }
+        t.estado = "listo"; soltarViejos();
+      } catch(e){ t.estado = "error"; t.error = e.message; t.fallo = performance.now(); }
       return t;
     })();
     trozos.set(kk, t);
@@ -118,14 +132,29 @@ export function crearMotorAudio(op = {}) {
     return m * (cv.vol ?? 1) > 0.06;
   }
 
-  /* precarga: pide (sin esperar) todos los trozos que usa el proyecto, para que al darle a reproducir ya estén */
-  function precargar(pr) {
+  /* precarga: pide (sin esperar) los trozos de alrededor del cabezal, para que al darle a reproducir ya estén; los demás del
+     proyecto, de uno en uno y solo hasta el disco (sin descodificar) */
+  const enDisco = new Set();
+  let calentando = 0;
+  function precargar(pr, tCab = 0) {
     if(!disponible) return;
+    const pide = new Map();
     for(const s of sonidos(pr)){
       const c = s.c, tp = tempoDe(c);
       const k0 = Math.floor(Math.max(0, c.desde) / L), k1 = Math.floor(Math.max(c.desde, c.hasta - 1e-3) / L);
-      for(let k = k0; k <= k1; k++) trozo(s.ruta, k, tp);
+      for(let k = k0; k <= k1; k++){
+        const a = c.en + (Math.max(c.desde, k * L) - c.desde) / vel(c), b = c.en + (Math.min(c.hasta, (k + 1) * L) - c.desde) / vel(c);
+        const lejos = tCab > b ? (tCab - b) * 3 : Math.max(0, a - tCab);          // (lo de detrás importa menos que lo de delante)
+        const kk = clave(s.ruta, k, tp), ya = pide.get(kk);
+        if(!ya || lejos < ya.lejos) pide.set(kk, { ruta: s.ruta, k, tp, lejos });
+      }
     }
+    const l = [...pide.values()].sort((a, b) => a.lejos - b.lejos), cerca = Math.max(8, tope - 8);
+    l.slice(0, cerca).forEach(x => trozo(x.ruta, x.k, x.tp));
+    if(propio) return;
+    const yo = ++calentando;
+    (async () => { for(const x of l.slice(cerca)){ const kk = clave(x.ruta, x.k, x.tp); if(enDisco.has(kk)) continue; if(yo !== calentando) return;
+      try { const r = await fs.redAudioTrozo(x.ruta, x.k, L, x.tp, true); if(r && (r.ok || r.sin)) enDisco.add(kk); } catch(e){} } })();
   }
 
   // programa UN clip desde el instante t de la línea, en la sesión `ses`
@@ -159,7 +188,7 @@ export function crearMotorAudio(op = {}) {
       const a = Math.max(s0, k * L), b = Math.min(s1, (k + 1) * L);
       if(b - a < 1e-4) continue;
       const tA = c.en + (a - c.desde) / v;                       // dónde cae en la línea
-      const tr = trozo(s.ruta, k, tp);
+      let tr = null;
       const lanzar = () => {
         if(sesion !== ses || tr.estado !== "listo") return;
         const ahora = ac_.currentTime;
@@ -177,7 +206,8 @@ export function crearMotorAudio(op = {}) {
         src.start(when, off, Math.min(dur, tr.buf.duration - off));
         ses.fuentes.push(src);
       };
-      if(tr.estado === "listo") lanzar(); else if(tr.estado === "cargando") tr.prom.then(lanzar);
+      const pedir = () => { tr = trozo(s.ruta, k, tp); if(tr.estado === "listo") lanzar(); else if(tr.estado === "cargando") tr.prom.then(lanzar); };
+      if(tA < tDesde + HORIZONTE * velR) pedir(); else ses.pend.push({ t: tA, f: pedir });
     }
   }
 
@@ -187,9 +217,17 @@ export function crearMotorAudio(op = {}) {
     if(!disponible || !(velR > 0)) { sesion = { t0, vel: velR, inicio: null, fuentes: [], ganancias: [], id: ++nSesion, mudo: true, desde: performance.now() }; return; }
     const ac_ = ctx();
     if(ac_.state === "suspended") ac_.resume().catch(()=>{});
-    const ses = { t0, vel: velR, inicio: ac_.currentTime + 0.04, fuentes: [], ganancias: [], id: ++nSesion };
+    const ses = { t0, vel: velR, inicio: ac_.currentTime + 0.04, fuentes: [], ganancias: [], pend: [], id: ++nSesion };
     sesion = ses;
-    for(const s of sonidos(pr)) if(fin(s.c) > t0) programarClip(ses, pr, ondas, s, t0);
+    for(const s of sonidos(pr)) if(fin(s.c) > t0){
+      if(s.c.en < t0 + HORIZONTE * velR) programarClip(ses, pr, ondas, s, t0); else ses.pend.push({ t: s.c.en, f: () => programarClip(ses, pr, ondas, s, s.c.en) }); }
+    // (22-12) lo que viene se va programando según avanza, siempre con más de un minuto de margen
+    if(ses.pend.length) ses.reloj = setInterval(() => {
+      if(sesion !== ses){ clearInterval(ses.reloj); return; }
+      const hasta = tiempo() + HORIZONTE * velR, ya = ses.pend.filter(x => x.t < hasta);
+      if(ya.length){ ses.pend = ses.pend.filter(x => x.t >= hasta); ya.forEach(x => x.f()); }
+      if(!ses.pend.length) clearInterval(ses.reloj);
+    }, 5000);
   }
 
   /* el instante de la línea que está SONANDO ahora (lo que sale por los altavoces): la vara va con él */
@@ -210,6 +248,7 @@ export function crearMotorAudio(op = {}) {
   function parar() {
     const t = sesion ? tiempo() : null;
     if(sesion){
+      clearInterval(sesion.reloj);
       sesion.fuentes.forEach(f => { try { f.stop(); f.disconnect(); } catch(e){} });
       sesion.ganancias.forEach(g => { try { g.disconnect(); } catch(e){} });
     }
@@ -261,6 +300,6 @@ export function crearMotorAudio(op = {}) {
     },
     volumen(v) { volGeneral = v; if(salida) salida.gain.value = v; },
     estado: () => { let listos = 0, cargando = 0, errores = 0, error = null; trozos.forEach(t => { if(t.estado === "listo") listos++; else if(t.estado === "cargando") cargando++; else if(t.estado === "error"){ errores++; error = t.error; } }); return { listos, cargando, errores, error, contexto: ac ? ac.state : null }; },
-    olvidar() { parar(); trozos.clear(); pararMudo(); },
+    olvidar() { parar(); calentando++; trozos.clear(); enDisco.clear(); pararMudo(); },
   };
 }

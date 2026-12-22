@@ -6,7 +6,7 @@
 import * as M from "../editor/modelo";
 
 /** Lo mismo que «cambiar» del editor: rejilla, orden y lo conectado a la principal. */
-export const normal = (p0, p1) => M.rejilla(M.conectar(p0, M.ordenar(M.rejilla(p1))));
+export const normal = (p0, p1) => M.aplicarCambio(p0, p1);           // (22-12: el mismo recorrido, con enlazados y subtítulos)
 
 /** La clave de un sonido de la biblioteca en el catálogo del móvil: por su nombre y carpeta (no por la ruta, que cambia
  *  de un PC a otro). Dos hash de 32 bits juntos: sin choques en unos miles de sonidos. */

@@ -335,3 +335,18 @@ adaptándolo a su formato», tomando como referencia CapCut y otros editores con
   - Después mira el índice cada 4 s, durante 2 min como mucho, hasta que el PC lo ha pasado a su proyecto (`aplicado.version ≥ edV`).
   - Bajo el título sale el estado: «Se guarda solo» → «Guardando…» → «Guardado» → «Guardado en el PC», o «Sin conexión».
 - Probado a 393×852 con `?editormovil=1`: el «PC» se simuló poniendo `aplicado` a mano.
+
+## Crear y editar rápido (22-12, RandomEditor 1.19.0)
+Él: «cuando quiera editar algo rápido con el móvil o crear algo rápido con el móvil, que pueda hacerlo».
+- **Nuevo vídeo desde el móvil** (`nuevo_movil.jsx`, arriba en la lista): se eligen vídeos del carrete, se ordenan, se les pone
+  nombre y se suben a Drive (`RandomStudio/<perfil> - .Movil/subidos`) por trozos de 8 MB; si se corta la red, sigue por donde
+  iba, y lo ya subido no se repite. Después usa `índice.nuevos` como «Editar en el móvil» de Brutos: el PC los baja a
+  `Del móvil/<nombre>`, crea el proyecto (60 fps) y se abre solo (`em_espera_nuevo`). Los canales suben con el Drive conectado en
+  el móvil; los negocios, con la sesión de la empresa.
+- **No se pierde nada al salir:** se guarda en el acto con el gesto de atrás, al cambiar de app y al bloquear. Antes se perdían
+  los últimos 2 s.
+- **Mismas reglas que el PC** (`M.aplicarCambio`): la cámara enlazada y los subtítulos siguen a los cortes.
+- Deshacer y rehacer, junto al vídeo; arriba cabe el nombre. Animación de entrada y salida, Enlazar y Desenlazar, y un buscador
+  con más de 6 proyectos. La hoja de Exportar ya no se cierra al tocar fuera.
+- **Sin probar en un teléfono de verdad:** la subida a Drive y la pantalla encendida mientras sube (probado con la nube de
+  mentira de `prueba_dev.jsx` a 393×852).

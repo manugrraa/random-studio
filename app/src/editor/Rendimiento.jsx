@@ -1,4 +1,5 @@
 import React from "react";
+import { I } from "./iconos";
 import { ACCIONES, combo, comboBonito, leerPropios, ponerPropios } from "./atajos";
 import { createPortal } from "react-dom";
 import { fin } from "./modelo";
@@ -182,9 +183,10 @@ export function AjustesEditor({ abierto, onCerrar, usarProxies, setUsarProxies, 
     <label style={{...fila, cursor:"pointer"}}><span>{txt}<div style={{fontSize:11,color:"#888",marginTop:2}}>{ayuda}</div></span>
       <input type="checkbox" checked={v} onChange={e=>set(e.target.checked)} style={{accentColor:"var(--gold)",width:16,height:16}}/></label>);
   return createPortal(
-    <div onMouseDown={onCerrar} style={{position:"fixed",inset:0,zIndex:2000}}>
-      <div onMouseDown={e=>e.stopPropagation()} className="rd-menu" style={{right:12,top:52,width:340,padding:14,display:"flex",flexDirection:"column",gap:14,fontSize:12.5}}>
-        <b style={{fontSize:13.5}}>Rendimiento</b>
+    /* (22-12, su norma: nada se cierra al pulsar fuera) una ventana sin fondo: se cierra con la X o con el botón */
+    <div style={{position:"fixed",right:12,top:52,zIndex:2000}}>
+      <div className="rd-menu" style={{right:12,top:52,width:340,maxHeight:"calc(100vh - 70px)",overflowY:"auto",padding:14,display:"flex",flexDirection:"column",gap:14,fontSize:12.5}}>
+        <div style={fila}><b style={{fontSize:13.5}}>Rendimiento</b><button onClick={onCerrar} className="rd-ico" style={{width:26,height:26}} title="Cerrar">{I.cerrar}</button></div>
         <div style={{display:"flex",gap:6}}>
           {[["equilibrado","Equilibrado"],["alto","Alto"],["maximo","Máximo"]].map(([k,l])=>
             <button key={k} onClick={()=>modo(k)} className={"rd-btn"+(r && r.modo===k ? " on" : "")} style={{flex:1,justifyContent:"center"}}>{l}</button>)}

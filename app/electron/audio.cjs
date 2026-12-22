@@ -69,11 +69,24 @@ async function prepararTrozo(ruta, k, L, tempo) {
   return p;
 }
 
-ipcMain.handle("red-audio-trozo", async (e, ruta, k, L, tempo) => {
+/* 22-12: esta caché crecía sin límite (1,8 GB en el portátil). Una vez por arranque se quitan las carpetas de archivos que
+   no se usan desde hace 30 días (cada uso las marca); si hacen falta otra vez, se rehacen solas. */
+let limpiado = false; const marcadas = new Set();
+function limpiar() {
+  if (limpiado) return; limpiado = true;
+  setTimeout(() => { fs.readdir(CACHE(), (x, l) => { if (x) return; const viejo = Date.now() - 30 * 86400000;
+    l.filter(n => /^[0-9a-f]{16}$/.test(n)).forEach(n => { const d = path.join(CACHE(), n); fs.stat(d, (y, st) => { if (!y && st.isDirectory() && st.mtimeMs < viejo && !marcadas.has(d)) fs.rm(d, { recursive: true, force: true }, () => {}); }); }); }); }, 60000);
+}
+const marcar = d => { if (marcadas.has(d)) return; marcadas.add(d); const t = new Date(); fs.utimes(d, t, t, () => {}); };
+
+ipcMain.handle("red-audio-trozo", async (e, ruta, k, L, tempo, soloPreparar) => {
   try {
+    limpiar();
     if (!ruta || !fs.existsSync(ruta)) return { error: "No encuentro " + ruta };
     const r = await prepararTrozo(ruta, Math.max(0, k | 0), L || 30, Number(tempo) || 1);
     if (!r.archivo) return r;
-    return { ok: true, datos: fs.readFileSync(r.archivo) };
+    marcar(path.dirname(r.archivo));
+    if (soloPreparar) return { ok: true };              // (22-12: dejarlo hecho en el disco, sin mandarlo a la ventana)
+    return { ok: true, datos: await fs.promises.readFile(r.archivo) };
   } catch (x) { return { error: x.message }; }
 });
