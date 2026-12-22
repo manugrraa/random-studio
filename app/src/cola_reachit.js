@@ -159,7 +159,7 @@ async function clasificarNuevos(n, token, est, yo) {
       existentes: abiertas.map(c => ({ id: c.id, nombre: c.nombre, clips: c.clips })), ejemplos };
     anotar("clasificar: " + nuevos.length + " clip(s) nuevos de " + n.nombre + " · " + (dia || "sueltos"));
     avisarCola("Clasificando " + nuevos.length + " clip(s) nuevos de " + n.nombre);
-    const modelo = (() => { try { return localStorage.getItem("rds_modelo_brutos") || ""; } catch (e) { return ""; } })();
+    const modelo = "";   // (4.180.0) lo elige el clon: Sonnet 5.6 clasifica igual que Opus (prueba a ciegas del 22-12) y gasta la mitad
     const r = await window.studioFS.colaClasificar(n.id, n.nombre, token, items, entrada, modelo).catch(e => ({ ok: false, error: e.message }));
     if (r && (r.esperar || r.sinClon)) return null;
     const token2 = (await tokenDeEmpresa(n.padre).catch(() => null)) || token;
@@ -349,7 +349,7 @@ async function unaVuelta() {
     let r;
     try {
       const tipo = await (await import("./mdm/studio_puente")).nichoMdm(n.id).catch(() => null);   // (4.179.0) la receta de su sector
-      r = await window.studioFS.colaMontar(n.id, n.nombre, otra, token, items, (() => { try { return localStorage.getItem("rds_modelo_brutos") || ""; } catch (e) { return ""; } })(), tipo);
+      r = await window.studioFS.colaMontar(n.id, n.nombre, otra, token, items, (() => { try { return (localStorage.getItem("rds_modelo_brutos") || "").replace(/-5-5$/, "-5-6"); } catch (e) { return ""; } })(), tipo);
     } finally { pararProgreso(); }
     const token2 = (await tokenDeEmpresa(n.padre).catch(() => null)) || token;   // (un montaje largo: el token pudo caducar)
     if (r && (r.esperar || r.sinClon)) { await cambiarCarpeta(n.id, token2, c.id, { estado: "en cola", cola: { ...(otra.cola || {}), montador: null, progreso: null } }); return; }

@@ -284,10 +284,10 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
 Manu: «que realmente tú le respondas y corrijas lo que él te diga y que responda lo que tengas dudas sin que yo tenga que
 darte la orden… para responderle usas Sonnet, pero para hacer lo que te pida usamos Opus… para que no hagamos estropicios».
 - Dos tareas programadas de la app de Claude en el PC de Manu (C:\Users\manug\.claude\scheduled-tasks\…\SKILL.md):
-  - **maggi-mdm-responder** (Sonnet 5.5, cada 10 min de 8 a 24 h): lee los reportes nuevos (desde el 21-12 21:00) y los
+  - **maggi-mdm-responder** (Sonnet 5.6, cada 10 min de 8 a 24 h): lee los reportes nuevos (desde el 21-12 21:00) y los
     que tienen `maggi='respondido'`; contesta en la conversación y pone `maggi` = pregunta · encargo (con el encargo
     completo en `maggi_nota`) · hecho (dudas de uso) · manu (lo decide Manu) · no_es (no es para Maggi).
-  - **maggi-mdm-hacer** (Opus 5.5, a las :05 y :35 de 9 a 24 h): coge UN `encargo`, lo pasa a `trabajando`, lo programa
+  - **maggi-mdm-hacer** (Opus 5.6, a las :05 y :35 de 9 a 24 h): coge UN `encargo`, lo pasa a `trabajando`, lo programa
     en un worktree limpio, publica con el flujo seguro, `npm run dist`, y lo cierra con `hecho` + nota. Si es arriesgado o
     choca con las reglas, `manu`. Si se queda colgado más de 3 h, vuelve a `encargo`.
 - Pasa a «manu»: lo que va contra una decisión de Manu (Dani sin botones de IA), dinero, permisos, otras apps, borrar

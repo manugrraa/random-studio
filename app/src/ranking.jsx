@@ -12,7 +12,7 @@ import { ytAnalyticsQuery } from "./datos";
 const TEMA = { famoso:"youtuber conocido", torneo:"torneo", pregunta:"pregunta", caja:"cajas",
   baile:"baile", sub:"suscriptor", serie:"serie", hacker:"hackers", derrota:"derrota" };
 // v3.0.1: él decide con qué modelo se analiza (Opus por defecto)
-const MODELOS = [["claude-opus-5-6","Opus 5.6","más preciso"],["claude-sonnet-5-5","Sonnet 5.5","gasta menos límite"]];
+const MODELOS = [["claude-opus-5-6","Opus 5.6","más preciso"],["claude-sonnet-5-6","Sonnet 5.6","gasta la mitad"]];
 const PARTES = [["historia","Historia"],["emocion","Emoción"],["arranque","Arranque"],["duracion","Duración"],["ritmo","Ritmo"],["formato","Formato"]];
 
 const colorNota = n => n>=8.5 ? "var(--gold)" : n>=7 ? "var(--text)" : "var(--text-3)";
@@ -382,7 +382,7 @@ export function RankingView({ toast }) {
     const r = await window.studioFS.rankingEliminar(x.n, true);
     if(r.error) toast && toast(r.error); else { toast && toast(`${x.n} recuperado`); cargar(); }
   };
-  const [modelo, setModelo] = useState(()=>{ try { return (localStorage.getItem("rds_ranking_modelo")||"claude-opus-5-6").replace("opus-5-5","opus-5-6"); } catch(e){ return "claude-opus-5-6"; } });
+  const [modelo, setModelo] = useState(()=>{ try { return (localStorage.getItem("rds_ranking_modelo")||"claude-opus-5-6").replace("-5-5","-5-6"); } catch(e){ return "claude-opus-5-6"; } });
   useEffect(()=>{ try { localStorage.setItem("rds_ranking_modelo", modelo); } catch(e){} },[modelo]);
   const nombreModelo = (MODELOS.find(m=>m[0]===modelo)||MODELOS[0])[1];
 

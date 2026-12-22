@@ -114,3 +114,20 @@ La base de datos gratis se cayó 5 veces en un día. Causas y arreglos:
   equipo guardó entre medias, el servidor contesta 409 con lo suyo, se junta y se reintenta. Todo documento nuevo en la nube, igual.
 - **Copia diaria de la nube** en `<Copias de seguridad>\Nube\AAAA-MM-DD.json.gz` (30 días y la primera de cada mes). La base de datos es
   del plan gratis y no tiene copias propias. Quedan fuera claves, sesiones y accesos.
+
+## Qué modelo de Claude usa cada cosa (22-12, 4.180.0)
+
+Regla: **Opus 5.6** para lo que se ve o es creativo (montar, guiones, historias, ideas, programar); **Sonnet 5.6** (la mitad de gasto) para lo
+pequeño y bien definido, y solo si se ha medido que acierta lo mismo. Si un equipo no admite el nuevo, usa solo el 5.5.
+
+| Tarea | Modelo | Dónde |
+|---|---|---|
+| Contestar los reportes de MDM (Claudie y la tarea de reserva) | Sonnet 5.6 | `electron/claude.cjs` `MODELO_LIGERO` |
+| Clasificar los clips nuevos de MDM | Sonnet 5.6 (a ciegas, igual que Opus: 94 % y 100 %) | `clon/clasificar.py` |
+| Corregir lo que dicta en el editor | Sonnet 5.6 | `clon.py` |
+| Asesorías de RandomFit | Sonnet 5.6 | tarea programada |
+| Montar, corregir subtítulos, clipear, ranking, historias, ideas y los encargos de MDM | Opus 5.6 | `clon/agente.py`, `electron/claude.cjs` |
+
+**Llamadas ligeras:** `claude -p` carga por su cuenta conectores, habilidades, todas las herramientas y la memoria (50.000-63.000 tokens antes de
+empezar). Siempre con `--strict-mcp-config`, `--tools` con lo justo y, si el prompt ya lo lleva todo, `--setting-sources ""` y
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`: quedan entre 3.000 y 9.000.

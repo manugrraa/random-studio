@@ -11,6 +11,8 @@ const path = require("path");
 /* (22-12) Opus 5.6. Un Claude Code viejo (o una cuenta) puede no admitirlo todavía: se prueba una vez por versión de Claude Code
  * y, si lo rechaza, ese equipo sigue con Opus 5.5 y lo vuelve a probar al día siguiente. */
 const MODELO_NUEVO = "claude-opus-5-6", MODELO_PREVIO = "claude-opus-5-5";
+// (4.180.0) Sonnet 5.6 para lo pequeño y bien definido (contestar reportes): la mitad de gasto que Opus
+const MODELO_LIGERO = "claude-sonnet-5-6", RESERVA = { [MODELO_NUEVO]: MODELO_PREVIO, [MODELO_LIGERO]: "claude-sonnet-5-5" };
 let modeloSirve = true, modeloProbado = 0;
 const modeloActual = () => modeloSirve ? MODELO_NUEVO : MODELO_PREVIO;
 const NO_ADMITE_MODELO = /does not support this model|or newer is required|model[^\n]{0,80}(not found|not available|not exist|may not exist|no access|not have access)|issue with the selected model/i;
@@ -237,8 +239,11 @@ function generar(prompt, { sistema, cwd, modelo, segundos = 300, herramientas = 
     const ko = (e) => { e.cuenta = cta; if (!silencio && limiteDe(e.message, cta, perfil)) registro.anotar("claude", "la cuenta «" + (cta || "sesión") + "» llegó al límite"); ko0(e); };
     const args = ["-p", "--model", elegido, "--output-format", "text"];
     if (sistema) args.push("--append-system-prompt", String(sistema));
+    // (4.180.0) sin conectores y, si no mira ningún proyecto, sin ajustes ni memoria: cada llamada cargaba 51.000 tokens antes de
+    // empezar y ahora unos 3.000 (medido el 22-12). El prompt ya lleva todo lo que necesita
+    args.push("--strict-mcp-config");
     if (herramientas === "lectura") args.push("--tools", "Read", "Glob", "Grep");   // solo mirar el proyecto, sin tocar nada
-    else if (!herramientas) args.push("--tools", "");
+    else if (!herramientas) { args.push("--tools", "", "--setting-sources", ""); env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = "1"; }
     const p = spawn(exe, args, { cwd: cwd || process.env.USERPROFILE, env, windowsHide: true, shell: /\.cmd$/i.test(exe) });
     let out = "", err = "";
     // (30-11) con shell:true, p.kill() solo mataba el cmd.exe y Claude seguía gastando: se mata el árbol entero
@@ -253,9 +258,9 @@ function generar(prompt, { sistema, cwd, modelo, segundos = 300, herramientas = 
     p.on("close", code => {
       clearTimeout(t);
       if (code === 0 && out.trim()) ok(out.trim());
-      else if (!sinReserva && elegido === MODELO_NUEVO && NO_ADMITE_MODELO.test(err + out)) {   // (22-12) este equipo aún no admite Opus 5.6
-        modeloSirve = false; modeloProbado = Date.now();
-        generar(prompt, { sistema, cwd, modelo: MODELO_PREVIO, segundos, herramientas, cuenta, silencio, perfil }).then(ok, ko0);
+      else if (!sinReserva && RESERVA[elegido] && NO_ADMITE_MODELO.test(err + out)) {   // (22-12) este equipo aún no admite el nuevo
+        if (elegido === MODELO_NUEVO) { modeloSirve = false; modeloProbado = Date.now(); }
+        generar(prompt, { sistema, cwd, modelo: RESERVA[elegido], segundos, herramientas, cuenta, silencio, perfil }).then(ok, ko0);
       }
       else ko(new Error((err || out).trim().split("\n").slice(-2).join(" ") || ("Claude terminó con código " + code)));
     });
@@ -271,7 +276,7 @@ ipcMain.handle("claude-disponible", async () => ({ ok: !!exeClaude() }));
 /* (MDM Studio 0.21.0, 21-12) Manu: «que responda Claudie… así tú, Maggi, tienes más uso… tira de la misma API que ya está la
  * clave puesta». Las respuestas a los reportes de MDM Studio salen SOLO de la cuenta «claudie» de este equipo (Sonnet, sin
  * herramientas: solo contesta). Sin esa cuenta (o sin límite ahora mismo) no se hace nada: nunca cae en otra cuenta. */
-const CUENTA_MAGGI_MDM = "claudie", MODELO_MAGGI_MDM = "claude-sonnet-5-5";
+const CUENTA_MAGGI_MDM = "claudie", MODELO_MAGGI_MDM = MODELO_LIGERO;
 function maggiMdmListo() {
   if (!exeClaude()) return { ok: false, error: "No hay Claude Code en este equipo" };
   if (!tokenDe(CUENTA_MAGGI_MDM)) return { ok: false, error: "Este equipo no tiene la cuenta «claudie»" };

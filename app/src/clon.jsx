@@ -11,13 +11,13 @@ const { useState, useEffect, useMemo, useRef } = React;
    Shorts Listos, con su miniatura y su nota del Ranking.
    Todo lo hace clon.py en el PC (window.studioFS.clon*). */
 
-export const MODELOS = [["claude-opus-5-6","Opus 5.6","más preciso"],["claude-sonnet-5-5","Sonnet 5.5","gasta menos límite"]];
+export const MODELOS = [["claude-opus-5-6","Opus 5.6","más preciso"],["claude-sonnet-5-6","Sonnet 5.6","gasta la mitad"]];
 const fileUrl = p => p ? "file:///" + p.replace(/\\/g,"/").split("/").map(encodeURIComponent).join("/").replace(/^([A-Za-z])%3A/,"$1:") : null;
 const enPC = () => !!(window.studioFS && window.studioFS.clonConsultar);
 const mmss = s => { s = Math.round(s||0); const h=Math.floor(s/3600), m=Math.floor(s/60)%60, x=s%60; return (h? h+":"+String(m).padStart(2,"0") : m)+":"+String(x).padStart(2,"0"); };
 const ls = (k, d) => { try { const v = localStorage.getItem(k); return v===null ? d : v; } catch(e){ return d; } };
 // (22-12) lo elegido con el Opus de antes pasa al 5.6
-export const modeloAlDia = m => m==="claude-opus-5-5" ? "claude-opus-5-6" : m;
+export const modeloAlDia = m => m==="claude-opus-5-5" ? "claude-opus-5-6" : m==="claude-sonnet-5-5" ? "claude-sonnet-5-6" : m;
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch(e){} };
 
 export const boton = (activo, peligro) => ({fontSize:13,fontWeight:600,padding:"9px 14px",borderRadius:10,border:"1px solid "+(peligro?"rgba(248,113,113,0.45)":"var(--border)"),
