@@ -104,3 +104,13 @@ La base de datos gratis se cayó 5 veces en un día. Causas y arreglos:
   - En el escritorio NUNCA se crea un acceso. Solo se pone al día (icono, destino) el que ya esté.
   - En el menú Inicio se crea una vez por equipo. Si lo borra, no vuelve (`accesos_apps.json` guarda la clave aunque cambie el .exe).
 - El instalador de electron-builder no crea nada: el target es `dir`, sin NSIS.
+
+## Herramientas del repositorio (22-12, 4.178.0)
+- `npm run revisar`: fallos de código (oxlint), la prueba de sincronización y búsqueda de claves (betterleaks). Pasarlo antes de publicar.
+  `npm run publicar` se niega si encuentra una clave.
+- **Servidor:** se despliega SOLO con `node tools/desplegar.mjs` desde `rderandom-backend` (publica el último commit; `--ensayo` para ver).
+  Tiene git local: hay que hacer commit antes. Así nadie sube el trabajo a medias de otra sesión.
+- **Sincronización:** `src/fusion.js` junta dos copias (sin React, con pruebas). Se sube con `base` (el `updated_at` que se tenía): si otro
+  equipo guardó entre medias, el servidor contesta 409 con lo suyo, se junta y se reintenta. Todo documento nuevo en la nube, igual.
+- **Copia diaria de la nube** en `<Copias de seguridad>\Nube\AAAA-MM-DD.json.gz` (30 días y la primera de cada mes). La base de datos es
+  del plan gratis y no tiene copias propias. Quedan fuera claves, sesiones y accesos.

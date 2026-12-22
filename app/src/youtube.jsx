@@ -405,7 +405,7 @@ export function ObjetivosPanel({ videos, goals, setGoals, onConnect, toast }) {
       {/* ——— SEMANA: visitas y dinero por día ——— */}
       <div style={caja}>
         <div style={tituloZona}>Última semana · visitas y € del canal por día{objetivoDiaVistas?` (línea = objetivo ${nfc.format(objetivoDiaVistas)})`:""}</div>
-        <div style={{display:"flex",gap:8,alignItems:"flex-end",height:118,position:"relative"}}>
+        <div className="yt-semana" style={{display:"flex",gap:8,alignItems:"flex-end",height:118,position:"relative"}}>
           {objetivoDiaVistas && <div style={{position:"absolute",left:0,right:0,bottom:(Math.min(1,objetivoDiaVistas/maxSemana)*80)+"px",borderTop:"1.5px dashed var(--border-gold)",opacity:.7}}/>}
           {semana.map(s=>{
             const h = s.views!=null ? Math.max(3, s.views/maxSemana*80) : 3;
@@ -413,7 +413,7 @@ export function ObjetivosPanel({ videos, goals, setGoals, onConnect, toast }) {
             const cumple = pctDia!=null && pctDia>=100;
             const dinero = euroDia(s.k);
             return (
-              <div key={s.k} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:3}} title={(s.views!=null?nf.format(s.views)+" visitas":"sin datos aún")+(pctDia!=null?` · ${Math.round(pctDia)}%`:"")+(dinero!=null?" · "+pref+eur(dinero):"")}>
+              <div key={s.k} style={{flex:"1 1 0",minWidth:0,textAlign:"center",display:"flex",flexDirection:"column",alignItems:"center",gap:3}} title={(s.views!=null?nf.format(s.views)+" visitas":"sin datos aún")+(pctDia!=null?` · ${Math.round(pctDia)}%`:"")+(dinero!=null?" · "+pref+eur(dinero):"")}>
                 <span style={{fontSize:10,color: cumple?"var(--green)":"var(--text-3)",fontWeight:600}}>{s.views!=null?nfc.format(s.views):"—"}</span>
                 <div style={{width:"100%",maxWidth:34,height:h,borderRadius:5,transition:"background .4s",
                   background: pctDia!=null ? rgbaDePct(pctDia, .9) : "var(--card-2)",

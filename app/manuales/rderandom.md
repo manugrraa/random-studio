@@ -244,3 +244,8 @@ pero que recorten más: solo los momentos dignos de ver».
 
 ## Pendiente
 - Nada de la lista del 15-12 en este perfil; las APIs de Instagram y TikTok las configura él.
+
+## Exportado = montado (22-12, 4.178.0)
+Él: «cuando yo exporto un vídeo, automáticamente tiene que salir como montado». Al acabar bien una exportación (desde el editor o pedida
+por el móvil), `electron/brutos.cjs › exportado()` busca de qué carpeta de brutos salió y la pone «montada»; Brutos se entera al momento
+(`onBrutosExportado`). Al abrir Brutos se repasan también las que ya tenían su vídeo exportado de antes. Si él la cambia a mano, manda él.

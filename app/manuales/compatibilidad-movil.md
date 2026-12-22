@@ -100,3 +100,17 @@ Regla: en una pantalla que puede no caber, cabecera y pie van EN EL FLUJO y el b
 - Cabecera: perfil a la izquierda (`CabeceraPerfilMovil`, toca = cambiar de perfil) y lupa + ☰ a la derecha. Lo que se
   añada a la cabecera de una vista va en el portal `rs-acciones`, que en el móvil baja a su propia fila.
 - El ☰ usa `ListaAgrupada` (los mismos grupos desplegables que la barra del PC).
+
+## Pantallas propias para el móvil (22-12, 4.178.0)
+Él: «que diseñes también todo para móvil, concretamente… a veces lo que está diseñado por ordenador no queda tan bien, aunque sea
+responsive». Desde aquí, encoger la pantalla del PC no vale: si en el PC se arrastra, son columnas o es una ventana, en el móvil se
+piensa otra cosa.
+- **`src/movil/`**: `piezas.jsx` (`useMovil()`, `Hoja`, `FilaVideo`, `MenuVideo`), `calendario.jsx` (`CalendarioMovil` y `TableroMovil`),
+  `tareas.jsx`, `inicio.jsx` y `movil.css`. `Principal.jsx` elige con `useMovil()` (760 px); los datos y las acciones son los mismos.
+- **Medidas:** lo que se toca, 44 px; lo que se lee, 12 px o más; los campos, 16 px (con menos, el iPhone amplía la página y se queda así).
+- **Decidir algo = `Hoja`** desde abajo. Si se escribe dentro, `edita` (no se cierra al tocar fuera; sí con la X o bajándola).
+- **Mover un vídeo de día o de estado:** los tres puntos de su fila. Nada depende de arrastrar.
+- **La ficha del vídeo** (`.vm-*`) va a pantalla completa con «Guardar» fijo abajo.
+- **Reglas globales de `movil.css`: siempre con `.app-shell` delante.** Las otras apps van en el mismo paquete y tienen sus tamaños.
+- **Comprobarlo:** vite con `?diseno=1&datos=1&perfil=rderandom` mete un canal entero de mentira (`src/diseno_falsa.js`). Con WebKit
+  (`Herramientas/playwright`), que es el motor del iPhone.

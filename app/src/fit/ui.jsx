@@ -138,7 +138,7 @@ export function Ventana({ titulo, onCerrar, children, ancho = 480, pie, arrastra
         <div onPointerDown={empezar} onPointerMove={mover} onPointerUp={soltar} onPointerCancel={soltar}
           style={{ display: "flex", alignItems: "center", gap: 8, padding: arrastrable ? "8px 16px 8px" : "16px 16px 8px", flex: "none", touchAction: arrastrable ? "none" : undefined }}>
           <b style={{ fontSize: 17, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{titulo}</b>
-          <button onClick={onCerrar} style={{ color: "var(--text-3)", padding: 6 }} title="Cerrar"><Ic n="x" /></button>
+          <button onClick={onCerrar} style={{ color: "var(--text-3)", padding: 6 }} title="Cerrar" aria-label="Cerrar"><Ic n="x" /></button>
         </div>
         <div style={{ overflowY: "auto", WebkitOverflowScrolling: "touch", overscrollBehavior: "contain", padding: "6px 16px 18px", display: "flex", flexDirection: "column", gap: 14, minHeight: 0, flex: "1 1 auto" }}>{children}</div>
         {pie && <div style={{ padding: conTeclado ? "10px 12px" : "12px 16px max(14px, env(safe-area-inset-bottom, 0px))", borderTop: "1px solid var(--border)", display: "flex", flexWrap: "wrap", gap: 8, flex: "none", alignItems: "center" }}>{pie}</div>}
