@@ -14,7 +14,7 @@ import { juntar, meterLote } from "./modelo";
 const falsa = () => import.meta.env.DEV && typeof window !== "undefined" && window.__rmNubeFalsa;
 const cLoad = (c) => falsa() ? falsa().load(c) : cloudLoad(c);
 const cFecha = (c) => falsa() ? falsa().fecha(c) : cloudFecha(c);
-const cSave = (c, d) => falsa() ? falsa().save(c, d) : cloudSave(c, d);
+const cSave = (c, d, base) => falsa() ? falsa().save(c, d, base) : cloudSave(c, d, base);
 
 export const CODIGO = MAIN_SYNC_CODE + "-manu";
 export const BUZON = MAIN_SYNC_CODE + "-manubuzon";
@@ -26,65 +26,75 @@ const num = (k) => { try { return Number(localStorage.getItem(k)) || 0; } catch 
 const ponNum = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) {} };
 export const hayPendiente = () => num(K_PEND) > 0;
 
-/** El documento cifrado: de la nube si se puede (y se queda copia aquí); si no, la copia de este dispositivo. */
+/* (22-12) Lo mismo que RandomCash (src/cash/nube.js): «lo último que vi de la nube» es la hora del SERVIDOR, nunca la de este
+ * equipo (con el reloj adelantado no se veía lo que guardaba el otro y se pisaba); se sube con «base» (si alguien guardó entre
+ * medias, el servidor no pisa: se junta y se reintenta); y si la copia de la nube no se puede leer, no se toca. */
+const aMs = (x) => (x ? Date.parse(x) || 0 : 0);
+const mismaCaja = (a, b) => !!(a && b && a.pub && b.pub && a.pub.n === b.pub.n);
+const cabeceraNueva = (a, b) => mismaCaja(a, b) && (Number(b.pinCambio) || 0) > (Number(a.pinCambio) || 0) ? b : a;
+
+/** Lo que hay para abrir: { doc (la cabecera más nueva), local, nube }. Al abrir se juntan SIEMPRE las dos copias (abrirDatos). */
 export async function cargarDoc() {
   const local = leerLocal();
   try {
-    const r = await cLoad(CODIGO);
-    if (r && r.data && r.data.cabecera) {
-      if (!hayPendiente()) guardarLocal(r.data);
-      ponNum(K_FECHA, Date.parse(r.updated_at) || Date.now());
-      return { doc: hayPendiente() && local ? local : r.data, nube: r.data };
-    }
-    return { doc: local, nube: null };
+    const r = await cLoad(CODIGO), nube = r && r.data && r.data.cabecera ? r.data : null;
+    if (!nube) return { doc: local, local, nube: null };
+    ponNum(K_FECHA, aMs(r.updated_at));
+    // la de aquí es de otra caja (se creó de nuevo): manda la de la nube
+    if (!local || !local.cabecera || !mismaCaja(local.cabecera, nube.cabecera)) { guardarLocal(nube); ponNum(K_PEND, 0); return { doc: nube, local: null, nube }; }
+    return { doc: { ...nube, cabecera: cabeceraNueva(local.cabecera, nube.cabecera) }, local, nube };
   } catch (e) {
-    return { doc: local, nube: null, sinConexion: true, error: e.message };
+    return { doc: local, local, nube: null, sinConexion: true, error: e.message };
   }
 }
-
-export async function juntarConNube(clave, estado, docNube) {
-  if (!docNube || !docNube.datos) return estado;
-  try { return juntar(estado, await descifrarDatos(clave, docNube.datos)); } catch (e) { return estado; }
+/** Con la caja abierta: junta la copia de aquí y la de la nube. { estado, subir (a la nube le falta algo de aquí) }. */
+export async function abrirDatos(clave, { local, nube }) {
+  const abre = async (d) => { if (!d || !d.datos) return null; try { return await descifrarDatos(clave, d.datos); } catch (e) { return undefined; } };
+  const de = await abre(nube), aqui = de && local && local.cambio === nube.cambio ? null : await abre(local);
+  if (!de && !aqui) { if (de === undefined || aqui === undefined) throw new Error("La copia está dañada y no se puede leer. No la toco."); return { estado: null, subir: false }; }
+  const subir = !!aqui && (!de || hayPendiente() || (Number(local.cambio) || 0) > (Number(nube.cambio) || 0));
+  if (!subir && nube) guardarLocal(nube);
+  return { estado: juntar(aqui || null, de || null), subir };
 }
 
-let _guardando = null;
-/** Guarda cifrado; si otro equipo guardó desde la última vez, lo baja y lo junta antes. Devuelve { ok, estado, juntado }. */
+let _cola = Promise.resolve();
+/** Guarda cifrado: aquí al momento y en la nube, juntando antes lo que haya guardado otro equipo. { ok, estado, cabecera, juntado }. */
 export function guardar(cabecera, clave, estado) {
-  const vuelta = (async () => {
-    if (_guardando) { try { await _guardando; } catch (e) {} }
-    let est = estado, juntado = false;
-    try {
-      const f = await cFecha(CODIGO);
-      if (f && f > num(K_FECHA)) {
-        const r = await cLoad(CODIGO);
-        if (r && r.data && r.data.datos && r.data.cabecera) {
-          // si cambió el PIN en otro equipo, gana la cabecera del último cambio (la clave de datos es la misma)
-          if ((Number(r.data.cabecera.pinCambio) || 0) > (Number(cabecera.pinCambio) || 0)) cabecera = r.data.cabecera;
-          est = await juntarConNube(clave, est, r.data); juntado = true;
-        }
+  _cola = _cola.then(() => guardarYa(cabecera, clave, estado)).catch(e => ({ ok: false, estado, cabecera, juntado: false, error: e.message }));
+  return _cola;
+}
+async function guardarYa(cabecera, clave, estado) {
+  let final = estado, cab = cabecera, doc = { cabecera, datos: await cifrarDatos(clave, estado), cambio: Date.now() };
+  guardarLocal(doc); ponNum(K_PEND, Date.now());
+  try {
+    const f = await cFecha(CODIGO);           // si esto falla no se sube a ciegas
+    let r = f && f !== num(K_FECHA) ? await cLoad(CODIGO) : null, base = num(K_FECHA) ? new Date(num(K_FECHA)).toISOString() : "";
+    for (let vez = 0; ; vez++) {
+      if (r && r.data && r.data.cabecera) {
+        if (!mismaCaja(cab, r.data.cabecera)) throw new Error("En la nube hay otra agenda: no la piso");
+        if (r.data.datos) final = juntar(final, await descifrarDatos(clave, r.data.datos));     // (si no se puede leer, no se pisa)
+        cab = cabeceraNueva(cab, r.data.cabecera);
+        doc = { cabecera: cab, datos: await cifrarDatos(clave, final), cambio: Date.now() };
+        guardarLocal(doc); base = r.updated_at; ponNum(K_FECHA, aMs(r.updated_at));
       }
-      const doc = { cabecera, datos: await cifrarDatos(clave, est), cambio: Date.now() };
-      guardarLocal(doc); ponNum(K_PEND, 1);
-      await cSave(CODIGO, doc);
-      ponNum(K_PEND, 0); ponNum(K_FECHA, Date.now() + 1500);
-      return { ok: true, estado: est, juntado, cabecera };
-    } catch (e) {
-      try { guardarLocal({ cabecera, datos: await cifrarDatos(clave, est), cambio: Date.now() }); ponNum(K_PEND, 1); } catch (x) {}
-      return { ok: false, estado: est, juntado, error: e.message };
+      try { const hora = await cSave(CODIGO, doc, base); ponNum(K_FECHA, aMs(hora) || await cFecha(CODIGO)); break; }
+      catch (e) { if (!e.conflicto || vez >= 3) throw e; r = e.conflicto; }
     }
-  })();
-  _guardando = vuelta;
-  return vuelta;
+    ponNum(K_PEND, 0);
+    return { ok: true, estado: final, cabecera: cab, juntado: final !== estado };
+  } catch (e) { return { ok: false, estado: final, cabecera: cab, juntado: final !== estado, error: e.message }; }
 }
 
 export async function hayNuevoEnNube() {
-  try { return (await cFecha(CODIGO)) > num(K_FECHA); } catch (e) { return false; }
+  try { const f = await cFecha(CODIGO); return !!f && f !== num(K_FECHA); } catch (e) { return false; }
 }
-export async function traerNube(clave, estado) {
+/** Lo de otro equipo: { estado, cabecera } o null. Quien llama lo junta con lo que tenga EN ESE MOMENTO. */
+export async function traerNube(clave, cabecera) {
   const r = await cLoad(CODIGO);
-  if (!r || !r.data) return estado;
-  ponNum(K_FECHA, Date.parse(r.updated_at) || Date.now());
-  return juntarConNube(clave, estado, r.data);
+  if (!r || !r.data || !r.data.datos || !mismaCaja(cabecera, r.data.cabecera)) return null;
+  const estado = await descifrarDatos(clave, r.data.datos);
+  ponNum(K_FECHA, aMs(r.updated_at));
+  return { estado, cabecera: cabeceraNueva(cabecera, r.data.cabecera) };
 }
 
 /** Lo que dejaron los PCs en el buzón: lo abre con la clave privada de la caja, lo junta y lo quita del buzón.

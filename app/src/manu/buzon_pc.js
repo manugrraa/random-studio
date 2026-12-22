@@ -32,7 +32,7 @@ async function vuelta() {
     const antes = (b && b.data && Array.isArray(b.data.items)) ? b.data.items : [];
     const ids = new Set(antes.map(x => x.id));
     const items = [...antes, ...nuevos.filter(x => !ids.has(x.id))].slice(-400);
-    await cloudSave(BUZON, { items });
+    await cloudSave(BUZON, { items }, (b && b.updated_at) || "");   // (22-12) si otro PC dejó algo a la vez, falla y se repite en un minuto
     await window.studioFS.agendaHechos(r.lotes.map(l => l.archivo));
   } catch (e) {
     _pub = null;                                           // (por si él creó la caja de nuevo: se vuelve a leer)

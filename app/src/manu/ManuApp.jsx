@@ -10,6 +10,8 @@ import { Boton, Campo, Entrada, Selector, Ventana, estiloInput } from "../cash/u
 import { PERFILES, fotoPerfil } from "../perfiles";
 import { STATUSES } from "../base";
 import * as N from "./nube";
+import "../movil/movil.css";
+import { Icons } from "../base";
 import * as M from "./modelo";
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
 
@@ -52,7 +54,7 @@ export function ManuApp({ onSalir }) {
   const cargar = useCallback(async () => {
     setFase("cargando");
     const r = await N.cargarDoc();
-    setNubeDoc(r.nube);
+    setNubeDoc(r);
     if (r.doc && r.doc.cabecera) { setDoc(r.doc); setFase("bloqueado"); if (r.sinConexion) setAviso("Sin conexión: abres la copia de este dispositivo."); }
     else if (r.sinConexion) { setFase("error"); setAviso(r.error || "Sin conexión"); }
     else setFase("crear");
@@ -99,9 +101,9 @@ export function ManuApp({ onSalir }) {
   const abrir = async (pin, porCodigo, kDirecta) => {
     const k = kDirecta || await abrirCaja(doc.cabecera, pin, porCodigo);
     clave.current = k; cabecera.current = doc.cabecera;
-    let e = doc.datos ? await descifrarDatos(k, doc.datos) : M.estadoVacio();
-    if (nubeDoc && nubeDoc !== doc) { e = await N.juntarConNube(k, e, nubeDoc); }
+    const ab = await N.abrirDatos(k, nubeDoc || { local: doc, nube: null }), e = ab.estado || M.estadoVacio();
     estRef.current = e; setEst(e);
+    if (ab.subir) { clearTimeout(tGuardar.current); tGuardar.current = setTimeout(guardarYa, 400); }   // a la nube le faltaba algo de este equipo
     setFase("abierto"); setAviso("");
     setTimeout(buzon, 300);
     if (porCodigo) setTimeout(() => toast("Abierto con el código de recuperación: pon un PIN nuevo en Ajustes"), 300);
@@ -129,7 +131,7 @@ export function ManuApp({ onSalir }) {
     const t = setInterval(async () => {
       if (Date.now() - ultimo > 10 * 60000) return bloquear();
       if (document.hidden) return;
-      if (await N.hayNuevoEnNube()) { const e = await N.traerNube(clave.current, estRef.current); if (!estRef.current) return; const j = e === estRef.current ? e : M.juntar(e, estRef.current); estRef.current = j; setEst(j); }
+      if (await N.hayNuevoEnNube()) { const r = await N.traerNube(clave.current, cabecera.current).catch(() => null); if (!estRef.current) return; if (r) { cabecera.current = r.cabecera; const j = M.juntar(r.estado, estRef.current); estRef.current = j; setEst(j); } }
       buzon();
     }, 45000);
     ["pointerdown", "keydown", "scroll"].forEach(x => window.addEventListener(x, toque, { passive: true }));
@@ -168,23 +170,28 @@ export function ManuApp({ onSalir }) {
           <Boton peque onClick={bloquear} title="Bloquear (pide el PIN otra vez)">Bloquear</Boton>
           <Boton peque tipo="nada" onClick={() => { bloquear(); onSalir(); }} title="Volver a los perfiles">Salir</Boton>
         </div>
-        <nav style={{ maxWidth: 980, margin: "8px auto 0", display: "flex", gap: 4, overflowX: "auto", scrollbarWidth: "none" }}>
+        <nav className="solo-pc" style={{ maxWidth: 980, margin: "8px auto 0", display: "flex", gap: 4, overflowX: "auto", scrollbarWidth: "none" }}>
           {TABS.map(([k, n]) => <button key={k} onClick={() => setVista(k)} style={{ padding: "9px 12px", fontSize: 14, fontWeight: 700, whiteSpace: "nowrap",
             color: vista === k ? ORO : "var(--text-2)", borderBottom: "2px solid " + (vista === k ? ORO : "transparent") }}>{n}</button>)}
         </nav>
       </header>
-      <main style={{ maxWidth: 980, margin: "0 auto", padding: "16px 14px calc(40px + env(safe-area-inset-bottom, 0px))", display: "flex", flexDirection: "column", gap: 14 }}>
+      {/* (22-12) en el móvil, los apartados abajo como en el resto (arriba había que deslizar para llegar a Ajustes) */}
+      <nav className="nav-movil mm-nav" aria-label="Apartados">
+        {TABS.map(([k, n]) => <button key={k} className={vista === k ? "activo" : ""} onClick={() => { setVista(k); window.scrollTo(0, 0); }}><span className="ico">{ICONO_TAB[k]}</span><span className="txt">{n}</span></button>)}
+      </nav>
+      <main className="mm-cuerpo" style={{ maxWidth: 980, margin: "0 auto", padding: "16px 14px calc(40px + env(safe-area-inset-bottom, 0px))", display: "flex", flexDirection: "column", gap: 14 }}>
         {vista === "hoy" && <Hoy est={est} irA={setVista} />}
         {vista === "calendario" && <Calendario toast={toast} />}
         {vista === "agenda" && <Agenda est={est} cambiar={cambiar} />}
         {vista === "checklists" && <><Personal est={est} cambiar={cambiar} /><Checklists toast={toast} /></>}
         {vista === "ajustes" && <Ajustes cabecera={cabecera} clave={clave} guardarYa={guardarYa} toast={toast} setFoto={setFoto} est={est} />}
       </main>
-      {toastTxt && <div style={{ position: "fixed", left: "50%", bottom: "calc(22px + env(safe-area-inset-bottom, 0px))", transform: "translateX(-50%)", zIndex: 200,
+      {toastTxt && <div className="mm-toast" style={{ position: "fixed", left: "50%", bottom: "calc(22px + env(safe-area-inset-bottom, 0px))", transform: "translateX(-50%)", zIndex: 200,
         background: "#1c1c1c", border: "1px solid #3a3119", color: "var(--text)", padding: "10px 16px", borderRadius: 12, fontSize: 13.5, maxWidth: "90vw", boxShadow: "0 10px 30px rgba(0,0,0,.5)" }}>{toastTxt}</div>}
     </div>);
 }
 
+const ICONO_TAB = { hoy: Icons.home, calendario: Icons.calendar, agenda: Icons.chart, checklists: Icons.tasks, ajustes: Icons.gear };
 const INICIAL = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F6D365"/><stop offset="1" stop-color="#C9962B"/></linearGradient></defs><rect width="100" height="100" fill="url(#g)"/><text x="50" y="68" font-family="Arial" font-weight="700" font-size="52" text-anchor="middle" fill="#1a1405">M</text></svg>');
 const fotoBase = () => { const p = PERFILES.find(x => x.id === "rderandom") || PERFILES[0]; return (p && fotoPerfil(p)) || INICIAL; };
 function Cabecita({ foto }) {

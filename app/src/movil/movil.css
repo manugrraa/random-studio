@@ -100,16 +100,17 @@
 /* el resto de la app, en el móvil */
 @media (max-width: 760px) {
   /* menos de 16 px en un campo y el iPhone amplía la página al escribir (y se queda ampliada) */
-  input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select { font-size:16px !important; }
+  /* (solo el Studio: las otras apps van en el mismo paquete y tienen sus propios campos grandes) */
+  .app-shell :is(input:not([type=range]):not([type=checkbox]):not([type=radio]), textarea, select) { font-size:16px !important; }
   /* las letras de 8,5 a 11,5 px de los apartados pensados para el PC, legibles */
   .app-main :is([style*="font-size: 8."],[style*="font-size: 9"],[style*="font-size: 10"],[style*="font-size: 11"]),
   .modal-overlay :is([style*="font-size: 8."],[style*="font-size: 9"],[style*="font-size: 10"],[style*="font-size: 11"]) { font-size:12.5px !important; }
-  .rs-kicker, .rs-chip, .rs-seg > button .n { font-size:12.5px; }
-  .rs-btn, .rs-btn.sm { min-height:42px; font-size:14px; }
-  .rs-seg > button { min-height:38px; font-size:14px; }
-  .rh-tab { min-height:40px; font-size:14px; }
-  .rs-icon-btn { width:44px; height:44px; }
-  .rs-input { min-height:46px; }
+  .app-shell .rs-kicker, .app-shell .rs-chip, .app-shell .rs-seg > button .n { font-size:12.5px; }
+  .app-shell .rs-btn, .app-shell .rs-btn.sm { min-height:42px; font-size:14px; }
+  .app-shell .rs-seg > button { min-height:38px; font-size:14px; }
+  .app-shell .rh-tab { min-height:40px; font-size:14px; }
+  .app-shell .rs-icon-btn { width:44px; height:44px; }
+  .app-shell .rs-input { min-height:46px; }
   .app-main ::-webkit-scrollbar { display:none; }
   .app-main * { scrollbar-width:none; }
   /* las cifras, en una línea que se desliza (en dos filas empujaban lo importante hacia abajo) */
@@ -152,6 +153,8 @@
   .idr-cab > div:first-child { display:none; }
   .idr-cab > button { min-height:46px; flex:1; }
   .idr-cab > button:nth-of-type(1) { flex:0 0 48px; }
+  .mm-cuerpo { padding-bottom:calc(92px + env(safe-area-inset-bottom, 0px)) !important; }
+  .mm-toast { bottom:calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
   /* el botón del menú está a la derecha: el menú sale de ese lado */
   .drawer-der { left:auto !important; right:0; border-right:0 !important; border-left:1px solid var(--border); animation-name:mvDer !important; }
 }

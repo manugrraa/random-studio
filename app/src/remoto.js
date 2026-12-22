@@ -581,7 +581,9 @@ export async function ponerYtTerminada(nombre, cambios) {
   const yt = { ...(f.yt || {}), ...cambios, cambio: new Date().toISOString() };
   Object.keys(yt).forEach(k => yt[k] === undefined && delete yt[k]);
   f.yt = yt; guardarTerm(); avisarTerm();
-  await pedidosApi("POST", { accion: "terminadas_poner", filas: [{ nombre, yt }] });
+  // (22-12) si justo ahí falla la red, se repite solo (antes el apunte se quedaba en este equipo y los demás no lo veían)
+  const mandar = () => pedidosApi("POST", { accion: "terminadas_poner", filas: [{ nombre, yt }] });
+  for (let k = 0; ; k++) { try { await mandar(); break; } catch (e) { if (k >= 2) throw e; await new Promise(ok => setTimeout(ok, 1500 * (k + 1))); } }
   return yt;
 }
 export function sincronizarTerminadas(ya) {
@@ -1165,7 +1167,14 @@ export function iniciarTrabajador(t) {
       if (!x.fin && _perdidos.has(String(pid))) x.fin = true;       // (30-11) el servidor ya no lo tiene
       if (x.tipo !== "historia" || !x.historia || x.fin || x.traspasada) continue;
       const h = (l.historias || []).find(y => y.id === x.historia);
-      if (!h) continue;
+      if (!h) {
+        // (22-12) su historia ya no existe en este equipo: tras 24 h sin moverse se cierra (había dos «trabajando» desde el 19-11)
+        if (!(l.historias || []).length) continue;
+        if (!x.sinHistoria) x.sinHistoria = Date.now();
+        else if (Date.now() - x.sinHistoria > 24 * 3600000) { x.fin = true; avisarPedido(Number(pid), "fallido", { detalle: "la historia ya no está en ningún equipo" }); }
+        continue;
+      }
+      if (x.sinHistoria) delete x.sinHistoria;
       const et = h.etapas || [];
       if (x.parada && x.fallos === undefined) { x.parada = false; x.fallos = 1; }   // las paradas de antes: se reintentan
       if (x.pausada === true) x.pausada = false;   // (v3.41.7) las paradas a mano de antes se quedaban así para siempre
