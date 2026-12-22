@@ -524,3 +524,11 @@ se miraba si el vídeo seguía en las entregas de ese PC, y al limpiar los viejo
 - El total sale de las etapas (son 7, ponía 6) y debajo se lee «Siguiente: …» o «Falta: …» si hay un hueco.
 - `entregaAqui` = el vídeo está en este equipo: solo entonces se ofrece abrirlo o subirlo.
 - Pruebas: `node tools/pruebas_historias/progreso.cjs`; con todas las historias de verdad, solo leyendo: `_ronda_opus56/pruebas/t_prog.cjs`.
+
+## Títulos para quien no conoce el canal (22-12)
+
+Manu: «atractivos para todo el mundo, no solo para los que entiendan el lore del canal; la intención es captar nuevos suscriptores».
+- La regla está en `tools/estudio/reglas.md` §3 («prueba del desconocido»), `ideas.md` §5 y `guion.md`. Viaja sola con el kit: no hace falta publicar versión.
+- `python tools/estudio/registro_ideas.py --titulo "TÍTULO"` avisa de nombres propios, número de capítulo, fórmulas viejas y largo. `--comprobar` también.
+- Los capítulos de `guiones/serie_2027.md` llevan títulos nuevos (propuesta).
+- Pedidos 56 y 57, «trabajando» desde el 19-11 con la copia rota: cancelados a mano por orden suya. Desde la 4.179 un pedido sin historia en ningún equipo se cierra solo a las 24 h.
