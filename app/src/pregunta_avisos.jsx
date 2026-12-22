@@ -46,12 +46,12 @@ export function PreguntaAvisos({ toast }) {
     setActivando(false);
   };
   return (
-    <div role="dialog" aria-label="Activar avisos" style={{ position: "fixed", left: 12, right: 12, bottom: "calc(12px + env(safe-area-inset-bottom, 0px))", zIndex: 4000,
+    <div role="dialog" aria-label="Activar avisos" style={{ position: "fixed", left: 12, right: 12, bottom: "calc(76px + env(safe-area-inset-bottom, 0px))", zIndex: 4000,
       maxWidth: 460, margin: "0 auto", padding: 14, borderRadius: 14, background: "var(--card)", border: "1px solid var(--border-gold, var(--border))",
       boxShadow: "0 10px 30px rgba(0,0,0,0.45)", display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ fontWeight: 800, fontSize: 15 }}>¿Activar los avisos en este móvil?</div>
+      <div style={{ fontWeight: 800, fontSize: 15 }}>{modo === "iphone" ? "Para recibir avisos en el iPhone" : "¿Activar los avisos en este móvil?"}</div>
       {modo === "iphone"
-        ? <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.45 }}>En iPhone los avisos solo funcionan con RandomStudio en la pantalla de inicio: pulsa Compartir, luego «Añadir a pantalla de inicio», y abre RandomStudio desde ese icono. Allí te saldrá esta pregunta para activarlos.</div>
+        ? <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.45 }}>Pulsa Compartir y «Añadir a pantalla de inicio», y ábrelo desde ese icono: ahí se activan.</div>
         : <div style={{ fontSize: 13, color: "var(--text-2)", lineHeight: 1.45 }}>Te avisa aunque tengas RandomStudio cerrado: Shorts sin programar una hora antes, historias que esperan tu revisión, Shorts listos y fallos.</div>}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         <button onClick={cerrar} style={{ fontSize: 13, fontWeight: 600, color: "var(--text-2)", border: "1px solid var(--border)", borderRadius: 10, padding: "9px 14px", background: "var(--card-2)" }}>{modo === "iphone" ? "Entendido" : "Ahora no"}</button>

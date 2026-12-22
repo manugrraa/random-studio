@@ -1189,7 +1189,7 @@ export function StatsView({ videos, goals, onConnect }) {
   return (
     <div className="fade-in">
       <AccionesDeVista>
-        <span className="rs-chip" style={{whiteSpace:"normal"}}>{datos ? `Últimos 28 días cerrados (${new Date(datos.desde+"T00:00").toLocaleDateString("es-ES",{day:"numeric",month:"short"})} – ${new Date(datos.hasta+"T00:00").toLocaleDateString("es-ES",{day:"numeric",month:"short"})}) comparados con los 28 anteriores` : "Análisis real de tu canal con la API de YouTube"}</span>
+        <span className="rs-chip solo-pc" style={{whiteSpace:"normal"}}>{datos ? `Últimos 28 días cerrados (${new Date(datos.desde+"T00:00").toLocaleDateString("es-ES",{day:"numeric",month:"short"})} – ${new Date(datos.hasta+"T00:00").toLocaleDateString("es-ES",{day:"numeric",month:"short"})}) comparados con los 28 anteriores` : "Análisis real de tu canal con la API de YouTube"}</span>
         <button onClick={cargar} disabled={cargando} className="rs-btn">
           <span className={cargando?"spinning":""} style={{display:"flex"}}>{Icons.refresh}</span>{cargando?"Analizando…":"Refrescar"}
         </button>

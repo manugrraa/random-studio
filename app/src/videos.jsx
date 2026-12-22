@@ -276,12 +276,12 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
   },[draft]);
 
   return (
-    <div className="modal-overlay" style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.78)",zIndex:1000,display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"5vh 16px",overflowY:"auto",backdropFilter:"blur(3px)"}}>
+    <div className="modal-overlay vm-fondo" style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.78)",zIndex:1000,display:"flex",alignItems:"flex-start",justifyContent:"center",padding:"5vh 16px",overflowY:"auto",backdropFilter:"blur(3px)"}}>
       <div className="pop vm-panel" style={{
         background:"var(--bg-2)", border:`1px solid var(--border-gold)`, borderRadius:18, width:"100%", maxWidth: notesBig?720:560,
         boxShadow:"0 20px 70px rgba(0,0,0,0.7)", transition:"max-width .25s"
       }}>
-        <div style={{padding:"18px 22px", borderBottom:"1px solid var(--border)", display:"flex",justifyContent:"space-between",alignItems:"center", background:`linear-gradient(180deg, ${f.color}10, transparent)`}}>
+        <div className="vm-cab" style={{padding:"18px 22px", borderBottom:"1px solid var(--border)", display:"flex",justifyContent:"space-between",alignItems:"center", background:`linear-gradient(180deg, ${f.color}10, transparent)`}}>
           <div style={{display:"flex",alignItems:"center",gap:10}}>
             <span style={{color:f.color,display:"flex"}}>{draft.type==="short"?Icons.short:(draft.type==="directo"?Icons.live:Icons.largo)}</span>
             <span style={{fontSize:12.5,color:"var(--text-2)",fontWeight:600,textTransform:"uppercase",letterSpacing:".05em"}}>Editar vídeo</span>
@@ -294,7 +294,7 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
           </div>
         </div>
 
-        <div style={{padding:22, maxHeight:"74vh", overflowY:"auto"}}>
+        <div className="vm-cuerpo" style={{padding:22, maxHeight:"74vh", overflowY:"auto"}}>
           {/* ——— Rendimiento del vídeo en YouTube (mejor que Studio: comparado con TU objetivo) ——— */}
           {ytStats && (()=>{
             const nfm = new Intl.NumberFormat("es-ES");
@@ -333,7 +333,7 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
               <span style={labelStyle}>Título del vídeo</span>
               <CopyMini text={draft.title} what="el título"/>
             </div>
-            <input value={draft.title} onChange={e=>set("title",e.target.value)} style={inputStyle} autoFocus
+            <input value={draft.title} onChange={e=>set("title",e.target.value)} style={inputStyle} autoFocus={!window.matchMedia("(max-width: 760px)").matches}
               onFocus={e=>{ if(draft.title==="Nueva idea") e.target.select(); }}/>
           </div>
 
@@ -482,14 +482,14 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
           </div>
         </div>
 
-        <div style={{padding:"16px 22px", borderTop:"1px solid var(--border)", display:"flex", flexDirection:"column", gap:12}}>
+        <div className="vm-pie" style={{padding:"16px 22px", borderTop:"1px solid var(--border)", display:"flex", flexDirection:"column", gap:12}}>
           {/* Fila 1: papelera + guardar */}
-          <div style={{display:"flex", justifyContent:"space-between", gap:10, alignItems:"center", flexWrap:"wrap"}}>
-            <button onClick={()=>{onDelete(draft.id); onClose();}} title="Mover a la papelera (tecla Supr)" style={{
+          <div className="vm-pie1" style={{display:"flex", justifyContent:"space-between", gap:10, alignItems:"center", flexWrap:"wrap"}}>
+            <button className="vm-papelera" aria-label="Mover a la papelera" onClick={()=>{onDelete(draft.id); onClose();}} title="Mover a la papelera (tecla Supr)" style={{
               display:"flex",alignItems:"center",gap:7, color:"var(--red)", fontSize:13, fontWeight:600, padding:"10px 14px",
               border:"1px solid rgba(248,113,113,0.25)", borderRadius:10
-            }}>{Icons.trash} Mover a papelera <span style={{fontSize:10.5,opacity:.7,marginLeft:2}} className="modal-hint"><kbd style={{borderColor:"rgba(248,113,113,0.3)"}}>Supr</kbd></span></button>
-            <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+            }}>{Icons.trash} <span className="txt">Mover a papelera</span> <span style={{fontSize:10.5,opacity:.7,marginLeft:2}} className="modal-hint"><kbd style={{borderColor:"rgba(248,113,113,0.3)"}}>Supr</kbd></span></button>
+            <div className="vm-guardar" style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
               {draft.youtubeId && ytIsConnected() && (
                 <button onClick={aplicarEnYT} disabled={aplicando} title="Guarda aquí Y actualiza el título y la descripción del vídeo en YouTube" style={{
                   display:"flex",alignItems:"center",gap:7, color:"#FF0000", fontWeight:700, fontSize:13, padding:"10px 16px",
@@ -506,7 +506,7 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
           </div>
           {/* Fila 2: subir a YouTube (solo, abajo, en rojo) o estado si ya está subido */}
           {draft.youtubeId ? (
-            <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+            <div className="vm-enlaces" style={{display:"flex",gap:10,flexWrap:"wrap"}}>
               <a href={draft.youtubeUrl || ("https://youtu.be/"+draft.youtubeId)} target="_blank" rel="noopener" style={{
                 flex:1,minWidth:180,display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:13.5,fontWeight:700,color:"var(--green)",padding:"12px 16px",
                 border:"1px solid rgba(74,222,128,0.35)",borderRadius:11

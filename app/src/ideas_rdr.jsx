@@ -273,7 +273,7 @@ export default function IdeasRdr({ toast, alCalendario, videos = [], setVideos, 
 
   const nombreSerie = (i) => { const s = series.find(x => x.id === serieDe(i)); return s ? "capítulo " + capDe(i) + " de «" + s.titulo + "»" : ""; };
   return <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 860 }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+    <div className="idr-cab" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
       <div style={{ flex: 1, minWidth: 200 }}>
         <b style={{ fontSize: 17 }}>Ideas{perfilNombre ? " de " + perfilNombre : ""}</b>
         <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>{perfil === "rderandom" ? "Las mismas que en MDM Studio. Claude deja 10 de RIVALS cada lunes y jueves en «Por revisar»."

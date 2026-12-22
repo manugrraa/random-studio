@@ -5,7 +5,10 @@
    Ver manuales/rderandom.md › «Inicio». */
 import React, { useEffect, useMemo, useState } from "react";
 import { STATUSES, Icons } from "./base.jsx";
+import { dailyDayKey } from "./tareas";
 import * as N from "./manu/nube";
+import { useMovil } from "./movil/piezas";
+import { InicioMovil } from "./movil/inicio";
 
 const p2 = (n) => String(n).padStart(2, "0");
 const clave = (d) => d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
@@ -23,7 +26,8 @@ function Pastilla({ status }) {
   return <span style={{ flex: "none", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, color: s.color, background: s.color + "1f", whiteSpace: "nowrap" }}>{s.label}</span>;
 }
 
-export default function InicioRdr({ videos = [], taskLists = [], setView, onOpen }) {
+export default function InicioRdr({ videos = [], taskLists = [], setView, onOpen, formats, mover }) {
+  const movil = useMovil();
   const hoy = new Date(); const kHoy = clave(hoy);
   // la semana de hoy, de lunes a domingo
   const semana = useMemo(() => {
@@ -45,12 +49,13 @@ export default function InicioRdr({ videos = [], taskLists = [], setView, onOpen
   const tareas = useMemo(() => {
     const out = [];
     for (const l of taskLists || []) for (const t of (l.tasks || [])) {
-      if (l.fixed) { if (t.lastDone !== kHoy) out.push({ t, l }); }
+      if (l.fixed) { if (t.lastDone !== dailyDayKey()) out.push({ t, l }); }   // (22-12) el día de las diarias cambia a las 6:00, como en Tareas
       else if (!t.done && t.due && (typeof t.due === "number" ? clave(new Date(t.due)) : String(t.due).slice(0, 10)) <= kHoy) out.push({ t, l });
     }
     return out;
   }, [taskLists, kHoy]);
 
+  if (movil) return <InicioMovil videos={vivos} formats={formats} tareas={tareas} porRevisar={porRevisar.length} setView={setView} onOpen={onOpen} {...mover}/>;
   const conPC = !!window.studioFS;
   return (
     <div className="fade-in" style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 1100 }}>

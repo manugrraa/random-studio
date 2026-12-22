@@ -85,6 +85,7 @@ if (codigoEntrar) history.replaceState(null, "", paginaApp && !location.hash && 
 // vuelta de Google dentro de un perfil (o la renovación silenciosa en un iframe): directo a la app, que recoge el token
 if (import.meta.env.DEV && q.get("diseno") && q.get("manu")) await import("./manu/nube_falsa");
 if (import.meta.env.DEV && q.get("diseno") && q.get("perfiles")) await import("./perfiles_falsa");
+if (import.meta.env.DEV && q.get("diseno") && q.get("datos")) await import("./diseno_falsa");   // (22-12) calendario y tareas de prueba
 const BrutosPrueba = import.meta.env.DEV && q.get("diseno") && q.get("brutos") ? (await import("./brutos_falsa"), (await import("./brutos")).BrutosView) : null;   // (13-12) Brutos de un negocio con montajes de prueba   // (10-12) la pantalla de perfiles con cuentas de prueba
 const vueltaGoogle = !codigoEntrar && (/access_token=|[?&#]code=|error=/.test(location.hash + location.search) || window.self !== window.top);
 // (2-12, 4.38.4) la web publicada se pone al día sola (Safari enseñaba la versión vieja guardada)

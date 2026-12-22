@@ -37,6 +37,10 @@ import { CalendarView, FormatsModal, KanbanView } from "./planificacion";
 const ProgramarShortPerezoso = React.lazy(() => import("./redes").then(m => ({ default: m.ProgramarShort })));
 const IdeasRdr = React.lazy(() => import("./ideas_rdr"));
 const InicioRdr = React.lazy(() => import("./inicio_rdr"));   // (15-12, 4.126.0) el Inicio de RDeRandom, como el de MDM Studio   // (15-12) las ideas de RDeRandom (las de MDM Studio, nicho RIVALS)
+import { useMovil } from "./movil/piezas";
+import { CalendarioMovil, TableroMovil } from "./movil/calendario";
+import { TareasMovil } from "./movil/tareas";
+import "./movil/movil.css";
 import { TasksView, dailyDayKey, weekKey } from "./tareas";
 import { ExpandCtx, VideoModal, YouTubeUploadModal, inputStyle } from "./videos";
 import { ScheduledView, StatsView, TrashView } from "./youtube";
@@ -145,6 +149,7 @@ export function App() {
     // 10-12: MDM Studio (la organización de MDM), igual: su ventana en el PC y mdm.html en el móvil
     if(v==="mdm"){ if(window.studioFS && window.studioFS.abrirMdm) window.studioFS.abrirMdm(); else location.href = "mdm.html"; return; } if(v==="randomchat" && chatEnVentana){ window.studioFS.chatVentana(); return; } setView0(v); };
   useEffect(()=>{ try { localStorage.setItem("rds_vista", view); } catch(e){} },[view]);
+  useEffect(()=>{ if(!import.meta.env.DEV) return; const f = e=>setView0(e.detail); window.addEventListener("rs-ir", f); return ()=>window.removeEventListener("rs-ir", f); },[]);   // (pruebas de la interfaz)
   const [plegada, setPlegada] = useState(()=>{ try { return localStorage.getItem("rds_barra_plegada")==="1"; } catch(e){ return false; } });
   useEffect(()=>{ try { localStorage.setItem("rds_barra_plegada", plegada?"1":"0"); } catch(e){} },[plegada]);
   // Tarjetas contraídas (false) o expandidas (true) en todos los apartados
@@ -794,6 +799,9 @@ export function App() {
   });
 
   // Versiones para el ratón (escritorio): usan el vídeo que se está arrastrando
+  // (22-12) el móvil no arrastra: mueve con el menú de cada vídeo (src/movil/piezas.jsx › MenuVideo)
+  const movil = useMovil(), moverMovil = { moverADia: moveToDate, quitarDia: moveToUnassign, moverAEstado: moveToStatus };
+  const [avisoNubeAbierto, setAvisoNubeAbierto] = useState(false);
   const dropOnDate = (date) => moveToDate(dragId, date);
   const dropOnStatus = (status) => moveToStatus(dragId, status);
   const unassignVideo = () => moveToUnassign(dragId);
@@ -896,7 +904,7 @@ export function App() {
     {id:"tasks", desc:"Listas y rutinas", label:"Tareas", icon:Icons.tasks, grupo:"plan", badge: taskLists.reduce((a,l)=>{
       if(l.fixed){
         // Diarias: vencidas si no se hicieron hoy y pasó su hora límite
-        const tk = (()=>{ const d=new Date();const p=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; })();
+        const tk = dailyDayKey();
         return a + l.tasks.filter(t=>t.lastDone!==tk && t.limitTime && (()=>{ const [h,m]=t.limitTime.split(":").map(Number); const lim=new Date();lim.setHours(h||0,m||0,0,0); return Date.now()>lim.getTime(); })()).length;
       }
       return a + l.tasks.filter(t=>!t.done && t.due && new Date(t.due).getTime()<Date.now()).length;
@@ -1335,10 +1343,10 @@ export function App() {
       {/* AVISO DE MODO SIN CONEXIÓN */}
       {/* (12-12) en una empresa, el aviso de la empresa sale con todo lo que no sea un corte de red */}
       {syncStatus==="offline" && !esLocal(perfilDeAhora()) && (
-        <div className="fade-in" style={{background:"rgba(248,113,113,0.08)",borderBottom:"1px solid rgba(248,113,113,0.25)",padding:"9px 16px",display:"flex",alignItems:"center",justifyContent:"center",gap:9,flexWrap:"wrap"}}>
+        <div className={"fade-in aviso-nube"+(avisoNubeAbierto?" abierto":"")} style={{background:"rgba(248,113,113,0.08)",borderBottom:"1px solid rgba(248,113,113,0.25)",padding:"9px 16px",display:"flex",alignItems:"center",justifyContent:"center",gap:9,flexWrap:"wrap"}}>
           {/* v3: la nube exige la sesión de Google del canal */}
-          <span style={{fontSize:12.5,color:"var(--red)",fontWeight:600}}>{ytIsConnected() ? "Sin conexión" : "Nube sin conectar"}</span>
-          <span style={{fontSize:12,color:"var(--text-2)"}}>{avisoEmpresa
+          <span className="corto" style={{fontSize:12.5,color:"var(--red)",fontWeight:600}}>{ytIsConnected() ? "Sin conexión" : "Nube sin conectar"}</span>
+          <span className="largo" onClick={()=>setAvisoNubeAbierto(x=>!x)} style={{fontSize:12,color:"var(--text-2)"}}>{avisoEmpresa
             /* (12-12) en MDM y sus negocios no hay «cuenta del canal»: se usa la sesión que guardó la empresa. Él: «que ponga
                eso en el mensaje, que me ha costado la vida adivinarlo» (lo que le funcionó: Configuración › Reconectar) */
             ? "Toca «Reconectar la empresa» (es lo mismo que Configuración › Cuenta › Reconectar): recupera la sesión de Google de la empresa sin elegir ninguna cuenta. Mientras, todo se guarda en este dispositivo."
@@ -1364,13 +1372,13 @@ export function App() {
       <nav className="nav-movil" aria-label="Apartados">
         {[...tabs.filter(t => t.grupo !== "abajo").slice(0, 4), tabs.find(t => t.id === "admin") || tabs.find(t => t.id === "config")].filter(Boolean).map(t =>
           <button key={t.id} className={view === t.id ? "activo" : ""} onClick={() => setView(t.id)} aria-label={t.label}>
-            <span className="ico">{t.icon}</span><span className="txt">{t.id === "admin" ? "Admin" : t.label}</span>
+            <span className="ico">{t.icon}</span><span className="txt">{t.id === "admin" ? "Admin" : t.id === "config" ? "Ajustes" : t.label}</span>
             {t.badge > 0 && <b className="cuenta">{t.badge > 99 ? "99+" : t.badge}</b>}</button>)}
       </nav>
       {/* MENÚ LATERAL (móvil) */}
       {menuOpen && (
         <div onClick={()=>setMenuOpen(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:900,backdropFilter:"blur(2px)"}}>
-          <div onClick={e=>e.stopPropagation()} className="drawer" style={{
+          <div onClick={e=>e.stopPropagation()} className="drawer drawer-der" style={{
             position:"absolute",left:0,top:0,bottom:0,width:280,maxWidth:"82vw",
             background:"var(--bg-2)",borderRight:"1px solid var(--border)",display:"flex",flexDirection:"column",
             paddingTop:"calc(env(safe-area-inset-top) + 14px)",paddingBottom:"calc(env(safe-area-inset-bottom) + 14px)",
@@ -1443,7 +1451,7 @@ export function App() {
       <main className="app-main">
         <ExpandCtx.Provider value={cardsExpanded}>
         {/* (4-12) en RandomHistorias, el Calendario cuenta sus Shorts en YouTube, no las fichas del planificador */}
-        {["calendar","kanban","scheduled"].includes(view) && (view==="calendar" && esPerfilHistorias() ? <CifrasHistorias/> : <StatStrip videos={videos}/>)}
+        {["calendar","kanban","scheduled"].includes(view) && !(movil && view!=="scheduled" && !esPerfilHistorias()) && (view==="calendar" && esPerfilHistorias() ? <CifrasHistorias/> : <StatStrip videos={videos}/>)}
         {view==="kanban" && (
           <div style={{position:"relative",marginBottom:16,maxWidth:340}}>
             <span style={{position:"absolute",left:13,top:"50%",transform:"translateY(-50%)",color:"var(--text-3)",display:"flex"}}>{Icons.search}</span>
@@ -1452,11 +1460,11 @@ export function App() {
         )}
         {/* (4.49.0) si un apartado falla al pintarse, solo ese enseña el fallo (antes la app entera en blanco) */}
         <ProtegerVista key={view} nombre={view}>
-        {view==="calendar" && <CalendarView videos={videos} onOpen={setEditing} onDrop={dropOnDate} onDragStart={onDragStart} onDragEnd={onDragEnd} weekOffset={weekOffset} setWeekOffset={setWeekOffset} calView={calView} setCalView={setCalView} onQuickAdd={quickAdd} onUnassign={unassignVideo} formats={formats} toast={toast}/>}
-        {view==="inicio" && <React.Suspense fallback={null}><InicioRdr videos={videos} taskLists={taskLists} setView={setView} onOpen={setEditing}/></React.Suspense>}
+        {view==="calendar" && movil && !esPerfilHistorias() ? <CalendarioMovil videos={videos} formats={formats} onOpen={setEditing} onQuickAdd={quickAdd} {...moverMovil}/> : view==="calendar" && <CalendarView videos={videos} onOpen={setEditing} onDrop={dropOnDate} onDragStart={onDragStart} onDragEnd={onDragEnd} weekOffset={weekOffset} setWeekOffset={setWeekOffset} calView={calView} setCalView={setCalView} onQuickAdd={quickAdd} onUnassign={unassignVideo} formats={formats} toast={toast}/>}
+        {view==="inicio" && <React.Suspense fallback={null}><InicioRdr videos={videos} taskLists={taskLists} setView={setView} onOpen={setEditing} formats={formats} mover={moverMovil}/></React.Suspense>}
         {view==="ideasrdr" && <React.Suspense fallback={null}><IdeasRdr key={perfilDeAhora()} perfil={perfilDeAhora()} perfilNombre={((PERFILES_TODOS||[]).find(p=>p.id===perfilDeAhora())||{}).nombre||""} toast={toast} videos={videos} setVideos={setVideos} quitarVideo={quitarVideoCallado} alCalendario={(o)=>{ const v = makeVideo({ title:o.title, date:o.date, notes:o.notes, status:"idea" }, formats); setVideos(vs=>[...vs, v]); return v; }}/></React.Suspense>}
-        {view==="kanban" && <KanbanView videos={videos} onOpen={setEditing} onDrop={dropOnStatus} onDragStart={onDragStart} onDragEnd={onDragEnd} onQuickAdd={quickAdd} formats={formats} search={search}/>}
-        {view==="tasks" && <TasksView taskLists={taskLists} setTaskLists={setTaskLists} dailyArchive={dailyArchive} toast={toast} onTaskDeleted={(id)=>addTomb(id,"task")} onListDeleted={(id)=>addTomb(id,"list")} askConfirm={(cfg)=>setConfirm({...cfg, onConfirm:()=>{ cfg.onConfirm(); setConfirm(null); }})}/>}
+        {view==="kanban" && movil ? <TableroMovil videos={videos} formats={formats} onOpen={setEditing} onQuickAdd={quickAdd} search={search} {...moverMovil}/> : view==="kanban" && <KanbanView videos={videos} onOpen={setEditing} onDrop={dropOnStatus} onDragStart={onDragStart} onDragEnd={onDragEnd} onQuickAdd={quickAdd} formats={formats} search={search}/>}
+        {view==="tasks" && React.createElement(movil ? TareasMovil : TasksView, { taskLists, setTaskLists, dailyArchive, toast, onTaskDeleted:(id)=>addTomb(id,"task"), onListDeleted:(id)=>addTomb(id,"list"), askConfirm:(cfg)=>setConfirm({...cfg, onConfirm:()=>{ cfg.onConfirm(); setConfirm(null); }}) })}
         {view==="stats" && <EstadisticasRedes videos={videos} goals={goals} onConnect={connectGoogle} toast={toast}/>}
         {view==="scheduled" && <ScheduledView videos={videos} trashYtIds={trash.map(t=>t.youtubeId).filter(Boolean)} onOpen={setEditing} onUpdateVideo={(id,patch)=>setVideos(vs=>vs.map(v=>v.id===id?{...v,...patch,updatedAt:Date.now()}:v))} onAddVideos={(nuevos)=>setVideos(vs=>[...vs, ...nuevos])} subHistory={subHistory} onRecordSubs={recordSubs} onConnect={connectGoogle} formats={formats} toast={toast} goals={goals} setGoals={setGoals}/>}
         {view==="checklists" && <ChecklistsView toast={toast}/>}
