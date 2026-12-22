@@ -2,7 +2,7 @@
  * EN YOUTUBE desde la app. Nada se sube sin su OK: cada vídeo tiene su botón «Programar».
  *
  *  - Cada Short terminado sale como «propuesto» en el siguiente hueco libre del horario (Ajustes → YouTube; de partida
- *    17:10, 20:10 y 23:10). Se puede mover a otro hueco o a otra fecha y hora.
+ *    20:10 y 23:10). Se puede mover a otro hueco o a otra fecha y hora.
  *  - El estado de cada Short (yt) vive en la lista compartida de Terminadas (tabla `terminadas`, columna `yt`): lo ven y
  *    lo cambian el portátil, el ordenador y el móvil, y gana el cambio más nuevo. Los «propuestos» no se guardan: cada
  *    equipo los calcula igual con el mismo horario (el móvil lo lee del estado que publican los PC).
@@ -1425,7 +1425,7 @@ export function AjustesYoutube({ toast }) {
             {h}{horas.length > 1 && <button onClick={() => cambiarHoras(horas.filter(x => x !== h))} title="Quitar" style={{ color: "var(--text-3)", fontSize: 13, lineHeight: 1 }}>×</button>}</span>)}
           <input type="time" value={nueva} onChange={e => setNueva(e.target.value)} style={{ ...campo, width: 110 }} />
           <button onClick={() => cambiarHoras([...horas, nueva])} style={boton}>Añadir hora</button>
-          {horas.join() !== HORAS_DEF.join() && <button onClick={() => cambiarHoras(HORAS_DEF)} style={{ ...boton, color: "var(--text-3)" }}>Volver a 17:10, 20:10 y 23:10</button>}
+          {horas.join() !== HORAS_DEF.join() && <button onClick={() => cambiarHoras(HORAS_DEF)} style={{ ...boton, color: "var(--text-3)" }}>Volver a {HORAS_DEF.join(" y ")}</button>}
         </div>
         <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Lo propuesto se recoloca solo; lo ya programado no se mueve. El móvil usa el horario del portátil.</div>
       </div>
