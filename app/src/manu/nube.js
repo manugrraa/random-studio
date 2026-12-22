@@ -101,15 +101,17 @@ export async function vaciarBuzon(cabecera, clave, estado) {
     try { est = meterLote(est, await abrirDelServidor(cabecera, clave, it), it.id); n++; hechos.add(it.id); }
     catch (e) { /* de otra caja (un PIN creado de nuevo): se queda, no se puede abrir */ }
   }
-  if (hechos.size) {
-    // se quita del buzón lo ya metido, sobre lo que haya AHORA (un PC pudo dejar algo mientras)
-    try {
+  // (22-12) el buzón se vacía DESPUÉS de guardar la agenda con lo nuevo (quien llama usa «quitar»). Antes se borraba primero: si se
+  // cerraba antes de guardar, ese lote desaparecía de los dos sitios
+  const quitar = async () => {
+    if (!hechos.size) return;
+    try {                                                    // sobre lo que haya AHORA (un PC pudo dejar algo mientras)
       const r2 = await cLoad(BUZON);
       const quedan = ((r2 && r2.data && r2.data.items) || []).filter(x => !hechos.has(x.id));
       await cSave(BUZON, { items: quedan });
     } catch (e) {}
-  }
-  return { estado: est, n };
+  };
+  return { estado: est, n, quitar, yaVistos: hechos.size - n };
 }
 
 /** La foto de su tarjeta (para todos sus equipos). */

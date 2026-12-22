@@ -27,7 +27,29 @@ self.addEventListener("notificationclick", (e) => {
       return self.clients.openWindow(url);
     }
     // (14-12) el Studio abierto también se entera del aviso (la revisión semanal: «Hecho» desde el botón del aviso)
-    for (const c of cs) if ("focus" in c) { try { c.postMessage({ aviso: url }); } catch (x) {} return c.focus(); }
+    // (22-12) y solo si es el Studio: con RandomFit o RandomFood abiertos, el aviso del Studio traía esa ventana y no se abría nada
+    for (const c of cs) if ("focus" in c && !/(food|fit|cash|mdm)\.html$/.test(new URL(c.url).pathname)) { try { c.postMessage({ aviso: url }); } catch (x) {} return c.focus(); }
     return self.clients.openWindow(url);
   }));
+});
+/* (22-12, 4.177.0) ABRIR SIN COBERTURA. Hasta ahora no se guardaba nada: sin red (el gimnasio, el metro, un garaje) las apps no abrían
+ * aunque sus datos estén en el teléfono. Se guarda la última página de cada app: primero siempre la red (la versión nueva manda) y, si
+ * no contesta en 6 s o no hay, la guardada. Solo las páginas y sus iconos: nada de datos ni de la API. */
+const CAJA = "rs-paginas-1";
+const MIA = (u) => u.origin === self.location.origin && u.pathname.startsWith(new URL(self.registration.scope).pathname);
+self.addEventListener("fetch", (e) => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== "GET" || !MIA(u) || /version\.json$/.test(u.pathname)) return;
+  const pagina = e.request.mode === "navigate", icono = /\.(png|webmanifest)$/.test(u.pathname) && !/\/fit-(videos|fisicos)\//.test(u.pathname);
+  if (!pagina && !icono) return;
+  const clave = u.origin + u.pathname.replace(/\/$/, "/index.html");       // (sin ?…: la misma página)
+  e.respondWith((async () => {
+    const caja = await caches.open(CAJA), guardada = await caja.match(clave);
+    if (icono && guardada) { e.waitUntil(fetch(e.request).then((r) => r.ok && caja.put(clave, r)).catch(() => {})); return guardada; }
+    const red = fetch(e.request).then((r) => { if (r.ok && r.status === 200) e.waitUntil(caja.put(clave, r.clone()).catch(() => {})); return r; });
+    if (!guardada) return red;
+    red.catch(() => {});
+    try { const r = await Promise.race([red, new Promise((_, mal) => setTimeout(() => mal(new Error("lenta")), 6000))]); return r.ok ? r : guardada; }
+    catch (x) { return guardada; }
+  })());
 });

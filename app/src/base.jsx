@@ -183,7 +183,9 @@ export function useToast() {
   const push = useCallback((msg, kind="gold") => {
     const id = Math.random();
     setToasts(t => [...t, {id, msg, kind}]);
-    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 3000);
+    // (22-12) los de fallo se iban antes de poder leerlos
+    const malo = /^(❌|⚠|✕|✗)|no se pudo|error|falta |sin conexión|caduc/i.test(String(msg));
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), malo ? 9000 : Math.min(7000, 2600 + String(msg || "").length * 35));
   }, []);
   const node = (
     <div className="rs-toasts" style={{position:"fixed", bottom:"calc(env(safe-area-inset-bottom, 0px) + 24px)", right:"calc(env(safe-area-inset-right, 0px) + 24px)", zIndex:9999, display:"flex", flexDirection:"column", gap:10}}>

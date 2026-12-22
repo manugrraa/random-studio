@@ -269,7 +269,7 @@ function Programar({ video, dia, red, cuentas, onCerrar, onHecho, toast }) {
   };
   const campo = { fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)" };
   return (
-    <div onClick={onCerrar} style={{ position: "fixed", inset: 0, zIndex: 900, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div className="modal-overlay" style={{ position: "fixed", inset: 0, zIndex: 900, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div onClick={e => e.stopPropagation()} style={{ width: 480, maxWidth: "92vw", maxHeight: "92vh", overflowY: "auto", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16, padding: 18, display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 16 }}><span style={{ color: RED[red].color }}>{RED[red].icono}</span> Programar en {RED[red].nombre}</div>
         <div style={{ fontSize: 13, color: "var(--text-2)" }}>«{video.nombre}» · {new Date(dia + "T12:00:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" })}</div>
@@ -323,7 +323,7 @@ export function ProgramarShort({ ruta, nombre, onCerrar, toast }) {
   const conectada = r => r === "youtube" ? ytIsConnected() : !!(est && (est.cuentas || []).some(x => x.red === r));
   const campo = { fontSize: 13, padding: "8px 10px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--bg)", color: "var(--text)" };
   return (
-    <div onClick={onCerrar} style={{ position: "fixed", inset: 0, zIndex: 900, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div className="modal-overlay" style={{ position: "fixed", inset: 0, zIndex: 900, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div onClick={e => e.stopPropagation()} style={{ width: 420, maxWidth: "92vw", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16, padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 16 }}>📅 Programar el Short</div>
         <div style={{ fontSize: 13, color: "var(--text-2)" }}>«{nombre}»</div>
@@ -484,7 +484,7 @@ function MenuProgramado({ p, toast, onCerrar, onCambio }) {
     } catch (e) { toast && toast("✕ " + e.message); setGuardando(""); }
   };
   return (
-    <div onClick={onCerrar} style={{ position: "fixed", inset: 0, zIndex: 900, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <div className="modal-overlay" style={{ position: "fixed", inset: 0, zIndex: 900, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center" }}>
       <div onClick={e => e.stopPropagation()} style={{ width: 440, maxWidth: "92vw", maxHeight: "92vh", overflowY: "auto", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16, padding: 18, display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontWeight: 800 }}><span style={{ color: RED[p.red].color }}>{RED[p.red].icono}</span> {p.titulo}</div>
         <div style={{ fontSize: 12.5, color: "var(--text-2)" }}>{{ programado: "Programado", publicando: "Publicándose…", publicado: "Publicado", fallido: "No se pudo publicar" }[p.estado]}

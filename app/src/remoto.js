@@ -802,6 +802,9 @@ async function voyPorDelante() {
   } catch (e) { return false; }
 }
 const guardarMios = (m) => { try { localStorage.setItem(K_MIOS, JSON.stringify(m)); } catch (e) {} };
+/** (22-12) cambiar UN pedido sobre lo que hay guardado AHORA. Subir o bajar una copia tarda minutos: guardar la lista de antes pisaba lo
+ * que cambió mientras (una historia parada a mano volvía a arrancar). null: quitarlo. */
+const marcarMio = (id, cambios) => { const m = mios(); m[id] = { ...(m[id] || {}), ...cambios }; guardarMios(m); return m; };
 /* v3.40.4: lo que se paró por el LÍMITE de uso de Claude espera aquí a que se restablezca y luego sigue solo: historias
  * (de la cola o empezadas a mano) y pedidos de ideas. { "h:<historia>": hora, "i:<pedido>": hora } */
 const K_LIM = "rs_perfil_limite";
@@ -1229,18 +1232,19 @@ export function iniciarTrabajador(t) {
       if (of) {
         of.x.ofrecida = Date.now(); guardarMios(m);
         const r = await pasarAlPortatil(of.pid, of.h.id).catch((e) => { pedidosApi("POST", { accion: "estado", id: Number(of.pid), estado: "trabajando", detalle: "➡️ pasar al otro equipo: error " + (e && e.message || e) }).catch(() => {}); return null; });
-        if (r && r.traspasado) { of.x.traspasada = true; guardarMios(m); toast("➡️ Historia " + of.h.id.split("_")[0] + " preparada: pasa al portátil para animarla"); return; }
+        if (r && r.traspasado) { marcarMio(of.pid, { traspasada: true }); toast("➡️ Historia " + of.h.id.split("_")[0] + " preparada: pasa al portátil para animarla"); return; }
       }
     }
     // (7-12) UNA de las que esperan las voces pasa al equipo con la clave de fish.audio (cada 5 min como mucho cada una)
     if (sinVoces.length && _disponible && revisadoRelevo && !enLimite) {
       const of = sinVoces.find(b => Date.now() - (b.x.ofrecida || 0) > 5 * 60000);
       const otro = of ? await equipoConVoces() : null;
+      if (of && !otro) marcarMio(of.pid, { ofrecida: Date.now() - 3 * 60000 });   // (22-12) nadie puede: se vuelve a mirar en 2 min, no cada 15 s
       if (of && otro) {
         of.x.ofrecida = Date.now(); guardarMios(m);
         const r = await pasarAlPortatil(of.pid, of.h.id, otro.id, true).catch((e) => { pedidosApi("POST", { accion: "estado", id: Number(of.pid), estado: "trabajando", detalle: "➡️ pasar al otro equipo: error " + (e && e.message || e) }).catch(() => {}); return null; });
         if (r && r.traspasado) {
-          of.x.traspasada = true; guardarMios(m);
+          marcarMio(of.pid, { traspasada: true });
           anotar("equipo", "la historia " + of.h.id + " pasa a " + (otro.nombre || "otro equipo") + " para las voces: aquí no hay clave de fish.audio");
           toast("➡️ Historia " + of.h.id.split("_")[0] + ": las voces se hacen en " + (otro.nombre || "el otro equipo"));
           return;
@@ -1251,11 +1255,12 @@ export function iniciarTrabajador(t) {
     if (_soyDueno && esperaStudio.length && _disponible && revisadoRelevo && !enLimite) {
       const of = esperaStudio.find(b => Date.now() - (b.x.ofrecida || 0) > 5 * 60000);
       const libre = of ? await equipoStudioLibre() : null;
+      if (of && !libre) marcarMio(of.pid, { ofrecida: Date.now() - 3 * 60000 });
       if (of && libre) {
         of.x.ofrecida = Date.now(); guardarMios(m);
         const r = await pasarAlPortatil(of.pid, of.h.id, libre.id).catch((e) => { pedidosApi("POST", { accion: "estado", id: Number(of.pid), estado: "trabajando", detalle: "➡️ pasar al otro equipo: error " + (e && e.message || e) }).catch(() => {}); return null; });
         if (r && r.traspasado) {
-          of.x.traspasada = true; guardarMios(m);
+          marcarMio(of.pid, { traspasada: true });
           anotar("equipo", "la historia " + of.h.id + " (" + (ETAPA_TXT[of.sig.id] || of.sig.id) + ") pasa a " + (libre.nombre || "otro equipo") + ": el Roblox Studio de aquí está ocupado y el suyo, libre");
           toast("➡️ Historia " + of.h.id.split("_")[0] + ": Roblox Studio está ocupado aquí, sigue en " + (libre.nombre || "el otro equipo"));
           return;
@@ -1267,7 +1272,7 @@ export function iniciarTrabajador(t) {
       x.quieta = 0;
       if (BLENDER.includes(sig.id) && !x.faseOk) x.faseOk = true;     // (aquí solo llega en el portátil)
       try { delete ultimoAviso[pid + "trabajando"]; await s.estudioAvanzar(h.id); toast("▶ Sigo con la historia " + h.id.split("_")[0] + " (" + (ETAPA_TXT[sig.id] || sig.id) + ")"); } catch (e) {}
-      guardarMios(m);
+      marcarMio(pid, { quieta: 0, ...(x.faseOk ? { faseOk: true } : {}) });
       return;
     }
     // 3) coger trabajo nuevo: solo si estoy disponible, libre y preparado
@@ -1321,7 +1326,7 @@ export function iniciarTrabajador(t) {
         }
         // (7-12) si viene para las voces, no se marca para animar aquí: tras las voces, el 3D se reparte como cualquier otra
         const paraVoces = !!(p.args || {}).voces;
-        m[p.id] = paraVoces ? { tipo: "historia", historia: p.historia_id } : { tipo: "historia", historia: p.historia_id, faseOk: true }; guardarMios(m);
+        marcarMio(p.id, paraVoces ? { tipo: "historia", historia: p.historia_id } : { tipo: "historia", historia: p.historia_id, faseOk: true });
         await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: p.historia_id, detalle: paraVoces ? "voces y efectos" : "escena 3D" });
         toast((paraVoces ? "🎙 Hago aquí las voces de la historia " : "🎬 Animo aquí la historia ") + p.historia_id.split("_")[0] + " «" + (p.titulo || "") + "»");
         await s.estudioAvanzar(p.historia_id);
@@ -1336,7 +1341,7 @@ export function iniciarTrabajador(t) {
         // (30-11) al fallar, una hora sin pedir relevos: devolverlo hace sonar el timbre y se volvía a coger el mismo cada 15 s
         // (la 56 del ordenador apagado, con una copia del 19-11 que llegaba vacía)
         if (!ok) { relevoFalloA = Date.now(); anotar("relevo", "no se pudo seguir el relevo de " + p.historia_id + " (" + err + "): una hora sin pedir relevos"); await pedidosApi("POST", { accion: "devolver", id: p.id }).catch(() => {}); toast("❌ No pude seguir el relevo de «" + (p.titulo || p.historia_id) + "»: " + err); return; }
-        m[p.id] = { tipo: "historia", historia: p.historia_id }; guardarMios(m);
+        marcarMio(p.id, { tipo: "historia", historia: p.historia_id });
         await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: p.historia_id, detalle: "🔁 relevo: sigue aquí desde «" + (rv.etapa || "su última etapa") + "»" });
         toast("🔁 Sigo aquí la historia " + p.historia_id.split("_")[0] + " «" + (p.titulo || "") + "»: su equipo se desconectó");
         await s.estudioAvanzar(p.historia_id);
@@ -1349,7 +1354,7 @@ export function iniciarTrabajador(t) {
         // historia repetida); el guion se reintenta solo como cualquier historia a medias
         if (c && c.ok === false && c.id) {
           anotar("historias", "la historia " + c.id + " se creó pero no empezó: " + (c.error || "?") + " (se reintenta sola)");
-          m[p.id] = { tipo: "historia", historia: c.id }; guardarMios(m);
+          marcarMio(p.id, { tipo: "historia", historia: c.id });
           await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: c.id, detalle: "no empezó el guion: se reintenta" }).catch(() => {});
           return;
         }
@@ -1360,7 +1365,7 @@ export function iniciarTrabajador(t) {
           if (/en marcha/.test((c && c.error) || "")) await pedidosApi("POST", { accion: "reintentar", id: p.id }).catch(() => {});
           return;
         }
-        m[p.id] = { tipo: "historia", historia: c.id }; guardarMios(m);
+        marcarMio(p.id, { tipo: "historia", historia: c.id });
         publicarYa();          // (6-11) que el otro equipo sepa cuanto antes cuántas llevo (reparto)
         await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", historia_id: c.id, detalle: "guion" });
         if (toast) toast("📥 Pedido de la cola: «" + (p.titulo || c.id) + "» (historia " + c.id.split("_")[0] + ")");
@@ -1370,7 +1375,7 @@ export function iniciarTrabajador(t) {
         const opc = { ...ideasOpciones(p.args), pedido: p.id };
         const g = await s.estudioIdeasGenerar(Number(p.args && p.args.n) || 5, String((p.args && p.args.pista) || ""), coms, opc);
         if (g && g.ok === false) { await pedidosApi("POST", { accion: "estado", id: p.id, estado: "fallido", detalle: g.error }); return; }
-        m[p.id] = { tipo: "ideas", n: Number(p.args && p.args.n) || 5, pista: String((p.args && p.args.pista) || ""), opc }; guardarMios(m);
+        marcarMio(p.id, { tipo: "ideas", n: Number(p.args && p.args.n) || 5, pista: String((p.args && p.args.pista) || ""), opc });
         await pedidosApi("POST", { accion: "estado", id: p.id, estado: "trabajando", detalle: "pensando ideas" });
       }
     } catch (e) {} finally { ocupadoCogiendo = false; }

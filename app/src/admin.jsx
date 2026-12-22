@@ -1,7 +1,7 @@
 import React from "react";
 const { useState, useEffect, useCallback, useRef } = React;
 import { YT_BACKEND, cloudToken, fireNotification } from "./datos";
-import { estadoEquipo, idEquipo, seguridadApi } from "./seguridad";
+import { estadoEquipo, idEquipo, seguridadApi, solicitudesPendientes } from "./seguridad";
 import { PublicarVersion } from "./actualizar";
 import { AccionesDeVista } from "./base";
 
@@ -79,6 +79,7 @@ export function AdminView({ toast }) {
   const [ultima, setUltima] = useState(0);
   const [filtro, setFiltro] = useState("todo");
   const [ipNueva, setIpNueva] = useState("");
+  const [renombrando, setRenombrando] = useState(null);   // (22-12) «prompt» no existe en la app de escritorio: el botón no hacía nada
   const [trabajando, setTrabajando] = useState(null);
   const vistos = useRef(null);
   const refs = { sol: useRef(null), eq: useRef(null), ip: useRef(null), reg: useRef(null) };
@@ -102,7 +103,7 @@ export function AdminView({ toast }) {
   useEffect(() => {
     idEquipo().then(setYo).catch(() => {});
     cargar();
-    const t = setInterval(() => { if (document.visibilityState === "visible") cargar(); }, 15000);   // (10-11) antes cada 4 s
+    const t = setInterval(() => { if (document.visibilityState === "visible") cargar(); }, 30000);   // (10-11) antes cada 4 s
     const r = setInterval(() => setAhora(Date.now()), 1000);
     return () => { clearInterval(t); clearInterval(r); };
   }, [cargar]);
@@ -222,7 +223,13 @@ export function AdminView({ toast }) {
                   })}
                 </div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button className="adm-btn" style={{ color: "var(--text-2)" }} onClick={() => { const n = prompt("Nombre del equipo", e.nombre); if (n && n.trim()) accion({ accion: "renombrar", id: e.id, nombre: n.trim() }, "Nombre cambiado"); }}>Renombrar</button>
+                  <button className="adm-btn" style={{ color: "var(--text-2)" }} onClick={() => setRenombrando({ id: e.id, nombre: e.nombre })}>Renombrar</button>
+                  {renombrando && renombrando.id === e.id && (
+                    <form onSubmit={ev => { ev.preventDefault(); const n = renombrando.nombre.trim(); setRenombrando(null); if (n && n !== e.nombre) accion({ accion: "renombrar", id: e.id, nombre: n }, "Nombre cambiado"); }} style={{ display: "flex", gap: 6, width: "100%", order: 9 }}>
+                      <input autoFocus value={renombrando.nombre} onChange={ev => setRenombrando({ id: e.id, nombre: ev.target.value })} onKeyDown={ev => { ev.stopPropagation(); if (ev.key === "Escape") setRenombrando(null); }} maxLength={60} aria-label="Nombre del equipo"
+                        style={{ flex: 1, minWidth: 0, fontSize: 14, padding: "8px 10px", borderRadius: 9, border: "1px solid var(--border-gold)", background: "var(--bg)", color: "var(--text)" }} />
+                      <button className="adm-btn" style={{ color: "var(--gold)" }}>Guardar</button>
+                    </form>)}
                   {soyDueno && e.rol !== "dueno" && e.estado === "aprobado" && (
                     <button className="adm-btn" style={{ color: "#60A5FA" }} onClick={() => accion({ accion: "rol", id: e.id, rol: e.rol === "admin" ? "usuario" : "admin" },
                       e.rol === "admin" ? "Ya no es administrador" : "👑 " + e.nombre + " ahora es administrador",
@@ -314,7 +321,7 @@ export function useSolicitudesPendientes(activo) {
     let vivo = true;
     const mirar = async () => {
       if (document.visibilityState !== "visible") return;
-      try { const j = await seguridadApi(YT_BACKEND, await cloudToken(), "GET"); if (vivo) setN(solicitudesDe(j).length); } catch (e) {}
+      try { const k = await solicitudesPendientes(YT_BACKEND, await cloudToken()); if (vivo) setN(k); } catch (e) {}
     };
     mirar();
     const t = setInterval(mirar, 120000);   // (10-11) antes cada 20 s

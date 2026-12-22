@@ -36,7 +36,9 @@ async function leerNube() { const r = await cloudLoad(codigo()); return r && r.d
 function aplicar(d, op) {
   const ap = norm(op.apartado).replace(/\s+/g, "-").slice(0, 30) || "studio";
   const ahora = Date.now();
-  if (!d.listas[ap]) d.listas[ap] = { nombre: APARTADOS[ap] || String(op.apartado).trim().slice(0, 40), orden: Object.keys(d.listas).length };
+  const nuevo = !d.listas[ap];
+  if (nuevo) d.listas[ap] = { nombre: APARTADOS[ap] || String(op.apartado).trim().slice(0, 40), orden: Object.keys(d.listas).length };
+  if (op.op === "apartado") return nuevo;                 // (22-12) se guarda aunque aún no tenga puntos (antes desaparecía al recargar)
   const vivos = d.items.filter(i => i.apartado === ap && !i.borrado);
   const buscar = () => vivos.find(i => i.id === op.id || i.id === op.texto) || vivos.find(i => norm(i.texto) === norm(op.texto))
     || vivos.find(i => norm(op.texto).length > 3 && norm(i.texto).includes(norm(op.texto)));
@@ -94,7 +96,7 @@ export function ChecklistsView({ toast }) {
   const [ap, setAp] = useState(() => { try { return localStorage.getItem("rds_checklist_ap") || "historias"; } catch (e) { return "historias"; } });
   const [texto, setTexto] = useState("");
   const [verHechas, setVerHechas] = useState(false);
-  const [ocupado, setOcupado] = useState(false);
+  const [apNuevo, setApNuevo] = useState(null);   // (22-12) el nombre del apartado que se está creando
   const fecha = useRef(0);
   useEffect(() => { try { localStorage.setItem("rds_checklist_ap", ap); } catch (e) {} }, [ap]);
   const leer = useCallback(async (forzar) => {
@@ -114,14 +116,17 @@ export function ChecklistsView({ toast }) {
     window.addEventListener("rs-checklists", h);
     return () => { clearInterval(t); window.removeEventListener("rs-checklists", h); };
   }, [leer]);
-  const hacer = async (ops, aviso) => {
-    if (ocupado) return;
-    setOcupado(true);
-    // al momento en pantalla; luego, sobre lo que hay en la nube
-    setD(x => { const c = juntar(vacio(), x || vacio()); for (const op of ops) aplicar(c, op); return c; });
-    try { const nuevo = await cambiar(ops); setD(nuevo); fecha.current = Date.now(); if (aviso) toast(aviso); }
-    catch (e) { toast("No se pudo guardar: " + (e.message || e)); leer(true); }
-    setOcupado(false);
+  // (22-12) uno detrás de otro: el segundo punto escrito deprisa se perdía sin avisar (se vaciaba el cuadro y no se guardaba)
+  const cola = useRef(Promise.resolve()), pendientes = useRef(0);
+  const hacer = (ops, aviso) => {
+    setD(x => { const c = juntar(vacio(), x || vacio()); for (const op of ops) aplicar(c, op); return c; });   // al momento en pantalla
+    pendientes.current++;
+    cola.current = cola.current.then(async () => {
+      try { const nuevo = await cambiar(ops); fecha.current = Date.now(); if (pendientes.current === 1) setD(nuevo); if (aviso) toast(aviso); }
+      catch (e) { toast("No se pudo guardar: " + (e.message || e)); const q = ops.find(o => o.op === "anadir"); if (q) setTexto(t => t || q.texto); if (pendientes.current === 1) leer(true); }
+      pendientes.current--;
+    });
+    return cola.current;
   };
   const datos = d || vacio();
   const listas = Object.entries(datos.listas).sort((a, b) => (a[1].orden || 0) - (b[1].orden || 0));
@@ -131,11 +136,12 @@ export function ChecklistsView({ toast }) {
   const nPend = (k) => datos.items.filter(i => i.apartado === k && !i.borrado && !i.hecho).length;
   const anadir = () => { const t = texto.trim(); if (!t) return; setTexto(""); hacer([{ op: "anadir", apartado: ap, texto: t, de: "manu" }]); };
   const nuevoAp = () => {
-    const n = (window.prompt("Nombre del apartado nuevo (p. ej. «RandomChat»):") || "").trim();
+    const n = (apNuevo || "").trim();
+    setApNuevo(null);
     if (!n) return;
     const k = norm(n).replace(/\s+/g, "-").slice(0, 30);
-    setD(x => { const c = juntar(vacio(), x || vacio()); c.listas[k] = { nombre: n.slice(0, 40), orden: Object.keys(c.listas).length }; return c; });
     setAp(k);
+    hacer([{ op: "apartado", apartado: n }]);
   };
   const tarjeta = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 14, padding: 12 };
   const Punto = ({ i }) => (
@@ -157,7 +163,9 @@ export function ChecklistsView({ toast }) {
             background: ap === k ? "rgba(212,175,55,.12)" : "transparent", color: ap === k ? "var(--gold)" : "var(--text)" }}>
             <span>{l.nombre}</span><span style={{ color: nPend(k) ? "var(--text-2)" : "var(--text-3)", fontWeight: 600 }}>{nPend(k)}</span>
           </button>))}
-        <button onClick={nuevoAp} style={{ textAlign: "left", padding: "8px 10px", fontSize: 12, fontWeight: 700, color: "var(--text-3)" }}>＋ Nuevo apartado</button>
+        {apNuevo === null ? <button onClick={() => setApNuevo("")} style={{ textAlign: "left", padding: "8px 10px", fontSize: 12, fontWeight: 700, color: "var(--text-3)" }}>＋ Nuevo apartado</button>
+          : <input autoFocus value={apNuevo} onChange={e => setApNuevo(e.target.value)} onBlur={nuevoAp} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setApNuevo(null); }}
+              placeholder="Nombre e Intro" aria-label="Nombre del apartado nuevo" maxLength={40} style={{ fontSize: 14, padding: "8px 10px", borderRadius: 9, border: "1px solid var(--border-gold)", background: "var(--bg-2)", color: "var(--text)", minWidth: 0 }} />}
       </nav>
       <div style={{ flex: "3 1 420px", minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>

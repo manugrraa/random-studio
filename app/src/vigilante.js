@@ -12,7 +12,7 @@
  * La primera vez solo se apunta lo que ya hay (no avisa de lo antiguo). Solo lee: no cambia ni cierra nada. */
 import { YT_BACKEND } from "./datos";
 import { tokenTrabajo } from "./sesion_historias";
-import { estadoEquipo, seguridadApi } from "./seguridad";
+import { estadoEquipo, accesosDesde } from "./seguridad";
 import { avisar } from "./avisos";
 
 const CLAVE = "rs_vigilante_v1";
@@ -32,7 +32,7 @@ const donde = (a) => [a.ciudad, a.pais].filter(Boolean).join(", ") || "lugar des
 
 async function revisarAccesos(est) {
   const token = await tokenTrabajo();
-  const j = await seguridadApi(YT_BACKEND, token, "GET");
+  const j = await accesosDesde(YT_BACKEND, token, est.accesos && est.accesos.hasta);   // (22-12) solo los nuevos: bajaba el panel entero cada 3 min, día y noche
   const acc = (j.accesos || []).slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
   if (!est.accesos) {           // primera vez: lo que ya hay es «conocido»
     est.accesos = { hasta: acc.length ? acc[acc.length - 1].fecha : new Date().toISOString(),

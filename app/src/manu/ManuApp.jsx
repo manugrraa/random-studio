@@ -67,8 +67,12 @@ export function ManuApp({ onSalir }) {
     const antes = estRef.current;
     const r = await N.guardar(cabecera.current, clave.current, antes);
     if (r.cabecera) cabecera.current = r.cabecera;
-    if (r.ok) { if (r.juntado && estRef.current === antes) { estRef.current = r.estado; setEst(r.estado); } setSync("ok"); }
-    else setSync("sin");
+    if (!estRef.current) return r;                            // (se bloqueó mientras guardaba)
+    // (22-12) si se juntó con lo de otro equipo y además se tocó algo mientras, se quedan las dos cosas y se vuelve a guardar (antes lo
+    // juntado se descartaba y el siguiente guardado lo pisaba)
+    if (r.juntado) { const e = estRef.current === antes ? r.estado : M.juntar(r.estado, estRef.current); const otra = estRef.current !== antes; estRef.current = e; setEst(e); if (otra) { clearTimeout(tGuardar.current); tGuardar.current = setTimeout(guardarYa, 300); } }
+    setSync(r.ok ? "ok" : "sin");
+    return r;
   }, []);
   const cambiar = useCallback((fn, msg) => {
     const nuevo = typeof fn === "function" ? fn(estRef.current) : fn;
@@ -82,8 +86,15 @@ export function ManuApp({ onSalir }) {
   const buzon = useCallback(async () => {
     if (!clave.current || !estRef.current) return;
     const r = await N.vaciarBuzon(cabecera.current, clave.current, estRef.current);
-    if (r.n) { cambiar(r.estado); toast("Agenda al día: " + r.n + (r.n === 1 ? " lote nuevo" : " lotes nuevos")); }
-  }, [cambiar, toast]);
+    if (!estRef.current) return;
+    if (r.n) {
+      estRef.current = M.juntar(r.estado, estRef.current); setEst(estRef.current);   // (22-12) con lo que él haya tocado mientras
+      clearTimeout(tGuardar.current);
+      const g = await guardarYa();
+      if (g && g.ok) await r.quitar();                                              // primero guardado; luego se vacía el buzón
+      toast("Agenda al día: " + r.n + (r.n === 1 ? " lote nuevo" : " lotes nuevos"));
+    } else if (r.yaVistos > 0 && r.quitar) await r.quitar();
+  }, [guardarYa, toast]);
 
   const abrir = async (pin, porCodigo, kDirecta) => {
     const k = kDirecta || await abrirCaja(doc.cabecera, pin, porCodigo);
@@ -114,11 +125,11 @@ export function ManuApp({ onSalir }) {
     if (fase !== "abierto") return;
     let ultimo = Date.now(), oculto = 0;
     const toque = () => { ultimo = Date.now(); };
-    const vis = () => { if (document.hidden) oculto = Date.now(); else { if (oculto && Date.now() - oculto > 3 * 60000) bloquear(); oculto = 0; } };
+    const vis = () => { if (document.hidden) { oculto = Date.now(); if (tGuardar.current) { clearTimeout(tGuardar.current); tGuardar.current = null; guardarYa(); } } else { if (oculto && Date.now() - oculto > 3 * 60000) bloquear(); oculto = 0; } };
     const t = setInterval(async () => {
       if (Date.now() - ultimo > 10 * 60000) return bloquear();
       if (document.hidden) return;
-      if (await N.hayNuevoEnNube()) { const e = await N.traerNube(clave.current, estRef.current); estRef.current = e; setEst(e); }
+      if (await N.hayNuevoEnNube()) { const e = await N.traerNube(clave.current, estRef.current); if (!estRef.current) return; const j = e === estRef.current ? e : M.juntar(e, estRef.current); estRef.current = j; setEst(j); }
       buzon();
     }, 45000);
     ["pointerdown", "keydown", "scroll"].forEach(x => window.addEventListener(x, toque, { passive: true }));

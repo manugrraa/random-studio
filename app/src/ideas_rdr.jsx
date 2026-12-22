@@ -178,11 +178,12 @@ export default function IdeasRdr({ toast, alCalendario, videos = [], setVideos, 
   };
   const pasar = async () => {
     const { idea, fecha } = fechando;
+    let v = null;
     try {
-      const v = alCalendario({ title: idea.titulo, date: fecha, notes: [idea.gancho && "Gancho: " + idea.gancho, libretoTexto(idea.libreto) || idea.guion, idea.notas].filter(Boolean).join("\n\n") });
+      v = alCalendario({ title: idea.titulo, date: fecha, notes: [idea.gancho && "Gancho: " + idea.gancho, libretoTexto(idea.libreto) || idea.guion, idea.notas].filter(Boolean).join("\n\n") });
       await guardar(idea, { estado: "aprobada", studio_video: v.id, studio_fecha: fecha });
       setFechando(null); toast("«" + idea.titulo + "» al calendario el " + fecha.split("-").reverse().join("/"));
-    } catch (e) { toast(e.message); }
+    } catch (e) { if (v && quitarVideo) quitarVideo(v.id); toast(e.message); }   // (22-12) si no se pudo apuntar en la idea, al reintentar salía dos veces
   };
 
   /* (4.143.0) «Sí, es este»: el vídeo montado se queda en el calendario (con el día de la tarjeta «Idea» si la había y él

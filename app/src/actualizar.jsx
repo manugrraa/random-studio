@@ -4,7 +4,7 @@ import { APP_VERSION } from "./base";
 import { YT_BACKEND } from "./datos";
 import { cabecerasEquipo } from "./seguridad";
 import { perfilActual, esSegundaVentana } from "./perfiles";
-import { ponerDisponible } from "./remoto";
+import { disponible, ponerDisponible } from "./remoto";
 import { Icons } from "./base";
 
 /* ============================ ACTUALIZACIONES (v3.32) ============================
@@ -39,6 +39,15 @@ const anotarVersion = (t) => { try { SF().registro && SF().registro("version", t
 async function montajeBrutos() {
   try { const m = SF() && SF().colaOcupada ? await SF().colaOcupada() : null; return (m && m.montando) || null; } catch (e) { return null; }
 }
+/** (22-12) lo demás que una actualización cortaría: exportar, montar, descargar o subir (electron/hijos.cjs). «» = nada. */
+async function otraCosa() { try { const l = SF() && SF().appOcupada ? await SF().appOcupada() : []; return (l && l[0]) || ""; } catch (e) { return ""; } }
+/** (22-12) ¿está él escribiendo o con algo abierto? Reiniciar ahora le borraría lo que tiene a medias. */
+let _tecla = 0;
+if (typeof window !== "undefined") for (const x of ["keydown", "pointerdown"]) window.addEventListener(x, () => { _tecla = Date.now(); }, { capture: true, passive: true });
+export const aMedias = () => {
+  const a = document.activeElement, escribe = a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable);
+  return !!(document.querySelector(".modal-overlay") || (escribe && Date.now() - _tecla < 10 * 60000) || (document.hasFocus() && Date.now() - _tecla < 20000));
+};
 export async function publicarSiToca() {
   if (_publicando || !SF() || !SF().actInfo) return;
   _publicando = true;
@@ -104,14 +113,16 @@ export function AvisoActualizacion() {
     if (!espera) return;
     const iv = setInterval(async () => {
       // (v3.48) también espera al render de fondo (Roblox Studio): reiniciar lo cortaría a medias
-      try { const t = await SF().historiasTareaEstado(); if (!t.activa && !t.fondo && !(t.ligeras || []).length && !(await montajeBrutos())) { clearInterval(iv); setEspera(null); aplicar(); } } catch (e) {}
+      try { const t = await SF().historiasTareaEstado(); if (!t.activa && !t.fondo && !(t.ligeras || []).length && !(await montajeBrutos()) && !(await otraCosa())) { clearInterval(iv); setEspera(null); aplicar(); } } catch (e) {}
     }, 10000);
     return () => clearInterval(iv);
   }, [espera]);
   /* (10-11, Manu: «hay que activar las actualizaciones automáticas, porque al ordenador no puedo acceder») cada versión
    * nueva se instala SOLA al minuto (si hay algo en marcha, espera a que acabe, sin cortarlo). En el portátil, la que se
    * prepara aquí solo cuando ya está publicada: reiniciar a mitad de la subida la cortaba y no llegaba al ordenador. */
-  const instalarRef = React.useRef(null);
+  const instalarRef = React.useRef(null), pausadoAqui = React.useRef(false), soltarRef = React.useRef(null);
+  // (22-12) «Cancelar» en el aviso de cambios sin guardar del editor: el Studio sigue como estaba
+  useEffect(() => SF() && SF().onActCancelado ? SF().onActCancelado(() => { setEstado(""); setAplazada(Date.now() + 10 * 60000); if (soltarRef.current) soltarRef.current(); }) : undefined, []);
   const [cuenta, setCuenta] = useState(null);
   const [aplazada, setAplazada] = useState(0);
   useEffect(() => {
@@ -121,6 +132,8 @@ export function AvisoActualizacion() {
     const iv = setInterval(async () => {
       t -= 1; if (vivo) setCuenta(Math.max(0, t));
       if (t > 0) return;
+      // (22-12) con una ficha abierta o escribiendo, espera (se perdía lo que tuviera a medias)
+      if (aMedias()) { t = 20; if (vivo) setCuenta(null); return; }
       clearInterval(iv);
       if (nueva.local) {
         // (portátil) primero que quede publicada para los demás
@@ -142,9 +155,11 @@ export function AvisoActualizacion() {
     try { t = SF().historiasTareaEstado ? await SF().historiasTareaEstado() : null; } catch (e) {}
     // (v3.50) y a las que van en paralelo (guion, voces, escribir la escena): reiniciar las cortaría
     // (5-12, 4.47.3) y al montaje de los brutos de un negocio (cola.cjs): antes la actualización lo cortaba a medias
-    const mb = await montajeBrutos();
+    const mb = await montajeBrutos(), oc = await otraCosa();
+    if (oc && !mb && !(t && (t.activa || t.fondo || (t.ligeras || []).length))) { window.__rsActualizacionEsperando = true; setEspera({ id: "", etapa: "«" + oc + "»" }); return; }
     if ((t && (t.activa || t.fondo || (t.ligeras || []).length)) || mb) {
       if (SF().historiasPausarEncadenado) SF().historiasPausarEncadenado(true);
+      pausadoAqui.current = disponible();             // (22-12) si ya estaba parado a mano, no se vuelve a encender al acabar
       ponerDisponible(false);
       window.__rsActualizacionEsperando = true;
       setEspera(t && (t.activa || t.fondo || (t.ligeras || []).length)
@@ -155,14 +170,23 @@ export function AvisoActualizacion() {
     aplicar();
   };
   instalarRef.current = instalar;
-  const cancelarEspera = () => { window.__rsActualizacionEsperando = false; setEspera(null); if (SF().historiasPausarEncadenado) SF().historiasPausarEncadenado(false); ponerDisponible(true); };
+  const soltar = () => { window.__rsActualizacionEsperando = false; if (SF().historiasPausarEncadenado) SF().historiasPausarEncadenado(false); if (pausadoAqui.current) ponerDisponible(true); pausadoAqui.current = false; };
+  soltarRef.current = soltar;
+  const cancelarEspera = () => { setEspera(null); soltar(); };
   const aplicar = async () => {
     setEstado(nueva.local ? "Guardando todo y reiniciando…" : "Bajando la versión " + nueva.version + " (unos segundos)… luego se reinicia sola");
     try { if (perfilActual()) localStorage.setItem("rs_perfil_volver", localStorage.getItem("rs_perfil") || ""); } catch (e) {}
     try {
       if (nueva.local) await SF().actLocalAplicar();
       else { const v = await actualizacionApi("GET"); await SF().actInstalar(v.url, v.sha256, v.version); }   // enlace recién firmado
-    } catch (e) { setEstado("❌ No se pudo: " + e.message); }
+    } catch (e) {
+      // (22-12) si la descarga falla, este equipo sigue trabajando y lo intenta otra vez en 5 min. Antes se quedaba en «no se pudo»: el
+      // Ordenador no cogía historias ni montaba nada hasta que alguien pulsaba «Reintentar»
+      anotarVersion("no se pudo actualizar a la " + nueva.version + ": " + e.message);
+      soltar();
+      setEstado("No se pudo actualizar (" + e.message + "). Se vuelve a intentar sola en 5 min");
+      setTimeout(() => { setEstado(""); setAplazada(Date.now() + 1000); }, 5 * 60000);
+    }
   };
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "8px 16px", background: "var(--gold-soft)",
@@ -173,10 +197,10 @@ export function AvisoActualizacion() {
       {nueva.otroElectron
         ? <span style={{ color: "#F59E0B", fontWeight: 600 }}>Esta necesita el paquete completo: pídeselo al portátil.</span>
         : espera ? <><span style={{ fontWeight: 600 }}>⏳ Se actualizará solo al terminar {espera.etapa}{espera.id ? " de la historia " + String(espera.id).split("_")[0] : ""} (sin cortarlo)</span>
-            <button onClick={() => { const e = espera; setEspera(null); aplicar(); }} className="rs-btn sm ghost">Actualizar ya</button>
+            <button onClick={() => { setEspera(null); aplicar(); }} className="rs-btn sm ghost">Actualizar ya</button>
             <button onClick={cancelarEspera} className="rs-btn sm ghost">Cancelar</button></>
         : estado ? <><span style={{ fontWeight: 600 }}>{estado}</span>
-            {estado.startsWith("❌") && <button onClick={instalar} className="rs-btn sm primary">Reintentar</button>}</>
+            {estado.startsWith("No se pudo") && <button onClick={instalar} className="rs-btn sm primary">Reintentar</button>}</>
         : <>{cuenta != null && <span style={{ fontWeight: 600 }}>Se actualiza sola en {cuenta} s</span>}
             <button onClick={instalar} className="rs-btn sm primary">Actualizar ahora</button></>}
       {!estado && !espera && <button onClick={() => { setOculto(true); setAplazada(Date.now() + 30 * 60000); }} className="rs-btn sm ghost" title="Vuelve a intentarlo sola en 30 min">Luego</button>}

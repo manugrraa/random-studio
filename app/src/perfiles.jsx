@@ -363,7 +363,9 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini, onManu }) {
   const hayPendientes = lista.some(p => !p.activo);
   useEffect(() => {
     if (!hayPendientes) return;
-    const t = setInterval(actualizar, 4000);
+    // (22-12) a la vista: cada 4 s los 2 primeros minutos (él está aprobando en el otro equipo) y luego cada 30 s; oculta, nada
+    const t0 = Date.now(); let ultima = 0;
+    const t = setInterval(() => { if (document.visibilityState !== "visible" || (Date.now() - t0 > 120000 && Date.now() - ultima < 30000)) return; ultima = Date.now(); actualizar(); }, 4000);
     return () => clearInterval(t);
   }, [hayPendientes]);
 
@@ -391,11 +393,14 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini, onManu }) {
     if (nombre.length < 2) { setError("Ponle un nombre a la empresa"); return; }
     try { localStorage.setItem("rs_empresa_pendiente", nombre); } catch (e) {}
     setCreandoEmpresa(null);
-    await nuevaCuenta();
+    await nuevaCuenta(true);
   };
-  const nuevaCuenta = async () => {
+  const nuevaCuenta = async (deEmpresa) => {
     if (ocupado) return;
     setError("");
+    // (22-12) si no se viene de «empresa», fuera la marca de un intento anterior cancelado: «Cuenta de Google» pedía los permisos de
+    // empresa y daba de alta el canal como si lo fuera
+    if (deEmpresa !== true) { try { localStorage.removeItem("rs_empresa_pendiente"); } catch (e) {} }
     try {
       const code = await googleElegirCuenta();     // en la web se va a Google y vuelve
       if (code) await conCodigo(code);
@@ -442,7 +447,7 @@ export function PantallaPerfiles({ onElegir, codigo, inicial: ini, onManu }) {
     const pe = p.tipo === "empresa" ? p : p.tipo === "negocio" ? lista.find(x => x.id === p.padre) : null;
     if (pe && !leer(clavePerfil(pe.id, "rds_yt_tokens"))) {
       try { localStorage.setItem("rs_empresa_pendiente", pe.nombre); } catch (e) {}
-      nuevaCuenta(); return;
+      nuevaCuenta(true); return;
     }
     if (p.tipo === "empresa" && !entrar && empresaAbierta !== p.id) { setEmpresaAbierta(p.id); setMenu(null); return; }
     try { localStorage.setItem(K_PERFIL, p.id); localStorage.setItem(K_SIEMPRE, siempre ? "1" : "0"); } catch (e) {}

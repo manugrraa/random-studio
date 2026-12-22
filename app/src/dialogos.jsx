@@ -8,7 +8,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel="Eliminar", d
     if(!open) return;
     const h = e => {
       if(e.key==="Escape") onCancel();
-      if(e.key==="Enter") onConfirm();
+      if(e.key==="Enter" && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.cancelar)) { e.preventDefault(); onConfirm(); }   // (22-12) con el foco en «Cancelar», Intro cancela
     };
     window.addEventListener("keydown",h);
     return ()=>window.removeEventListener("keydown",h);
@@ -29,7 +29,7 @@ export function ConfirmDialog({ open, title, message, confirmLabel="Eliminar", d
         </div>
         <p style={{fontSize:13.5,color:"var(--text-2)",lineHeight:1.6,marginBottom:22}}>{message}</p>
         <div style={{display:"flex",gap:10,justifyContent:"flex-end"}}>
-          <button onClick={onCancel} style={{
+          <button data-cancelar="1" onClick={onCancel} style={{
             fontSize:13.5,fontWeight:600,color:"var(--text-2)",padding:"10px 18px",borderRadius:10,
             border:"1px solid var(--border)",transition:"all .15s"
           }} onMouseEnter={e=>{e.currentTarget.style.color="var(--text)";e.currentTarget.style.borderColor="var(--text-3)";}}

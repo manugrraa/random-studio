@@ -247,7 +247,7 @@ export function CalendarView({videos, onOpen, onDrop, onDragStart, onDragEnd, we
 
   let headerLabel;
   if(calView==="month"){
-    const md = new Date(); md.setMonth(md.getMonth()+weekOffset); md.setDate(1);
+    const hoyM = new Date(), md = new Date(hoyM.getFullYear(), hoyM.getMonth()+weekOffset, 1);   // (22-12) el 29, 30 y 31 se saltaba un mes
     headerLabel = md.toLocaleDateString("es-ES",{month:"long",year:"numeric"});
   } else if(calView==="day"){
     const dd = new Date(); dd.setDate(dd.getDate()+weekOffset);
@@ -258,7 +258,7 @@ export function CalendarView({videos, onOpen, onDrop, onDragStart, onDragEnd, we
   const stepLabel = calView==="month" ? "mes" : calView==="day" ? "día" : "semana";
 
   const monthGrid = useMemo(()=>{
-    const md = new Date(); md.setMonth(md.getMonth()+weekOffset); md.setDate(1);
+    const hoyM = new Date(), md = new Date(hoyM.getFullYear(), hoyM.getMonth()+weekOffset, 1);   // (22-12) el 29, 30 y 31 se saltaba un mes
     const year=md.getFullYear(), month=md.getMonth();
     const first = new Date(year, month, 1);
     const start = new Date(first); start.setDate(1 - ((first.getDay()+6)%7));

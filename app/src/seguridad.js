@@ -121,6 +121,20 @@ export function asegurarEquipo(backend, token, nombre) {
   return _hola;
 }
 
+/** (22-12) solo cuántas solicitudes esperan, para el numerito de la barra (antes bajaba el panel entero, con fotos y 200 accesos). */
+export async function solicitudesPendientes(backend, token) {
+  const r = await fetch(backend + "/api/dispositivos?pendientes=1", { headers: { Authorization: "Bearer " + token, ...(await firmar("GET", "/api/dispositivos")) }, ...tope15() });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return typeof j.pendientes === "number" ? j.pendientes : 0;
+}
+/** (22-12) el registro de accesos posterior a una fecha (el vigilante). */
+export async function accesosDesde(backend, token, desde) {
+  const r = await fetch(backend + "/api/dispositivos?accesos=1" + (desde ? "&desde=" + encodeURIComponent(desde) : ""), { headers: { Authorization: "Bearer " + token, ...(await firmar("GET", "/api/dispositivos")) }, ...tope15() });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return j;
+}
 /** Llamadas del panel de Seguridad (solo funcionan desde un equipo aprobado). */
 export async function seguridadApi(backend, token, metodo, cuerpo) {
   const r = await fetch(backend + "/api/dispositivos", {

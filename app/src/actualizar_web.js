@@ -10,7 +10,7 @@
 import { APP_VERSION } from "./base";
 
 const num = (v) => String(v || "0").split(".").map(n => parseInt(n, 10) || 0).reduce((a, n) => a * 1000 + n, 0);
-let mirada = 0, aviso = null;
+let mirada = 0, aviso = null, tocado = false;
 
 async function versionPublicada() {
   const r = await fetch(new URL("version.json", location.href).href + "?t=" + Date.now(), { cache: "no-store" });
@@ -51,13 +51,14 @@ async function mirar(alAbrir) {
   if (!v || num(v) <= num(APP_VERSION)) return;
   let yaRecargada = false;
   try { yaRecargada = sessionStorage.getItem("rs_web_recarga") === v; } catch (e) {}
-  if (alAbrir && !yaRecargada) recargar(v);
+  if (alAbrir && !yaRecargada && !tocado) recargar(v);   // (22-12) con red lenta llegaba cuando ya se estaba escribiendo
   else mostrarAviso(v);
 }
 
 /** saltarArranque: la página viene de Google (?code=…): recargar cortaría la entrada; solo se mira al volver. */
 export function iniciarActualizarWeb({ saltarArranque } = {}) {
   if (import.meta.env.DEV || window.studioFS || !/^https?:$/.test(location.protocol) || window.self !== window.top) return;
+  for (const x of ["pointerdown", "keydown"]) window.addEventListener(x, () => { tocado = true; }, { once: true, passive: true });
   if (!saltarArranque) setTimeout(() => mirar(true), 1500);
   else mirada = Date.now();
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") mirar(false); });
