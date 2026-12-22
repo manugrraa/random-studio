@@ -584,6 +584,7 @@ let _fondo = null, _origen = null, _origenCuando = 0, _vuelta = false;
  * Un intento cada 4 min como mucho por Short y hueco. Si la subida falla, queda en «error» con su aviso y no se
  * reintenta solo. */
 const OTROS_ESPERAN = 4 * 60000;
+const _deOtro = new Map();   // (22-12) pedidos cuyo vídeo está en otro equipo: hasta cuándo no se vuelven a mirar aquí
 async function antiOlvidos(items, ahora, fondo) {
   if (!autoYt()) return false;
   const marcas = fondo.auto && typeof fondo.auto === "object" ? fondo.auto : {};
@@ -653,7 +654,7 @@ async function vueltaFondo() {
     // públicos que seguían «Programado», y un «Programar» desde el móvil no se habría subido nunca
     // 1) lo pedido desde el móvil u otro equipo: de uno en uno. Uno que no se puede subir pasa a «Error» con su motivo:
     // antes se quedaba el primero, se repetía cada 90 s y no dejaba pasar a los demás ni a lo de abajo
-    let pedido = items.find(i => i.estado === "pedido" && !_enCurso.has(i.nombre) && (_origen || ahora - ms(i.yt.cambio) > OTROS_ESPERAN));
+    let pedido = items.find(i => i.estado === "pedido" && !_enCurso.has(i.nombre) && !(_deOtro.get(i.nombre) > ahora) && (_origen || ahora - ms(i.yt.cambio) > OTROS_ESPERAN));
     if (pedido && ytIsConnected()) {
       if (!_origen) {
         await sincronizarTerminadas(true).catch(() => {});
@@ -664,6 +665,10 @@ async function vueltaFondo() {
       try {
         const arch = await sf.rhYtArchivos(pedido.nombre).catch(() => null);
         if (!arch || !arch.aqui) {
+          // (22-12) ni aquí ni en Drive: es de otro equipo. Se le deja (antes el Ordenador lo daba por fallido a los 4 min y el
+          // portátil, que tenía el vídeo, ya no lo subía); si faltan menos de 3 h y sigue así, entonces sí sale el error
+          const fila = filaDe(pedido.nombre);
+          if (!(fila && fila.drive) && cuando && cuando - ahora > 3 * 3600000) { _deOtro.set(pedido.nombre, ahora + 15 * 60000); return; }
           const b = await bajarTerminada(pedido.nombre).catch(e => ({ ok: false, error: e.message || String(e) }));
           if (!b || !b.ok) throw new Error("El vídeo no está en este equipo y no se pudo bajar de Drive (" + ((b && b.error) || "?") + ")");
         }
