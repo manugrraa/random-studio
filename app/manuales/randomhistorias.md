@@ -480,3 +480,27 @@ Lo que pidió Manu: «que no siempre sea el mismo emoji de la cara llorando… u
   - `sw.js` ahora también le pasa el aviso al Studio ya abierto (`postMessage({ aviso })`).
 - **Que no se pueda quitar:** el sistema no deja hacer avisos imborrables en iPhone. Si lo quita, a la hora vuelve, hasta que pulse «Hecho».
 - **2 Shorts al día hasta el 31-12:** el horario (Ajustes → YouTube, `yt_horario.js`) admite cualquier número de horas. Basta con dejar 2. Volver a 3 el 1-1 es a mano.
+
+## Revisión con Opus 5.6 (22-12)
+**Subir a YouTube (`programar_historias.jsx`):**
+- **`vueltaFondo`:** los pedidos del móvil, las subidas cortadas y «¿ya salió?» los hace cualquier PC con el perfil. Primero el portátil; los demás esperan `OTROS_ESPERAN` (4 min) para los pedidos.
+  - Antes eran solo del portátil. Con todo subiendo el Ordenador, 9 Shorts ya públicos seguían «Programado» (18 al 21-12).
+  - Los recordatorios (15 terminadas, etc.) siguen siendo solo del portátil: uno, no uno por equipo.
+- **Un pedido que no se puede subir pasa a «Error»** con su motivo y deja pasar a los demás. Si el vídeo no está en el equipo, se baja de Drive.
+- **Nunca dos subidas del mismo Short.** `subirYt`:
+  - si ya tiene `videoId` y sigue en YouTube, solo le pone la hora;
+  - lee el canal en ese momento (no la lectura de hace horas) y, si la subida cortada llegó, la recoge;
+  - si no puede apuntar «Subiendo» en la lista compartida, no sube.
+- **`apuntarYt`:** lo que no llegó a la lista compartida por un corte de red queda en `rh_yt_pendientes` y se reenvía, salvo que haya un cambio más nuevo.
+- **`cambiarProgramado`** no toca la hora de uno que ya es público (al ponérsela, YouTube lo volvía privado).
+- **`rh-yt-canal-publico`** da 100 vídeos como mucho: con 100 ya no dice `completo`.
+
+**Lado Electron:**
+- **`json_seguro.cjs`:** los JSON de estado se escriben aparte y se cambian de golpe. Úsalo en todo lo nuevo; nada de `writeFileSync` directo sobre un estado.
+- **`kitcompartido.cjs`:** «borrado» solo si el archivo de verdad no está, y nunca reparte de golpe el borrado de más de 40 archivos que sean más de la cuarta parte del kit.
+- **`estudio-relevo-recibir`:** si la copia de Drive es más nueva que la huella del pedido, vale la nueva (comprobada con su propia huella).
+- **`cola.cjs`:** un fallo del disco a media bajada da error (antes se quedaba esperando para siempre).
+- **`estudio-drive-subir`:** sin título no sube ni borra nada.
+- **`faltanCifras`:** un guion con «Contador: NO» no pide `contadores.py`.
+
+**Pruebas (sin tocar nada real, desde `app/`):** `node tools/pruebas_historias/youtube.cjs` y `node tools/pruebas_historias/electron.cjs`.
