@@ -1,5 +1,5 @@
 import React from "react";
-import { PanelTarea, SelectorModelo, useTarea, boton } from "./clon";
+import { PanelTarea, SelectorModelo, modeloAlDia, useTarea, boton } from "./clon";
 import { AccionesDeVista } from "./base";
 import { driveConectado, driveConectar, driveCorreo, driveToken } from "./datos";
 import { PERFILES, perfilActual } from "./perfiles";
@@ -264,7 +264,16 @@ export function BrutosView({ toast }) {
       return { ...(local || {}), estado: junto };
     } catch (e) { toast("Nube: " + e.message); if (local && local.estado) setEst(local.estado); return local; }
   };
-  const cambiar = async (cambio) => {
+  // (22-12, 4.177.0) uno detrás de otro: dos «Revisado» seguidos en carpetas distintas leían los dos la nube antes de guardar y el primero
+  // se perdía
+  const turno = useRef(Promise.resolve());
+  const cambiar = (cambio) => { const p = turno.current.catch(() => {}).then(() => cambiarUno(cambio)); turno.current = p; return p; };
+  // (22-12, él: «cuando exporto un vídeo, automáticamente tiene que salir como montado») el PC lo apunta al acabar de exportar
+  useEffect(() => {
+    if (!enPC || !window.studioFS.onBrutosExportado) return;
+    return window.studioFS.onBrutosExportado(d => { if (d.perfil && d.perfil !== perfilActual()) return; leerEstado().then(() => toast("«" + d.nombre + "»: montado")).catch(() => {}); });
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const cambiarUno = async (cambio) => {
     if (!negocio) { const r = await window.studioFS.brutosCambiar(cambio); if (r && r.estado) setEst(r.estado); else if (r && r.error) toast(r.error); return r; }
     setEst(aplicarCambio(estRef.current, cambio));              // se ve al momento
     // (30-11) se aplica sobre lo que hay AHORA en la nube: el montador, el móvil u otro PC pudieron cambiarlo
@@ -626,7 +635,7 @@ export function BrutosView({ toast }) {
         if (!r || r.error) { toast("Drive: " + ((r && r.error) || "no se pudo bajar")); return; }
       }
       await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "montando", error: null } });
-      try { await lanzar(["brutosmontar", c.id, "--perfil", perfil, "--modelo", ls("rds_modelo_brutos", "claude-opus-5-6")]); }
+      try { await lanzar(["brutosmontar", c.id, "--perfil", perfil, "--modelo", modeloAlDia(ls("rds_modelo_brutos", "claude-opus-5-6"))]); }
       catch (e) { await cambiar({ tipo: "carpeta", carpeta: { id: c.id, estado: "error", error: e.message } }).catch(() => {}); throw e; }   // (30-11) no se queda «montando»
     } catch (e) { toast(e.message); }
     finally { setPreparando(null); }

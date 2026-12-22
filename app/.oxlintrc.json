@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "unicorn", "oxc"],
+  "env": { "browser": true, "node": true, "es2024": true, "serviceworker": true },
+  "categories": { "correctness": "off" },
+  "rules": {
+    "no-undef": "error", "react/jsx-no-undef": "error", "react/rules-of-hooks": "error", "react/jsx-key": "error", "react/no-children-prop": "error",
+    "react/jsx-no-duplicate-props": "error", "react/no-direct-mutation-state": "error", "react/void-dom-elements-no-children": "error",
+    "no-dupe-keys": "error", "no-dupe-else-if": "error", "no-duplicate-case": "error", "no-dupe-class-members": "error", "no-unreachable": "error",
+    "no-self-assign": "error", "no-self-compare": "error", "no-const-assign": "error", "no-func-assign": "error", "no-import-assign": "error",
+    "no-cond-assign": ["error", "except-parens"], "no-constant-condition": ["error", { "checkLoops": false }], "no-constant-binary-expression": "error",
+    "no-async-promise-executor": "error", "no-unsafe-finally": "error", "no-unsafe-negation": "error", "no-unsafe-optional-chaining": "error",
+    "no-loss-of-precision": "error", "no-obj-calls": "error", "no-setter-return": "error", "no-this-before-super": "error", "no-use-before-define": "off",
+    "use-isnan": "error", "valid-typeof": "error", "no-compare-neg-zero": "error", "no-ex-assign": "error", "no-class-assign": "error",
+    "no-shadow-restricted-names": "error", "no-redeclare": "error", "no-new-native-nonconstructor": "error",
+    "oxc/bad-comparison-sequence": "error", "oxc/bad-array-method-on-arguments": "error", "oxc/bad-char-at-comparison": "error", "oxc/bad-min-max-func": "error",
+    "oxc/bad-object-literal-comparison": "error", "oxc/bad-replace-all-arg": "error", "oxc/const-comparisons": "error", "oxc/double-comparisons": "error",
+    "oxc/erasing-op": "error", "oxc/missing-throw": "error", "oxc/number-arg-out-of-range": "error", "oxc/only-used-in-recursion": "off", "oxc/uninvoked-array-callback": "error",
+    "unicorn/no-await-in-promise-methods": "error", "unicorn/no-invalid-fetch-options": "error", "unicorn/no-thenable": "error"
+  },
+  "globals": { "__APP_VERSION__": "readonly", "__API_PC__": "readonly", "google": "readonly" },
+  "ignorePatterns": ["dist", "release", "chat", "proyecto", "node_modules", "build"]
+}

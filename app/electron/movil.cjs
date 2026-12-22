@@ -17,7 +17,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
-const { spawn } = require("child_process");
+const { spawn } = require("./hijos.cjs");
 const clonkit = require("./clonkit.cjs");
 const carpetas = require("./carpetas.cjs");
 const brutosDe = (c) => (c && (c.grabaciones || c.bruto)) || null;   // (15-12) la carpeta de Brutos (en RDeRandom, «Vídeos RDR\\Sin Editar»)
@@ -286,6 +286,9 @@ ipcMain.handle("movil-preparar", async (e, nombre, subsDados) => {
     const subsInfo = { ...((subsDados || await subsPlantillas()) || {}), textos: textosInfo() };
     const n = nombreSeguro(nombre);
     const f = path.join(proyectosDir(), n + ".json");
+    // (22-12) la fecha del proyecto que se LEE: preparar tarda minutos y se apuntaba la del final. Si lo guardabas mientras tanto, lo
+    // editado luego en el móvil sobre la copia vieja pisaba tu guardado del PC sin avisar
+    let leido = 0; try { leido = fs.statSync(f).mtimeMs; } catch (x) {}
     const p = leerJson(f, null);
     if (!p) return { error: "No está el proyecto «" + nombre + "» en este equipo", noEsta: true };
     // un id fijo para el móvil (se guarda en el propio proyecto la primera vez)
@@ -294,6 +297,7 @@ ipcMain.handle("movil-preparar", async (e, nombre, subsDados) => {
       const st = fs.statSync(f);
       escribirJson(f, p, true);
       try { fs.utimesSync(f, st.atime, st.mtime); } catch (x) {}           // (no cuenta como un cambio suyo)
+      try { leido = fs.statSync(f).mtimeMs; } catch (x) {}
     }
     fs.mkdirSync(cacheDir(), { recursive: true });
     const lista = recolectar(p, subsInfo);
@@ -364,9 +368,9 @@ ipcMain.handle("movil-preparar", async (e, nombre, subsDados) => {
       ancho: m.ancho, alto: m.alto, fps: m.fps, archivos: m.archivos, tiraN: m.tiraN, onda: m.onda || null }]));
     // (se juntan con los de antes: una edición del móvil hecha sobre el paquete anterior aún los nombra)
     const viejos = (leerReg()[n] || {}).medios || {};
-    ponerReg(n, { medios: { ...viejos, ...medios }, preparado: new Date().toISOString(), mtime: st.mtimeMs, id: p.id_movil });
+    ponerReg(n, { medios: { ...viejos, ...medios }, preparado: new Date().toISOString(), mtime: leido || st.mtimeMs, id: p.id_movil });
     return { ok: true, id: p.id_movil, nombre: n, perfil: p.perfil || null, proyecto: movil, medios: paraMovil, subsInfo: subsMovil, mini, archivos,
-      faltan, dur: Math.round(total * 10) / 10, formato: p.formato || "vertical", mtime: st.mtimeMs, md5: md5Txt(JSON.stringify(p)) };
+      faltan, dur: Math.round(total * 10) / 10, formato: p.formato || "vertical", mtime: leido || st.mtimeMs, md5: md5Txt(JSON.stringify(p)) };
   } catch (x) { return { error: x.message || String(x) }; }
 });
 
@@ -471,6 +475,8 @@ ipcMain.handle("movil-exportar", async (e, perfil, nombre) => {
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", ligero + ".tmp.mp4"]);
       if (r.code === 0 && existe(ligero + ".tmp.mp4")) fs.renameSync(ligero + ".tmp.mp4", ligero);
     }
+    try { const c = require("./perfil_ventana.cjs").conPerfil(per || carpetas.perfilActivo(), () => require("./brutos.cjs").exportado(f, fin.salida, mini));   // (22-12) exportado = montado
+      if (c) BrowserWindow.getAllWindows().forEach(w => { try { w.webContents.send("brutos-exportado", { ...c, perfil: per }); } catch (x) {} }); } catch (x) {}
     try { require("./registro.cjs").anotar("editor", "exportado desde el móvil: " + fin.salida); } catch (x) {}
     return { ok: true, salida: fin.salida, mini, ligero: existe(ligero) ? ligero : null, mb: Math.round(fs.statSync(fin.salida).size / 1e5) / 10 };
   } finally { exportando = null; }

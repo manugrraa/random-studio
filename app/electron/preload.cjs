@@ -228,6 +228,11 @@ contextBridge.exposeInMainWorld("studioFS", {
   actInfoPendiente: () => ipcRenderer.invoke("act-info-pendiente"),
   actInstalar: (url, sha, version) => ipcRenderer.invoke("act-instalar", url, sha, version),
   actLocal: () => ipcRenderer.invoke("act-local"),
+  appOcupada: () => ipcRenderer.invoke("app-ocupada"),                    // (22-12) exportaciones, descargas y subidas en marcha
+  onActCancelado: (cb) => { const f = () => cb(); ipcRenderer.on("act-cancelado", f); return () => ipcRenderer.removeListener("act-cancelado", f); },
+  onBrutosExportado: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("brutos-exportado", f); return () => ipcRenderer.removeListener("brutos-exportado", f); },   // (22-12)
+  copiaNubeEstado: () => ipcRenderer.invoke("copia-nube-estado"),          // (22-12) la copia de seguridad diaria de la base de datos
+  copiaNubeGuardar: (bytes) => ipcRenderer.invoke("copia-nube-guardar", bytes),
   almResumen: () => ipcRenderer.invoke("alm-resumen"),
   almListar: (clave, sub) => ipcRenderer.invoke("alm-listar", clave, sub),
   almPreparar: (clave, rels) => ipcRenderer.invoke("alm-preparar", clave, rels),

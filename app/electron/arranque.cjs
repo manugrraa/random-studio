@@ -36,5 +36,12 @@ global.RS_VERSIONES = dirVersiones;
 global.RS_ASAR = destino || path.resolve(__dirname, "..");     // el código que de verdad se está ejecutando
 global.RS_BASE = base;
 
-if (destino) require(path.join(destino, "electron", "main.cjs"));
-else require("./main.cjs");
+if (destino) {
+  // (22-12) si la versión nueva no llega ni a empezar, se marca y se reabre SOLA con la anterior: antes salía un cuadro de error y el
+  // Ordenador se quedaba parado hasta que alguien lo abriera varias veces
+  try { require(path.join(destino, "electron", "main.cjs")); }
+  catch (e) {
+    try { const act = JSON.parse(fs.readFileSync(actualJson, "utf8")); act.fallida = true; act.error = String(e && e.stack || e).slice(0, 1500); fs.writeFileSync(actualJson, JSON.stringify(act, null, 1)); } catch (x) {}
+    app.relaunch(); app.exit(1);
+  }
+} else require("./main.cjs");

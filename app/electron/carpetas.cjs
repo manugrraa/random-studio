@@ -94,9 +94,9 @@ function escribir(id, elegidas) {
   fs.mkdirSync(dirPerfil(id), { recursive: true });
   // el archivo va siempre COMPLETO (lo leen procesos de Python que no conocen los valores por defecto)
   const todo = resolver(id, elegidas);
-  fs.writeFileSync(path.join(dirPerfil(id), "carpetas.json"), JSON.stringify(todo, null, 1));
+  require("./disco.cjs").escribirJson(path.join(dirPerfil(id), "carpetas.json"), todo);
   // y aparte, qué eligió él (para saber qué es «por defecto» y poder restablecer)
-  fs.writeFileSync(path.join(dirPerfil(id), "carpetas_elegidas.json"), JSON.stringify(elegidas, null, 1));
+  require("./disco.cjs").escribirJson(path.join(dirPerfil(id), "carpetas_elegidas.json"), elegidas);
   return todo;
 }
 function elegidasDe(id) {
@@ -184,7 +184,9 @@ ipcMain.handle("carpetas-elegir", async (e, actual) => {
 
 ipcMain.handle("carpetas-abrir", async (e, ruta) => {
   if (!ruta) return { ok: false };
+  // (22-12) solo carpetas: «abrir» un .exe o un .bat lo ejecuta
   try { fs.mkdirSync(ruta, { recursive: true }); } catch (x) {}
+  try { if (!fs.statSync(ruta).isDirectory()) return { ok: false, error: "Eso no es una carpeta" }; } catch (x) { return { ok: false, error: "No existe esa carpeta" }; }
   const err = await shell.openPath(ruta);
   return { ok: !err, error: err || null };
 });

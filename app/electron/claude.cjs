@@ -71,7 +71,7 @@ function leerCfg() {
   try { const j = JSON.parse(fs.readFileSync(cfgArchivo(), "utf8")); return { elegida: j.elegida || "auto", cuando: Number(j.cuando) || 0, limites: j.limites || {}, migrada: j.migrada || "", paso: j.paso === true }; }
   catch (e) { return { elegida: "auto", cuando: 0, limites: {}, migrada: "", paso: false }; }
 }
-function guardarCfg(c) { try { fs.writeFileSync(cfgArchivo(), JSON.stringify(c, null, 1)); } catch (e) {} }
+function guardarCfg(c) { try { require("./disco.cjs").escribirJson(cfgArchivo(), c); } catch (e) {} }
 /** El claude.token de antes pasa a ser la cuenta «maggi» (la del plan con el que se pegó; se puede renombrar en Ajustes). */
 function migrar() {
   try {
@@ -356,6 +356,11 @@ const MESES = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, 
 /* (4.11.0) con varias cuentas: la que llegó al límite queda apartada hasta su hora y, si este equipo tiene otra con margen,
  * se reintenta en 1 min con esa (en vez de esperar horas). Sin cuenta (o sin otra), lo de siempre. */
 function limiteDe(texto, cuenta, perfil) {
+  if (modeloSirve && /does not support this model|or newer is required|issue with the selected model/i.test(String(texto || ""))) {
+    modeloSirve = false; modeloProbado = Date.now();
+    registro.anotar("claude", "el Claude Code de este equipo no admite Opus 5.6 (actualízalo): se sigue con Opus 5.5");
+    return Date.now() + 15000;                          // (quien llama lo reintenta enseguida, ya con el otro)
+  }
   const hasta = limiteReal(texto);
   if (!hasta || !cuenta || (/overloaded|529|saturad/i.test(String(texto)) && !/limit/i.test(String(texto)))) return hasta;
   const cfg = leerCfg();
@@ -385,8 +390,10 @@ function limiteReal(texto) {
     const d = new Date();
     if (m[1] && MESES[m[1].toLowerCase()] !== undefined) d.setMonth(MESES[m[1].toLowerCase()], Number(m[2]));
     d.setHours(h, Number(m[4] || 0), 0, 0);
-    if (d.getTime() <= ahora) d.setDate(d.getDate() + 1);
-    if (d.getTime() - ahora < 8 * 86400000) return d.getTime() + margen;
+    // (22-12) con mes y día, si ya pasó es del año que viene («resets Jan 2» leído el 28 de diciembre daba una fecha de hace un año: la
+    // cuenta parecía libre y se reintentaba sin parar)
+    if (d.getTime() <= ahora) { if (m[1] && ahora - d.getTime() > 86400000) d.setFullYear(d.getFullYear() + 1); else d.setDate(d.getDate() + 1); }
+    if (d.getTime() > ahora && d.getTime() - ahora < 8 * 86400000) return d.getTime() + margen;
   }
   return ahora + 30 * 60000;
 }

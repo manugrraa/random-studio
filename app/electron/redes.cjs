@@ -6,7 +6,7 @@
  * El resto (conectar las cuentas, programar y publicar a su hora) es del servidor.
  * Se registra solo con require("./redes.cjs") desde main.cjs. */
 const { app, ipcMain } = require("electron");
-const { spawn, spawnSync } = require("child_process");
+const { spawn, correr } = require("./hijos.cjs");   // (22-12) ffmpeg sin bloquear la app y con tope de tiempo
 const fs = require("fs");
 const path = require("path");
 const carpetas = require("./carpetas.cjs");
@@ -16,9 +16,9 @@ const temporal = () => {
   const t = (carpetas.carpetasDe() || {}).trabajo || path.join(app.getPath("userData"), "trabajo");
   const d = path.join(t, "redes"); fs.mkdirSync(d, { recursive: true }); return d;
 };
-function duracion(ruta) {
-  const r = spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", ruta], { encoding: "utf8", windowsHide: true });
-  return parseFloat(r.stdout) || 0;
+async function duracion(ruta) {
+  const r = await correr("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", ruta], { tope: 30000 });
+  return parseFloat(r.out) || 0;
 }
 
 ipcMain.handle("redes-preparar", async (e, ruta) => {
@@ -26,7 +26,7 @@ ipcMain.handle("redes-preparar", async (e, ruta) => {
     if (!ruta || !fs.existsSync(ruta)) return { error: "No encuentro el vídeo" };
     const tam = fs.statSync(ruta).size;
     if (tam <= MAX) return { ok: true, ruta, tam, igual: true };
-    const dur = duracion(ruta);
+    const dur = await duracion(ruta);
     if (!dur) return { error: "No se pudo leer la duración del vídeo" };
     const kbps = Math.max(1500, Math.floor((MAX * 0.93 * 8) / dur / 1000) - 160);
     const salida = path.join(temporal(), Date.now().toString(36) + "_" + path.basename(ruta).replace(/[^\w.-]+/g, "_"));
@@ -82,7 +82,9 @@ ipcMain.handle("estadisticas-guardar", async (e, datos) => {
 
 ipcMain.handle("redes-subir", async (e, ruta, url, borrarDespues) => {
   try {
-    const datos = fs.readFileSync(ruta);
+    // (22-12) solo vídeos e imágenes, y solo al almacén del servidor
+    if (!/^https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\//.test(String(url)) || !/\.(mp4|mov|png|jpe?g)$/i.test(String(ruta))) return { error: "Eso no se puede subir" };
+    const datos = await fs.promises.readFile(ruta);
     const tipo = /\.png$/i.test(ruta) ? "image/png" : /\.jpe?g$/i.test(ruta) ? "image/jpeg" : "video/mp4";   // (6/11) también portadas
     const r = await fetch(url, { method: "PUT", headers: { "Content-Type": tipo, "x-upsert": "true" }, body: datos });
     if (!r.ok) return { error: "El servidor no aceptó el vídeo (" + r.status + "): " + (await r.text()).slice(0, 200) };
@@ -119,8 +121,8 @@ ipcMain.handle("redes-portada", async (e, o) => {
     else if (o && o.video) { entrada = o.video; pre = ["-ss", String(Math.max(0, Number(o.segundo) || 0))]; }
     if (!entrada || !fs.existsSync(entrada)) return { error: "No encuentro la imagen" };
     for (const q of [2, 4, 7]) {
-      const r = spawnSync("ffmpeg", ["-v", "error", "-y", ...pre, "-i", entrada, "-frames:v", "1", "-vf", "scale='min(1080,iw)':-2", "-q:v", String(q), salida], { windowsHide: true });
-      if (r.status !== 0) return { error: "ffmpeg: " + String(r.stderr || "").slice(-200) };
+      const r = await correr("ffmpeg", ["-v", "error", "-y", ...pre, "-i", entrada, "-frames:v", "1", "-vf", "scale='min(1080,iw)':-2", "-q:v", String(q), salida], { tope: 60000 });
+      if (r.code !== 0) return { error: "ffmpeg: " + String(r.err || "").slice(-200) };
       if (fs.statSync(salida).size < 1.9 * 1024 * 1024) break;
     }
     if (o && o.dataUrl) { try { fs.unlinkSync(entrada); } catch (x) {} }

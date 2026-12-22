@@ -2,8 +2,12 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
+import { buscarClaves } from "./buscar_claves.mjs";
 
 const raiz = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+// (22-12, 4.177.0) el repositorio es público: si hay una clave en lo que se va a subir, no se publica
+const claves = buscarClaves();
+if (!claves.ok) { console.error("NO se publica, hay claves a la vista:\n  " + claves.malos.join("\n  ")); process.exit(1); }
 const origen = path.join(raiz, "dist", "index.html");
 const destino = path.join(raiz, "..", "index.html");
 if (!fs.existsSync(origen)) { console.error("Primero ejecuta la build (npm run build)"); process.exit(1); }

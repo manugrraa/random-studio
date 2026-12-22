@@ -90,10 +90,14 @@ function copiaDiaria(txt) {
   } catch (e) {}
 }
 
-ipcMain.on("studio-load", (e) => {
+// (22-12, 4.177.0) con el perfil de la VENTANA que lo pide. Estas tres no son «handle» y usaban siempre el de la principal: la
+// segunda ventana (Carental, Telepizza Jaén) cargaba el calendario de RandomHistorias, lo juntaba con el suyo y lo subía
+const { perfilDeVentana, conPerfil } = require("./perfil_ventana.cjs");
+const deSuVentana = (e, fn) => { const p = perfilDeVentana(e.sender); return p ? conPerfil(p, fn) : fn(); };
+ipcMain.on("studio-load", (e) => deSuVentana(e, () => {
   try { e.returnValue = fs.readFileSync(dataFile(), "utf8"); }
   catch (err) { e.returnValue = null; }
-});
+}));
 
 // Los fallos de guardado se apuntan aquí en vez de tragárselos (v3: datos.json
 // llevaba sin actualizarse desde el 23/8 mientras las copias diarias sí se hacían)
@@ -106,27 +110,15 @@ function apuntarError(donde, err) {
   } catch (e) {}
 }
 
-ipcMain.on("studio-save", (e, txt) => {
+ipcMain.on("studio-save", (e, txt) => deSuVentana(e, () => {
   if (typeof txt !== "string") return;
-  try {
-    fs.mkdirSync(datosDir(), { recursive: true });
-    const f = dataFile();
-    fs.writeFileSync(f + ".tmp", txt);
-    // en Windows el antivirus o el indexador pueden tener el .tmp abierto un
-    // instante (EPERM/EBUSY): se reintenta y, si no, se escribe directo
-    let ok = false;
-    for (let i = 0; i < 5 && !ok; i++) {
-      try { fs.renameSync(f + ".tmp", f); ok = true; }
-      catch (err) { if (i === 4) apuntarError("renombrar", err); else { const t = Date.now() + 60; while (Date.now() < t) {} } }
-    }
-    if (!ok) { fs.writeFileSync(f, txt); try { fs.unlinkSync(f + ".tmp"); } catch (x) {} }
-  } catch (err) { apuntarError("guardar", err); }
+  try { require("./disco.cjs").escribirTexto(dataFile(), txt); } catch (err) { apuntarError("guardar", err); }
   copiaDiaria(txt);
-});
+}));
 
-ipcMain.on("studio-clear", () => {
+ipcMain.on("studio-clear", (e) => deSuVentana(e, () => {
   try { fs.unlinkSync(dataFile()); } catch (err) {}
-});
+}));
 
 // OAuth de Google: abre la pantalla de login en una ventana propia e intercepta
 // la vuelta (redirect) para capturar el token sin llegar a cargar la web.
@@ -212,6 +204,10 @@ ipcMain.handle("studio-yt-upload", async (e, args) => {
   const wc = e.sender;
   if (!filePath || !fs.existsSync(filePath)) throw new Error("El archivo no existe");
   const size = fs.statSync(filePath).size;
+  // (22-12) si la red se cae sin cerrar la conexión, no llegaba ningún error y la subida se quedaba parada para siempre
+  const sinColgarse = (req) => req.setTimeout(120000, () => req.destroy(new Error("YouTube no responde")));
+  const acabarTrabajo = hijos.trabajo("la subida a YouTube");      // (una actualización espera a que acabe)
+  try {
 
   // 1. Abrir la sesión de subida
   const sesion = await new Promise((resolve, reject) => {
@@ -234,6 +230,7 @@ ipcMain.handle("studio-yt-upload", async (e, args) => {
       });
     });
     req.on("error", reject);
+    sinColgarse(req);
     req.end(JSON.stringify(meta));
   });
 
@@ -253,7 +250,7 @@ ipcMain.handle("studio-yt-upload", async (e, args) => {
       if (res.statusCode === 308) { const m = /bytes=0-(\d+)/.exec(res.headers.range || ""); resolve({ desde: m ? Number(m[1]) + 1 : 0 }); }
       else { try { resolve({ hecho: acabado(res.statusCode, body) }); } catch (e) { reject(e); } }
     }));
-    req.on("error", reject); req.end();
+    req.on("error", reject); sinColgarse(req); req.end();
   });
   const enviar = (desde) => new Promise((resolve, reject) => {
     const cab = { "Content-Length": String(size - desde), "Content-Type": "video/*" };
@@ -262,9 +259,10 @@ ipcMain.handle("studio-yt-upload", async (e, args) => {
       if (res.statusCode === 308) return reject(new Error("incompleto"));
       try { resolve(acabado(res.statusCode, body)); } catch (e) { reject(e); }
     }));
-    req.on("error", reject);
     enviado = desde;
     const stream = fs.createReadStream(filePath, { start: desde, highWaterMark: 1024 * 1024 });
+    req.on("error", x => { stream.destroy(); reject(x); });
+    sinColgarse(req);
     stream.on("data", chunk => { enviado += chunk.length; progreso(); });
     stream.on("error", err => { try { req.destroy(err); } catch (x) {} reject(err); });
     stream.pipe(req);
@@ -281,14 +279,18 @@ ipcMain.handle("studio-yt-upload", async (e, args) => {
     }
   }
   throw new Error("La subida se cortó varias veces: " + ((ultimoError && ultimoError.message) || "sin conexión"));
+  } finally { acabarTrabajo(); }
 });
 
 // ——— RANKING DE SHORTS (v3) ———
 // Lo calcula ranking_studio.py en la carpeta del clon: mide cada Short de
 // "Shorts Listos" y Claude Opus 5.5 (su Claude Code del PC) pone la parte
 // editorial. Aquí solo se lanza y se lee.
-const { spawn } = require("child_process");
-const CLON_DIR = process.env.RANDOMCLON_DIR || "E:\\A RdeRandom\\RandomClon";
+const hijos = require("./hijos.cjs");              // (22-12) si Python no arranca, la tarea acaba con su error; y se cierran todos al salir
+const { spawn } = hijos;
+// (22-12) la misma carpeta que usan el móvil y la cola (clonkit.clonDir): en un equipo sin disco E: (el Ordenador) el editor buscaba
+// los proyectos en otra y «red-abrir» no encontraba lo que se acababa de traer
+const CLON_DIR = process.env.RANDOMCLON_DIR || require("./clonkit.cjs").clonDir();
 // v3.27 (1/11): los procesos del clon, el ranking y el convertidor usan las CARPETAS DEL PERFIL activo
 // (RS_CARPETAS = su carpetas.json; lo lee RandomClon/perfil_carpetas.py)
 const perfilC = () => require("./carpetas.cjs");
@@ -304,6 +306,8 @@ function correrPython(args) {
   return new Promise((resolve, reject) => {
     const p = spawn("python", [RANKING_PY(), ...args], { cwd: CLON_DIR, env: envPerfil(), windowsHide: true });
     let out = "", err = "";
+    const tope = setTimeout(() => { err += "\ntardaba más de 20 min: se ha parado"; hijos.matar(p); }, 20 * 60000);   // (22-12)
+    p.on("close", () => clearTimeout(tope));
     p.stdout.on("data", d => out += d); p.stderr.on("data", d => err += d);
     p.on("error", reject);
     p.on("close", code => code === 0 ? resolve(out) : reject(new Error((err || out).slice(-400) || ("código " + code))));
@@ -361,7 +365,7 @@ ipcMain.handle("ranking-analizar", async (e, opts) => {
   const o = opts || {};
   const args = ["analizar", ...((o.numeros || []).map(String)), "--paralelo", String(o.paralelo || 3)];
   if (o.todo) args.push("--todo");
-  if (["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-5"].includes(o.modelo)) args.push("--modelo", o.modelo);
+  if (/^claude-(opus|sonnet)-5-[56]$/.test(String(o.modelo || ""))) args.push("--modelo", o.modelo);
   const wc = e.sender;
   rankingProc = spawn("python", [RANKING_PY(), ...args], { cwd: CLON_DIR, env: envPerfil(), windowsHide: true });
   let resto = "";
@@ -409,6 +413,8 @@ ipcMain.handle("clon-consultar", async (e, args) => {
   return await new Promise(resolve => {
     const p = spawn("python", [CLON_PY(), ...args], { cwd: CLON_DIR, env: envPerfil(), windowsHide: true });
     let out = "", err = "";
+    const tope = setTimeout(() => { err += "\ntardaba más de 30 min: se ha parado"; hijos.matar(p); }, 30 * 60000);   // (22-12)
+    p.on("close", () => clearTimeout(tope));
     p.stdout.on("data", d => out += d); p.stderr.on("data", d => err += d);
     p.on("error", x => resolve({ error: x.message }));
     p.on("close", code => {
@@ -424,12 +430,21 @@ ipcMain.handle("clon-tarea", async (e, args) => {
   if (!Array.isArray(args) || !TAREAS.has(args[0]) || !args.every(a => typeof a === "string")) return { error: "Tarea no válida" };
   const proc = spawn("python", [CLON_PY(), ...args], { cwd: CLON_DIR, env: envPerfil(), windowsHide: true });
   tarea = { proc, args, eventos: [], inicio: Date.now() };
+  const perfilTarea = perfilC().perfilActivo();
   const enviar = ev => { tarea && (tarea.eventos.push(ev), tarea.eventos.length > 400 && tarea.eventos.shift()); BrowserWindow.getAllWindows().forEach(w => { try { w.webContents.send("clon-progreso", ev); } catch (x) {} }); };
   let resto = "", err = "";
   proc.stdout.on("data", d => { resto += d; const ls = resto.split("\n"); resto = ls.pop(); leerEventos(ls.join("\n")).forEach(enviar); });
   proc.stderr.on("data", d => { err += d; if (err.length > 20000) err = err.slice(-10000); });
   proc.on("close", code => {
     leerEventos(resto).forEach(enviar);
+    // (22-12) exportado = montado: su carpeta de Brutos lo dice sola
+    if (code === 0 && args[0] === "exportar" && args[2] !== "clip") {
+      try {
+        const fin = (tarea ? tarea.eventos : []).filter(x => x.evento === "fin").pop();
+        const c = fin && fin.salida && conPerfil(perfilTarea, () => require("./brutos.cjs").exportado(args[1], fin.salida, fin.miniatura));
+        if (c) BrowserWindow.getAllWindows().forEach(w => { try { w.webContents.send("brutos-exportado", { ...c, perfil: perfilTarea }); } catch (x) {} });
+      } catch (x) { apuntarError("marcar montado", x); }
+    }
     enviar({ evento: "cerrado", codigo: code, error: code ? err.slice(-500) : "", tarea: args[0] });
     tarea = null;
   });
@@ -623,6 +638,8 @@ function redesAsegurar() {
     prueba.on("close", code => {
       if (code === 0 && Date.now() - ult < 7 * 86400000) return res({ ok: true });
       const p = spawn("python", ["-m", "pip", "install", "-U", "--quiet", "--disable-pip-version-check", "yt-dlp[default,curl-cffi]"], { windowsHide: true, env: envPerfil() });
+      const tope = setTimeout(() => hijos.matar(p), 5 * 60000);   // (22-12) atascado, bloqueaba todas las descargas un día entero
+      p.on("close", () => clearTimeout(tope));
       p.on("error", () => res(code === 0 ? { ok: true } : { error: "No se pudo instalar yt-dlp" }));
       p.on("close", c2 => {
         if (c2 === 0) { try { fs.mkdirSync(path.dirname(marca), { recursive: true }); fs.writeFileSync(marca, String(Date.now())); } catch (x) {} }
@@ -789,8 +806,11 @@ ipcMain.handle("red-guardar", async (e, proyecto) => {
     fs.mkdirSync(RED_DIR(), { recursive: true });
     const p = { ...proyecto, nombre: n, guardado: new Date().toISOString() };
     const f = path.join(RED_DIR(), n + ".json");
+    // (22-12) el identificador del móvil lo pone movil.cjs en el archivo; el editor abierto no lo sabe y al guardar lo borraba: el
+    // proyecto salía repetido en el móvil y lo editado sobre la primera copia se quedaba suelto
+    try { const a = JSON.parse(fs.readFileSync(f, "utf8")); for (const k of ["id_movil", "perfil"]) if (p[k] == null && a[k] != null) p[k] = a[k]; } catch (x) {}
     try { redRegistrar(n, f, p); } catch (x) {}   // el registro nunca impide guardar
-    fs.writeFileSync(f + ".tmp", JSON.stringify(p, null, 1), "utf8"); fs.renameSync(f + ".tmp", f);
+    require("./disco.cjs").escribirJson(f, p);
     try { movil.guardadoEnPC(n); } catch (x) {}      // (4.48.0) la ventana principal lo manda al móvil (si toca)
     return { ok: true, ruta: f, nombre: n };
   } catch (x) { return { error: x.message }; }
@@ -948,11 +968,18 @@ function abrirEditor(req) {
       editorPreguntar = false;
       const r = dialog.showMessageBoxSync(editorWin, { type: "question", buttons: ["Cerrar sin guardar", "Cancelar"], defaultId: 1, cancelId: 1,
         title: "RandomEditor", message: "Hay cambios sin guardar en el RandomEditor.", detail: "¿Cerrarlo igualmente?" });
-      if (r !== 0) { e.preventDefault(); return; }
+      if (r !== 0) {
+        // (22-12) «Cancelar»: se deshace el cierre entero. Antes el Studio se quedaba en «Guardando todo y reiniciando…», «Actualizar»
+        // ya no hacía nada y al cerrar después solo el editor se cerraba todo
+        e.preventDefault(); saliendoApp = false; cerrandoTodo = false; cerrarPrincipal = false;
+        try { require("./actualizar.cjs").cancelado(); } catch (x) {}
+        return;
+      }
     }
     try { if (!process.env.STUDIO_CAPTURA) fs.writeFileSync(ventanaEditorFile(), JSON.stringify({ ...editorWin.getNormalBounds(), max: editorWin.isMaximized() })); } catch (x) {}
   });
   editorWin.on("closed", () => { editorWin = null; editorListo = false;
+    if (cerrarPrincipal && mainWindow && !mainWindow.isDestroyed()) { cerrarPrincipal = false; setImmediate(() => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close(); }); return; }   // (22-12) la X del Studio esperaba al editor
     if ((!mainWindow || mainWindow.isDestroyed()) && !Object.keys(appWins).length && !process.env.STUDIO_CAPTURA) app.quit(); });   // (4.95.0) abierto solo con --app=editor
   return editorWin;
 }
@@ -1174,7 +1201,7 @@ ipcMain.handle("editor-listo", async () => {
 });
 ipcMain.on("editor-sucio", (e, si) => { editorSucio = !!si; });
 // 17-12: guardar al cerrar (ver editorWin.on("close"))
-let editorGuardandoAlCerrar = false, editorPreguntar = false, editorRespuestaGuardado = null, saliendoApp = false;
+let editorGuardandoAlCerrar = false, editorPreguntar = false, editorRespuestaGuardado = null, saliendoApp = false, cerrarPrincipal = false;
 app.on("before-quit", () => { saliendoApp = true; });
 ipcMain.on("editor-guardado-ya", (e, ok) => { const f = editorRespuestaGuardado; editorRespuestaGuardado = null; if (f) f(!!ok); });
 
@@ -1210,6 +1237,7 @@ function aPortatil(win) {
   [150, 600, 1500].forEach(ms => setTimeout(ajustar, ms));
 }
 
+const caidas = [];
 function createWindow() {
   nativeTheme.themeSource = "dark";   // hasta que la app diga su tema (por defecto oscuro): sin destello blanco
   const v = leerVentana();
@@ -1238,7 +1266,16 @@ function createWindow() {
     relaunchCommand: '"' + process.execPath + '"', relaunchDisplayName: "RandomStudio" }); } catch (e) {}
   if (process.env.STUDIO_CAPTURA) { aPortatil(mainWindow); mainWindow.showInactive(); }
   else if (v.max) mainWindow.maximize();
-  mainWindow.on("close", e => { guardarVentana(); if (chatWin && !chatWin.isDestroyed()) chatWin.close(); if (editorWin && !editorWin.isDestroyed()) { editorWin.close(); if (editorWin && !editorWin.isDestroyed()) e.preventDefault(); } });
+  mainWindow.on("close", e => { guardarVentana(); if (chatWin && !chatWin.isDestroyed()) chatWin.close(); if (editorWin && !editorWin.isDestroyed()) { cerrarPrincipal = true; editorWin.close(); if (editorWin && !editorWin.isDestroyed()) e.preventDefault(); else cerrarPrincipal = false; } });
+  // (22-12) si la página se cae (sin memoria, un fallo de la gráfica), se vuelve a cargar sola: el Ordenador se quedaba en blanco y
+  // sin trabajar (ni cola, ni móvil) hasta que alguien lo tocaba. Como mucho 4 veces en 10 min
+  mainWindow.webContents.on("render-process-gone", (e, d) => {
+    if (!d || d.reason === "clean-exit") return;
+    const ahora = Date.now(); caidas.push(ahora); while (caidas.length && ahora - caidas[0] > 600000) caidas.shift();
+    try { require("./registro.cjs").anotar("error", "la ventana se ha caído (" + d.reason + "): " + (caidas.length <= 4 ? "se vuelve a cargar" : "ya van " + caidas.length + ", no se insiste")); } catch (x) {}
+    if (caidas.length <= 4) setTimeout(() => { try { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload(); } catch (x) {} }, 1500 * caidas.length);
+  });
+  mainWindow.webContents.once("did-finish-load", () => { global.RS_PAGINA_LISTA = true; });   // (actualizar.cjs: la versión nueva solo se da por buena si la página carga)
   mainWindow.loadFile(path.join(__dirname, "..", "dist", "index.html"));
   // (4.47.3) la 2.ª ventana vuelve si estaba abierta cuando se cerró el Studio (p. ej. al actualizarse)
   if (!process.env.STUDIO_CAPTURA) mainWindow.webContents.once("did-finish-load", () => setTimeout(() => { if (mainWindow && !mainWindow.isDestroyed()) reabrirSegundaSiEstaba(); }, 2500));
@@ -1373,12 +1410,12 @@ app.whenReady().then(() => {
 });
 app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 app.on("window-all-closed", () => app.quit());
-// v3.41.9: al salir no se dejan huérfanos el clon, el ranking ni el convertidor
-app.on("before-quit", () => {
-  for (const p of [tarea && tarea.proc, rankingProc, ytProc]) {
-    if (p && p.pid) { try { require("child_process").spawnSync("taskkill", ["/PID", String(p.pid), "/T", "/F"], { windowsHide: true, timeout: 8000 }); } catch (e) {} }
-  }
-});
+// v3.41.9: al salir no se deja nada huérfano. (22-12) Todos los programas lanzados con hijos.cjs, y al salir DE VERDAD: en
+// «before-quit» se mataban aunque él cancelara el cierre
+app.on("will-quit", () => hijos.matarTodos());
+// (22-12) ¿hay algo que una actualización cortaría? (exportar, montar, descargar, subir a YouTube…)
+ipcMain.handle("app-ocupada", async () => hijos.ocupado().map(x => x.que));
+require("./copia_nube.cjs");
 
 // ——— RANDOMCHAT DENTRO DE STUDIO (v3.6) ———
 // Él: "implementar el RandomChat dentro de RandomStudio, encender y apagar el servidor desde un apartado".

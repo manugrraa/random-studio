@@ -123,7 +123,7 @@ def a_h264(ruta):
         emitir(evento="estado", texto="Pasando a H.264 (" + str(codec).upper() + " → H.264, para que se abra en cualquier sitio)…")
         cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-progress", "pipe:1", "-i", ruta, "-map", "0:v:0", "-map", "0:a?",
                *enc, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp]
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, creationflags=SIN_VENTANA)
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, creationflags=SIN_VENTANA)   # (22-12) con muchos avisos y sin leerlos, se quedaban los dos esperando
         for linea in p.stdout:
             if linea.startswith("out_time_us="):
                 try:

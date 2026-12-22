@@ -28,8 +28,9 @@ import { recogerTerminados } from "./terminados_calendario";   // (16-12) los mo
 import { detectar as detectarIdeas, guardarCache as guardarCacheIdeas, leerCache as leerCacheIdeas } from "./ideas_series";   // (4.143.0) vídeo montado ↔ idea
 // (6-12, 4.48.0) en el móvil, el RandomEditor del móvil (revisar, cortar y exportar en el PC de casa)
 const EditorMovil = React.lazy(() => import("./editor_movil/EditorMovil").then(m => ({ default: m.EditorMovil })));
-import { APP_VERSION, DEFAULT_FORMATS, Icons, SEED, STATUSES, clone, dnd, makeVideo, setIdBase, uid, useToast } from "./base";
-import { DEFAULT_TASK_LISTS, StatStrip, bumpIdFrom, clasificarFormato, clearStore, cloudFecha, cloudLoad, cloudSave, cloudSaveUrgente, completarChecklist, ensureAuth, esFormatosV2, fireNotification, getClient, getSyncCode, loadStore, mergeById, mergeDailyArchive, mergeTaskLists, migrarFormatosV2, normalizarDatos, pruneTombs, registerNotifSW, saveStore, storeSyncCode, ytCaptureAuthFromHash, ytCheckVideos, driveConectado, driveConectar, ytExchangeCode, ytIsConnected, ytPostComment, ytSilentRefresh, ytEnsureToken, ytStartAuth, ytTokenValid, ytUpdateSchedule } from "./datos";
+import { APP_VERSION, DEFAULT_FORMATS, Icons, SEED, STATUSES, arreglarTextos, clone, dnd, makeVideo, uid, useToast } from "./base";
+import { DEFAULT_TASK_LISTS, StatStrip, clasificarFormato, clearStore, cloudFecha, cloudLoad, cloudSave, cloudSaveUrgente, completarChecklist, ensureAuth, esFormatosV2, fireNotification, getClient, getSyncCode, loadStore, migrarFormatosV2, normalizarDatos, pruneTombs, registerNotifSW, saveStore, storeSyncCode, ytCaptureAuthFromHash, ytCheckVideos, driveConectado, driveConectar, ytExchangeCode, ytIsConnected, ytPostComment, ytSilentRefresh, ytEnsureToken, ytStartAuth, ytTokenValid, ytUpdateSchedule } from "./datos";
+import { aplicarDiferencia, estable, fusionar, huella as huellaDe, lapidasTras, otroOrden } from "./fusion";   // (22-12) juntar los datos de varios equipos
 import { ConfirmDialog, SyncModal } from "./dialogos";
 import { CalendarView, FormatsModal, KanbanView } from "./planificacion";
 const ProgramarShortPerezoso = React.lazy(() => import("./redes").then(m => ({ default: m.ProgramarShort })));
@@ -67,7 +68,7 @@ export function App() {
   const [formats, setFormats] = useState(_initial ? _initial.formats : DEFAULT_FORMATS);
   const [trash, setTrash] = useState(_initial && Array.isArray(_initial.trash) ? _initial.trash : []);
   const [tombstones, setTombstones] = useState(_initial && Array.isArray(_initial.tombstones) ? pruneTombs(_initial.tombstones) : []);
-  const addTomb = (id, kind) => setTombstones(ts=>[...ts.filter(t=>t.id!==id), {id, kind:kind||"item", at:Date.now()}]);
+  const addTomb = (id, kind) => setTombstones(ts=>[...ts.filter(t=>!(t.id===id && (t.kind||"item")===(kind||"item"))), {id, kind:kind||"item", at:Date.now()}]);
   const [taskLists, setTaskLists] = useState(()=>{
     let base = (_initial && Array.isArray(_initial.taskLists) && _initial.taskLists.length) ? _initial.taskLists : clone(DEFAULT_TASK_LISTS);
     // Sellar updatedAt en listas/tareas anteriores a esta versión (para que la fusión funcione)
@@ -92,6 +93,27 @@ export function App() {
   const [subHistory, setSubHistory] = useState(()=> (_initial && Array.isArray(_initial.subHistory)) ? _initial.subHistory : []);
   // Plantillas de prompt para el Agente de IA (se sincronizan)
   const [promptTemplates, setPromptTemplates] = useState(()=> (_initial && Array.isArray(_initial.promptTemplates)) ? _initial.promptTemplates : []);
+  // (22-12) formatos y plantillas: cada cambio lleva su hora y lo borrado su lápida. Antes, con dos equipos, un formato borrado
+  // volvía (ganaba el que tuviera más) y un cambio de nombre se podía deshacer solo
+  const conMarcas = (clave, kind, poner) => (upd) => {
+    const antes = stateRef.current[clave] || (kind==="format" ? {} : []);
+    const nuevo = typeof upd==="function" ? upd(antes) : upd;
+    const ahora = Date.now();
+    if(kind==="format"){
+      const out = {};
+      Object.entries(nuevo||{}).forEach(([k,v])=>{ out[k] = antes[k]===v ? v : {...v, updatedAt:ahora}; });
+      Object.keys(antes).filter(k=>!(nuevo||{})[k]).forEach(k=>addTomb(k, kind));
+      stateRef.current = {...stateRef.current, [clave]:out}; poner(out);
+    } else {
+      const out = (nuevo||[]).map(t=> antes.includes(t) ? t : {...t, updatedAt:ahora});
+      const quedan = new Set(out.map(t=>t.name));
+      antes.filter(t=>t && !quedan.has(t.name)).forEach(t=>addTomb(t.name, kind));
+      stateRef.current = {...stateRef.current, [clave]:out}; poner(out);
+    }
+  };
+  const cambiarFormatos = conMarcas("formats", "format", (x)=>setFormats(x));
+  const cambiarEtiquetas = conMarcas("tagTemplates", "tag", (x)=>setTagTemplates(x));
+  const cambiarPrompts = conMarcas("promptTemplates", "prompt", (x)=>setPromptTemplates(x));
   // Objetivos (dinero → visitas), RPM real e historial diario de visitas/ingresos (se sincroniza)
   const [goals, setGoals] = useState(()=> (_initial && _initial.goals && typeof _initial.goals==="object") ? _initial.goals : null);
   // v3.11: se abre donde lo dejaste
@@ -174,26 +196,30 @@ export function App() {
   const prevSnapRef = useRef(null);
   const applyingHistoryRef = useRef(false);
   const [histVersion, setHistVersion] = useState(0);
+  // (22-12) se aplica solo lo que cambió, sobre el estado de ahora (fusion.js › aplicarDiferencia). Antes se ponía la foto
+  // entera de antes: un vídeo recuperado con Ctrl+Z desaparecía para siempre en la siguiente sincronización
+  const mover = (de, a) => {
+    const ahora = Date.now(), d = aplicarDiferencia({videos, formats, trash, taskLists}, de, a, ahora);
+    applyingHistoryRef.current = true;
+    if(d.orden) ordenAtRef.current = ahora;
+    setVideos(d.videos); setFormats(d.formats); setTrash(d.trash); setTaskLists(d.taskLists.length?d.taskLists:clone(DEFAULT_TASK_LISTS));
+    setTombstones(ts=>lapidasTras(ts, d, ahora));
+    setHistVersion(v=>v+1);
+  };
   const undo = () => {
     const h = historyRef.current;
     if(!h.past.length){ toast("Nada que deshacer"); return; }
-    const snap = h.past.pop();
-    h.future.push({videos, formats, trash, taskLists});
-    if(h.future.length>10) h.future.shift();
-    applyingHistoryRef.current = true;
-    setVideos(snap.videos); setFormats(snap.formats); setTrash(snap.trash); setTaskLists(snap.taskLists);
-    setHistVersion(v=>v+1);
+    const c = h.past.pop();
+    h.future.push(c); if(h.future.length>10) h.future.shift();
+    mover(c.despues, c.antes);
     toast("Cambio deshecho");
   };
   const redo = () => {
     const h = historyRef.current;
     if(!h.future.length){ toast("Nada que rehacer"); return; }
-    const snap = h.future.pop();
-    h.past.push({videos, formats, trash, taskLists});
-    if(h.past.length>10) h.past.shift();
-    applyingHistoryRef.current = true;
-    setVideos(snap.videos); setFormats(snap.formats); setTrash(snap.trash); setTaskLists(snap.taskLists);
-    setHistVersion(v=>v+1);
+    const c = h.future.pop();
+    h.past.push(c); if(h.past.length>10) h.past.shift();
+    mover(c.antes, c.despues);
     toast("Cambio rehecho");
   };
   // Atajos: Ctrl/Cmd+Z deshace, Ctrl+Y o Ctrl/Cmd+Shift+Z rehace
@@ -222,8 +248,10 @@ export function App() {
 
   const lastSyncedRef = useRef(null); // huella de los últimos datos sincronizados (para ignorar ecos)
   const lastRemoteTsRef = useRef(0);  // fecha de la última versión de la nube que hemos integrado
+  const nubeRef = useRef("");         // (22-12) la misma, tal cual la da el servidor: al subir, si ya no es esa, no se pisa nada
+  const ordenAtRef = useRef((_initial && _initial.ordenAt) || 0);   // (22-12) cuándo se ordenaron las tarjetas aquí por última vez
   const localEditedAtRef = useRef((_initial && _initial.savedAt) ? _initial.savedAt : 0); // última edición local
-  const stateRef = useRef({videos, formats, trash, taskLists, tombstones}); // estado vivo para los manejadores async
+  const stateRef = useRef({videos, formats, trash, taskLists, tombstones, dailyArchive, tagTemplates, subHistory, promptTemplates, goals}); // estado vivo para los manejadores async
   const pullingRef = useRef(false);
   const saveTimer = useRef(null);
   const [rtKey, setRtKey] = useState(0); // al aumentar, se recrea el canal de tiempo real
@@ -236,10 +264,10 @@ export function App() {
   // (JSON.stringify de todo el estado es costoso y fp se llama muy a menudo).
   const fpCacheRef = useRef({ parts:null, out:"" });
   const fp = (s) => {
-    const parts = [s.videos, s.formats, s.trash||null, s.taskLists||null, s.dailyArchive||null, s.tagTemplates||null, s.subHistory||null, s.promptTemplates||null, s.goals||null];
+    const parts = [s.videos, s.formats, s.trash||null, s.taskLists||null, s.dailyArchive||null, s.tagTemplates||null, s.subHistory||null, s.promptTemplates||null, s.goals||null, s.ordenAt!==undefined ? s.ordenAt : ordenAtRef.current];
     const cache = fpCacheRef.current;
-    if(cache.parts && cache.parts.length===9 && cache.parts.every((p,i)=>p===parts[i])) return cache.out;
-    const out = JSON.stringify({videos:s.videos, formats:s.formats, trash:s.trash||[], taskLists:s.taskLists||[], dailyArchive:s.dailyArchive||{}, tagTemplates:s.tagTemplates||[], subHistory:s.subHistory||[], promptTemplates:s.promptTemplates||[], goals:s.goals||null});
+    if(cache.parts && cache.parts.every((p,i)=>p===parts[i])) return cache.out;
+    const out = huellaDe({...s, ordenAt: parts[9]});
     fpCacheRef.current = { parts, out };
     return out;
   };
@@ -249,82 +277,29 @@ export function App() {
   // NO puede hacer retroceder los tuyos: sus elementos viejos pierden frente a los nuevos.
   // Devuelve {state, changed}: changed=true solo si el resultado difiere de lo que ya tenías.
   const computeMerge = (r) => {
-    const s = stateRef.current;
-    const mergedVideos = mergeById(s.videos, r.videos, s.tombstones, r.tombstones);
-    const mergedTrash  = mergeById(s.trash,  r.trash,  s.tombstones, r.tombstones);
-    const mergedTasks  = mergeTaskLists(s.taskLists, r.taskLists, s.tombstones, r.tombstones);
-    const mergedTombs  = pruneTombs([...(s.tombstones||[]), ...(r.tombstones||[])]);
-    // Formatos: nos quedamos con el conjunto que tenga más entradas o el local si empatan
-    // (los formatos casi no cambian; ante la duda, conservar lo local evita perder ediciones).
-    // Un dispositivo ya migrado a formatos v2 nunca retrocede a la lista antigua
-    const lv2 = esFormatosV2(s.formats), rv2 = esFormatosV2(r.formats);
-    const localFmtN = Object.keys(s.formats||{}).length;
-    const remoteFmtN = Object.keys(r.formats||{}).length;
-    // (30-11) en empate, el mismo resultado en los dos equipos (antes cada uno subía lo suyo y se pisaban sin parar)
-    const mergedFormats = (lv2!==rv2) ? (lv2 ? s.formats : r.formats)
-      : remoteFmtN !== localFmtN ? (remoteFmtN > localFmtN ? r.formats : s.formats)
-      : (JSON.stringify(r.formats||{}) > JSON.stringify(s.formats||{}) ? r.formats : s.formats);
+    const s = {...stateRef.current, ordenAt: ordenAtRef.current};
     // Vídeos que llegan de un dispositivo sin migrar (formato antiguo o tipo "largo"):
     // se reclasifican aquí mismo para que todos converjan al mismo resultado
-    const arreglaV2 = (arr) => !esFormatosV2(mergedFormats) ? arr.map(completarChecklist) : arr.map(v=>{
-      if(!v) return v;
+    const arreglar = (v0, formatos) => {
+      const v = arreglarTextos(v0);
+      if(!esFormatosV2(formatos)) return completarChecklist(v);
       const type = v.type==="largo" ? "video" : (v.type||"short");
-      const fmtDesconocido = v.format && !mergedFormats[v.format];
+      const fmtDesconocido = v.format && !formatos[v.format];
       if(type===v.type && !fmtDesconocido) return completarChecklist(v);
-      return completarChecklist({...v, type, format: fmtDesconocido ? clasificarFormato(v.title, type) : v.format, updatedAt:Date.now()});
-    });
-    // Archivo diario: unión por semana, sin duplicados (por título+día)
-    const mergedArchive = mergeDailyArchive(s.dailyArchive, r.dailyArchive);
-    // Plantillas de etiquetas: unión por nombre (la más reciente/mayor gana)
-    const tplMap = {};
-    [...(s.tagTemplates||[]), ...(r.tagTemplates||[])].forEach(t=>{
-      if(!t || !t.name) return;
-      const prev = tplMap[t.name];
-      if(!prev || (t.tags||[]).length >= (prev.tags||[]).length) tplMap[t.name] = t;
-    });
-    const mergedTpls = Object.values(tplMap);
-    // Historial de suscriptores: unión por timestamp (redondeado al minuto), ordenado
-    const subMap = {};
-    [...(s.subHistory||[]), ...(r.subHistory||[])].forEach(p=>{
-      if(!p || p.t==null) return;
-      const k = Math.round(p.t/60000);
-      if(!subMap[k]) subMap[k] = p;
-    });
-    const mergedSubs = Object.values(subMap).sort((a,b)=>a.t-b.t);
-    // Plantillas de prompt: unión por nombre (la más reciente gana)
-    const promptMap = {};
-    [...(s.promptTemplates||[]), ...(r.promptTemplates||[])].forEach(p=>{
-      if(!p || !p.name) return;
-      const prev = promptMap[p.name];
-      if(!prev || (p.updatedAt||0) >= (prev.updatedAt||0)) promptMap[p.name] = p;
-    });
-    const mergedPrompts = Object.values(promptMap);
-    // Objetivos: config y RPM por fecha de actualización; historial diario por unión de días
-    const mergedGoals = (()=>{
-      const a = s.goals, b = r.goals;
-      if(!a) return b||null;
-      if(!b) return a;
-      const cfg = ((b.cfg?.updatedAt||0) > (a.cfg?.updatedAt||0)) ? b.cfg : a.cfg;
-      const rpm = ((b.rpm?.at||0) > (a.rpm?.at||0)) ? b.rpm : a.rpm;
-      const daily = {...(a.daily||{})};
-      Object.entries(b.daily||{}).forEach(([k,v])=>{
-        const p = daily[k];
-        if(!p || (v && (v.views||0) >= (p.views||0))) daily[k] = v;
-      });
-      return { cfg: cfg||null, rpm: rpm||null, daily, dailyAt: Math.max(a.dailyAt||0, b.dailyAt||0) };
-    })();
-    const merged = { videos:arreglaV2(mergedVideos), formats:mergedFormats, trash:arreglaV2(mergedTrash), taskLists:mergedTasks, tombstones:mergedTombs, dailyArchive:mergedArchive, tagTemplates:mergedTpls, subHistory:mergedSubs, promptTemplates:mergedPrompts, goals:mergedGoals };
+      const cual = fmtDesconocido ? clasificarFormato(v.title, type) : v.format;
+      return completarChecklist({...v, type, format: formatos[cual] ? cual : "", updatedAt:Date.now()});
+    };
+    const merged = fusionar(s, {...r, formats: arreglarTextos(r.formats)}, { esV2: esFormatosV2, arreglar });
     const changed = fp(merged) !== fp(s);
     return { merged, changed };
   };
-
   // Aplica un estado fusionado a la app
   const applyMerged = (merged) => {
-    bumpIdFrom([...(merged.videos||[]), ...(merged.trash||[])]);
     const s = stateRef.current;
     // Actualizar SOLO lo que cambió de verdad. Si un array/objeto es idéntico (misma huella),
     // no llamamos a su setter → React no re-renderiza esas tarjetas → sin parpadeo ni re-animación.
-    const j = (x)=>JSON.stringify(x);
+    const j = estable;   // (la base de datos reordena las claves: sin esto parecía distinto lo que es igual)
+    ordenAtRef.current = merged.ordenAt || 0;
     if(j(merged.videos)!==j(s.videos)) setVideos(merged.videos);
     if(j(merged.formats)!==j(s.formats)) setFormats(merged.formats);
     if(j(merged.trash)!==j(s.trash)) setTrash(merged.trash);
@@ -336,32 +311,34 @@ export function App() {
     if(merged.subHistory && j(merged.subHistory)!==j(s.subHistory)) setSubHistory(merged.subHistory);
     if(merged.promptTemplates && j(merged.promptTemplates)!==j(s.promptTemplates)) setPromptTemplates(merged.promptTemplates);
     if(merged.goals && j(merged.goals)!==j(s.goals)) setGoals(merged.goals);
+    stateRef.current = {...s, ...merged, taskLists: nextTasks};
     lastSyncedRef.current = fp(merged);
-    lastRemoteTsRef.current = Date.now();
   };
 
   // Sube el estado actual a la nube
   // (30-11) UNA subida a la vez: el sondeo y el autoguardado podían mandar el estado entero dos veces seguidas
   const subidaRef = useRef(null);
-  const pushLocal = () => subidaRef.current || (subidaRef.current = pushLocalUna().finally(() => { subidaRef.current = null; }));
-  const pushLocalUna = async () => {
-    const s = stateRef.current;
-    const huella = fp(s);
+  const paraNube = (s) => ({ videos:s.videos, formats:s.formats, trash:s.trash||[], taskLists:s.taskLists, tombstones:pruneTombs(s.tombstones), dailyArchive:s.dailyArchive||{}, tagTemplates:s.tagTemplates||[], subHistory:s.subHistory||[], promptTemplates:s.promptTemplates||[], goals:s.goals||null, ordenAt:ordenAtRef.current, savedAt: Date.now() });
+  const nubeEs = (iso) => { if(iso){ nubeRef.current = iso; lastRemoteTsRef.current = new Date(iso).getTime(); } };   // (22-12) con la hora del SERVIDOR: con el reloj del equipo adelantado se ignoraban cambios de otros
+  const pushLocal = () => subidaRef.current || (subidaRef.current = subir().finally(() => { subidaRef.current = null; }));
+  // (22-12) sube hasta que no quede nada: lo cambiado MIENTRAS se subía se quedaba sin subir y ponía «Sincronizado». Y si otro
+  // equipo guardó entre medias, primero se junta con lo suyo (antes se pisaba)
+  const subir = async () => {
     setSyncStatus("saving");
-    await cloudSave(syncCode, { videos:s.videos, formats:s.formats, trash:s.trash, taskLists:s.taskLists, tombstones:pruneTombs(s.tombstones), dailyArchive:s.dailyArchive||{}, tagTemplates:s.tagTemplates||[], subHistory:s.subHistory||[], promptTemplates:s.promptTemplates||[], goals:s.goals||null, savedAt: Date.now() });
-    lastSyncedRef.current = huella;
-    lastRemoteTsRef.current = Date.now();
+    for(let i=0; i<6; i++){
+      const s = stateRef.current, huella = fp(s);
+      try { nubeEs(await cloudSave(syncCode, paraNube(s), nubeRef.current)); }
+      catch(e){
+        if(!e.conflicto || i===5) throw e;
+        nubeEs(e.conflicto.updated_at);
+        if(e.conflicto.data){ const { merged, changed } = computeMerge(e.conflicto.data); if(changed) applyMerged(merged); }
+        continue;
+      }
+      lastSyncedRef.current = huella;
+      if(fp(stateRef.current) === huella) break;
+    }
     setPendingChanges(false);
-    setSyncStatus("online");
-  };
-
-  // Sube un estado ya fusionado
-  const pushMerged = async (merged) => {
-    setSyncStatus("saving");
-    await cloudSave(syncCode, { videos:merged.videos, formats:merged.formats, trash:merged.trash, taskLists:merged.taskLists, tombstones:pruneTombs(merged.tombstones), dailyArchive:merged.dailyArchive||{}, tagTemplates:merged.tagTemplates||[], subHistory:merged.subHistory||[], promptTemplates:merged.promptTemplates||[], goals:merged.goals||null, savedAt: Date.now() });
-    lastSyncedRef.current = fp(merged);
-    lastRemoteTsRef.current = Date.now();
-    setSyncStatus("online");
+    setSyncStatus(fp(stateRef.current) === lastSyncedRef.current ? "online" : "saving");
   };
 
   // Integra datos remotos SIN hacer retroceder lo local. Devuelve true si algo cambió aquí.
@@ -369,16 +346,11 @@ export function App() {
   // - Si aporta algo (otro dispositivo añadió/editó algo genuino) → lo integra y lo sube fusionado.
   const integrateRemote = async (r, silent) => {
     const { merged, changed } = computeMerge(r);
-    const s = stateRef.current;
     if(!changed){
       // La fusión no aporta nada nuevo a lo que YA tenemos aquí.
       // ¿El remoto está desactualizado respecto a lo nuestro? Solo entonces subimos.
       const localHuella = fp(merged);           // = fp(local), porque no cambió
-      const remoteHuella = fp({
-        videos:r.videos, formats:r.formats, trash:r.trash, taskLists:r.taskLists,
-        dailyArchive:r.dailyArchive, tagTemplates:r.tagTemplates,
-        subHistory:r.subHistory, promptTemplates:r.promptTemplates, goals:r.goals
-      });
+      const remoteHuella = huellaDe(r);
       if(localHuella !== remoteHuella){
         // Nosotros tenemos algo que el remoto no → subir lo nuestro (sin tocar la UI)
         try { await pushLocal(); } catch(e){ marcarOffline(e); }
@@ -391,7 +363,9 @@ export function App() {
     }
     // Hay novedades reales de otro dispositivo → integrarlas (sin perder lo tuyo) y republicar
     applyMerged(merged);
-    try { await pushMerged(merged); } catch(e){ marcarOffline(e); }
+    // (22-12) si lo juntado es justo lo de la nube (solo venían cambios de otro), no hay nada que subir
+    if(fp(merged) === huellaDe(r)) setSyncStatus("online");
+    else { try { await pushLocal(); } catch(e){ marcarOffline(e); } }
     if(!silent) toast("Cambios de otro dispositivo integrados");
     return true;
   };
@@ -409,14 +383,14 @@ export function App() {
         // (30-11, él: «para sincronizarlo le tengo que dar a reintentar yo») la nube ha contestado: si estábamos sin
         // conexión o con algo a medio subir, se sube ya; si no, solo se quita el aviso
         if(f && f <= lastRemoteTsRef.current){
-          if(syncStatusRef.current === "offline" || syncStatusRef.current === "saving" || syncStatusRef.current === "connecting"){
-            if(fp(stateRef.current) !== lastSyncedRef.current) await pushLocal(); else setSyncStatus("online");
-          }
+          // (22-12) sea cual sea el estado que ponga: si hay algo sin subir, se sube
+          if(fp(stateRef.current) !== lastSyncedRef.current) await pushLocal();
+          else if(syncStatusRef.current !== "online") setSyncStatus("online");
           return;
         }
       }
       const remote = await cloudLoad(syncCode);
-      if(remote && remote.updated_at) lastRemoteTsRef.current = Math.max(lastRemoteTsRef.current||0, new Date(remote.updated_at).getTime());
+      if(remote && remote.updated_at) nubeEs(remote.updated_at);
       if(remote && remote.data) {
         await integrateRemote(remote.data, silent);
       } else {
@@ -424,7 +398,7 @@ export function App() {
       }
       // En modo silencioso no forzamos "online" para no pisar un "saving" en curso;
       // integrateRemote/pushLocal ya dejan el estado correcto.
-      if(!silent) setSyncStatus("online");
+      if(!silent && syncStatusRef.current !== "offline") setSyncStatus(fp(stateRef.current) === lastSyncedRef.current ? "online" : "saving");
     } catch(e) {
       marcarOffline(e);
     } finally {
@@ -474,7 +448,7 @@ export function App() {
     const huella = fp(s);
     if(huella === lastSyncedRef.current) return; // nada pendiente
     // v3: por el backend protegido (la clave pública de Supabase ya no entra)
-    cloudSaveUrgente(syncCode, { videos:s.videos, formats:s.formats, trash:s.trash, taskLists:s.taskLists, tombstones:pruneTombs(s.tombstones), dailyArchive:s.dailyArchive||{}, tagTemplates:s.tagTemplates||[], subHistory:s.subHistory||[], promptTemplates:s.promptTemplates||[], goals:s.goals||null, savedAt: Date.now() });
+    cloudSaveUrgente(syncCode, paraNube(s), nubeRef.current);
   };
   const flushRef = useRef(flushNow);
   useEffect(()=>{ flushRef.current = flushNow; });
@@ -497,12 +471,10 @@ export function App() {
       // Fusiona con la nube (sin pisar cambios de otro dispositivo) y sube el resultado.
       const remote = await cloudLoad(syncCode);
       if(remote && remote.data){
-        const { merged } = computeMerge(remote.data);
-        applyMerged(merged);
-        await pushMerged(merged);
-      } else {
-        await pushLocal();
+        nubeEs(remote.updated_at);
+        applyMerged(computeMerge(remote.data).merged);
       }
+      await pushLocal();
       setPendingChanges(false);
       toast("✅ Sincronización completada");
     } catch(e){
@@ -571,7 +543,7 @@ export function App() {
   // Vincular este dispositivo a otro código de sincronización
   // Exportar todos los datos a un archivo JSON descargable
   const exportData = () => {
-    const payload = { app:"RandomStudio", version:2, exportedAt:new Date().toISOString(), videos, formats, trash, taskLists, tombstones };
+    const payload = { app:"RandomStudio", version:2, exportedAt:new Date().toISOString(), videos, formats, trash, taskLists, tombstones, dailyArchive, tagTemplates, subHistory, promptTemplates, goals };   // (22-12) todo: faltaban historial, objetivos y plantillas
     const blob = new Blob([JSON.stringify(payload, null, 2)], {type:"application/json"});
     const d = new Date();
     const nombreArchivo = `RDeRandom_datos_${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.json`;
@@ -610,11 +582,24 @@ export function App() {
         confirmLabel: "Importar",
         danger: true,
         onConfirm: () => {
-          bumpIdFrom([...inVideos, ...inTrash]);
-          setVideos(inVideos);
-          setFormats(inFormats);
-          setTrash(inTrash);
-          if(inTasks) setTaskLists(inTasks.length?inTasks:clone(DEFAULT_TASK_LISTS));
+          // (22-12) todo lo importado con la hora de ahora y sin sus lápidas; lo que no venga, con la suya. Antes, lo que se
+          // hubiera borrado después de hacer la copia desaparecía al sincronizar
+          const ahora = Date.now(), d = {};
+          const listas = inTasks && inTasks.length ? inTasks : inTasks ? clone(DEFAULT_TASK_LISTS) : taskLists;
+          const quita = (arr, nuevo, kind) => (arr||[]).filter(x=>!(nuevo||[]).some(y=>y.id===x.id)).map(x=>({id:x.id, kind}));
+          d.fuera = [...quita(videos, inVideos, "video"), ...quita(trash, inTrash, "trash"), ...quita(taskLists, listas, "list"), ...Object.keys(formats).filter(k=>!inFormats[k]).map(id=>({id, kind:"format"}))];
+          d.dentro = [...inVideos.map(x=>({id:x.id, kind:"video"})), ...inTrash.map(x=>({id:x.id, kind:"trash"})), ...listas.flatMap(l=>[{id:l.id, kind:"list"}, ...(l.tasks||[]).map(t=>({id:t.id, kind:"task"}))]), ...Object.keys(inFormats).map(id=>({id, kind:"format"}))];
+          setTombstones(ts=>lapidasTras(ts, d, ahora));
+          setVideos(inVideos.map(v=>({...v, updatedAt:ahora})));
+          setFormats(Object.fromEntries(Object.entries(inFormats).map(([k,v])=>[k,{...v, updatedAt:ahora}])));
+          setTrash(inTrash.map(v=>({...v, deletedAt:ahora})));
+          if(inTasks) setTaskLists(listas.map(l=>({...l, updatedAt:ahora, tasks:(l.tasks||[]).map(t=>({...t, updatedAt:ahora}))})));
+          if(parsed.dailyArchive && typeof parsed.dailyArchive==="object") setDailyArchive(parsed.dailyArchive);
+          if(Array.isArray(parsed.tagTemplates)) cambiarEtiquetas(parsed.tagTemplates);
+          if(Array.isArray(parsed.promptTemplates)) cambiarPrompts(parsed.promptTemplates);
+          if(Array.isArray(parsed.subHistory)) setSubHistory(parsed.subHistory);
+          if(parsed.goals && typeof parsed.goals==="object") setGoals(parsed.goals);
+          ordenAtRef.current = ahora;
           setConfirm(null);
           setShowSync(false);
           toast("Datos importados correctamente");
@@ -635,20 +620,20 @@ export function App() {
       if(remote && remote.data){
         // Vinculación explícita: adoptar los datos de ese código tal cual
         const r = remote.data;
-        bumpIdFrom([...(r.videos||[]), ...(r.trash||[])]);
         if(Array.isArray(r.videos)) setVideos(r.videos);
         if(r.formats && typeof r.formats==="object") setFormats(r.formats);
         if(Array.isArray(r.trash)) setTrash(r.trash);
         if(Array.isArray(r.taskLists)) setTaskLists(r.taskLists.length?r.taskLists:clone(DEFAULT_TASK_LISTS));
         if(Array.isArray(r.tombstones)) setTombstones(pruneTombs(r.tombstones));
-        lastSyncedRef.current = fp(r);
-        lastRemoteTsRef.current = Date.now();
+        ordenAtRef.current = r.ordenAt || 0;
+        lastSyncedRef.current = huellaDe(r);
+        nubeEs(remote.updated_at);
         toast("Vinculado · datos descargados de la nube");
       } else {
         const s = stateRef.current;
-        await cloudSave(code, { videos:s.videos, formats:s.formats, trash:s.trash, taskLists:s.taskLists, tombstones:pruneTombs(s.tombstones), dailyArchive:s.dailyArchive||{}, tagTemplates:s.tagTemplates||[], subHistory:s.subHistory||[], promptTemplates:s.promptTemplates||[], savedAt: Date.now() });
+        nubeRef.current = "";
+        nubeEs(await cloudSave(code, paraNube(s), ""));
         lastSyncedRef.current = fp(s);
-        lastRemoteTsRef.current = Date.now();
         toast("Vinculado · se subieron tus datos actuales");
       }
       setSyncStatus("online");
@@ -661,12 +646,18 @@ export function App() {
 
   // Auto-guardado: local al instante + nube según el modo (auto = debounce, manual = solo local)
   const firstRun = useRef(true);
+  const sinSitioRef = useRef(false);   // (22-12) avisado de que no cabe (antes no se decía nada y sin red se perdía al cerrar)
   useEffect(()=>{
     if(firstRun.current){ firstRun.current=false; prevSnapRef.current = {videos, formats, trash, taskLists}; return; }
     // Guardado local (siempre; es barato e instantáneo)
-    const ok = saveStore(videos, formats, trash, taskLists, tombstones, dailyArchive, tagTemplates, subHistory, promptTemplates, goals);
+    const ok = saveStore(videos, formats, trash, taskLists, tombstones, dailyArchive, tagTemplates, subHistory, promptTemplates, goals, ordenAtRef.current);
     if(ok){ setSaved(true); setTimeout(()=>setSaved(false), 1600); }
+    else if(!sinSitioRef.current){ sinSitioRef.current = true; toast("Este dispositivo no tiene sitio para guardar: lo que hagas solo queda en la nube"); }
 
+    // (22-12) ¿se han ordenado las tarjetas a mano? Se apunta cuándo: el último que ordena manda en todos los equipos
+    const antes = prevSnapRef.current;
+    if(antes && !applyingHistoryRef.current && fp(stateRef.current) !== lastSyncedRef.current
+      && (otroOrden(antes.videos, videos) || otroOrden(antes.taskLists, taskLists))) ordenAtRef.current = Date.now();
     // Huella COMPLETA del estado actual
     const huella = fp(stateRef.current);
     const hayCambioReal = huella !== lastSyncedRef.current;
@@ -675,7 +666,7 @@ export function App() {
     if(hayCambioReal){
       localEditedAtRef.current = Date.now();
       if(!applyingHistoryRef.current && prevSnapRef.current){
-        historyRef.current.past.push(prevSnapRef.current);
+        historyRef.current.past.push({ antes: prevSnapRef.current, despues: {videos, formats, trash, taskLists} });
         if(historyRef.current.past.length>10) historyRef.current.past.shift();
         historyRef.current.future = [];
         setHistVersion(v=>v+1);
@@ -707,7 +698,6 @@ export function App() {
       danger: true,
       onConfirm: () => {
         clearStore();
-        setIdBase(100);
         const freshFormats = clone(DEFAULT_FORMATS);
         const freshVideos = clone(SEED);
         setFormats(freshFormats);
@@ -718,19 +708,19 @@ export function App() {
         setTombstones([]);
         setConfirm(null);
         // Reflejar el restablecimiento también en la nube
-        lastSyncedRef.current = JSON.stringify({videos:freshVideos, formats:freshFormats, trash:[], taskLists:freshTasks});
-        lastRemoteTsRef.current = Date.now();
-        cloudSave(syncCode, { videos:freshVideos, formats:freshFormats, trash:[], taskLists:freshTasks, tombstones:[], savedAt:Date.now() }).catch(()=>{});
+        lastSyncedRef.current = null;
+        cloudSave(syncCode, { videos:freshVideos, formats:freshFormats, trash:[], taskLists:freshTasks, tombstones:[], savedAt:Date.now() }).then(nubeEs).catch(()=>{});
         toast("Datos restablecidos");
       }
     });
   };
 
   // Si se borra un formato en uso, reasignar al primero disponible
+  // (22-12) los que no tienen formato se quedan «Sin formato»: al volver a abrir pasaban todos al primero («Combates»)
   useEffect(()=>{
     const keys = Object.keys(formats);
     if(keys.length===0) return;
-    setVideos(vs=>vs.map(v=> formats[v.format] ? v : {...v, format:keys[0]}));
+    setVideos(vs=>vs.some(v=>v.format && !formats[v.format]) ? vs.map(v=> !v.format || formats[v.format] ? v : {...v, format:keys[0], updatedAt:Date.now()}) : vs);
   },[formats]);
 
   const onDragStart = useCallback((e,v) => { setDragId(v.id); dnd.dragId = v.id; e.dataTransfer.effectAllowed="move"; if(e.currentTarget.classList) e.currentTarget.classList.add("dragging"); },[]);
@@ -807,12 +797,18 @@ export function App() {
   const dropOnStatus = (status) => moveToStatus(dragId, status);
   const unassignVideo = () => moveToUnassign(dragId);
 
-  const saveVideo = (draft) => {
+  // (22-12) la ficha devuelve su borrador y cómo estaba al abrirla («base»): se guarda SOLO lo que se ha tocado. Antes, abrirla y
+  // cerrarla escribía la copia entera: si mientras se publicaba o se cambiaba en otro equipo, volvía a lo de antes en todos
+  const saveVideo = (draft, base) => {
     const previo = (stateRef.current.videos||[]).find(x=>x.id===draft.id);
-    setVideos(vs=>vs.map(v=>v.id===draft.id?{...draft, updatedAt: Date.now()}:v));
+    const cambios = {};
+    Object.keys({...(base||{}), ...draft}).forEach(k=>{ if(k!=="updatedAt" && (!base || estable(base[k])!==estable(draft[k]))) cambios[k] = draft[k]; });
+    if(!Object.keys(cambios).length) return;
+    setVideos(vs=>vs.map(v=>v.id===draft.id?{...v, ...cambios, updatedAt: Date.now()}:v));
     // Fecha u hora cambiadas en la ficha de un vídeo programado → reprogramar en YouTube
-    if(previo && draft.youtubeId && draft.youtubeStatus==="scheduled" && (previo.date!==draft.date || previo.time!==draft.time)){
-      reprogramarEnYT(draft, draft.date, draft.time);
+    if(previo && previo.youtubeId && previo.youtubeStatus==="scheduled" && ("date" in cambios || "time" in cambios)){
+      const v = {...previo, ...cambios};
+      reprogramarEnYT(v, v.date, v.time);
     }
   };
 
@@ -849,7 +845,7 @@ export function App() {
       message: `Se eliminarán definitivamente ${trash.length} vídeo${trash.length!==1?"s":""}. Esta acción no se puede deshacer.`,
       confirmLabel: "Vaciar papelera",
       danger: true,
-      onConfirm: () => { setTrash([]); setConfirm(null); toast("Papelera vaciada"); }
+      onConfirm: () => { const at = Date.now(); setTombstones(ts=>pruneTombs([...ts, ...trash.map(v=>({id:v.id, kind:"trash", at}))])); setTrash([]); setConfirm(null); toast("Papelera vaciada"); }
     });
   };
   // Borrar un único vídeo de la papelera de forma permanente
@@ -860,12 +856,13 @@ export function App() {
       message: `«${v?v.title:"Este vídeo"}» se eliminará permanentemente. Esta acción no se puede deshacer.`,
       confirmLabel: "Eliminar",
       danger: true,
-      onConfirm: () => { setTrash(t=>t.filter(x=>x.id!==id)); setConfirm(null); toast("Vídeo eliminado permanentemente"); }
+      onConfirm: () => { addTomb(id, "trash"); setTrash(t=>t.filter(x=>x.id!==id)); setConfirm(null); toast("Vídeo eliminado permanentemente"); }
     });
   };
 
   const duplicateVideo = (v) => {
-    const copy = {...clone(v), id:uid(), title:v.title+" (copia)", status:"idea", date:null};
+    const copy = {...clone(v), id:uid(), title:v.title+" (copia)", status:"idea", date:null, createdAt:Date.now(), updatedAt:Date.now(),
+      youtubeId:null, youtubeStatus:null, youtubeUrl:null, pinnedCommentPosted:false, importedFromYT:false};   // (22-12) la copia no es el vídeo de YouTube del original
     setVideos(vs=>[...vs, copy]);
     setEditing(copy);
     toast("Vídeo duplicado");
@@ -1157,44 +1154,40 @@ export function App() {
 
   // ARCHIVADO DIARIO (corte a las 6:00): mueve las tareas diarias hechas ayer al archivo
   // semanal y marca como "atrasadas" las que quedaron sin hacer. Corre al abrir y cada 5 min.
+  // (22-12) lo que pasa al historial se calcula antes de tocar nada: dentro del «set» React lo hacía más tarde y, al abrir por la
+  // mañana, las hechas ayer se reiniciaban sin quedar apuntadas
   const rollDailyTasks = () => {
-    const today = dailyDayKey();
-    let archivedAny = false;
-    const newArchiveEntries = {};
-    setTaskLists(ls=>{
-      let changed = false;
-      const next = ls.map(l=>{
+    const today = dailyDayKey(), ahora = Date.now(), hechas = {};
+    const rodar = (ls) => {
+      let algo = false;
+      const next = (ls||[]).map(l=>{
         if(!l.fixed) return l;
+        let changed = false;
         const tasks = (l.tasks||[]).map(t=>{
-          // Tarea marcada como hecha en un día lógico ANTERIOR → archivar y reiniciar
+          // Hecha en un día lógico ANTERIOR → archivar y reiniciar (pendiente para hoy)
           if(t.lastDone && t.lastDone < today){
-            const wk = weekKey(new Date(t.lastDone+"T12:00"));
-            (newArchiveEntries[wk] = newArchiveEntries[wk] || []).push({ title:t.title, doneAt: t.completedAt || new Date(t.lastDone+"T12:00").getTime() });
-            archivedAny = true; changed = true;
-            // Reiniciar la tarea para el nuevo día: pendiente, y su "lastPending" pasa a hoy
-            return {...t, lastDone:null, lastPending: today, completedAt:null, updatedAt:Date.now()};
+            changed = true;
+            const dia = new Date(t.lastDone+"T12:00"), wk = weekKey(dia);
+            (hechas[wk] = hechas[wk] || {})[t.id] = { title:t.title, doneAt: t.completedAt || dia.getTime() };
+            return {...t, lastDone:null, lastPending: today, completedAt:null, updatedAt:ahora};
           }
-          // Tarea sin hacer de un día anterior → dejarla como atrasada (lastPending viejo)
-          if(!t.lastDone){
-            if(!t.lastPending){ changed = true; return {...t, lastPending: today, updatedAt:Date.now()}; }
-            // lastPending ya es < today → queda atrasada; no tocamos para no romper la marca
-            return t;
-          }
+          // Sin hacer de un día anterior → queda atrasada (lastPending viejo); si no tenía marca, se le pone
+          if(!t.lastDone && !t.lastPending){ changed = true; return {...t, lastPending: today, updatedAt:ahora}; }
           return t;
         });
-        return changed ? {...l, tasks} : l;
+        if(!changed) return l;
+        algo = true; return {...l, tasks};
       });
-      return changed ? next : ls;
+      return algo ? next : ls;
+    };
+    if(rodar(stateRef.current.taskLists) === stateRef.current.taskLists) return;
+    const nuevas = Object.fromEntries(Object.entries(hechas).map(([wk,o])=>[wk, Object.values(o)]));
+    setTaskLists(rodar);
+    if(Object.keys(nuevas).length) setDailyArchive(a=>{
+      const copy = {...a};
+      Object.entries(nuevas).forEach(([wk,items])=>{ copy[wk] = [...(copy[wk]||[]), ...items]; });
+      return copy;
     });
-    if(archivedAny){
-      setDailyArchive(a=>{
-        const copy = {...a};
-        Object.entries(newArchiveEntries).forEach(([wk,items])=>{
-          copy[wk] = [...(copy[wk]||[]), ...items];
-        });
-        return copy;
-      });
-    }
   };
   useEffect(()=>{
     rollDailyTasks(); // al abrir
@@ -1466,7 +1459,7 @@ export function App() {
         {view==="stats" && <EstadisticasRedes videos={videos} goals={goals} onConnect={connectGoogle} toast={toast}/>}
         {view==="scheduled" && <ScheduledView videos={videos} trashYtIds={trash.map(t=>t.youtubeId).filter(Boolean)} onOpen={setEditing} onUpdateVideo={(id,patch)=>setVideos(vs=>vs.map(v=>v.id===id?{...v,...patch,updatedAt:Date.now()}:v))} onAddVideos={(nuevos)=>setVideos(vs=>[...vs, ...nuevos])} subHistory={subHistory} onRecordSubs={recordSubs} onConnect={connectGoogle} formats={formats} toast={toast} goals={goals} setGoals={setGoals}/>}
         {view==="checklists" && <ChecklistsView toast={toast}/>}
-        {view==="agent" && <AgentView promptTemplates={promptTemplates} setPromptTemplates={setPromptTemplates} toast={toast}/>}
+        {view==="agent" && <AgentView promptTemplates={promptTemplates} setPromptTemplates={cambiarPrompts} toast={toast}/>}
         {view==="directos" && <DirectosView toast={toast}/>}
         {view==="clips" && <ClipsView toast={toast}/>}
         {view==="brutos" && <BrutosView toast={toast}/>}
@@ -1485,8 +1478,8 @@ export function App() {
 
       {editing && <ProtegerVista nombre="ficha" flotante onCerrar={()=>setEditing(null)}><VideoModal v={editing} allVideos={videos} goals={goals} onClose={()=>setEditing(null)} onSave={saveVideo} onDelete={deleteVideo} onDuplicate={duplicateVideo} onUploadYouTube={(draft)=>{ setEditing(null); setYtUpload(draft); }} promptTemplates={promptTemplates} toast={toast} formats={formats}/></ProtegerVista>}
       {programarRuta && <React.Suspense fallback={null}><ProgramarShortPerezoso ruta={programarRuta} nombre={String(programarRuta).split(/[\\/]/).pop().replace(/\.[^.]+$/,"")} toast={toast} onCerrar={()=>setProgramarRuta(null)}/></React.Suspense>}
-      {ytUpload && <YouTubeUploadModal video={ytUpload} allVideos={videos} tagTemplates={tagTemplates} setTagTemplates={setTagTemplates} onClose={()=>setYtUpload(null)} onDone={(yt)=>{ setVideos(vs=>vs.map(v=>v.id===ytUpload.id?completarChecklist({...v, ...yt, updatedAt:Date.now()}):v)); }} toast={toast}/>}
-      {showFormats && <FormatsModal formats={formats} setFormats={setFormats} videos={videos} onClose={()=>setShowFormats(false)} toast={toast} askConfirm={(cfg)=>setConfirm({...cfg, onConfirm:()=>{ cfg.onConfirm(); setConfirm(null); }})}/>}
+      {ytUpload && <YouTubeUploadModal video={ytUpload} allVideos={videos} tagTemplates={tagTemplates} setTagTemplates={cambiarEtiquetas} onClose={()=>setYtUpload(null)} onDone={(yt)=>{ setVideos(vs=>vs.map(v=>v.id===ytUpload.id?completarChecklist({...v, ...yt, updatedAt:Date.now()}):v)); }} toast={toast}/>}
+      {showFormats && <FormatsModal formats={formats} setFormats={cambiarFormatos} videos={videos} onClose={()=>setShowFormats(false)} toast={toast} askConfirm={(cfg)=>setConfirm({...cfg, onConfirm:()=>{ cfg.onConfirm(); setConfirm(null); }})}/>}
       {showSync && <SyncModal syncCode={syncCode} status={syncStatus} syncMode={syncMode} setSyncMode={setSyncMode} pendingChanges={pendingChanges} onClose={()=>setShowSync(false)} onLink={linkToCode} onExport={exportData} onImport={importData} onSyncNow={syncNow} syncing={manualSyncing} toast={toast}/>}
       <ConfirmDialog
         open={!!confirm}

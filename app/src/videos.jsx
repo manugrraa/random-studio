@@ -184,7 +184,7 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
     try {
       await ytUpdateVideoMeta(draft.youtubeId, { title: draft.title, description: draft.description||"" });
       toast && toast("✅ Título y descripción aplicados en YouTube");
-      onSave(draft); onClose();
+      onSave(draft, baseRef.current); onClose();
     } catch(e){ toast && toast("❌ "+e.message); }
     finally { setAplicando(false); }
   };
@@ -217,7 +217,8 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
   const [promptDraft, setPromptDraft] = useState(""); // prompt adaptado a este vídeo
   const [showPromptEditor, setShowPromptEditor] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
-  useEffect(()=>{ setDraft(clone(v)); setNotesBig(false); setSelectedPrompt(""); setPromptDraft(""); setShowPromptEditor(false); },[v]);
+  const baseRef = useRef(clone(v));
+  useEffect(()=>{ baseRef.current = clone(v); setDraft(clone(v)); setNotesBig(false); setSelectedPrompt(""); setPromptDraft(""); setShowPromptEditor(false); },[v]);
   const f = formats[draft.format] || { color:"#6B6B6B" };
   const set = (k,val)=>setDraft(d=>({...d,[k]:val}));
 
@@ -256,7 +257,7 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
   const pct = Math.round(done/draft.checklist.length*100);
 
   // Guarda los cambios y cierra (se usa al pulsar Escape o la cruz)
-  const closeWithSave = () => { onSave(draft); onClose(); };
+  const closeWithSave = () => { onSave(draft, baseRef.current); onClose(); };   // (22-12) con cómo estaba al abrirla: solo se guarda lo tocado
 
   // Cerrar con ESC (guardando), guardar con Ctrl+Enter, mover a papelera con Supr/Backspace
   useEffect(()=>{
@@ -341,7 +342,8 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
           <div style={{display:"flex", flexDirection:"column", gap:18, minWidth:0}}>
           <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:14}}>
             <Field label="Formato">
-              <select value={draft.format} onChange={e=>set("format",e.target.value)} style={inputStyle}>
+              <select value={formats[draft.format] ? draft.format : ""} onChange={e=>set("format",e.target.value)} style={inputStyle}>
+                {(!draft.format || !formats[draft.format]) && <option value="">Sin formato</option>}
                 {sortedFormats(formats).map(([k,val])=><option key={k} value={k}>{val.label}</option>)}
               </select>
             </Field>
@@ -514,13 +516,13 @@ export function VideoModal({v, allVideos, goals, onClose, onSave, onDelete, onDu
                 flex:1,minWidth:180,display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:13.5,fontWeight:700,color:"var(--gold)",padding:"12px 16px",
                 border:"1px solid var(--border-gold)",borderRadius:11
               }}>{Icons.edit} Fijar juego · YT Studio</a>
-              <button onClick={()=>{ onSave(draft); onUploadYouTube && onUploadYouTube(draft); }} title="Programarlo también en Instagram o TikTok" style={{
+              <button onClick={()=>{ onSave(draft, baseRef.current); onUploadYouTube && onUploadYouTube(draft); }} title="Programarlo también en Instagram o TikTok" style={{
                 flex:"1 1 100%",display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:13.5,fontWeight:700,color:"var(--text-2)",padding:"11px 16px",
                 border:"1px solid var(--border)",borderRadius:11
               }}>{Icons.calendar} Programar en Instagram o TikTok</button>
             </div>
           ) : (
-            <button onClick={()=>{ onSave(draft); onUploadYouTube && onUploadYouTube(draft); }} title="Programar este vídeo en YouTube, Instagram y TikTok" className="grad-gold" style={{
+            <button onClick={()=>{ onSave(draft, baseRef.current); onUploadYouTube && onUploadYouTube(draft); }} title="Programar este vídeo en YouTube, Instagram y TikTok" className="grad-gold" style={{
               display:"flex",alignItems:"center",justifyContent:"center",gap:8,fontSize:14,fontWeight:700,color:"#000",padding:"13px 16px",
               borderRadius:11,width:"100%",transition:"filter .15s"
             }} onMouseEnter={e=>e.currentTarget.style.filter="brightness(1.1)"} onMouseLeave={e=>e.currentTarget.style.filter="none"}>

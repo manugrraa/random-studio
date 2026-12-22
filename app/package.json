@@ -14,7 +14,8 @@
     "app": "electron .",
     "dist": "electron-builder --win && node tools/instalar.mjs",
     "instalar": "node tools/instalar.mjs",
-    "prebuild": "node tools/proyecto.mjs && node tools/chat.mjs"
+    "prebuild": "node tools/proyecto.mjs && node tools/chat.mjs",
+    "revisar": "oxlint src electron tools && node tools/prueba_fusion.mjs && node tools/buscar_claves.mjs"
   },
   "dependencies": {
     "@dicebear/core": "^9.4.3",
@@ -28,7 +29,9 @@
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^33.0.0",
     "electron-builder": "^25.1.8",
-    "jimp": "^0.22.12",
+    "knip": "^6.57.0",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2",
     "vite": "^6.0.0",
     "vite-plugin-singlefile": "^2.0.3"
   },

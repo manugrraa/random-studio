@@ -11,7 +11,8 @@
  *    los no subidos (el ranking lee sus fotogramas) ni RandomEditor/. Las _Prueba*, solo borrar si él lo decide.
  *  - Vídeos en bruto y VODs: son sus grabaciones; no se archivan; borrar solo con aviso claro y confirmación.
  *  - Temporales: solo se vacían las cachés que se regeneran solas.
- *  - Protegido siempre: cualquier archivo al que apunten las ediciones del editor o las recopilaciones («anadidos»).
+ *  - Protegido siempre: cualquier archivo al que apunten las ediciones del editor, sus PROYECTOS guardados (22-12) o las
+ *    recopilaciones («anadidos»), también si está dentro de una carpeta que se borra entera.
  *  - Nunca se quita la carpeta de un clip o de un Short: su número se reutilizaría y el ranking se cruzaría.
  *
  * Se registra solo con require("./almacen.cjs") (desde historias.cjs).
@@ -23,8 +24,10 @@ const drive = require("./drive.cjs");
 const { carpetasDe, perfilActivo } = require("./carpetas.cjs");
 
 const indiceArchivo = () => path.join(app.getPath("userData"), "archivo.json");
-const leerIndice = () => { try { return JSON.parse(fs.readFileSync(indiceArchivo(), "utf8")); } catch (e) { return []; } };
-const guardarIndice = (x) => fs.writeFileSync(indiceArchivo(), JSON.stringify(x, null, 1));
+// (22-12) sin dejarlo a medias y, si no se puede leer, se aparta: perderlo era perder de vista lo archivado (ya no está en el disco)
+const disco = require("./disco.cjs");
+const leerIndice = () => { const x = disco.leerJson(indiceArchivo(), []); return Array.isArray(x) ? x : []; };
+const guardarIndice = (x) => disco.escribirJson(indiceArchivo(), x);
 const leerJson = (p, def) => { try { return JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "")); } catch (e) { return def; } };
 const DIA = 864e5;
 
@@ -65,7 +68,10 @@ function protegidos() {
     else if (Array.isArray(v)) v.forEach(recoger);
     else if (v && typeof v === "object") Object.values(v).forEach(recoger);
   };
-  try { const d = path.join(cs.trabajo, "random_editor", "clips"); for (const f of fs.readdirSync(d)) if (f.endsWith(".json")) recoger(leerJson(path.join(d, f), null)); } catch (e) {}
+  const editor = new Set([path.join(cs.trabajo || "", "random_editor")]);
+  try { editor.add(path.join(require("./clonkit.cjs").clonDir(), "_trabajo", "random_editor")); } catch (e) {}
+  for (const base of editor) for (const sub of ["clips", "proyectos"])
+    try { const d = path.join(base, sub); for (const f of fs.readdirSync(d)) if (f.endsWith(".json")) recoger(leerJson(path.join(d, f), null)); } catch (e) {}
   try {
     for (const c of fs.readdirSync(cs.clips)) {
       const est = leerJson(path.join(cs.clips, c, "_estado.json"), null);
@@ -76,7 +82,9 @@ function protegidos() {
   return set;
 }
 // (4/11) los datos de los Shorts viven en <Resultados del clon>\Datos de Shorts (antes dentro de Shorts listos)
-const subidos = () => { const c = carpetasDe(); return leerJson(path.join(c.resultados || "", "Datos de Shorts", "_subidos.json"), null)
+let _sub = null;   // (22-12) se releía entero por cada archivo de la lista
+const subidos = () => { if (!_sub || Date.now() - _sub.t > 3000) _sub = { t: Date.now(), v: leerSubidos() }; return _sub.v; };
+const leerSubidos = () => { const c = carpetasDe(); return leerJson(path.join(c.resultados || "", "Datos de Shorts", "_subidos.json"), null)
   || leerJson(path.join(c.listos || "", "_subidos.json"), {}) || {}; };
 const tituloDe = (carpeta) => String(carpeta).replace(/^\d+\s*-\s*/, "").trim().toLowerCase();
 const edad = (p) => { try { return Date.now() - fs.statSync(p).mtimeMs; } catch (e) { return 0; } };
@@ -84,9 +92,9 @@ const edad = (p) => { try { return Date.now() - fs.statSync(p).mtimeMs; } catch 
 /** ¿Se puede ARCHIVAR este archivo? -> { ok, motivo } */
 function puedeArchivar(clave, abs, base) {
   const rel = path.relative(base, abs), pp = partes(rel), nombre = path.basename(abs);
+  if (protegidos().has(norm(abs))) return { ok: false, motivo: "lo usa una edición o una recopilación" };
   if (clave === "entregas" || clave === "descargas") return { ok: true };
   if (!VIDEO.test(nombre)) return { ok: false, motivo: "solo se archivan los vídeos" };
-  if (protegidos().has(norm(abs))) return { ok: false, motivo: "lo usa una edición o una recopilación" };
   if (clave === "clips") {
     if (pp[0] === "_Descartados") return { ok: true };
     if (pp[0] === "_Terminados" && pp[1]) {
@@ -257,7 +265,12 @@ ipcMain.handle("alm-borrar", async (e, clave, rels, definitivo) => {
     if (!regla.ok) { fallos.push(rel + ": " + regla.motivo); continue; }
     try {
       const st = fs.statSync(p);
-      const objetivos = regla.soloVideos && st.isDirectory() ? archivosDe(base, [rel]).filter(f => VIDEO.test(f) && !protegidos().has(norm(f))) : [p];
+      let objetivos = regla.soloVideos && st.isDirectory() ? archivosDe(base, [rel]).filter(f => VIDEO.test(f) && !protegidos().has(norm(f))) : [p];
+      // (22-12) una carpeta entera con algo que usa un proyecto del editor: se borra lo demás y eso se queda
+      if (!regla.soloVideos && st.isDirectory() && clave !== "trabajo") {
+        const dentro = archivosDe(base, [rel]), usados = dentro.filter(f => protegidos().has(norm(f)));
+        if (usados.length) { objetivos = dentro.filter(f => !usados.includes(f)); fallos.push(rel + ": se quedan " + usados.length + " archivos que usa una edición guardada"); }
+      }
       for (const o of objetivos) {
         const tam = fs.statSync(o).isDirectory() ? (await medir(o)).tam : fs.statSync(o).size;
         if (definitivo) fs.rmSync(o, { recursive: true, force: true }); else await shell.trashItem(o);
@@ -291,6 +304,7 @@ ipcMain.handle("alm-recuperar", async (e, token, ids) => {
   return { ok: true, resultados: out };
 });
 
-ipcMain.handle("alm-abrir", async (e, ruta) => { if (ruta && fs.existsSync(ruta)) await shell.openPath(ruta); return { ok: true }; });
+// (22-12) las carpetas se abren; un archivo se enseña en su carpeta (abrir un .exe lo ejecutaría)
+ipcMain.handle("alm-abrir", async (e, ruta) => { try { if (fs.statSync(ruta).isDirectory()) await shell.openPath(ruta); else shell.showItemInFolder(ruta); } catch (x) {} return { ok: true }; });
 
 module.exports = {};

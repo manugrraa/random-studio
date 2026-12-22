@@ -6,8 +6,11 @@ const { app, protocol, ipcMain } = require("electron");
 
 protocol.registerSchemesAsPrivileged([{ scheme: "rsdrive", privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, bypassCSP: true } }]);
 
-let token = "";
-ipcMain.handle("drive-ver-token", (e, t) => { if (t) token = String(t); return true; });
+// (22-12) uno por perfil: con dos ventanas de cuentas distintas viendo un vídeo, a una le fallaba. Se prueba el de la última ventana que
+// lo puso y, si Drive no deja, los demás
+const tokens = new Map(), queToken = new Map();   // perfil → token · vídeo → perfil que lo pudo abrir
+const perfilDe = (e) => { try { return require("./perfil_ventana.cjs").perfilDeVentana(e.sender) || "principal"; } catch (x) { return "principal"; } };
+ipcMain.handle("drive-ver-token", (e, t) => { if (t) { const k = perfilDe(e); tokens.delete(k); tokens.set(k, String(t)); } return true; });
 
 const PASAN = ["content-type", "content-length", "content-range", "accept-ranges", "last-modified", "etag"];
 
@@ -16,12 +19,16 @@ app.whenReady().then(() => {
     const u = new URL(req.url);
     const id = (u.pathname.replace(/^\/+/, "") || "").replace(/[^A-Za-z0-9_-]/g, "");
     if (!id) return new Response("sin id", { status: 400 });
-    if (!token) return new Response("sin sesión de Google", { status: 401 });
-    const h = { Authorization: "Bearer " + token };
-    const rango = req.headers.get("range");
-    if (rango) h.Range = rango;
+    if (!tokens.size) return new Response("sin sesión de Google", { status: 401 });
+    const rango = req.headers.get("range"), orden = [...tokens.keys()].reverse();
+    if (queToken.has(id)) orden.sort((a, b) => (b === queToken.get(id)) - (a === queToken.get(id)));
     try {
-      const r = await fetch("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media&supportsAllDrives=true", { headers: h });
+      let r = null;
+      for (const k of orden) {
+        r = await fetch("https://www.googleapis.com/drive/v3/files/" + id + "?alt=media&supportsAllDrives=true", { headers: { Authorization: "Bearer " + tokens.get(k), ...(rango ? { Range: rango } : {}) } });
+        if (r.ok) { if (queToken.size > 200) queToken.clear(); queToken.set(id, k); break; }
+        if (![401, 403, 404].includes(r.status)) break;
+      }
       const cab = new Headers();
       for (const k of PASAN) { const v = r.headers.get(k); if (v) cab.set(k, v); }
       if (!cab.has("accept-ranges")) cab.set("accept-ranges", "bytes");

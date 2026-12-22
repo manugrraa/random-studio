@@ -1,0 +1,4 @@
+{ "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["src/main.jsx", "electron/arranque.cjs", "electron/main.cjs", "electron/*preload.cjs", "tools/*.mjs"],
+  "project": ["src/**/*.{js,jsx}", "electron/**/*.cjs", "tools/**/*.mjs"],
+  "ignore": ["chat/**", "proyecto/**", "dist/**", "release/**"] }

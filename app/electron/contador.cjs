@@ -121,7 +121,7 @@ setInterval(async () => {
   }
   if (n == null) return;
   numeroA = Date.now();
-  if (n !== ultimo) leidoA = Date.now(); else if (!leidoA) leidoA = Date.now();
+  leidoA = Date.now();   // (22-12) cada lectura cuenta, cambie o no el número: con los suscriptores quietos recargaba YouTube Studio cada 2 min
   if (n !== ultimo || Date.now() - enviado > 15000) { ultimo = n; enviado = Date.now(); mandarAlChat(n); }
 }, 1000);
 // formato «fraccion» (él, 31/10: "el contador lo quiero estilo 34.345/100.000"): la meta al lado, con la misma letra;

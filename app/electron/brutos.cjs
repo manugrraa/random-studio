@@ -102,7 +102,51 @@ ipcMain.handle("locales-mover", async (e, id, destino) => {
 const estadoArchivo = () => path.join(carpetas.carpetasDe().trabajo, "brutos", "estado.json");
 const estadoVacio = () => ({ descartados: [], carpetas: [], nombres: {} });
 
+/* (22-12, 4.177.0) Él: «cuando yo exporto un vídeo, automáticamente tiene que salir como montado… sale la carpeta y sale montar, o no sale
+ * nada». Solo lo ponía el montaje con IA; lo montado a mano en el RandomEditor se quedaba en «Sin montar» para siempre.
+ *  - exportado(): al acabar cada exportación (main.cjs › clon-tarea). La carpeta es la del proyecto (c.editor o el de su montaje) o,
+ *    si le cambió el nombre, la que tiene la mayoría de los clips que usa.
+ *  - ponerMontadas(): al abrir Brutos, lo que ya estaba exportado de antes: hay un vídeo con el nombre de la carpeta o del
+ *    proyecto, más nuevo que la carpeta. */
+const mismoNombre = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const sinPrefijo = (s) => { const p = (carpetas.PERFILES[carpetas.perfilActivo()] || {}).nombre || ""; return p && String(s).toLowerCase().startsWith(p.toLowerCase() + " - ") ? String(s).slice(p.length + 3) : String(s || ""); };
+const cuandoTxt = (ms) => new Date(ms).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const resultadoDe = (c, x) => ({ ...(c.resultado || {}), mp4: x.mp4, miniatura: x.miniatura || (c.resultado || {}).miniatura || null, titulo: path.basename(x.mp4).replace(/\.[^.]+$/, ""),
+  proyecto: x.proyecto || c.editor || (c.resultado || {}).proyecto || null, dur: x.dur || (c.resultado || {}).dur || 0, fecha: cuandoTxt(x.cuando || Date.now()), ...(c.resultado ? {} : { a_mano: true }) });
+function exportado(proyectoRuta, salida, miniatura) {
+  const f = estadoArchivo(), est = { ...estadoVacio(), ...leerJson(f, {}) }, p = leerJson(proyectoRuta, null);
+  if (!p || !est.carpetas.length || !salida || !fs.existsSync(salida)) return null;
+  const nombre = mismoNombre(p.nombre || path.basename(proyectoRuta, ".json"));
+  let c = est.carpetas.find(x => [x.editor, (x.resultado || {}).proyecto].some(n => n && mismoNombre(n) === nombre));
+  if (!c) {
+    const base = path.resolve(brutosDe(carpetas.carpetasDe()) || "x"), usa = new Set();
+    for (const pi of p.pistas || []) if (pi.tipo === "video") for (const k of pi.clips || []) if (k.ruta) usa.add(path.resolve(k.ruta).toLowerCase());
+    const cuantos = (x) => (x.clips || []).filter(r => usa.has(path.resolve(base, r).toLowerCase())).length;
+    const mejor = est.carpetas.map(x => [cuantos(x), x]).sort((a, b) => b[0] - a[0])[0];
+    if (mejor && mejor[0] > 0 && mejor[0] >= Math.ceil((mejor[1].clips || []).length / 2) && mejor[0] >= usa.size / 2) c = mejor[1];
+  }
+  if (!c) return null;
+  c.estado = "montado"; c.error = null; c.editor = c.editor || p.nombre || null;
+  c.resultado = resultadoDe(c, { mp4: salida, miniatura, proyecto: p.nombre });
+  escribirJson(f, est);
+  return { id: c.id, nombre: c.nombre };
+}
+async function ponerMontadas() {
+  const f = estadoArchivo(), est = { ...estadoVacio(), ...leerJson(f, {}) };
+  if (!est.carpetas.some(c => c.editor && !c.resultado && ["nuevo", "error", undefined].includes(c.estado))) return;
+  const { lista } = await terminadosLista();
+  const e2 = { ...estadoVacio(), ...leerJson(f, {}) }; let algo = false;
+  for (const c of e2.carpetas) {
+    if (!c.editor || c.resultado || !["nuevo", "error", undefined].includes(c.estado)) continue;
+    const nombres = new Set([c.titulo, c.nombre, sinPrefijo(c.editor)].filter(Boolean).map(mismoNombre).filter(Boolean));
+    const t = lista.find(x => nombres.has(mismoNombre(x.nombre)) && x.fecha >= (Date.parse(c.creada || 0) || 0));
+    if (t) { c.estado = "montado"; c.error = null; c.resultado = resultadoDe(c, { mp4: t.video, miniatura: t.miniatura, dur: t.dur, cuando: t.fecha }); algo = true; }
+  }
+  if (algo) escribirJson(f, e2);
+}
+
 ipcMain.handle("brutos-estado", async () => {
+  try { await ponerMontadas(); } catch (x) {}
   const c = carpetas.carpetasDe();
   return { ok: true, estado: { ...estadoVacio(), ...leerJson(estadoArchivo(), {}) }, raiz: brutosDe(c), editados: c.editados };
 });
@@ -183,7 +227,7 @@ ipcMain.handle("brutos-drive-subir", async (e, id, token, perfilNombre) => {
  * Vídeos RDR\Editados\Carental), sueltos o en su carpeta con su «… - Miniatura.jpg». Se suben a
  * RandomStudio/<perfil> - .Terminados/<nombre del vídeo>/ y se apunta cuál está subido (si cambia, vuelve a «sin subir»). */
 const terminadosRegistro = () => path.join(carpetas.dirDatos(), "terminados_drive.json");
-function terminadosLista() {
+async function terminadosLista() {
   const base = (carpetas.carpetasDe() || {}).listos;
   if (!base || !fs.existsSync(base)) return { base, lista: [] };
   const reg = leerJson(terminadosRegistro(), {}) || {};
@@ -213,18 +257,18 @@ function terminadosLista() {
     if (t.fecha < Date.now() - 30 * 86400000) continue;
     const k = t.video + "|" + t.tam + "|" + Math.round(t.fecha);
     if (cache[k] == null) {
-      try {
-        const r = require("child_process").spawnSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", t.video], { encoding: "utf8", windowsHide: true, timeout: 20000 });
-        const d = parseFloat(String(r.stdout || "").trim());
-        if (d > 0) { cache[k] = Math.round(d * 10) / 10; cambio = true; }
-      } catch (e) {}
+      // (22-12) sin bloquear la app y apuntando también el que falla (0): un vídeo roto o a medio exportar se volvía a mirar cada minuto
+      // en cada negocio, con todo el Studio parado mientras
+      const r = await require("./hijos.cjs").correr("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", t.video], { tope: 20000 });
+      const d = parseFloat(String(r.out || "").trim());
+      cache[k] = d > 0 ? Math.round(d * 10) / 10 : 0; cambio = true;
     }
-    if (cache[k] != null) t.dur = cache[k];
+    if (cache[k]) t.dur = cache[k];
   }
   if (cambio) try { escribirJson(cacheF, cache); } catch (e) {}
   return { base, lista };
 }
-ipcMain.handle("terminados-lista", async () => { try { return { ok: true, ...terminadosLista() }; } catch (x) { return { error: x.message }; } });
+ipcMain.handle("terminados-lista", async () => { try { return { ok: true, ...(await terminadosLista()) }; } catch (x) { return { error: x.message }; } });
 // (30-11) destino = { id, nombre }: la carpeta de Drive que él eligió para los terminados. Él: «que cada vídeo se suba con
 // su carpeta, y dentro de esa carpeta el vídeo y la miniatura» → <destino>/<nombre del vídeo>/. Sin destino, como siempre,
 // a RandomStudio/<perfil> - .Terminados/<vídeo>/
@@ -233,15 +277,16 @@ const normal = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/
 // (30-11) el mismo vídeo nunca se sube dos veces a la vez (botón, «Subir los nuevos» y la subida de fondo podían cruzarse)
 const subiendoTerminados = new Map();
 ipcMain.handle("terminados-subir", (e, id, ...resto) => {
-  if (subiendoTerminados.has(id)) return subiendoTerminados.get(id);
-  const p = subirTerminado(e, id, ...resto).finally(() => subiendoTerminados.delete(id));
-  subiendoTerminados.set(id, p);
+  const k = carpetas.perfilActivo() + "|" + id;   // (22-12) por perfil: dos negocios con un vídeo del mismo nombre se tomaban por el mismo
+  if (subiendoTerminados.has(k)) return subiendoTerminados.get(k);
+  const p = subirTerminado(e, id, ...resto).finally(() => subiendoTerminados.delete(k));
+  subiendoTerminados.set(k, p);
   return p;
 });
 async function subirTerminado(e, id, token, perfilNombre, destino) {
   const sender = e.sender;
   try {
-    const { lista } = terminadosLista();
+    const { lista } = await terminadosLista();
     const t = lista.find(x => x.id === id);
     if (!t) return { error: "Ese vídeo ya no está" };
     const archivos = [t.video, t.miniatura].filter(Boolean);
@@ -270,7 +315,7 @@ async function subirTerminado(e, id, token, perfilNombre, destino) {
 ipcMain.handle("terminados-detectar", async (e, token, perfilNombre, destino) => {
   try {
     if (!destino || !/^[\w-]{10,}$/.test(String(destino.id || ""))) return { error: "Elige primero la carpeta de Drive" };
-    const { lista } = terminadosLista();
+    const { lista } = await terminadosLista();
     const reg = leerJson(terminadosRegistro(), {}) || {};
     const raiz = await drive.hijos(token, destino.id);
     const carpetas = raiz.filter(f => f.carpeta), sueltos = raiz.filter(f => !f.carpeta);
@@ -318,7 +363,7 @@ ipcMain.handle("montajes-drive", async (e, accion, token, o) => {
   try {
     o = o || {};
     if (accion === "subir") {
-      const t = terminadosLista().lista.find(x => x.id === o.video);
+      const t = (await terminadosLista()).lista.find(x => x.id === o.video);
       if (!t) return { error: "Ese vídeo ya no está en este equipo" };
       const v = await drive.subir(token, t.video, o.partes);
       const m = t.miniatura ? await drive.subir(token, t.miniatura, o.partes).catch(() => null) : null;
@@ -391,17 +436,11 @@ ipcMain.handle("brutos-drive-bajar", async (e, token, items) => {
       const r = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(it.id) + "?alt=media&supportsAllDrives=true", { headers: { Authorization: "Bearer " + token } });
       if (!r.ok || !r.body) throw new Error("Drive " + r.status + " al bajar " + it.rel);
       const tmp = destino + ".bajando";
-      const out = fs.createWriteStream(tmp);
-      const lector = r.body.getReader();
       let ultimo = 0;
-      for (;;) {
-        const { done, value } = await lector.read();
-        if (done) break;
-        if (!out.write(Buffer.from(value))) await new Promise(ok => out.once("drain", ok));
-        hecho += value.length;
+      await drive.aDisco(r, tmp, (n) => {
+        hecho += n;
         if (Date.now() - ultimo > 250) { ultimo = Date.now(); try { sender.send("brutos-progreso", { id: "bajando", fraccion: Math.min(1, hecho / total), rel: it.rel }); } catch (x) {} }
-      }
-      await new Promise((ok, mal) => out.end(err => err ? mal(err) : ok()));
+      });
       fs.renameSync(tmp, destino);
       try { require("./cola.cjs").apuntarBajado(carpetas.perfilActivo(), destino); } catch (x) {}   // (4.23.1) se borra con el visto bueno
       bajados++;
@@ -411,4 +450,4 @@ ipcMain.handle("brutos-drive-bajar", async (e, token, items) => {
   } catch (x) { try { sender.send("brutos-progreso", null); } catch (y) {} return { error: x.message || String(x) }; }
 });
 
-module.exports = { locales };
+module.exports = { locales, exportado };

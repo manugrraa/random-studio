@@ -3,7 +3,7 @@ const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { createClient } from "@supabase/supabase-js";
 import { asegurarEquipo, cabecerasEquipo, cabecerasUrgentes } from "./seguridad";
 import { perfilEnUso, tipoPerfil } from "./perfil_estado";
-import { DEFAULT_FORMATS, Icons, STATUSES, clone, getIdBase, setIdBase } from "./base";
+import { DEFAULT_FORMATS, Icons, STATUSES, arreglarTextos, clone } from "./base";
 
 export function StatStrip({videos}) {
   // v3.43: una sola línea de cifras (antes seis cajas grandes que se repetían en Calendario, Tablero y YouTube)
@@ -34,16 +34,12 @@ export function loadStore() {
     if(!raw) return null;
     const data = JSON.parse(raw);
     if(!data || !Array.isArray(data.videos) || typeof data.formats!=="object") return null;
-    // Reajustar el contador de ids para no colisionar con los guardados
-    let maxId = 100;
-    data.videos.forEach(v=>{ const n = parseInt(String(v.id).replace(/\D/g,"")); if(!isNaN(n) && n>maxId) maxId=n; });
-    setIdBase(maxId);
     return data;
   } catch(e) { return null; }
 }
-export function saveStore(videos, formats, trash, taskLists, tombstones, dailyArchive, tagTemplates, subHistory, promptTemplates, goals) {
+export function saveStore(videos, formats, trash, taskLists, tombstones, dailyArchive, tagTemplates, subHistory, promptTemplates, goals, ordenAt) {
   try {
-    const txt = JSON.stringify({ videos, formats, trash: trash||[], taskLists: taskLists||[], tombstones: tombstones||[], dailyArchive: dailyArchive||{}, tagTemplates: tagTemplates||[], subHistory: subHistory||[], promptTemplates: promptTemplates||[], goals: goals||null, savedAt: Date.now() });
+    const txt = JSON.stringify({ videos, formats, trash: trash||[], taskLists: taskLists||[], tombstones: tombstones||[], dailyArchive: dailyArchive||{}, tagTemplates: tagTemplates||[], subHistory: subHistory||[], promptTemplates: promptTemplates||[], goals: goals||null, ordenAt: ordenAt||0, savedAt: Date.now() });
     if(window.studioFS) window.studioFS.save(txt); else localStorage.setItem(STORE_KEY, txt);
     return true;
   }
@@ -747,8 +743,24 @@ export async function ytVideoDiario(videoId, desde, hasta){
 }
 
 // Publica un comentario del propietario en un vídeo (aparece destacado como comentario del canal)
-export async function ytPostComment(videoId, text){
+// (22-12) sin repetir: el portátil y el Ordenador miran lo mismo cada 5 min y podían comentar los dos. Antes de escribir se mira
+// si ese comentario ya está en el vídeo (1 de cuota), y en este equipo solo se envía una vez a la vez.
+const _comentando = new Map();
+export function ytPostComment(videoId, text){
+  const k = videoId + "|" + text;
+  if(!_comentando.has(k)) _comentando.set(k, comentarUnaVez(videoId, text).finally(()=>_comentando.delete(k)));
+  return _comentando.get(k);
+}
+async function comentarUnaVez(videoId, text){
   await ytEnsureToken();
+  try {
+    const r = await fetch("https://www.googleapis.com/youtube/v3/commentThreads?" + new URLSearchParams({ part:"snippet", videoId, maxResults:"50", order:"time", textFormat:"plainText" }), { headers: ytAuthHeader() });
+    if(r.ok){
+      const limpio = x => String(x||"").replace(/\s+/g," ").trim();
+      const ya = ((await r.json()).items||[]).some(i=>limpio(i.snippet?.topLevelComment?.snippet?.textOriginal || i.snippet?.topLevelComment?.snippet?.textDisplay) === limpio(text));
+      if(ya) return true;
+    }
+  } catch(e){ /* si no se puede mirar, se publica como siempre */ }
   const res = await fetch("https://www.googleapis.com/youtube/v3/commentThreads?part=snippet", {
     method: "POST",
     headers: { ...ytAuthHeader(), "Content-Type": "application/json" },
@@ -813,7 +825,9 @@ export function completarChecklist(v){
 }
 export function normalizarDatos(d){
   if(!d) return d;
-  d.videos = (d.videos||[]).map(completarChecklist);
+  // (22-12) «GrabaciÃ³n», «Retos y dinÃ¡micas»…: los textos guardados con las tildes rotas se arreglan solos
+  d.videos = (d.videos||[]).map(v=>arreglarTextos(completarChecklist(v)));
+  d.formats = arreglarTextos(d.formats);
   return d;
 }
 
@@ -1040,107 +1054,9 @@ export async function ensureAuth() {
   const sb = getClient(); if(!sb) throw new Error("sin cliente");
   return sb;
 }
-// Reajusta el contador de IDs para no colisionar con datos venidos de la nube
-export function bumpIdFrom(videos) {
-  let maxId = getIdBase();
-  (videos||[]).forEach(v=>{ const n = parseInt(String(v.id).replace(/\D/g,"")); if(!isNaN(n) && n>maxId) maxId=n; });
-  setIdBase(maxId);
-}
-
-/* ============================ FUSIÓN INTELIGENTE (merge por elementos) ============================ */
-// En vez de que el dispositivo "más reciente" pise TODO lo del otro, fusionamos vídeo por vídeo
-// y tarea por tarea usando la marca updatedAt de cada elemento. Las eliminaciones se registran
-// como "tombstones" (id + cuándo) para no revivir lo borrado en el otro dispositivo.
-
-export const TOMB_TTL = 45*24*60*60*1000; // olvidar tombstones tras 45 días
-
-// Fusiona dos listas de objetos con id + updatedAt, respetando eliminaciones de ambos lados
-export function mergeById(localArr, remoteArr, localTombs, remoteTombs) {
-  const tombs = {}; // id -> timestamp de borrado más reciente
-  [...(localTombs||[]), ...(remoteTombs||[])].forEach(t=>{
-    if(!t || !t.id) return;
-    tombs[t.id] = Math.max(tombs[t.id]||0, t.at||0);
-  });
-  const byId = {};
-  const consider = (item, fromRemote) => {
-    if(!item || !item.id) return;
-    const prev = byId[item.id];
-    const ts = item.updatedAt || item.createdAt || 0;
-    const pts = prev ? (prev.updatedAt || prev.createdAt || 0) : 0;
-    // (30-11) en empate decide el contenido (igual en los dos equipos): antes cada uno se quedaba con lo suyo y se pisaban en bucle
-    if(!prev || ts > pts || (ts === pts && JSON.stringify(item) > JSON.stringify(prev))) byId[item.id] = item;
-  };
-  (localArr||[]).forEach(i=>consider(i,false));
-  (remoteArr||[]).forEach(i=>consider(i,true));
-  // Aplicar tombstones: si algo fue borrado DESPUÉS de su última edición, se queda borrado
-  const result = [];
-  Object.values(byId).forEach(item=>{
-    const delAt = tombs[item.id];
-    const ts = item.updatedAt || item.createdAt || 0;
-    if(delAt && delAt >= ts) return; // borrado gana
-    result.push(item);
-  });
-  return result;
-}
-
-// Fusiona las listas de tareas (cada lista tiene su propio array de tareas)
-export function mergeTaskLists(localLists, remoteLists, localTombs, remoteTombs) {
-  const listTombs = {};
-  [...(localTombs||[]), ...(remoteTombs||[])].forEach(t=>{ if(t&&t.id&&t.kind==="list") listTombs[t.id]=Math.max(listTombs[t.id]||0,t.at||0); });
-  const map = {};
-  const consider = (l) => {
-    if(!l || !l.id) return;
-    const prev = map[l.id];
-    if(!prev){ map[l.id] = {...l, tasks:[...(l.tasks||[])]}; return; }
-    // Fusionar tareas de ambas versiones de la misma lista
-    prev.tasks = mergeById(prev.tasks, l.tasks, localTombs, remoteTombs);
-    // Metadatos de la lista (nombre, plegado): el más reciente
-    if((l.updatedAt||0) > (prev.updatedAt||0)){ prev.name = l.name; prev.collapsed = l.collapsed; prev.updatedAt = l.updatedAt; prev.fixed = l.fixed; }
-  };
-  (localLists||[]).forEach(consider);
-  (remoteLists||[]).forEach(consider);
-  const result = Object.values(map).filter(l=>{
-    const delAt = listTombs[l.id];
-    return !(delAt && delAt >= (l.updatedAt||0));
-  });
-  // Ordenar: la lista fija (diaria) siempre primera
-  result.sort((a,b)=> (b.fixed?1:0)-(a.fixed?1:0));
-  return result;
-}
-
-// Poda tombstones caducados y REPETIDOS: uno por (tipo, id), el borrado más reciente.
-// (1-12) Al juntar los dos equipos se sumaban las dos listas sin quitar repetidos y se doblaban en cada sincronización:
-// RandomHistorias llegó a 101.302 lápidas (6 distintas, 5,4 MB) y la nube ya no podía guardarlas a tiempo.
-export function pruneTombs(tombs) {
-  const now = Date.now();
-  const uno = new Map();
-  for (const t of (tombs||[])) {
-    if (!t || !t.id || (now-(t.at||0)) >= TOMB_TTL) continue;
-    const k = (t.kind||"") + "\u0000" + t.id;
-    const prev = uno.get(k);
-    if (!prev || (t.at||0) > (prev.at||0)) uno.set(k, t);
-  }
-  return [...uno.values()];
-}
-
-// Fusiona dos archivos de tareas diarias por semana, sin duplicados (clave: título+día)
-export function mergeDailyArchive(a, b) {
-  const out = {};
-  const weeks = new Set([...Object.keys(a||{}), ...Object.keys(b||{})]);
-  weeks.forEach(wk=>{
-    const seen = new Set();
-    const merged = [];
-    [...((a&&a[wk])||[]), ...((b&&b[wk])||[])].forEach(it=>{
-      if(!it || !it.title) return;
-      const dayK = it.doneAt ? new Date(it.doneAt).toDateString() : "";
-      const k = it.title + "|" + dayK;
-      if(seen.has(k)) return;
-      seen.add(k); merged.push(it);
-    });
-    if(merged.length) out[wk] = merged;
-  });
-  return out;
-}
+/* ============================ FUSIÓN ============================ */
+// (22-12) las reglas para juntar los datos de varios equipos, en fusion.js (con sus pruebas: tools/prueba_fusion.mjs)
+export { pruneTombs, TOMB_TTL } from "./fusion";
 
 export function getSyncCode() {
   let c = null;
@@ -1148,7 +1064,9 @@ export function getSyncCode() {
   if(!c) {
     // v3.26: cada perfil tiene su propia copia en la nube (RDeRandom, la de siempre)
     const principal = perfilEnUso() === "rderandom" ? MAIN_SYNC_CODE : MAIN_SYNC_CODE + "-" + perfilEnUso();
-    c = (window.studioFS || perfilEnUso() !== "rderandom") ? principal : ((window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ("code-"+Math.random().toString(36).slice(2)+Date.now().toString(36)));
+    // (22-12) también en la web y el móvil: antes, RDeRandom en un navegador nuevo se inventaba un código y trabajaba en una copia
+    // aparte (calendario vacío y «Sincronizado», y lo apuntado ahí no llegaba nunca al PC)
+    c = principal;
     try { localStorage.setItem(SYNC_CODE_KEY, c); } catch(e){}
   }
   return c;
@@ -1216,26 +1134,34 @@ export async function cloudFecha(code) {
   if(!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j.updated_at ? new Date(j.updated_at).getTime() : 0;
 }
-export async function cloudSave(code, payload) {
+// (22-12) «base»: la versión de la nube que este equipo ya tiene integrada (su updated_at tal cual; "" = ninguna). Si entre medias
+// ha guardado otro equipo, el servidor no pisa nada: devuelve lo suyo (error.conflicto) y aquí se junta y se vuelve a subir.
+// Sin «base», como siempre (la última escritura gana). Devuelve el updated_at de lo guardado.
+export async function cloudSave(code, payload, base) {
   const { r, j } = await conEmpresa(async (token) => {
     const r = await fetch(YT_BACKEND + "/api/datos", {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo("POST", "/api/datos")) },
-      body: JSON.stringify({ code, data: payload }), ...conTope(25000)
+      body: JSON.stringify({ code, data: payload, ...(base !== undefined ? { base } : {}) }), ...conTope(25000)
     });
     return { r, j: await r.json().catch(()=>({})) }; });
+  if(r.status === 409 && j.conflicto) throw Object.assign(new Error("Otro equipo acaba de guardar"), { conflicto: { data: j.data, updated_at: j.updated_at } });
   if(!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return j.updated_at || null;
 }
 // Guardado urgente al cerrar o pasar a segundo plano (fetch keepalive): usa el
 // token que ya haya, sin renovarlo (no da tiempo)
-export function cloudSaveUrgente(code, payload) {
+export function cloudSaveUrgente(code, payload, base) {
   if(perfilSinNube()) return;
   const t = ytGetTokens();
   if(!t || !t.access_token || !ytTokenValid()) return;
   try {
+    const cuerpo = JSON.stringify({ code, data: payload, ...(base !== undefined ? { base } : {}) });
     fetch(YT_BACKEND + "/api/datos", {
-      method: "POST", keepalive: true,
+      // (22-12) «keepalive» no admite más de 64 KB: con cientos de vídeos la petición ni salía. Si es más grande va normal (al
+      // cambiar de app en el móvil da tiempo; si se cierra del todo, queda guardado aquí y sube al abrir)
+      method: "POST", keepalive: cuerpo.length < 60000,
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + t.access_token, ...cabecerasUrgentes() },
-      body: JSON.stringify({ code, data: payload })
+      body: cuerpo
     }).catch(()=>{});
   } catch(e){}
 }

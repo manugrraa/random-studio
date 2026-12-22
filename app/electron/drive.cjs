@@ -50,15 +50,21 @@ async function rutaCarpetas(token, partes) {
   return id;
 }
 
+/** (22-12) Lo que llega de la red, a un archivo. Con el disco lleno o la red cortada acaba con error (antes se quedaba esperando para
+ *  siempre) y no deja el trozo suelto. alLlegar(bytes): para la barra. */
+async function aDisco(r, tmp, alLlegar) {
+  const { Readable, Transform } = require("stream");
+  const { pipeline } = require("stream/promises");
+  const cuenta = new Transform({ transform(b, _, ok) { try { alLlegar && alLlegar(b.length); } catch (e) {} ok(null, b); } });
+  try { await pipeline(Readable.fromWeb(r.body), cuenta, fs.createWriteStream(tmp)); }
+  catch (e) { try { fs.unlinkSync(tmp); } catch (x) {} throw e.code === "ENOSPC" ? new Error("No queda sitio en el disco") : e; }
+}
 /** Baja un archivo de Drive (de los que subió la app) a una ruta local y comprueba que es idéntico. */
 async function bajar(token, id, destino, md5Esperado) {
   const r = await g(token, API + "/files/" + encodeURIComponent(id) + "?alt=media");
   fs.mkdirSync(path.dirname(destino), { recursive: true });
   const tmp = destino + ".bajando";
-  const out = fs.createWriteStream(tmp);
-  const reader = r.body.getReader();
-  for (;;) { const { done, value } = await reader.read(); if (done) break; if (!out.write(Buffer.from(value))) await new Promise(ok => out.once("drain", ok)); }
-  await new Promise(ok => out.end(ok));
+  await aDisco(r, tmp);
   if (md5Esperado && (await md5(tmp)) !== md5Esperado) { fs.unlinkSync(tmp); throw new Error("La copia bajada no es idéntica: " + path.basename(destino)); }
   fs.renameSync(tmp, destino);
 }
@@ -72,6 +78,10 @@ function md5(ruta) {
 
 /** Sube (o sustituye, si ya existe con el mismo nombre en esa carpeta) un archivo. Subida reanudable por trozos. */
 async function subir(token, ruta, partes, alProgreso) {
+  const acabar = require("./hijos.cjs").trabajo("la subida a Drive de " + path.basename(ruta));   // (22-12) una actualización espera
+  try { return await subirUna(token, ruta, partes, alProgreso); } finally { acabar(); }
+}
+async function subirUna(token, ruta, partes, alProgreso) {
   try { return await _subir(token, ruta, partes, alProgreso); }
   catch (e) {
     // (v3.42.1) la carpeta de la caché ya no existe en Drive (la borraste): se olvida la caché y se vuelve a intentar
@@ -94,16 +104,26 @@ async function _subir(token, ruta, partes, alProgreso) {
   const sesion = ini.headers.get("location");
   const TROZO = 16 * 1024 * 1024;
   const fd = fs.openSync(ruta, "r");
-  let enviado = 0, fin = null;
+  let enviado = 0, fin = null, fallos = 0;
+  // (22-12) por dónde va: Drive dice cuánto le ha llegado (308 con «Range: bytes=0-N»). Un corte o un 5xx repite solo ese trozo, hasta 5
+  // veces seguidas; antes tiraba la subida entera (una recopilación de 2 GB)
+  const cuantoTiene = (r) => { const m = /bytes=0-(\d+)/.exec(r.headers.get("range") || ""); return m ? Number(m[1]) + 1 : 0; };
   try {
-    while (enviado < tam || tam === 0) {
+    while (!fin) {
       const n = Math.min(TROZO, tam - enviado), buf = Buffer.alloc(n);
       fs.readSync(fd, buf, 0, n, enviado);
-      const r = await fetch(sesion, { method: "PUT", headers: { "Content-Length": String(n), "Content-Range": tam ? `bytes ${enviado}-${enviado + n - 1}/${tam}` : "bytes */0" }, body: buf });
-      if (r.status === 308) { enviado += n; alProgreso && alProgreso(enviado / tam); continue; }
-      if (!r.ok) throw new Error("Drive " + r.status + ": " + (await r.text()).slice(0, 200));
-      fin = await r.json(); enviado = tam; alProgreso && alProgreso(1);
-      break;
+      let r = null, error = "";
+      try { r = await fetch(sesion, { method: "PUT", signal: AbortSignal.timeout(10 * 60000), headers: { "Content-Length": String(n), "Content-Range": tam ? `bytes ${enviado}-${enviado + n - 1}/${tam}` : "bytes */0" }, body: buf }); }
+      catch (e) { error = e.message; }
+      if (r && r.status === 308) { const v = cuantoTiene(r); if (v > enviado) fallos = 0; else if (++fallos > 5) throw new Error("Drive no recibe el archivo"); enviado = v; alProgreso && alProgreso(enviado / tam); continue; }
+      if (r && r.ok) { fin = await r.json(); enviado = tam; alProgreso && alProgreso(1); break; }
+      if (r) error = "Drive " + r.status + ": " + (await r.text()).slice(0, 200);
+      if ((r && r.status < 500 && r.status !== 429 && r.status !== 408) || ++fallos > 5) throw new Error(error || "se cortó la subida");
+      await new Promise(ok => setTimeout(ok, Math.min(60000, (Number(process.env.RS_ESPERA_DRIVE) || 2000) * 2 ** fallos)));
+      try {
+        const q = await fetch(sesion, { method: "PUT", signal: AbortSignal.timeout(60000), headers: { "Content-Length": "0", "Content-Range": "bytes */" + tam } });
+        if (q.status === 308) enviado = cuantoTiene(q); else if (q.ok) { fin = await q.json(); alProgreso && alProgreso(1); }
+      } catch (e) {}
     }
   } finally { fs.closeSync(fd); }
   const local = await md5(ruta);
@@ -147,4 +167,4 @@ async function crearCarpeta(token, nombre, padre) {
   return c.id;
 }
 
-module.exports = { subir, bajar, espacio, rutaCarpetas, md5, borrar, hijos, mover, papelera, crearCarpeta };
+module.exports = { subir, bajar, aDisco, espacio, rutaCarpetas, md5, borrar, hijos, mover, papelera, crearCarpeta };

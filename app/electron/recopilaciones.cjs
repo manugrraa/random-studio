@@ -6,7 +6,7 @@
  * (Claude + Roblox Studio, por turnos con las historias) → miniatura → montaje (sin CapCut, tools/recopilacion/montar.py).
  */
 const { ipcMain, nativeImage } = require("electron");
-const { spawn } = require("child_process");
+const { spawn } = require("./hijos.cjs");
 const fs = require("fs");
 const path = require("path");
 const claude = require("./claude.cjs");
