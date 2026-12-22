@@ -350,3 +350,14 @@ adaptándolo a su formato», tomando como referencia CapCut y otros editores con
   con más de 6 proyectos. La hoja de Exportar ya no se cierra al tocar fuera.
 - **Sin probar en un teléfono de verdad:** la subida a Drive y la pantalla encendida mientras sube (probado con la nube de
   mentira de `prueba_dev.jsx` a 393×852).
+
+## Recortar con el dedo y la barra, como en CapCut (22-12, RandomEditor 1.19.2)
+- **Fallo:** al recortar por el borde un clip de la principal con algo encima, lo de encima cambia de fila, la línea se repinta y el
+  asa que se estaba tocando se crea otra vez: el «soltar» no llegaba. El recorte se veía, pero no se guardaba ni se podía deshacer
+  hasta el siguiente cambio. Ahora se escucha en `window` (con su `pointerId`) y cada fila lleva `key={pi.id}`.
+- Al recortar, el visor enseña el fotograma del corte (`verEn`, sin mover la vara) y el clip elegido dice lo que dura.
+- El asa mide 18 px a la vista y 44 al dedo. Filas de 32-36 px (antes 24) y la principal de 56.
+- Barra de un clip: Dividir, Quitar antes, Quitar después y Borrar, los primeros (antes había que deslizar para borrar). En textos y
+  subtítulos, primero Escribir o Corregir.
+- Prueba: `_ronda_opus56/pruebas/editor_movil.cjs <app> <nombre> <servidor del paquete>` con toques de verdad a 393, 360 y 430 px.
+- `src/movil/movil.css` pone los campos de `.app-shell` a 16 px: los del editor ya medían eso.

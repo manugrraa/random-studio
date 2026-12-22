@@ -725,17 +725,20 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
         {uno && esTexto(uno) && <Boton icono={I.ajustes} texto="Estilo" onClick={() => setHoja("texto")}/>}
         {uno && esSub(uno) && <Boton icono={I.texto} texto="Corregir" onClick={() => setEscribiendo(uno.id)}/>}
         {uno && esSub(uno) && <Boton icono={I.subs} texto="Palabras y sitio" onClick={() => setHoja("tarjeta")}/>}
-        {unoVisual && <Boton icono={ICONOS3.encuadre} texto="Encuadre" onClick={() => setHoja("encuadre")}/>}
-        {unoVisual && <Boton icono={I.mascara} texto="Máscara" onClick={() => setHoja("mascara")}/>}
-        {unoVisual && <Boton icono={ICONOS3.color} texto="Color" onClick={() => setHoja("color")}/>}
-        {unoVisual && <Boton icono={ANIMACION} texto="Animación" onClick={() => setHoja("animacion")} on={!!unoVisual.anim}/>}
+        {/* (22-12) lo de cada día, primero y sin deslizar (como en CapCut): dividir, recortar y borrar. Antes «Dividir» era el 6.º y «Borrar» el 10.º */}
         <Boton icono={I.dividir} texto="Dividir" onClick={op.dividir} apagado={!hayBajo}/>
-        {elegidos.some(sonoro) && <Boton icono={I.sonido} texto="Volumen" onClick={() => setHoja("volumen")}/>}
-        {uno && sonoro(uno) && <Boton icono={I.voz} texto="Mejorar voz" onClick={() => setHoja("mejorar-voz")} on={!!(uno.voz && uno.voz.ruta)}/>}
-        {uno && (sonoro(uno) || pistaDe(uno).tipo === "video") && !M.IMAGEN.test(uno.ruta || "") && <Boton icono={I.adelante} texto="Velocidad" onClick={() => setHoja("velocidad")}/>}
+        {!(uno && (esTexto(uno) || esSub(uno))) && <Boton icono={I.izq} texto="Quitar antes" onClick={() => op.lado(true)} apagado={!hayBajo}/>}
+        {!(uno && (esTexto(uno) || esSub(uno))) && <Boton icono={I.der} texto="Quitar después" onClick={() => op.lado(false)} apagado={!hayBajo}/>}
         <Boton icono={I.borrar} texto="Borrar" onClick={op.borrar}/>
-        <Boton icono={I.izq} texto="Quitar antes" onClick={() => op.lado(true)} apagado={!hayBajo}/>
-        <Boton icono={I.der} texto="Quitar después" onClick={() => op.lado(false)} apagado={!hayBajo}/>
+        {elegidos.some(sonoro) && <Boton icono={I.sonido} texto="Volumen" onClick={() => setHoja("volumen")}/>}
+        {uno && (sonoro(uno) || pistaDe(uno).tipo === "video") && !M.IMAGEN.test(uno.ruta || "") && <Boton icono={I.adelante} texto="Velocidad" onClick={() => setHoja("velocidad")}/>}
+        {unoVisual && <Boton icono={ICONOS3.encuadre} texto="Encuadre" onClick={() => setHoja("encuadre")}/>}
+        {unoVisual && <Boton icono={ANIMACION} texto="Animación" onClick={() => setHoja("animacion")} on={!!unoVisual.anim}/>}
+        {unoVisual && <Boton icono={ICONOS3.color} texto="Color" onClick={() => setHoja("color")}/>}
+        {unoVisual && <Boton icono={I.mascara} texto="Máscara" onClick={() => setHoja("mascara")}/>}
+        {uno && sonoro(uno) && <Boton icono={I.voz} texto="Mejorar voz" onClick={() => setHoja("mejorar-voz")} on={!!(uno.voz && uno.voz.ruta)}/>}
+        {uno && (esTexto(uno) || esSub(uno)) && <Boton icono={I.izq} texto="Quitar antes" onClick={() => op.lado(true)} apagado={!hayBajo}/>}
+        {uno && (esTexto(uno) || esSub(uno)) && <Boton icono={I.der} texto="Quitar después" onClick={() => op.lado(false)} apagado={!hayBajo}/>}
         <Boton icono={I.duplicar} texto="Duplicar" onClick={op.duplicar}/>
         <Boton icono={I.copiar} texto="Copiar" onClick={() => op.copiar(false)}/>
         <Boton icono={I.cuchilla} texto="Cortar" onClick={() => op.copiar(true)}/>
@@ -795,7 +798,8 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
         <button className="em-ico" onClick={() => setCompleta(true)} aria-label="Pantalla completa">{I.completa}</button>
       </div>
       <Linea p={p} filas={filasP} reloj={reloj} sel={sel} setSel={setSel} ir={ir} detener={detener} jugandoRef={jugandoRef} porId={doc.current.porId} medios={doc.current.medios}
-        ondas={ondas} alGesto={alGesto} fps={fps} iman={iman} toast={toast} baja={!!hoja && hoja !== "marcadores"}/>
+        ondas={ondas} alGesto={alGesto} fps={fps} iman={iman} toast={toast} baja={!!hoja && hoja !== "marcadores"}
+        verEn={(t) => { if (vista.current) vista.current.sincronizar(t, 0); }}/>
       {barra}
       {escrito && <Teclado titulo={esSub(escrito) ? "Corregir el subtítulo" : "Texto"} valor={escrito.texto || ""} onCambio={escribir} onListo={dejarDeEscribir}
         varias={!esSub(escrito)} nota={esSub(escrito) ? "Con las mismas palabras, cada una conserva su momento." : "Entre *asteriscos*, en el color de acento (si lo tiene)."}/>}
@@ -821,11 +825,11 @@ function Tiempo({ reloj, fps }) {
 }
 
 /* ============================== la línea de tiempo táctil ============================== */
-const ALTO = { texto: 24, subtitulos: 24, video: 32, v1: 52, audio: 26 };
+const ALTO = { texto: 32, subtitulos: 32, video: 36, v1: 56, audio: 32 };   // (22-12: 24 px no se acertaban con el pulgar)
 const COLOR = { texto: "#6d4fc2", subtitulos: "#3d6fb8", video: "#2a2a31", v1: "#2a2a31", audio: "#1f4d3a" };
 const PASOS = [0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
 
-function Linea({ p, filas, reloj, sel, setSel, ir, detener, jugandoRef, porId, medios, ondas, alGesto, fps, iman, toast, baja }) {
+function Linea({ p, filas, reloj, sel, setSel, ir, detener, jugandoRef, porId, medios, ondas, alGesto, fps, iman, toast, baja, verEn }) {
   const caja = useRef(null);
   const [W, setW] = useState(360);
   useLayoutEffect(() => { const el = caja.current; if (!el) return; const ro = new ResizeObserver(() => setW(el.clientWidth || 360)); ro.observe(el); setW(el.clientWidth || 360); return () => ro.disconnect(); }, []);
@@ -971,13 +975,18 @@ function Linea({ p, filas, reloj, sel, setSel, ir, detener, jugandoRef, porId, m
   const asa = (e, c, lado) => {
     e.stopPropagation(); e.preventDefault();
     if (jugandoRef.current) detener();
-    const el = e.currentTarget, x0 = e.clientX, p0 = p;
-    try { el.setPointerCapture(e.pointerId); } catch (x) {}
+    const x0 = e.clientX, p0 = p, dedo = e.pointerId;
+    /* 22-12 (reproducido): al recortar un clip que tiene algo encima, lo de encima cambia de fila, la línea se repinta y el asa que se
+       estaba tocando se vuelve a crear: el «soltar» no llegaba nunca. El recorte se veía, pero ni se guardaba ni se podía deshacer.
+       Ahora se escucha en la ventana, que no se repinta. */
     alGesto("inicio");
     const borde = lado === "der" ? fin(c) : c.en;
-    const mover = (ev) => { const dt = (ev.clientX - x0) / kRef.current; alGesto("durante", recortar(p0, c.id, lado, encaje(borde + dt, c.id) - borde)); };
-    const soltar = () => { el.removeEventListener("pointermove", mover); el.removeEventListener("pointerup", soltar); el.removeEventListener("pointercancel", soltar); alGesto("fin"); };
-    el.addEventListener("pointermove", mover); el.addEventListener("pointerup", soltar); el.addEventListener("pointercancel", soltar);
+    // (22-12, como en CapCut) mientras se recorta, el visor enseña el fotograma por el que se va a cortar; al soltar, vuelve a la vara
+    let raf = 0;
+    const mover = (ev) => { if (ev.pointerId !== dedo) return; const dt = (ev.clientX - x0) / kRef.current; alGesto("durante", recortar(p0, c.id, lado, encaje(borde + dt, c.id) - borde));
+      cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const n = M.todos(yo.current.p).find(x => x.id === c.id); if (n && verEn) verEn(lado === "der" ? Math.max(n.en, fin(n) - 1 / fps) : n.en); }); };
+    const soltar = (ev) => { if (ev.pointerId !== dedo) return; cancelAnimationFrame(raf); setTimeout(() => verEn && verEn(reloj.t), 30); for (const q of ["pointerup", "pointercancel"]) window.removeEventListener(q, soltar, true); window.removeEventListener("pointermove", mover, true); alGesto("fin"); };
+    window.addEventListener("pointermove", mover, true); for (const q of ["pointerup", "pointercancel"]) window.addEventListener(q, soltar, true);
   };
 
   // la regla (marcas con la separación justa para el zoom)
@@ -1000,7 +1009,7 @@ function Linea({ p, filas, reloj, sel, setSel, ir, detener, jugandoRef, porId, m
             {(p.marcadores || []).map((m, i) => <button key={"m" + i} className="em-marca" style={{ left: pad + M.mt(m) * k, color: (m && m.color) || "#D4AF37" }} aria-label="Ir al marcador"
               onClick={(e) => { e.stopPropagation(); if (jugandoRef.current) detener(); ir(M.mt(m)); }}><i/></button>)}
           </div>
-          {posFila.map(({ pi, y, h }) => pi.clips.map(c => {
+          {posFila.map(({ pi, y, h }) => <React.Fragment key={pi.id}>{pi.clips.map(c => {
             const L = pad + c.en * k, w = Math.max(3, largo(c) * k - 2), elegido = sel.has(c.id);
             const visible = L + w >= vis[0] && L <= vis[1];
             return (
@@ -1009,13 +1018,14 @@ function Linea({ p, filas, reloj, sel, setSel, ir, detener, jugandoRef, porId, m
                   onClick={(e) => { e.stopPropagation(); if (pi.bloqueada || Date.now() - tragar.current < 400) return; setSel(s => s.has(c.id) && s.size === 1 ? new Set() : new Set([c.id])); }}>
                   {visible && <Contenido c={c} pi={pi} L={L} w={w} h={h} k={k} vis={vis} porId={porId} medios={medios} ondas={ondas}/>}
                   {c.silencio && <span className="em-mudo">{I.mudo}</span>}
+                  {elegido && w > 54 && <span className={"em-dura" + (pi.tipo === "texto" || pi.tipo === "subtitulos" ? " der" : "")}>{largo(c).toFixed(1).replace(".", ",")} s</span>}
                 </div>
                 {elegido && (pi.tipo === "video" || pi.tipo === "audio" || pi.tipo === "texto") && <>
                   <div className="em-asa izq" style={{ left: L - 16, top: y, height: h }} onPointerDown={e => asa(e, c, "izq")}><i/></div>
                   <div className="em-asa der" style={{ left: L + w - 2, top: y, height: h }} onPointerDown={e => asa(e, c, "der")}><i/></div>
                 </>}
               </React.Fragment>);
-          }))}
+          })}</React.Fragment>)}
         </div>
       </div>
       <div className="em-vara"/>
@@ -1182,11 +1192,11 @@ const ESTILOS = `
 .em-visor{position:relative;flex:1 1 0;min-height:160px;display:flex;align-items:center;justify-content:center;background:#000;padding:6px 0;overflow:hidden}
 .em-transporte{display:flex;align-items:center;gap:0;height:50px;padding:0 8px;flex:none;border-bottom:1px solid var(--border)}
 .em-tiempo{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:var(--gold)}
-.em-total{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--text-3)}
+.em-total{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;color:var(--text-3)}
 .em-tiempos{display:flex;flex-direction:column;line-height:1.25;flex:none;min-width:66px}
 .em-hueco{flex:1}
 .em-transporte .em-ico{width:44px}
-@media (max-width:380px){.em-transporte .em-ico{width:38px}.em-cab{gap:0}}
+@media (max-width:380px){.em-transporte{padding:0 2px}.em-tiempos{min-width:62px;padding-left:4px}.em-cab{gap:0}}
 .em-play{width:50px;height:44px;border:none;border-radius:12px;background:var(--card-2);display:grid;place-items:center;margin:0 2px;flex:none}
 .em-linea{position:relative;flex:none;height:clamp(190px,34dvh,330px);background:var(--track)}
 .em-linea.baja{height:clamp(110px,16dvh,150px)}
@@ -1217,6 +1227,9 @@ const ESTILOS = `
 .em-asa{position:absolute;width:18px;z-index:4;touch-action:none;display:grid;place-items:center;background:var(--gold);border-radius:6px}
 .em-asa.izq{border-radius:7px 2px 2px 7px}
 .em-asa.der{border-radius:2px 7px 7px 2px}
+.em-asa::before{content:"";position:absolute;top:-6px;bottom:-6px;left:-13px;right:-13px}   /* (22-12) 44 px para el dedo, 18 a la vista */
+.em-dura{position:absolute;top:3px;left:4px;padding:1px 5px;border-radius:5px;background:rgba(0,0,0,.72);color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;pointer-events:none;z-index:1}
+.em-dura.der{left:auto;right:4px;top:50%;transform:translateY(-50%)}
 .em-asa i{width:3px;height:40%;border-radius:2px;background:#111}
 .em-herr{flex:none;display:flex;gap:2px;overflow-x:auto;padding:6px 6px calc(8px + env(safe-area-inset-bottom));background:var(--bg-2);border-top:1px solid var(--border);scrollbar-width:none}
 .em-herr::-webkit-scrollbar{display:none}
