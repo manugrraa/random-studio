@@ -13,7 +13,7 @@ export const CATS_YT = {
   viral: { txt: "Viral", color: "#fb923c" },
   anime: { txt: "Anime", color: "#F472B6" },
   miedo: { txt: "Miedo", color: "#A78BFA" },
-  aleatoria: { txt: "Aleatoria", color: "#38BDF8" },
+  aleatoria: { txt: "Libre", color: "#38BDF8" },
 };
 const TIPOS = ["anime", "miedo", "aleatoria"];
 /** El tipo de una idea (las de antes no lo llevan: si hablan de un anime, son anime). Lo usa también historias.jsx. */

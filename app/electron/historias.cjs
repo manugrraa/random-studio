@@ -1653,6 +1653,26 @@ function repetida(tit, registro) {
   if (!a.size) return false;
   return registro.some(r => { const b = palabras(String(r).split(" — ")[0]); if (!b.size) return false; let c = 0; for (const w of a) if (b.has(w)) c++; return c / Math.min(a.size, b.size) > 0.6; });
 }
+/* (22-12, Manu: «nada de "en este pueblo"… un cambio total») la fórmula de antes no entra aunque Claude la proponga: ni el pueblo
+ * con regla ni el título que prohíbe. Y lo que él mismo puntúa por debajo de 8 tampoco se enseña (tools/estudio/ideas.md § 6). */
+const FORMULA_VIEJA = /^(en est[ea] (pueblo|ciudad|lugar)|aqu[ií] |no |nunca |cuidado |que no te |si (oyes|alguien|escriben|comes|pierdes|presumes) )/i;
+const formulaVieja = (t) => FORMULA_VIEJA.test(String(t || "").replace(/^[^\p{L}]+/u, ""));
+const NOTA_MINIMA = 8;
+/** De lo que devuelve Claude, lo que se enseña: { buenas, fuera: [{ titulo, por }] } */
+function cribarIdeas(todas, listas) {
+  const buenas = [], fuera = [];
+  for (const x of todas) {
+    const por = !x || !x.titulo ? "sin título" : formulaVieja(x.titulo) ? "fórmula vieja" : Number.isFinite(Number(x.puntos)) && x.puntos !== "" && x.puntos != null && Number(x.puntos) < NOTA_MINIMA ? "se pone un " + x.puntos
+      : listas.some(l => repetida(x.titulo, l)) || repetida(x.titulo, buenas.map(b => b.titulo)) ? "repetida" : "";
+    if (por) fuera.push({ titulo: String((x && x.titulo) || "?").slice(0, 80), por }); else buenas.push(x);
+  }
+  return { buenas, fuera };
+}
+/** Los virales de las 2 últimas semanas, con su cifra: lo que está enganchando AHORA (los manda Maggi lunes y jueves). */
+function viralesFrescos() {
+  const desde = new Date(Date.now() - 15 * 86400000).toISOString().slice(0, 10);
+  return leerVirales().filter(v => v.titulo && String(v.fecha || "") >= desde).slice(0, 25);
+}
 function registroAnotar(t) { try { require("./registro.cjs").anotar("ideas", t); } catch (e) {} }
 
 /* (29-11, Fase 5, Manu: «un análisis semanal de lo que ya han hecho los canales parecidos, para no hacer lo mismo»):
@@ -1767,26 +1787,29 @@ function pensarIdeas({ n, pista, comentarios, opciones }) {
   const op = opciones || {};
   const tipo = ["anime", "miedo", "aleatoria"].includes(op.tipo) ? op.tipo : "";
   const viral = op.viral && typeof op.viral === "object" && op.viral.titulo ? op.viral : null;
-  const deTipo = tipo ? `\n\nREPARTO DE ESTA TANDA (manda sobre el punto 8 del reparto): las ${n} ideas son TODAS de tipo "${tipo}".` : "";
-  const deViral = viral ? `\n\nTEMA OBLIGATORIO: UN VIRAL DE AHORA MISMO. La idea gira en torno a este viral (que se reconozca al instante), adaptado a nuestras reglas de siempre; nada de política ni temas sensibles:
+  if (viral && !viral.fuente) { const v = leerVirales().find(x => x.id === viral.id); if (v) viral.fuente = v.fuente; }   // (del móvil llega sin el enlace)
+  const deTipo = tipo ? `\n\nTIPO DE ESTA TANDA: las ${n} ideas son TODAS de tipo "${tipo}", pero con formatos distintos entre sí.` : "";
+  const deViral = viral ? `\n\nPUNTO DE PARTIDA OBLIGATORIO: ESTE VIRAL. Averigua por qué engancha (la pregunta que abre, la sorpresa, la emoción) y construye con ese mecanismo una historia propia de Random y Gino. No lo copies ni lo conviertas en «un pueblo donde…»; ponlo en "comparable"; nada de política ni temas sensibles:
 - Viral: ${String(viral.titulo).slice(0, 200)}
 - Qué es: ${String(viral.resumen || "").slice(0, 600)}
 - Por qué está de moda: ${String(viral.por_que || "").slice(0, 400)}
-- Dónde: ${String(viral.plataforma || "").slice(0, 60)}` : "";
+- Dónde: ${String(viral.plataforma || "").slice(0, 60)} ${String(viral.fuente || "").slice(0, 200)}` : "";
   // (5/11, él: "añadir ideas de gente que sugiera temas en los comentarios"): los comentarios recientes del canal
   const coms = Array.isArray(comentarios) ? comentarios.filter(c => c && c.texto).slice(0, 60) : [];
   const deComentarios = coms.length ? `\n\nIDEAS DE LOS ESPECTADORES. Estos son comentarios recientes del canal. Busca los que sugieren un tema, un
-juego, un personaje o un pueblo, y convierte los mejores en ideas con las mismas reglas de siempre (si ninguno sirve, dilo
+juego, un personaje o una situación, y convierte los mejores en ideas con el rumbo nuevo (si ninguno sirve, dilo
 y propón menos). En cada idea que salga de un comentario añade el campo "de" con el nombre de quien la sugirió y el campo
 "comentario" con su frase tal cual:\n` + coms.map(c => "- @" + String(c.autor || "alguien").slice(0, 40) + ": " + String(c.texto).replace(/\s+/g, " ").slice(0, 220)).join("\n") : "";
   const registro = registroUsadas(), competencia = titulosCompetencia();
   const porMirar = leerIdeas().filter(i => ["nueva", "guardada"].includes(i.estado || "nueva") && i.titulo).slice(0, 120).map(i => i.titulo);
-  const prompt = instrucciones("reglas") + "\n\n---\n\n" + instrucciones("ideas") + `\n\nPropón ${n} ideas.` + (pista ? `\nPista del usuario: ${String(pista).slice(0, 500)}` : "")
-    + deComentarios + deTipo + deViral + `\nFecha de hoy: ${new Date().toISOString().slice(0, 10)}.`
+  const frescos = viral ? [] : viralesFrescos();
+  const prompt = instrucciones("reglas") + "\n\n---\n\n" + instrucciones("ideas") + `\n\nPropón ${n} ${n === 1 ? "idea" : "ideas"} (piensa al menos ${Math.max(4, n * 2)}, puntúalas y enseña solo las mejores; menos si no llegan a 8).` + (pista ? `\nPista del usuario: ${String(pista).slice(0, 500)}` : "")
+    + deComentarios + deTipo + deViral
+    + (frescos.length ? `\n\nVIRALES DE ESTOS DÍAS (busca el mecanismo, no el tema):\n` + frescos.map(v => "- " + v.titulo + " · " + String(v.por_que || "").replace(/\s+/g, " ").slice(0, 220) + (v.fuente ? " · " + String(v.fuente).slice(0, 160) : "")).join("\n") : "") + `\nFecha de hoy: ${new Date().toISOString().slice(0, 10)}.`
     // (29-11, Fase 5, Manu: «un registro de ideas usadas para no repetir… no quiero que se repita la misma idea dos veces»):
     // Claude recibe el REGISTRO (ideas creadas, en la cola o descartadas y los títulos de las historias que existen) y, al
     // volver, se quitan las que se parezcan demasiado a algo del registro. Cada idea de anime lleva el nombre de su anime.
-    + `\n\nCada idea lleva "tipo" ("anime", "miedo" o "aleatoria") y, si es de anime, "anime" con el nombre del anime tal cual se conoce (p. ej. "Dragon Ball", "Attack on Titan", "Demon Slayer"). Un mismo anime da para muchas historias distintas: busca en su lore.`
+    + `\n\nCada idea lleva "tipo" ("anime", "miedo" o "aleatoria") y, si es de anime, "anime" con el nombre del anime tal cual se conoce (p. ej. "Dragon Ball", "Attack on Titan", "Demon Slayer"). El tipo solo es una etiqueta para ordenar la lista.`
     + (registro.length ? `\n\nREGISTRO DE IDEAS USADAS (NO repitas ninguna ni hagas una muy parecida: misma premisa, mismo giro o el mismo personaje haciendo lo mismo):\n` + registro.slice(0, 250).map(x => "- " + x).join("\n") : "")
     + (porMirar.length ? `\n\nIDEAS QUE YA ESTÁN PROPUESTAS Y ESPERAN (tampoco las repitas):\n` + porMirar.map(x => "- " + x).join("\n") : "")
     + (competencia.length ? `\n\nYA LO HAN HECHO OTROS CANALES (análisis semanal de la competencia: NO hagas la misma historia que ellos; busca otro ángulo):\n` + competencia.slice(0, 150).map(x => "- " + x).join("\n") : "");
@@ -1796,8 +1819,9 @@ y propón menos). En cada idea que salga de un comentario añade el campo "de" c
         ...(tipo && !x.tipo ? { tipo } : {}), ...(viral ? { viral: String(viral.titulo).slice(0, 200), viralId: viral.id || null } : {}), cambio: Date.now() }));
       // (4-12) con la cola, varias tandas seguidas: tampoco se repite una idea que ya está por mirar
       const pendientes = leerIdeas().filter(i => ["nueva", "guardada"].includes(i.estado || "nueva")).map(i => i.titulo).filter(Boolean);
-      const nuevas = todas.filter(x => !repetida(x.titulo, registro) && !repetida(x.titulo, competencia) && !repetida(x.titulo, pendientes));
-      if (nuevas.length < todas.length) registroAnotar("ideas: quitadas " + (todas.length - nuevas.length) + " repetidas del registro de usadas");
+      const { buenas: nuevas, fuera } = cribarIdeas(todas, [registro, competencia, pendientes]);
+      if (fuera.length) registroAnotar("ideas: no se enseñan " + fuera.length + ": " + fuera.map(f => "«" + f.titulo + "» (" + f.por + ")").join(", "));
+      if (!nuevas.length) throw new Error("Ninguna de las ideas pensadas llegaba al nivel (" + fuera.map(f => f.por).join(", ") + "). Prueba con una pista");
       escribirJson(ideasArchivo(), [...nuevas, ...leerIdeas()]);
       return nuevas.length;
     });

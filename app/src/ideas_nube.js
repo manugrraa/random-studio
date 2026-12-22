@@ -4,10 +4,14 @@
  *    únicamente si algo cambió), para que el móvil vea las ideas nuevas aunque nadie abra Ideas en el PC.
  *  - En el MÓVIL (sin disco) se lee esa copia y los cambios (estado de una idea, descartar un viral…) se escriben en ella con
  *    la hora de ahora: el PC los recoge en su siguiente vuelta. */
-import { cloudFecha, cloudLoad, cloudSave, getSyncCode } from "./datos";
+import { cloudFecha, cloudLoad, cloudSave, getSyncCode, MAIN_SYNC_CODE } from "./datos";
 
 const SF = () => window.studioFS;
-export const codigoIdeas = () => getSyncCode() + "-ideas";
+/* (22-12) las ideas son del perfil RandomHistorias, esté abierto el que esté: antes, con otro perfil abierto no se juntaban nunca (los
+ * virales del lunes 21 no llegaron a la nube ni al móvil porque el PC tenía abierto otro perfil). */
+const enHistorias = () => /-randomhistorias$/.test(getSyncCode());
+const codigoBase = () => String(getSyncCode()).startsWith(MAIN_SYNC_CODE) ? MAIN_SYNC_CODE + "-randomhistorias" : getSyncCode();
+export const codigoIdeas = () => codigoBase() + "-ideas";
 const firma = (l) => JSON.stringify((l || []).map(i => [i.id, Number(i.cambio) || 0, i.estado]).sort());
 const avisar = () => { try { window.dispatchEvent(new Event("rs-ideas")); } catch (e) {} };
 
@@ -16,12 +20,12 @@ let nubeFecha = 0, firmaLocal = "", corriendo = null;
 export function sincronizarIdeas(forzar) {
   const s = SF();
   if (!s || !s.estudioIdeasJuntar) return Promise.resolve(null);
-  // (las ideas son del perfil RandomHistorias: con otro perfil abierto, su copia sería otra)
-  if (!/-randomhistorias$/.test(getSyncCode())) return Promise.resolve(null);
+  if (!/-randomhistorias$/.test(codigoBase())) return Promise.resolve(null);
   if (corriendo) return corriendo;
   corriendo = (async () => {
     // lo de este equipo cambió desde la última vez (ideas nuevas, una idea montada…): hay que subirlo
     const loc = await s.estudioIdeas().catch(() => null);
+    if (!enHistorias() && !(loc && loc.ideas && loc.ideas.length)) return null;   // un equipo que no lleva historias no se baja las ideas
     const fl = firma(loc && loc.ideas), cambioAqui = fl !== firmaLocal;
     if (!forzar && !cambioAqui) { const f = await cloudFecha(codigoIdeas()); if (f && f === nubeFecha) return null; }
     const nube = await cloudLoad(codigoIdeas());
