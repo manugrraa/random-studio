@@ -2,7 +2,7 @@
  * EN YOUTUBE desde la app. Nada se sube sin su OK: cada vídeo tiene su botón «Programar».
  *
  *  - Cada Short terminado sale como «propuesto» en el siguiente hueco libre del horario (Ajustes → YouTube; de partida
- *    20:10 y 23:10). Se puede mover a otro hueco o a otra fecha y hora.
+ *    20:10 y 23:10; desde el 1-1-2027, solo 20:10). Se puede mover a otro hueco o a otra fecha y hora.
  *  - El estado de cada Short (yt) vive en la lista compartida de Terminadas (tabla `terminadas`, columna `yt`): lo ven y
  *    lo cambian el portátil, el ordenador y el móvil, y gana el cambio más nuevo. Los «propuestos» no se guardan: cada
  *    equipo los calcula igual con el mismo horario (el móvil lo lee del estado que publican los PC).
@@ -18,7 +18,7 @@ import { Icons } from "./base";
 import { getSyncCode, ytAuthHeader, ytEnsureToken, ytGetChannelStats, ytGetTokens, ytIsConnected, ytSetThumbnail, ytStartAuth, ytUpdateSchedule, ytUpdateVideoMeta } from "./datos";
 import { bajarTerminada, ponerYtTerminada, sincronizarTerminadas, terminadasEstado } from "./remoto";
 import { avisar } from "./avisos";
-import { AUTO_ANTES, AVISO_ANTES, HORAS_DEF, PLANTILLA_DEF, RECOP_DEF, autoYt, esHuecoRecop, guardarAutoYt, guardarHorasYt, guardarPlantillaYt, guardarRecopYt, horasYt, lecturaCanalYt, plantillaYt, recopYt } from "./yt_horario";
+import { AUTO_ANTES, AVISO_ANTES, INICIO_SERIE, PLANTILLA_DEF, RECOP_DEF, autoYt, esHuecoRecop, guardarAutoYt, guardarHorasYt, guardarPlantillaYt, guardarRecopYt, horasDef, horasDelDia, horasYt, lecturaCanalYt, plantillaYt, recopYt } from "./yt_horario";
 import { CATS_YT, categoriaShort, refrescarCategoriasYt, repartirPorCategoria } from "./yt_categorias";
 import { EstiloMovil } from "./historias_movil";
 
@@ -51,7 +51,7 @@ function huecos(horas, ahora, dias, recop = recopYt()) {
   const out = [], base = new Date(ahora); base.setHours(0, 0, 0, 0);
   for (let d = 0; d < dias; d++) {
     const dia = new Date(base); dia.setDate(base.getDate() + d);
-    for (const h of horas) {
+    for (const h of horasDelDia(horas, dia, ahora)) {
       const [hh, mm] = h.split(":").map(Number);
       const t = new Date(dia); t.setHours(hh, mm, 0, 0);
       if (t.getTime() >= ahora + MARGEN && !esHuecoRecop(t.getTime(), recop)) out.push(t.getTime());
@@ -755,7 +755,7 @@ function useHorario(equipos) {
     const conYt = (equipos || []).filter(e => e.datos && e.datos.ytHistorias && Array.isArray(e.datos.ytHistorias.horas));
     const e = conYt.find(x => /port[aá]til/i.test(x.nombre || "")) || conYt[0];
     const yh = e && e.datos.ytHistorias;
-    return e ? { horas: yh.horas, plantilla: yh.plantilla || PLANTILLA_DEF, de: e.nombre, lectura: yh.lectura || null, recop: "recop" in yh ? yh.recop : RECOP_DEF, auto: yh.auto !== false } : { horas: HORAS_DEF, plantilla: PLANTILLA_DEF, de: null, lectura: null, recop: RECOP_DEF, auto: true };
+    return e ? { horas: yh.horas, plantilla: yh.plantilla || PLANTILLA_DEF, de: e.nombre, lectura: yh.lectura || null, recop: "recop" in yh ? yh.recop : RECOP_DEF, auto: yh.auto !== false } : { horas: horasDef(), plantilla: PLANTILLA_DEF, de: null, lectura: null, recop: RECOP_DEF, auto: true };
   }, [equipos, v]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
@@ -1425,9 +1425,9 @@ export function AjustesYoutube({ toast }) {
             {h}{horas.length > 1 && <button onClick={() => cambiarHoras(horas.filter(x => x !== h))} title="Quitar" style={{ color: "var(--text-3)", fontSize: 13, lineHeight: 1 }}>×</button>}</span>)}
           <input type="time" value={nueva} onChange={e => setNueva(e.target.value)} style={{ ...campo, width: 110 }} />
           <button onClick={() => cambiarHoras([...horas, nueva])} style={boton}>Añadir hora</button>
-          {horas.join() !== HORAS_DEF.join() && <button onClick={() => cambiarHoras(HORAS_DEF)} style={{ ...boton, color: "var(--text-3)" }}>Volver a {HORAS_DEF.join(" y ")}</button>}
+          {horas.join() !== horasDef().join() && <button onClick={() => cambiarHoras(horasDef())} style={{ ...boton, color: "var(--text-3)" }}>Volver a {horasDef().join(" y ")}</button>}
         </div>
-        <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Lo propuesto se recoloca solo; lo ya programado no se mueve. El móvil usa el horario del portátil.</div>
+        <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>{Date.now() < INICIO_SERIE && horas.join() === horasDef().join() ? "Desde el 1 de enero, 1 capítulo al día (20:10). " : ""}Lo propuesto se recoloca solo; lo ya programado no se mueve. El móvil usa el horario del portátil.</div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ fontSize: 12.5 }}>Hueco de la recopilación (uno por semana: ahí no se propone ningún Short)</div>

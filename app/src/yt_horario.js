@@ -3,7 +3,13 @@
  * Sin dependencias: lo usan remoto.js y programar_historias.js. */
 /* (22-12, Manu: «en vez de subir 3 historias cada día, vamos a subir 2 historias por día») las dos horas de más público en
  * Latinoamérica. Un equipo que tuviera guardadas las tres de antes pasa solo a dos; si se vuelven a poner a mano, se respetan. */
-export const HORAS_DEF = ["20:10", "23:10"];
+/* (22-12, Manu: «Sí, 1 al día») desde el 1-1-2027 empieza la serie «SIN GUION»: 1 capítulo al día. Hasta el 31-12, dos. Los
+ * días de enero ya se reparten de uno en uno desde ahora; si en enero se ponen más horas a mano, se respetan. */
+export const INICIO_SERIE = new Date(2027, 0, 1).getTime();
+const HORAS_2026 = ["20:10", "23:10"], HORAS_SERIE = ["20:10"];
+export const horasDef = (ahora = Date.now()) => (ahora >= INICIO_SERIE ? HORAS_SERIE : HORAS_2026).slice();
+/** Las horas de un día concreto: el horario de partida de diciembre pasa solo a una hora en los días de la serie. */
+export const horasDelDia = (horas, dia, ahora = Date.now()) => (ahora < INICIO_SERIE && +dia >= INICIO_SERIE && horas.join() === HORAS_2026.join() ? HORAS_SERIE : horas);
 const HORAS_VIEJAS = "17:10,20:10,23:10", K_DOS = "rh_yt_dos";
 /* (4-12, Manu: «los Shorts no llevan descripción; la descripción solo la llevan las recopilaciones») */
 export const PLANTILLA_DEF = "";
@@ -11,12 +17,12 @@ const K_HORAS = "rh_yt_horas", K_PLANT = "rh_yt_plantilla";
 const hora = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(h || "")) ? String(h) : null;
 export function horasYt() {
   try { const j = JSON.parse(localStorage.getItem(K_HORAS) || "null"); if (Array.isArray(j)) { const l = [...new Set(j.map(hora).filter(Boolean))].sort(); if (l.length && !(l.join() === HORAS_VIEJAS && !localStorage.getItem(K_DOS))) return l; } } catch (e) {}
-  return HORAS_DEF.slice();
+  return horasDef();
 }
 export function guardarHorasYt(l) {
   const v = [...new Set((l || []).map(hora).filter(Boolean))].sort();
-  try { localStorage.setItem(K_DOS, "1"); if (v.length) localStorage.setItem(K_HORAS, JSON.stringify(v)); else localStorage.removeItem(K_HORAS); } catch (e) {}
-  return v.length ? v : HORAS_DEF.slice();
+  try { localStorage.setItem(K_DOS, "1"); if (v.length && v.join() !== horasDef().join()) localStorage.setItem(K_HORAS, JSON.stringify(v)); else localStorage.removeItem(K_HORAS); } catch (e) {}   // las de partida no se guardan: así cambian solas el 1-1
+  return v.length ? v : horasDef();
 }
 /* (4-12, Manu: «cada domingo vamos a subir una recopilación … tienes que dejar ese hueco») el hueco de la recopilación:
  * un día de la semana (0 = domingo, como getDay) y una hora. Ese hueco no se propone para Shorts; si un domingo no hay

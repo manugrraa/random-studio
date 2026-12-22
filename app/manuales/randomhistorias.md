@@ -479,7 +479,7 @@ Lo que pidió Manu: «que no siempre sea el mismo emoji de la cara llorando… u
   - La ficha mira el estado al abrir, cada 5 min y al volver a la app (`/api/avisos` con `accion: "semanal"`).
   - `sw.js` ahora también le pasa el aviso al Studio ya abierto (`postMessage({ aviso })`).
 - **Que no se pueda quitar:** el sistema no deja hacer avisos imborrables en iPhone. Si lo quita, a la hora vuelve, hasta que pulse «Hecho».
-- **2 Shorts al día hasta el 31-12:** el horario (Ajustes → YouTube, `yt_horario.js`) admite cualquier número de horas. Basta con dejar 2. Volver a 3 el 1-1 es a mano.
+- **2 Shorts al día hasta el 31-12 y 1 desde el 1-1-2027** (serie «SIN GUION», Manu 22-12): lo hace solo `yt_horario.js` (`horasDef`, `horasDelDia`, `INICIO_SERIE`). Si se ponen otras horas en Ajustes → YouTube, mandan esas.
 
 ## Revisión con Opus 5.6 (22-12)
 **Subir a YouTube (`programar_historias.jsx`):**
