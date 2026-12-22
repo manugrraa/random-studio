@@ -157,7 +157,7 @@ const AUDIO_MAX_SEG = 40 * 60;
 /** Dictar: el propio navegador pasa la voz a texto (Chrome, Android, iPhone). No hay en el Studio de escritorio.
  * (0.26.0) El navegador se para solo en cuanto hay un silencio y lo que se decía después se perdía sin avisar: ahora sigue
  * escuchando hasta que se toca «Parar el dictado». Si no deja (sin permiso, sin red), se para y lo dice. */
-function useDictado(onTexto) {
+export function useDictado(onTexto) {   // también en tips.jsx (0.31.0)
   const [on, setOn] = useState(false), [parcial, setParcial] = useState(""), [error, setError] = useState("");
   const rec = useRef(null), quiere = useRef(false), cortos = useRef(0), cb = useRef(onTexto); cb.current = onTexto;
   const parar = () => { quiere.current = false; try { rec.current && rec.current.stop(); } catch (e) {} };

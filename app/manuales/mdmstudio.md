@@ -465,6 +465,20 @@ una vez… pero una idea que sea por dos mil euros tiene este coche, esa se pued
 - **PENDIENTE**: `mandar_ideas.py` (electron/ y MDM/ideas, fuera de lo que toca Maggi automático) solo deja pasar los campos que conoce: hasta
   que se le añada `reutilizable`, las ideas de Claude llegan sin valorar.
 
+## 7 undecies. Tips (0.31.0, pedido por Dani en su reporte del 21-12)
+
+Dani: «añade uno que sea tips, que será los tips que estoy viendo para que los vídeos funcionen mejor, porque así no hay investigación»; «los
+tips yo a mano… pon un botón… que los apruebe»; «descripción es lo que tiene que llevar»; «pestaña nueva».
+- Sección «Tips» (`src/mdm/tips.jsx`): en el PC, en la barra lateral debajo de Reportes; en el móvil, en Más (con el número de los que están
+  por revisar) y en Inicio › Apuntar › «Tip». Chips Aprobados / Por revisar. Un tip es solo su descripción (hasta 2.000 letras), escrita o
+  dictada (`useDictado` de `trabajo.jsx`). Sin IA. No van por negocio: el selector de arriba no los filtra.
+- Supabase (migración `mdm_tips`): tabla `mdm_tips` (id, descripcion, estado `propuesta|aprobado`, creada_por, fecha, aprobada_por,
+  aprobada_fecha, actualizado), con RLS sin políticas.
+- Servidor: `tips`, `tip_guardar { id?, descripcion, estado }` (lo nuevo entra siempre como `propuesta`) y `tip_borrar { id }`; timbre `tips`.
+- Permisos: los ve, los apunta y los aprueba todo el equipo (también los suyos). Cambiar el texto, devolverlo a «Por revisar» o borrarlo:
+  quien lo apuntó o un admin.
+- De «si quieres pon un botón de dar tips que los apruebe» se ha entendido: el tip pasa por revisión y se aprueba con un botón.
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -472,6 +486,7 @@ una vez… pero una idea que sea por dos mil euros tiene este coche, esa se pued
 | Crear y editar negocios, nichos y usuarios; decidir quién ve qué | sí | no |
 | Ver negocios | todos | solo los que Manu le abra (Telepizza, no) |
 | Apuntar, editar, aprobar y descartar ideas | sí | sí |
+| Apuntar y aprobar tips (cambiar o borrar, solo los suyos) | sí, todos | sí |
 | Generar ideas con Claude | sí | **no** (ni botón ni servidor) |
 | Calendario y grabaciones | sí | en sus negocios |
 | Marcar Revisado | sí | no |
@@ -481,7 +496,7 @@ una vez… pero una idea que sea por dos mil euros tiene este coche, esa se pued
 
 - **Móvil** (barra de abajo): Inicio · Calendario · Ideas · Vídeos · Más.
   - Inicio: hoy y mañana (grabaciones), lo que me toca, propuestas por revisar y avisos.
-  - Más: Negocios, Reportes, Tareas, Equipo (solo admin) y Ajustes.
+  - Más: Negocios, Reportes, Tips, Tareas, Equipo (solo admin) y Ajustes.
 - **PC**: barra lateral con las mismas secciones, el tablero de vídeos a lo ancho y el calendario con el detalle al
   lado.
 - Arriba, siempre, el selector de vista: General / Mío / negocio.
@@ -527,6 +542,7 @@ una vez… pero una idea que sea por dos mil euros tiene este coche, esa se pued
   recomienda una más larga.
 
 ## Historial
+- 22-12-2026: 0.31.0 (Studio 4.186.0). Dani: sección «Tips» con revisión (ver §7 undecies). Hecho por Maggi automático (reporte r0zqx8ezoft8e; Worker e81b6901).
 - 22-12-2026: 0.30.0 (Studio 4.185.0). Dani: nota de reutilización del 1 al 5 en cada idea (ver §7 decies). Hecho por Maggi automático (reporte r7md0es8eqzhc; Worker bca32bc9).
 - 22-12-2026: 0.29.0 (Studio 4.183.0). Dani: «Qué investigar» y «Pedir tanda extra» en cada negocio (ver §7 nonies; falta que la tarea de ideas lo lea). Hecho por Maggi automático (reporte rueb7z6yari3f; Worker 0fa59695).
 - 22-12-2026: 0.27.0 (Worker e4f14de2; la publica RandomStudio con la ronda de Opus 5.6). Diseñada para el móvil, ficha de cada nicho y los nichos Reformas y Pisos vacacionales (ver §7 octies).

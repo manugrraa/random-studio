@@ -20,6 +20,7 @@ import { HISTORIAL, VERSION_MDM } from "./version";
 import { IdeasNegocio, PreguntaGrabado, porGrabar } from "./ideas_negocio";   // (0.19.0) las ideas de cada negocio por semanas (Dani)
 import { RedesSociales, RedesLectura, redesIniciales, redesParaGuardar, columnasDeRedes, redDe } from "./redes";
 import { Reportes, Tareas, TareasInicio, useReportes, useTareas } from "./trabajo";
+import { Tips, porRevisar, useTips } from "./tips";   // (0.31.0) lo que hace que los vídeos funcionen mejor (Dani)
 import { Acciones, esMovil, direccionesNeg, textoDir, useBorradorDe, useFicha, AvisoChoque, Recuperado, useAlVolver, ENLACE_TXT, AMARILLO, AMARILLO_SUAVE, AZUL, Aviso, Boton, COLORES, Campo, DIAS, Dias, Entrada, Ic, Inicial, Interruptor, Logo, LogoMarca, ROJO,
   Selector, Tarjeta, Titulo, VERDE, Ventana, avisoClave, hace, Grupo } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
@@ -66,12 +67,12 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
   const setVista = (v) => { setVista0(v); try { localStorage.setItem("rmdm_vista", v); } catch (e) {} };
   const aviso = useCallback((t) => { setToast(t); clearTimeout(aviso._t); aviso._t = setTimeout(() => setToast(""), 3200); }, []);
   const secciones = [{ id: "inicio", n: "Inicio", ic: "inicio" }, { id: "calendario", n: "Calendario", ic: "calendario" }, { id: "videos", n: "Vídeos", ic: "video" }, { id: "ideas", n: "Ideas", ic: "idea" },
-    { id: "tareas", n: "Tareas", ic: "lista", mas: true }, { id: "reportes", n: "Reportes", ic: "nota", mas: true },
+    { id: "tareas", n: "Tareas", ic: "lista", mas: true }, { id: "reportes", n: "Reportes", ic: "nota", mas: true }, { id: "tips", n: "Tips", ic: "rayo", mas: true },
     { id: "captacion", n: "Captación", ic: "mapa", mas: true }, { id: "negocios", n: "Negocios", ic: "negocio", mas: true },
     ...(admin ? [{ id: "equipo", n: "Equipo", ic: "equipo", mas: true }] : []), { id: "ajustes", n: "Ajustes", ic: "ajustes", mas: true }];
   const actual = sec === "mas" && !pc ? "mas" : secciones.some(s => s.id === sec) ? sec : "inicio";
   const vistaOk = vista === "general" || vista === "mio" || datos.negocios.some(n => n.id === vista) ? vista : "general";
-  const cont = useContenido(), grab = useGrabaciones(), tareas = useTareas(), reportes = useReportes();
+  const cont = useContenido(), grab = useGrabaciones(), tareas = useTareas(), reportes = useReportes(), tips = useTips();
   // (0.8.12) al tocar «¿Has publicado?» en el móvil: mdm.html?publicar=<id>&r=si|no (con «Sí» o «No» se responde solo; si se
   // toca el aviso en sí, se abre la pregunta)
   const [preguntar, setPreguntar] = useState(null);
@@ -130,9 +131,9 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
     <span style={{ color: AMARILLO }}><Ic n="aviso" tam={16} /></span><span style={{ flex: "1 1 200px" }}>Sin conexión: ves lo último que se cargó ({hace(new Date(cont.guardado).toISOString())}). Los reportes se guardan y se mandan solos.</span>
     <Boton peque onClick={() => window.dispatchEvent(new Event("mdm-recargar"))}>Reintentar</Boton></div>;
   const [crear, setCrear] = useState(null);   // (0.27.0) «Apuntar» desde Inicio en el móvil: la sección que se abre, con lo nuevo ya abierto
-  const p = { crear, setCrear, nuevoEn: (s) => { setCrear(s); setSec(s); }, datos, setDatos, recargar, yo, admin, aviso, vista: vistaOk, setSec, pc, cont, grab, tareas, reportes, abrirReporte, setAbrirReporte };
-  const cuerpo = actual === "calendario" ? <Calendario {...p} /> : actual === "tareas" ? <Tareas {...p} /> : actual === "reportes" ? <Reportes {...p} /> : actual === "videos" ? <Videos {...p} /> : actual === "ideas" ? <Ideas {...p} /> : actual === "captacion" ? <Captacion {...p} /> : actual === "negocios" ? <Negocios {...p} />
-    : actual === "equipo" ? <Equipo {...p} /> : actual === "ajustes" ? <Ajustes {...p} onSalir={onSalir} /> : actual === "mas" ? <Mas secciones={secciones.filter(s => s.mas)} setSec={setSec} avisos={{ reportes: (reportes.lista || []).filter(r => r.autor === yo.id && r.maggi === "pregunta").length, tareas: (tareas.lista || []).filter(t => !t.hecha && (!t.para.length || t.para.includes(yo.id))).length }} /> : <Inicio {...p} />;
+  const p = { crear, setCrear, nuevoEn: (s) => { setCrear(s); setSec(s); }, datos, setDatos, recargar, yo, admin, aviso, vista: vistaOk, setSec, pc, cont, grab, tareas, reportes, tips, abrirReporte, setAbrirReporte };
+  const cuerpo = actual === "calendario" ? <Calendario {...p} /> : actual === "tareas" ? <Tareas {...p} /> : actual === "reportes" ? <Reportes {...p} /> : actual === "tips" ? <Tips {...p} /> : actual === "videos" ? <Videos {...p} /> : actual === "ideas" ? <Ideas {...p} /> : actual === "captacion" ? <Captacion {...p} /> : actual === "negocios" ? <Negocios {...p} />
+    : actual === "equipo" ? <Equipo {...p} /> : actual === "ajustes" ? <Ajustes {...p} onSalir={onSalir} /> : actual === "mas" ? <Mas secciones={secciones.filter(s => s.mas)} setSec={setSec} avisos={{ tips: porRevisar(tips), reportes: (reportes.lista || []).filter(r => r.autor === yo.id && r.maggi === "pregunta").length, tareas: (tareas.lista || []).filter(t => !t.hecha && (!t.para.length || t.para.includes(yo.id))).length }} /> : <Inicio {...p} />;
   const barra = [...secciones.filter(s => !s.mas), { id: "mas", n: "Más", ic: "menu" }];
   const enMas = secciones.some(s => s.mas && s.id === actual);
   const selector = <SelectorVista datos={datos} vista={vistaOk} setVista={setVista} />;
@@ -255,7 +256,8 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas, pc
   }
   const fecha = hoy.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
   return <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-    {!pc && <div style={{ order: 2 }}><div style={{ fontSize: 14, fontWeight: 800, color: "var(--text-2)", margin: "0 2px 8px" }}>Apuntar</div><Acciones ops={[{ ic: "nota", n: "Reporte", onClick: () => nuevoEn("reportes") }, { ic: "idea", n: "Idea", onClick: () => nuevoEn("ideas") }, { ic: "lista", n: "Tarea", onClick: () => nuevoEn("tareas") }, { ic: "camara", n: "Grabación", no: !datos.negocios.length, onClick: () => nuevoEn("calendario") }]} /></div>}
+    {!pc && <div style={{ order: 2 }}><div style={{ fontSize: 14, fontWeight: 800, color: "var(--text-2)", margin: "0 2px 8px" }}>Apuntar</div><Acciones ops={[{ ic: "nota", n: "Reporte", onClick: () => nuevoEn("reportes") }, { ic: "idea", n: "Idea", onClick: () => nuevoEn("ideas") }, { ic: "rayo", n: "Tip", onClick: () => nuevoEn("tips") }]} />
+      <div style={{ height: 8 }} /><Acciones ops={[{ ic: "lista", n: "Tarea", onClick: () => nuevoEn("tareas") }, { ic: "camara", n: "Grabación", no: !datos.negocios.length, onClick: () => nuevoEn("calendario") }]} /></div>}
     {verG && (grab.lista || []).find(g => g.id === verG) && <VerGrabacion g={grab.lista.find(g => g.id === verG)} datos={datos} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setVerG(null)} onHoja={() => { setHojaG(verG); setVerG(null); }} onEditar={() => { setVerG(null); setSec("calendario"); }} />}
     {hojaG && (grab.lista || []).find(g => g.id === hojaG) && <HojaRodaje g={grab.lista.find(g => g.id === hojaG)} datos={datos} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setHojaG(null)} />}
     <div style={{ padding: "2px 2px 0" }}>

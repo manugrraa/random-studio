@@ -132,7 +132,7 @@ export function instalar() {
       const soloAdmin = () => { if (!admin) throw fallo("Esto solo lo puede hacer un administrador", 403); };
       const fin = (x = {}) => { guardar(d); return { success: true, ...x }; };
       // (0.26.0) como el servidor: lo mandado dos veces no se repite (nuevo) y lo que otro ha cambiado no se pisa (antes → choque)
-      const DE = { idea_guardar: ["ideas", "idea"], video_guardar: ["videos", "video"], tarea_guardar: ["tareas", "tarea"], reporte_guardar: ["reportes", "reporte"], grabacion_guardar: ["grabaciones", "grabacion"], prospecto_guardar: ["prospectos", "prospecto"], negocio_guardar: ["negocios", "negocio"], negocio_investigar: ["negocios", "negocio"] }[accion];
+      const DE = { idea_guardar: ["ideas", "idea"], video_guardar: ["videos", "video"], tarea_guardar: ["tareas", "tarea"], tip_guardar: ["tips", "tip"], reporte_guardar: ["reportes", "reporte"], grabacion_guardar: ["grabaciones", "grabacion"], prospecto_guardar: ["prospectos", "prospecto"], negocio_guardar: ["negocios", "negocio"], negocio_investigar: ["negocios", "negocio"] }[accion];
       if (DE) {
         const xs = d[DE[0]] = d[DE[0]] || [], ya = b.nuevo && xs.find(x => x.nuevo === b.nuevo);
         if (ya) return { success: true, [DE[1]]: ya, prospectos: zf(d) };
@@ -310,6 +310,17 @@ export function instalar() {
           if ("hecha" in b) { t.hecha = !!b.hecha; t.hecha_por = t.hecha ? yo.id : null; t.hecha_en = t.hecha ? ahora : null; }
           t.actualizado = ahora; return fin({ tarea: t }); }
         case "tarea_borrar": d.tareas = (d.tareas || []).filter(x => x.id !== b.id); return fin();
+        // (0.31.0) como api/mdm.js: entra por revisar, lo aprueba cualquiera y lo cambia o borra su autor o un admin
+        case "tips": return { success: true, tips: [...(d.tips || [])].sort((a, b) => b.fecha.localeCompare(a.fecha)) };
+        case "tip_guardar": { d.tips = d.tips || []; const ahora = new Date().toISOString(); let t = b.id && d.tips.find(x => x.id === b.id);
+          if (b.id && !t) throw fallo("Ese tip ya no existe", 404);
+          if (t && !admin && t.creada_por !== yo.id && ("descripcion" in b || b.estado === "propuesta")) throw fallo("Solo lo puede cambiar quien lo apuntó", 403);
+          if ((!t || "descripcion" in b) && String(b.descripcion || "").trim().length < 3) throw fallo("Escribe el tip");
+          if (!t) { t = { id: "c" + Math.random().toString(36).slice(2, 10), estado: "propuesta", creada_por: yo.id, fecha: ahora, aprobada_por: null, aprobada_fecha: null }; d.tips.push(t); }
+          else if (b.estado && b.estado !== t.estado) { t.estado = b.estado; t.aprobada_por = b.estado === "aprobado" ? yo.id : null; t.aprobada_fecha = b.estado === "aprobado" ? ahora : null; }
+          if ("descripcion" in b) t.descripcion = String(b.descripcion).trim(); t.actualizado = ahora; return fin({ tip: t }); }
+        case "tip_borrar": { const t = (d.tips || []).find(x => x.id === b.id); if (t && !admin && t.creada_por !== yo.id) throw fallo("Solo lo puede borrar quien lo apuntó", 403);
+          d.tips = (d.tips || []).filter(x => x.id !== b.id); return fin(); }
         case "tandas": return { success: true, tandas: [...(d.tandas || [])].reverse().slice(0, 8) };
         case "tanda_pedir": { if (yo.rol !== "admin") throw fallo("Esto solo lo puede hacer un administrador", 403); d.tandas = d.tandas || [];
           if (d.tandas.some(t => t.estado === "pendiente" || t.estado === "trabajando")) throw fallo("Ya hay una tanda esperando a un PC con Claude", 409);
