@@ -690,6 +690,7 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo, crear, setCrea
   // pulida no puede estar ni sin usar ni usar». Sin usar y Usadas cuentan solo las pulidas. En «Usadas»: usadas y descartadas.
   const [uso, setUso] = useState("todas"), [negF, setNegF] = useState(""), [usF, setUsF] = useState("usadas");
   const [conPdf, setConPdf] = useState(() => !!guardadoLS(K_PDF, null));   // (0.10) si quedó un PDF a medias, se reabre
+  const [reut, setReut] = useState("");   // (0.30.0) filtro por reutilización: "" | alta (4-5) | sin (sin valorar)
   const ponPest = (p) => { setPest(p); guardaLS("rmdm_ideas_pest", p); };
   const ponNicho = (n) => { setNicho(n); guardaLS("rmdm_ideas_nicho", n); };
   if (!cont.ideas) return <ErrorCarga error={cont.error} onReintentar={cont.cargar} />;
@@ -706,14 +707,15 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo, crear, setCrea
   const pasaUso = (i) => uso === "todas" || (uso === "sinpulir" ? !i.pulida : uso === "pulidas" ? !!i.pulida : !!i.pulida && (uso === "usadas") === usada(i.id));
   const lista = dePest.filter(i => !nicho || i.nicho === nicho || !i.nicho)
     .filter(i => !negSel || !negSel.nicho || !i.nicho || i.nicho === negSel.nicho)
-    .filter(i => pest !== "carrete" || pasaUso(i))
+    .filter(i => pest !== "carrete" || (pasaUso(i) && (!reut || (reut === "alta" ? i.reutilizable >= 4 : !i.reutilizable))))
     .filter(i => !q.trim() || (i.titulo + " " + (i.gancho || "") + " " + (i.etiquetas || []).join(" ")).toLowerCase().includes(q.trim().toLowerCase()));
   const negsNicho = datos.negocios.filter(n => n.nicho === nicho);
   const usoDe = (id) => (cont.videos || []).filter(v => v.idea === id);
   const i = abierta && cont.ideas.find(x => x.id === abierta);
   const USOS = [["todas", "Todas"], ["sinpulir", "Sin pulir", NARANJA_I], ["pulidas", "Pulidas"], ["sin", negSel ? "Sin usar en " + negSel.nombre : "Sin usar", VERDE], ["usadas", negSel ? "De " + negSel.nombre : "Usadas"]];
-  const enCarrete = pest === "carrete", nFiltros = (nicho && nichosVisibles.length > 1 ? 1 : 0) + (enCarrete && negF ? 1 : 0) + (enCarrete && uso !== "todas" ? 1 : 0);
-  const resumenF = [nicho && nichosVisibles.length > 1 && (nichosVisibles.find(n => n.id === nicho) || {}).nombre, enCarrete && negSel && negSel.nombre, enCarrete && uso !== "todas" && USOS.find(x => x[0] === uso)[1]].filter(Boolean).join(" · ");
+  const REUTS = [["", "Todas"], ["alta", "Solo reutilizables 4-5", AZUL_R], ["sin", "Sin valorar"]];
+  const enCarrete = pest === "carrete", nFiltros = (nicho && nichosVisibles.length > 1 ? 1 : 0) + (enCarrete && negF ? 1 : 0) + (enCarrete && uso !== "todas" ? 1 : 0) + (enCarrete && reut ? 1 : 0);
+  const resumenF = [nicho && nichosVisibles.length > 1 && (nichosVisibles.find(n => n.id === nicho) || {}).nombre, enCarrete && negSel && negSel.nombre, enCarrete && uso !== "todas" && USOS.find(x => x[0] === uso)[1], enCarrete && reut && REUTS.find(x => x[0] === reut)[1]].filter(Boolean).join(" · ");
   const rejilla = (xs) =>
     <div style={{ display: "grid", gridTemplateColumns: pc ? "repeat(auto-fill, minmax(280px, 1fr))" : "1fr", gap: 8 }}>
     {xs.map(x => { const us = usoDe(x.id);
@@ -733,6 +735,7 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo, crear, setCrea
           {x.studio_video && <span style={{ color: AMARILLO }}>En el calendario del Studio{x.studio_fecha ? " · " + fechaCorta(x.studio_fecha) : ""}</span>}
           {pest === "carrete" && !x.pulida && <span style={{ color: NARANJA_I, fontWeight: 700 }}>Sin pulir</span>}
           {!us.length && !x.studio_video && pest === "carrete" && x.pulida && <span style={{ color: VERDE }}>Sin usar</span>}
+          {x.reutilizable && <span style={{ color: AZUL_R, fontWeight: 700, whiteSpace: "nowrap" }}>Reutilización {x.reutilizable}/5</span>}
         </div>
         {pest === "revisar" && <div style={{ display: "flex", gap: 6, marginTop: 10 }} onClick={e => e.stopPropagation()}>
           <Boton peque tipo="amarillo" icono="check" onClick={async () => { try { const r = await api("idea_guardar", { id: x.id, estado: "aprobada" }); cont.ponIdea(r.idea); aviso("Al carrete"); } catch (e) { aviso(e.message); } }}>Aprobar</Boton>
@@ -754,12 +757,14 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo, crear, setCrea
     {pc && nichosVisibles.length > 1 && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
       <Chip on={!nicho} onClick={() => ponNicho("")}>Todos · {dePest.length}</Chip>
       {nichosVisibles.map(n => <Chip key={n.id} on={nicho === n.id} onClick={() => ponNicho(n.id)}>{n.nombre} · {dePest.filter(i => i.nicho === n.id).length}</Chip>)}</div>}
-    {pc && pest === "carrete" && <div style={{ display: "flex", gap: 5, overflowX: "auto", paddingBottom: 2 }}>
+    {pc && pest === "carrete" && <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
       {(nicho ? negsNicho : datos.negocios).length > 0 && <>
         <Chip on={!negF} onClick={() => setNegF("")}>Todos los negocios</Chip>
         {(nicho ? negsNicho : datos.negocios).map(n => <Chip key={n.id} on={negF === n.id} c={n.color || AMARILLO} onClick={() => setNegF(negF === n.id ? "" : n.id)}>{n.nombre}</Chip>)}
         <span style={{ width: 1, background: "var(--border)", margin: "0 4px", flex: "none" }} /></>}
       {USOS.map(([id, n, c]) => <Chip key={id} on={uso === id} c={c || AMARILLO} onClick={() => setUso(id)}>{n}</Chip>)}
+      <span style={{ width: 1, background: "var(--border)", margin: "0 4px", flex: "none" }} />
+      {REUTS.slice(1).map(([id, n, c]) => <Chip key={id} on={reut === id} c={c || AMARILLO} onClick={() => setReut(reut === id ? "" : id)}>{n}</Chip>)}
     </div>}
     {pest === "carrete" && uso === "sinpulir" && <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Las ideas sin pulir no se pueden asignar a un negocio. Ábrela, márcala como «Pulida», elige si es de guion o de lista y guarda.</div>}
     {pest === "usadas" && <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
@@ -783,9 +788,9 @@ export function Ideas({ datos, admin, aviso, vista, pc, cont, yo, crear, setCrea
     {revisando && <RevisarIdeas ideas={lista} datos={datos} cont={cont} aviso={aviso} onCerrar={() => setRevisando(false)} onEditar={(id) => { setEditando(true); setAbierta(id); }} />}
     {i && (pc || editando ? <FichaIdea idea={i} datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => { setEditando(false); if (revisando || pc) setAbierta(null); }} />
       : <VerIdea idea={i} datos={datos} cont={cont} aviso={aviso} onCerrar={() => setAbierta(null)} onEditar={() => setEditando(true)} />)}
-    {filtros && <FiltrosIdeas total={lista.length} onCerrar={() => setFiltros(false)} onLimpiar={() => { ponNicho(""); setNegF(""); setUso("todas"); }} grupos={[
+    {filtros && <FiltrosIdeas total={lista.length} onCerrar={() => setFiltros(false)} onLimpiar={() => { ponNicho(""); setNegF(""); setUso("todas"); setReut(""); }} grupos={[
       { t: "Nicho", valor: nicho, poner: ponNicho, ops: [["", "Todos"], ...nichosVisibles.map(n => [n.id, n.nombre])] },
-      ...(enCarrete ? [{ t: "Negocio", valor: negF, poner: setNegF, ops: [["", "Todos"], ...(nicho ? negsNicho : datos.negocios).map(n => [n.id, n.nombre, n.color])] }, { t: "Cuáles", valor: uso, poner: setUso, ops: USOS }] : [])]} />}
+      ...(enCarrete ? [{ t: "Negocio", valor: negF, poner: setNegF, ops: [["", "Todos"], ...(nicho ? negsNicho : datos.negocios).map(n => [n.id, n.nombre, n.color])] }, { t: "Cuáles", valor: uso, poner: setUso, ops: USOS }, { t: "Reutilización", valor: reut, poner: setReut, ops: REUTS }] : [])]} />}
     {nueva && <FichaIdea idea={{ nicho, titulo: "", estado: "aprobada", pulida: false, tipo: "guion" }} nueva datos={datos} admin={admin} yo={yo} aviso={aviso} cont={cont} nichos={nichosVisibles} onCerrar={() => setNueva(false)} />}
     {conPdf && <IdeasDePdf nichos={nichosVisibles} nichoInicial={nicho} aviso={aviso} cont={cont} datos={datos} onCerrar={() => setConPdf(false)}
       onGuardadas={(n) => { ponNicho(n); ponPest("carrete"); }} />}
@@ -926,7 +931,7 @@ export function IdeasDePdf({ nichos, nichoInicial, aviso, cont, datos, neg: negP
   </Ventana>;
 }
 /* (0.23.0) Idea de lista: los elementos uno debajo de otro; añadir, quitar y subir o bajar. */
-const NARANJA_I = "#FB923C";
+const NARANJA_I = "#FB923C", AZUL_R = "#60A5FA";
 function EditorLista({ valor, onCambio }) {
   const xs = valor.length ? valor : [""];
   const cambia = (k, v) => onCambio(xs.map((x, j) => j === k ? v : x));
@@ -946,7 +951,7 @@ function EditorLista({ valor, onCambio }) {
 function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerrar }) {
   const ficha = useFicha("rmdm_borrador_idea_" + (nueva ? "nueva" : idea.id), idea, i => ({ nicho: i.nicho || (!admin && nichos[0] ? nichos[0].id : ""), titulo: i.titulo || "", gancho: i.gancho || "", guion: i.guion || "", formato: i.formato || "",
     a_camara: !!i.a_camara, referencia: i.referencia || "", etiquetas: (i.etiquetas || []).join(", "), notas: i.notas || "", estado: i.estado || "aprobada",
-    pulida: !!i.pulida, tipo: i.tipo === "lista" ? "lista" : "guion", lista: Array.isArray(i.lista) ? i.lista : [], libreto: null }),   // (0.23.0) · libreto: el que se está editando a mano (null = sin tocar)
+    pulida: !!i.pulida, tipo: i.tipo === "lista" ? "lista" : "guion", lista: Array.isArray(i.lista) ? i.lista : [], reutilizable: i.reutilizable || null, libreto: null }),   // (0.23.0) · libreto: el que se está editando a mano (null = sin tocar)
     { aServidor: (c) => ({ ...c, ...("etiquetas" in c ? { etiquetas: c.etiquetas.split(",").map(x => x.trim()).filter(Boolean) } : {}), ...("lista" in c ? { lista: c.lista.map(x => String(x || "").trim()).filter(Boolean) } : {}),
       ...("libreto" in c ? { libreto: libretoParaGuardar(c.libreto) } : {}) }) });
   const { f, setF, borr } = ficha;   // (0.26.0) solo se guarda lo tocado; el guion a medias también queda en el borrador
@@ -998,6 +1003,14 @@ function FichaIdea({ idea, nueva, datos, admin, yo, aviso, cont, nichos, onCerra
           <Chip on={f.tipo === "guion"} onClick={() => pon("tipo", "guion")}>Guion</Chip>
           <Chip on={f.tipo === "lista"} c="#2DD4BF" onClick={() => pon("tipo", "lista")}>Lista</Chip></div>
         <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>{f.tipo === "lista" ? "Una lista, como «Los coches que más se rompen»: el título y los elementos, uno debajo de otro." : "Un guion con personajes (presentador, cliente…)."}</div>
+      </Grupo>
+      {/* (0.30.0, 22-12) Dani: «quiero del uno al cinco que se le evalúe según cómo de reutilizable es… se puede fumar en el coche,
+          esa idea no puedo hacerla más de una vez… pero una idea que sea por dos mil euros tiene este coche, tantas veces como quieras». */}
+      <Grupo etiqueta="Reutilización">
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {[1, 2, 3, 4, 5].map(k => <Chip key={k} on={f.reutilizable === k} c={AZUL_R} onClick={() => pon("reutilizable", k)}>{k}</Chip>)}
+          <Chip on={!f.reutilizable} onClick={() => pon("reutilizable", null)}>Sin valorar</Chip></div>
+        <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>1 = solo se puede hacer una vez; 5 = se puede repetir cuantas veces quieras.</div>
       </Grupo>
       {f.tipo === "lista" && <Grupo etiqueta="Elementos de la lista"><EditorLista valor={f.lista} onCambio={v => pon("lista", v)} /></Grupo>}
       {f.tipo !== "lista" && <Grupo etiqueta="Guion por personajes">

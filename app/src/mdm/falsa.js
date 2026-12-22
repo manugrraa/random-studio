@@ -21,7 +21,7 @@ const base = () => ({
   ],
   ideas: [
     ...["Audi Q3", "Mercedes A180", "Motor Renault", "Discos oxidados", "Coches a la carta", "GTI", "Black Friday", "300€ al mes"].map((t, i) => ({ id: "icar" + i, nicho: "compraventa", titulo: t, gancho: null, guion: null, formato: null, a_camara: false, referencia: null, etiquetas: [], origen: "carental", estado: "aprobada", pulida: true, notas: null, creada_por: "dueno", creado: "2026-11-2" + i + "T12:00:00Z" })),
-    { id: "inueva1", nicho: "compraventa", titulo: "Coche de 3.000 € vs de 30.000 €", gancho: "¿Cuál te llevarías?", guion: "Dos coches juntos, se enseña cada detalle y al final el precio.", formato: "Comparativa", a_camara: true, referencia: null, etiquetas: ["precio"], origen: "manual", estado: "aprobada", pulida: true, notas: null, creada_por: "dueno", creado: "2026-12-05T12:00:00Z" },
+    { id: "inueva1", nicho: "compraventa", titulo: "Coche de 3.000 € vs de 30.000 €", gancho: "¿Cuál te llevarías?", guion: "Dos coches juntos, se enseña cada detalle y al final el precio.", formato: "Comparativa", a_camara: true, referencia: null, etiquetas: ["precio"], origen: "manual", estado: "aprobada", pulida: true, reutilizable: 5, notas: null, creada_por: "dueno", creado: "2026-12-05T12:00:00Z" },
     { id: "inueva2", nicho: "compraventa", titulo: "Lo que nadie mira al comprar un coche usado", gancho: null, guion: null, formato: "Lista o top", a_camara: true, referencia: null, etiquetas: [], origen: "manual", estado: "aprobada", notas: null, creada_por: "udani", creado: "2026-12-06T12:00:00Z" },
     { id: "iprop1", nicho: "compraventa", titulo: "Adivina el kilometraje", gancho: "Si aciertas, te invitamos a un café", guion: null, formato: "Tendencia o audio viral", a_camara: true, referencia: null, etiquetas: [], origen: "claude", estado: "propuesta", notas: null, creada_por: null, creado: "2026-12-07T07:00:00Z" },
     { id: "ipiz1", nicho: "restauracion", titulo: "La pizza más cargada del menú", gancho: null, guion: null, formato: null, a_camara: false, referencia: null, etiquetas: [], origen: "manual", estado: "aprobada", notas: null, creada_por: "dueno", creado: "2026-12-07T12:00:00Z" },
@@ -203,7 +203,7 @@ export function instalar() {
         case "idea_guardar": { const ahora = new Date().toISOString(); let i = b.id && d.ideas.find(x => x.id === b.id);
           if (!i) { if (String(b.titulo || "").trim().length < 2) throw fallo("Ponle un título a la idea"); i = { id: "i" + Math.random().toString(36).slice(2, 9), origen: "manual", creada_por: yo.id, creado: ahora, estado: "aprobada", etiquetas: [] }; d.ideas.push(i); }
           const antes = i.estado;
-          for (const k of ["nicho", "titulo", "gancho", "guion", "formato", "a_camara", "referencia", "etiquetas", "notas", "estado", "libreto", "pulida", "tipo", "lista"]) if (k in b) i[k] = b[k] === "" ? null : b[k];
+          for (const k of ["nicho", "titulo", "gancho", "guion", "formato", "a_camara", "referencia", "etiquetas", "notas", "estado", "libreto", "pulida", "tipo", "lista", "reutilizable"]) if (k in b) i[k] = b[k] === "" ? null : b[k];
           // (0.12) se apunta o se aprueba sin guion por personajes → «pendiente» y a los 3 s, uno de prueba
           const listo = i.libreto && Array.isArray(i.libreto.partes) && i.libreto.partes.length;
           if (b.rehacer_guion || (i.estado === "aprobada" && !listo && !(i.libreto && i.libreto.pendiente) && (!b.id || antes !== "aprobada"))) { i.libreto = { pendiente: true, desde: ahora, intentos: 0 }; guionFalso(i.id, 3000); }

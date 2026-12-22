@@ -132,7 +132,7 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
   - `mdm_nichos` (id, nombre: «Compraventa de coches»…)
   - `mdm_ideas` (id, nicho, título, gancho, guion, formato, duración, referencia (enlace), etiquetas,
     origen `carental|manual|claude|pdf`, estado `propuesta|aprobada|descartada|archivada`, creada_por, fecha,
-    libreto = el guion por interlocutores (0.12, ver Historial 16-12))
+    libreto = el guion por interlocutores (0.12, ver Historial 16-12), reutilizable = nota de 1 a 5 o null (0.30, ver §7 decies))
   - `mdm_videos` (id, negocio, idea, título, fase, fechas de cada fase, quién la marcó, grabación, carpeta de Brutos,
     enlace publicado, notas). Es el **uso** de una idea en un negocio
   - `mdm_grabaciones` (id, negocio, inicio, fin, quién[], lugar, contacto, estado, vídeos[], material[], notas)
@@ -155,6 +155,8 @@ las fases»): falta su prueba. Queda la fase 8 (extras), sin empezar.
 - Se puede **saltar** una idea («para este no pega») sin gastarla, o **fijar** una a mano.
 - Cada idea lleva el gancho (la primera frase), el guion corto, el formato (walkaround, antes/después, POV, «precio
   sorpresa», cliente real…), si necesita a alguien a cámara y el enlace al vídeo viral que la inspiró.
+- **Reutilización** (0.30.0): cada idea puede llevar una nota de 1 a 5 (§7 decies). De momento la rotación NO la mira; más adelante
+  se podría usar para que las de nota 1 no se repitan entre negocios.
 - Contador visible: «Carental: 37 de 120 ideas hechas en esta vuelta».
 
 ## 4. El generador de ideas (lunes y jueves)
@@ -450,6 +452,19 @@ Dani: «pon un botón de investigación de ideas y que investigue según cuál»
 - **PENDIENTE**: la tarea `ideas-mdm-studio` (su SKILL.md, fuera de lo que puede tocar Maggi automático) tiene que leer esas columnas en
   su paso 1 y dar prioridad a los negocios con `tanda_extra`. Hasta entonces el texto se guarda pero la tanda no lo mira.
 
+## 7 decies. Reutilización de las ideas (0.30.0, pedido por Dani en su reporte del 21-12)
+
+Dani: «quiero del uno al cinco que se le evalúe según cómo de reutilizable es… se puede fumar en el coche, esa idea no puedo hacerla más de
+una vez… pero una idea que sea por dos mil euros tiene este coche, esa se puede utilizar tantas veces como quieras».
+- Supabase (migración `mdm_ideas_reutilizable`): `mdm_ideas.reutilizable` (smallint, 1 a 5; null = sin valorar). Las que ya había, sin valorar.
+- Servidor: `idea_guardar` (y `studio_idea_guardar`) acepta `reutilizable` (entero de 1 a 5 o null; otra cosa, 400). Las ideas de Claude y las
+  del PDF lo llevan si viene y vale; si no, null. La pueden poner los miembros.
+- App: ficha de la idea › «Reutilización» (1 a 5 y «Sin valorar»); «Reutilización 3/5» en las tarjetas y al leer la idea en el móvil; en el
+  Carrete, filtros «Solo reutilizables 4-5» y «Sin valorar».
+- Solo informa: `candidatas()` no la mira (§3).
+- **PENDIENTE**: `mandar_ideas.py` (electron/ y MDM/ideas, fuera de lo que toca Maggi automático) solo deja pasar los campos que conoce: hasta
+  que se le añada `reutilizable`, las ideas de Claude llegan sin valorar.
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -512,6 +527,7 @@ Dani: «pon un botón de investigación de ideas y que investigue según cuál»
   recomienda una más larga.
 
 ## Historial
+- 22-12-2026: 0.30.0 (Studio 4.185.0). Dani: nota de reutilización del 1 al 5 en cada idea (ver §7 decies). Hecho por Maggi automático (reporte r7md0es8eqzhc; Worker bca32bc9).
 - 22-12-2026: 0.29.0 (Studio 4.183.0). Dani: «Qué investigar» y «Pedir tanda extra» en cada negocio (ver §7 nonies; falta que la tarea de ideas lo lea). Hecho por Maggi automático (reporte rueb7z6yari3f; Worker 0fa59695).
 - 22-12-2026: 0.27.0 (Worker e4f14de2; la publica RandomStudio con la ronda de Opus 5.6). Diseñada para el móvil, ficha de cada nicho y los nichos Reformas y Pisos vacacionales (ver §7 octies).
 - 22-12-2026: 0.26.0 (Worker e96d0a9c; la publica RandomStudio con la ronda de Opus 5.6). Los dos a la vez sin pisarse, sin cobertura, cola de reportes y fotos, dictado seguido, Claudie arreglada y tareas baratas (ver §7 bis-b y §7 septies). También: el mapa de Captación ya no vuelve a Jaén al elegir «Por estado» (compartían clave), las redes recién escritas pasan al cliente, el resumen solo a partir de 150 palabras y después de responder.

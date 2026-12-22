@@ -95,7 +95,7 @@ export function useFicha(clave, fila, aForm, { aServidor = (c) => c, alRecuperar
     } };
 }
 const CAMPO_TXT = { titulo: "el título", texto: "el texto", gancho: "el gancho", guion: "el guion en texto", libreto: "el guion por personajes", formato: "el formato", notas: "las notas", etiquetas: "las etiquetas", estado: "el estado",
-  pulida: "si está pulida", tipo: "el tipo", lista: "la lista", nicho: "el nicho", referencia: "el enlace", a_camara: "si va a cámara", fecha_subida: "el día de subida", hora: "la hora", descripcion: "la descripción", enlace: "el enlace",
+  pulida: "si está pulida", tipo: "el tipo", lista: "la lista", reutilizable: "la reutilización", nicho: "el nicho", referencia: "el enlace", a_camara: "si va a cámara", fecha_subida: "el día de subida", hora: "la hora", descripcion: "la descripción", enlace: "el enlace",
   fase: "la fase", para: "para quién es", negocio: "el negocio", fecha: "la fecha", inicio: "el día o la hora", fin: "la hora de fin", quien: "quién va", lugar: "el sitio", videos: "los vídeos", material: "el material", nombre: "el nombre",
   contacto: "la persona de contacto", telefono: "el teléfono", direccion: "la dirección", direcciones: "las direcciones", ciudad: "la ciudad", cp: "el código postal", web: "la web", redes: "las redes", tarifa: "la tarifa", que_investigar: "qué investigar", color: "el color",
   dias_subida: "los días de subida", temas: "los temas", hora_publicar: "la hora de publicar", plan_modo: "cómo se llena el plan", ven: "quién lo ve", lleva: "quién lo lleva", proximo_paso: "el próximo paso", proximo_fecha: "el día del próximo paso" };
