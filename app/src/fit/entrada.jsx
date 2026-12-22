@@ -18,7 +18,7 @@ export function FitEntrada({ codigo, conPerfil }) {
     document.title = "RandomFit";
     if (conPerfil) { ponerModo("dueno"); return; }
     let social = false; try { social = sessionStorage.getItem("rf_social") === "1"; } catch (e) {}
-    if (codigo && social) { setOcupado(true); canjear(codigo).then(() => setFase("social")).catch(e => { setError(e.message); setFase("elegir"); }).finally(() => setOcupado(false)); return; }
+    if (codigo && social) { setOcupado(true); canjear(codigo).then(() => setFase("social")).catch(e => { setError(e.message); setFase(modo() === "social" && cuentaSocial() ? "social" : "elegir"); }).finally(() => setOcupado(false)); return; }
     let deStudio = false; try { deStudio = !!localStorage.getItem("rs_app_fit"); } catch (e) {}
     if (modo() === "social" && cuentaSocial()) setFase("social");
     else if (modo() === "dueno" || deStudio || codigo) { ponerModo("dueno"); setFase("dueno"); }

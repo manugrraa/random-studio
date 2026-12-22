@@ -8,7 +8,11 @@ import { api } from "./social";
 
 const posible = () => location.protocol === "https:" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const b64aBytes = (b64) => { const s = (b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
-let pendiente = false;   // hay un aviso programado en el servidor
+/* (22-12) El aviso programado en el servidor se recuerda en el móvil: tras recargar la página, «Saltar» no lo cancelaba (la
+ * app ya no sabía que lo había) y llegaba un «Descanso terminado» suelto. */
+const K_PROG = "rf_aviso_fin";
+const programado = () => { try { return Number(localStorage.getItem(K_PROG)) > Date.now() - 2000; } catch (e) { return false; } };
+const apuntar = (fin) => { try { fin ? localStorage.setItem(K_PROG, String(fin)) : localStorage.removeItem(K_PROG); } catch (e) {} };
 
 async function suscripcion() {
   if (!posible() || Notification.permission === "denied") return null;
@@ -25,17 +29,27 @@ async function suscripcion() {
   return sub.toJSON();
 }
 
-/** fin = hora (ms) del fin del descanso; null lo cancela. que = el ejercicio (o null en el temporizador). */
+/** fin = hora (ms) del fin del descanso; null lo cancela. que = el ejercicio (o null en el temporizador).
+ *  De una en una y solo la última: con la cobertura del gimnasio, «Saltar» podía llegar al servidor ANTES que el aviso que
+ *  cancelaba, y varios +15 seguidos, desordenados. */
+let siguiente = null, enviando = false;
 export function avisarDescanso(fin, que, temporizador) {
-  (async () => {
+  siguiente = { fin, que, temporizador };
+  if (!enviando) enviar();
+}
+async function enviar() {
+  enviando = true;
+  while (siguiente) {
+    const { fin, que, temporizador } = siguiente; siguiente = null;
     try {
-      if (!fin) { if (pendiente) { pendiente = false; await api("descanso", { fin: null }); } return; }
+      if (!fin) { if (programado()) { await api("descanso", { fin: null }); apuntar(null); } continue; }
       const sub = await suscripcion();
-      if (!sub) return;
+      if (!sub || siguiente || fin < Date.now()) continue;      // mientras se pedía permiso cambió: vale lo último
+      apuntar(fin);
       await api("descanso", { fin, sub, titulo: temporizador ? "Tiempo" : "Descanso terminado", cuerpo: temporizador ? "El temporizador ha llegado a cero" : que ? "Siguiente serie de " + que : "A por la siguiente serie" });
-      pendiente = true;
     } catch (e) { /* sin aviso: el temporizador de la app sigue */ }
-  })();
+  }
+  enviando = false;
 }
 
 /** Al volver a la app: fuera los avisos de descanso que se quedaron en la pantalla. */
@@ -69,5 +83,5 @@ export async function probarAvisos() {
   const sub = await activarAvisos();
   const r = await api("descanso", { fin: Date.now() + 10000, sub, titulo: "Prueba de RandomFit", cuerpo: "Así te llegará el fin del descanso" });
   if (!r || r.hecho === false) throw new Error("El servidor no ha podido programar el aviso");
-  pendiente = true;
+  apuntar(Date.now() + 10000);
 }
