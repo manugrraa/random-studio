@@ -170,6 +170,10 @@ Además, si un archivo ya existía en la carpeta de verdad, la burbuja lo sobres
 4. Una vez al día, lee el canal (`detectarSubidos`, ver «Ya subidos» abajo). Después, el aviso de recopilación (`avisoRecopilacion`).
 5. El recordatorio al móvil, como mucho cada 12 h: «N Shorts esperando; en las próximas 24 h hay M huecos libres».
 
+**Un pedido cuyo vídeo está en otro equipo (22-12, 4.184.0):** si no está aquí ni en Drive, este PC lo deja en `pedido` para el que lo tiene (lo mira otra vez cada 15 min) y solo
+lo pasa a error si faltan menos de 3 h. Antes el Ordenador lo daba por fallido a los 4 min. Los Shorts hechos fuera de la cadena (serie «SIN GUION») no suben solos a Drive:
+los sube a YouTube el equipo que los tiene, con el perfil RandomHistorias abierto.
+
 **Conexión (corrección del 4-12):** la subida usa la MISMA conexión que RDeRandom (`ytEnsureToken` y `studioFS.ytUpload` de `datos.jsx`, el mismo proyecto de Google Cloud). La auditoría de YouTube va por proyecto y Manu ya programa vídeos de RDeRandom que salen bien, así que NO hace falta pedirla.
 - Cada perfil guarda su sesión (`perfil:randomhistorias:rds_yt_tokens`; RDeRandom usa `rds_yt_tokens` sin prefijo): conectar uno no pisa al otro.
 - El inicio de sesión lleva `prompt=select_account consent` (también `ytStartAuth` desde la 4.40.1), para que Google enseñe el selector de cuentas y canales.
