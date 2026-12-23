@@ -9,6 +9,7 @@ import { api } from "./api";
 import { Chip, fechaCorta, FaseChip } from "./contenido";
 import { GuionEscribiendose, Libreto, libretoListo } from "./guion";
 import { AsignarIdea } from "./ideas_negocio";
+import { catDe } from "./categorias";
 import { AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Grupo, Ic, ROJO, Ventana, VERDE } from "./ui";
 const { useState } = React;
 
@@ -22,7 +23,7 @@ function CuerpoIdea({ idea, datos, grande }) {
     <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
       {idea.estado === "aprobada" && (idea.pulida ? etq("Pulida", VERDE) : etq("Sin pulir", "#FB923C"))}
       {idea.estado === "propuesta" && etq("Por revisar", AMARILLO)}{(idea.estado === "descartada" || idea.estado === "archivada") && etq(idea.estado === "descartada" ? "Descartada" : "Archivada", ROJO)}
-      {etq(nicho ? nicho.nombre : "Todos los nichos")}{idea.tipo === "lista" && etq("Lista")}{idea.formato && etq(idea.formato)}{idea.a_camara && !/c[aá]mara/i.test(idea.formato || "") && etq("A cámara")}{idea.reutilizable && etq("Reutilización " + idea.reutilizable + "/5", "#60A5FA")}</div>
+      {etq(nicho ? nicho.nombre : "Todos los nichos")}{catDe(idea.categoria) && etq(catDe(idea.categoria).n, catDe(idea.categoria).c)}{idea.tipo === "lista" && etq("Lista")}{idea.formato && etq(idea.formato)}{idea.a_camara && !/c[aá]mara/i.test(idea.formato || "") && etq("A cámara")}{idea.reutilizable && etq("Reutilización " + idea.reutilizable + "/5", "#60A5FA")}</div>
     {idea.gancho && <div style={{ padding: "12px 14px", borderRadius: 14, background: AMARILLO_SUAVE, border: "1px solid rgba(250,204,21,.4)" }}>
       <div style={{ fontSize: 13, fontWeight: 800, color: AMARILLO }}>Primera frase</div><div style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.4, marginTop: 3 }}>{idea.gancho}</div></div>}
     {idea.tipo === "lista" && (idea.lista || []).length > 0 && <ol style={{ margin: 0, paddingLeft: 24, fontSize: 16, lineHeight: 1.7 }}>{idea.lista.map((x, i) => <li key={i}>{x}</li>)}</ol>}

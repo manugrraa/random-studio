@@ -17,6 +17,7 @@ import { api } from "./api";
 import { Chip, FaseChip, FichaVideo, IdeasDePdf, K_PDF, deIso, fechaCorta, iso, lunes, sumar } from "./contenido";
 import { Acciones, contactoDe, direccionesNeg, mapaDe, textoDir, useMovil, AMARILLO, Aviso, Boton, Entrada, Tarjeta, Ventana, VERDE } from "./ui";
 import { VideoGrabado } from "./video_grabado";   // (0.32.0) Dani: los vídeos improvisados
+import { FilaCategorias, InvestigarMas, catDe, pasaCat } from "./categorias";   // (0.33.0) Dani: filtrar por categoría
 import { QueInvestigar } from "./investigar";   // (0.29.0) Dani: qué investigar y tanda extra
 const { useState, useMemo } = React;
 
@@ -191,26 +192,32 @@ export function AsignarIdea({ idea, datos, cont, aviso }) {
   </div>;
 }
 /** Elegir una idea del carrete para un negocio: las que no ha usado primero, con dónde más se ha usado. */
-function ElegirIdea({ neg, datos, cont, titulo, onElegir, onCerrar }) {
+function ElegirIdea({ neg, datos, setDatos, aviso, cont, titulo, onElegir, onCerrar }) {
+  const [cat, setCat] = useState(""), [pidiendo, setPidiendo] = useState(false);   // (0.33.0)
   const [q, setQ] = useState(""), [solo, setSolo] = useState(true), [ocupado, setOcupado] = useState(false), [error, setError] = useState("");
   const usosAqui = useMemo(() => { const m = new Map(); for (const v of cont.videos || []) if (v.negocio === neg.id && v.idea) { const f = fechaUso(v); if (!m.has(v.idea) || String(f) > String(m.get(v.idea))) m.set(v.idea, f); } return m; }, [cont.videos, neg.id]);
-  const lista = (cont.ideas || []).filter(i => i.estado === "aprobada" && i.pulida && (!neg.nicho || !i.nicho || i.nicho === neg.nicho))
+  const sinCat = (cont.ideas || []).filter(i => i.estado === "aprobada" && i.pulida && (!neg.nicho || !i.nicho || i.nicho === neg.nicho))
     .filter(i => !solo || !usosAqui.has(i.id))
     .filter(i => !q.trim() || (i.titulo + " " + (i.gancho || "")).toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => (usosAqui.has(a.id) ? 1 : 0) - (usosAqui.has(b.id) ? 1 : 0) || (otrosUsos(cont, datos, a.id, neg.id).length - otrosUsos(cont, datos, b.id, neg.id).length));
+  const lista = sinCat.filter(i => pasaCat(i, cat));
   const elegir = async (i) => { setOcupado(true); setError(""); try { await onElegir(i); } catch (e) { setError(e.message); setOcupado(false); } };
   return <Ventana titulo={titulo} onCerrar={onCerrar} ancho={520}>
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
         <Chip on={solo} onClick={() => setSolo(true)}>Sin usar en {neg.nombre}</Chip><Chip on={!solo} onClick={() => setSolo(false)}>Todas</Chip></div>
+      <FilaCategorias ideas={sinCat} valor={cat} poner={setCat} />
       <Entrada value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar ideas" style={{ padding: "9px 11px", fontSize: 16 }} />
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {!lista.length && <div style={{ fontSize: 13.5, color: "var(--text-3)", lineHeight: 1.5 }}>{solo ? "No quedan ideas sin usar en " + neg.nombre + ". Toca «Todas» o apunta ideas nuevas en Ideas." : "No hay ideas pulidas en el carrete de su nicho."}</div>}
+      {!lista.length && <div style={{ fontSize: 13.5, color: "var(--text-3)", lineHeight: 1.5 }}>{cat && sinCat.length ? "No hay ideas pulidas de esta categoría" + (solo ? " sin usar en " + neg.nombre : "") + "." : solo ? "No quedan ideas sin usar en " + neg.nombre + ". Toca «Todas» o apunta ideas nuevas en Ideas." : "No hay ideas pulidas en el carrete de su nicho."}</div>}
       <div style={{ fontSize: 12, color: "var(--text-3)" }}>Solo salen las ideas pulidas.</div>
+      {setDatos && <div><Boton peque icono="mas" onClick={() => setPidiendo(true)}>Investigar más ideas</Boton></div>}
+      {pidiendo && <InvestigarMas negId={neg.id} cat={cat} datos={datos} setDatos={setDatos} aviso={aviso} onCerrar={() => setPidiendo(false)} />}
       {lista.map(i => <button key={i.id} type="button" disabled={ocupado} onClick={() => elegir(i)} style={{ textAlign: "left", padding: "10px 12px", borderRadius: 12, border: "1px solid var(--border)", background: "var(--card)",
         color: "var(--text)", cursor: ocupado ? "wait" : "pointer", fontFamily: "inherit", display: "flex", flexDirection: "column", gap: 4 }}>
         <div style={{ fontWeight: 800, fontSize: 14 }}>{i.titulo}</div>
         <div style={{ fontSize: 12, color: usosAqui.has(i.id) ? "var(--text-3)" : VERDE }}>{usosAqui.has(i.id) ? "Usada en " + neg.nombre + " " + cuandoTxt(usosAqui.get(i.id), cont.hoy) : "Sin usar en " + neg.nombre}</div>
+        {catDe(i.categoria) && <div style={{ fontSize: 12, fontWeight: 700, color: catDe(i.categoria).c }}>{catDe(i.categoria).n}</div>}
         <TextoUsos cont={cont} datos={datos} ideaId={i.id} negId={neg.id} />
       </button>)}
     </div></Ventana>;
@@ -294,7 +301,7 @@ export function IdeasNegocio({ neg, datos, setDatos, admin, cont, aviso }) {
     {grabado && <VideoGrabado neg={neg} semana={grabado} cont={cont} aviso={aviso} onCerrar={() => setGrabado(null)} />}
     {conPdf && <IdeasDePdf nichos={(datos.nichos || []).filter(n => admin || datos.negocios.some(x => x.nicho === n.id))} aviso={aviso} cont={cont} datos={datos} neg={neg} semana={conPdf === "espera" ? null : conPdf} onCerrar={() => setConPdf(null)}
       onGuardadas={() => { if (conPdf === "espera") setModo("espera"); else { setModo("semana"); setSemana(conPdf); } }} />}
-    {eligiendo && <ElegirIdea neg={neg} datos={datos} cont={cont} titulo={eligiendo === "espera" ? "Idea en espera para " + neg.nombre : neg.nombre + " · " + semanaTxt(eligiendo, cont.hoy).toLowerCase()}
+    {eligiendo && <ElegirIdea neg={neg} datos={datos} setDatos={setDatos} aviso={aviso} cont={cont} titulo={eligiendo === "espera" ? "Idea en espera para " + neg.nombre : neg.nombre + " · " + semanaTxt(eligiendo, cont.hoy).toLowerCase()}
       onCerrar={() => setEligiendo(null)} onElegir={async (i) => { const r = await asignarIdea({ cont, neg, idea: i, semana: eligiendo === "espera" ? null : eligiendo }); aviso(r.txt); setEligiendo(null); }} />}
     {abierto && cont.videos.find(v => v.id === abierto) && <FichaVideo v={cont.videos.find(v => v.id === abierto)} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setAbierto(null)} />}
   </div>;

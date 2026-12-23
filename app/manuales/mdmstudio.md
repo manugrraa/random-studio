@@ -492,6 +492,24 @@ Dani: «ayer grabé y a veces improvisamos y hacemos vídeo nuevo… añadir ví
   **notas** del vídeo (Brutos, en RandomStudio, solo recibe título y fase: no hay otro sitio que se las enseñe a quien monta).
 - Ficha del vídeo: en los improvisados salen arriba «Indicaciones para el editor» (destacadas), idea principal y características, editables.
 
+## 7 terdecies. Categorías de las ideas e «Investigar más ideas» (0.33.0, pedido por Dani en su reporte del 23-12)
+
+Dani: «necesito que filtres la idea que tengan categorías porque quiero buscar ideas de humor… botones todas y botón de humor entretenimiento…
+y luego por si salen poca investiga ideas de y ya pongo yo el tipo que yo quiera».
+- Supabase (migración `mdm_ideas_categoria`): `mdm_ideas.categoria` = humor | entretenimiento | consejos | venta | confianza | detras; null = sin
+  categoría. No es el «Formato» (cómo se graba) ni el «Tipo de idea» (guion o lista). La lista está en `src/mdm/categorias.jsx` y en `api/mdm.js ›
+  CATEGORIAS`: si se añade una, en los dos sitios. Las que ya había se clasificaron el 23-12 leyéndolas; las dudosas, sin categoría.
+- Servidor: `idea_guardar` acepta `categoria` (id o nombre; otra cosa, 400). Las de Claude y las del PDF la llevan si viene y vale; si no, null.
+- App: Ideas (las tres pestañas): Todas + categorías con su número + Sin categoría, combinado con los demás filtros (PC, en su fila; móvil, en
+  `FiltrosIdeas`). También en «Añadir idea…» del negocio (`ElegirIdea`). Se ve en la tarjeta y se cambia en la ficha (miembros también).
+- «Investigar más ideas» (`InvestigarMas`): en Ideas, en la ficha del negocio (tarjeta «Qué investigar») y en «Añadir idea…». Una categoría o un tipo
+  escrito. Sin IA: añade la línea `Pedido: Humor` a `que_investigar` (lo escrito a mano se queda) y marca `tanda_extra`, con `negocio_investigar`.
+  Se ve «Pedido: Humor. Queda apuntado…» con «Quitar». Al llegar ideas de esa categoría para ese nicho, `quitarPedidosServidos` quita la línea;
+  los tipos escritos a mano se quedan hasta que alguien los quite.
+- **PENDIENTE** (fuera de lo que toca Maggi automático): (1) que la tarea `ideas-mdm-studio` lea `que_investigar` y `tanda_extra` y ponga `categoria` en cada
+  idea; (2) que `mandar_ideas.py` (electron/ y MDM/ideas) deje pasar `categoria` y `reutilizable`. Hasta entonces lo pedido se guarda, pero ninguna
+  tanda lo lee, y las ideas de Claude llegan sin categoría.
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -555,6 +573,7 @@ Dani: «ayer grabé y a veces improvisamos y hacemos vídeo nuevo… añadir ví
   recomienda una más larga.
 
 ## Historial
+- 23-12-2026: 0.33.0 (Studio 4.188.0). Dani: categorías de las ideas e «Investigar más ideas» (ver §7 terdecies; falta que la tarea de ideas lo lea). Hecho por Maggi automático (reporte ri1b1hoakejwx).
 - 23-12-2026: 0.32.0 (Studio 4.187.0). Dani: «Añadir vídeo grabado» en la semana del negocio (ver §7 duodecies). Hecho por Maggi automático (reporte r0ienzdy66lbu; Worker fbe6c12c).
 - 22-12-2026: 0.31.0 (Studio 4.186.0). Dani: sección «Tips» con revisión (ver §7 undecies). Hecho por Maggi automático (reporte r0zqx8ezoft8e; Worker e81b6901).
 - 22-12-2026: 0.30.0 (Studio 4.185.0). Dani: nota de reutilización del 1 al 5 en cada idea (ver §7 decies). Hecho por Maggi automático (reporte r7md0es8eqzhc; Worker bca32bc9).
