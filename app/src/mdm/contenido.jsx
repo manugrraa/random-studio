@@ -570,8 +570,11 @@ function TodasFases({ actual, admin, ocupado, onFase }) {
   </div>;
 }
 
+/** Filas para que un texto se lea entero sin arrastrar (hasta 12). */
+const altoDe = (t, min) => Math.min(12, Math.max(min, String(t || "").split("\n").reduce((n, l) => n + 1 + Math.floor(l.length / 42), 0)));
 export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
-  const ficha = useFicha("rmdm_borrador_video_" + v.id, v, x => ({ titulo: x.titulo, descripcion: x.descripcion || "", tipo: x.tipo === "foto" ? "foto" : "video", fecha_subida: x.fecha_subida || "", hora: x.hora || "", enlace: x.enlace || "", notas: x.notas || "" }));
+  const ficha = useFicha("rmdm_borrador_video_" + v.id, v, x => ({ titulo: x.titulo, descripcion: x.descripcion || "", tipo: x.tipo === "foto" ? "foto" : "video", fecha_subida: x.fecha_subida || "", hora: x.hora || "", enlace: x.enlace || "", notas: x.notas || "",
+    ...(x.improvisado ? { principal: x.principal || "", caracteristicas: x.caracteristicas || "" } : {}) }));   // (0.32.0)
   const { f, setF, borr } = ficha;   // (0.26.0) solo se guarda lo tocado
   const [ocupado, setOcupado] = useState(false), [error, setError] = useState(""), [cambiarIdea, setCambiarIdea] = useState(null);
   const neg = datos.negocios.find(n => n.id === v.negocio), idea = v.idea && (cont.ideas || []).find(i => i.id === v.idea);
@@ -599,6 +602,13 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
       {porConfirmar(v, cont.hoy, neg) && <div style={{ padding: 12, borderRadius: 12, border: "1px solid rgba(250,204,21,.45)", background: AMARILLO_SUAVE, display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontWeight: 800, fontSize: 14.5 }}>¿Se ha publicado {v.tipo === "foto" ? "la foto" : "el vídeo"}?</div>
         <PreguntaPublicar v={v} cont={cont} aviso={aviso} onHecho={onCerrar} /></div>}
+      {/* (0.32.0) uno improvisado: lo primero, lo que tiene que saber quien lo monta (son las notas del vídeo) */}
+      {v.improvisado && <>
+        <div style={{ padding: 12, borderRadius: 12, border: "1px solid rgba(250,204,21,.45)", background: AMARILLO_SUAVE, display: "flex", flexDirection: "column", gap: 8 }}>
+          <label htmlFor={"indic_" + v.id} style={{ fontWeight: 800, fontSize: 14.5, color: AMARILLO }}>Indicaciones para el editor</label>
+          <textarea id={"indic_" + v.id} rows={altoDe(f.notas, 3)} maxLength={2000} value={f.notas} onChange={e => setF({ ...f, notas: e.target.value })} placeholder="Sin indicaciones" style={tarea} /></div>
+        <Campo etiqueta="Idea principal"><textarea rows={altoDe(f.principal, 2)} maxLength={1000} value={f.principal} onChange={e => setF({ ...f, principal: e.target.value })} style={tarea} /></Campo>
+        <Campo etiqueta="Características"><textarea rows={altoDe(f.caracteristicas, 3)} maxLength={2000} value={f.caracteristicas} onChange={e => setF({ ...f, caracteristicas: e.target.value })} style={tarea} /></Campo></>}
       <Pestanas valor={f.tipo} onCambio={t => setF({ ...f, tipo: t })} ops={[["video", "Vídeo"], ["foto", "Foto"]]} />
       <Grupo etiqueta="Fases">
         <ListaFases actual={v.fase} admin={admin} ocupado={ocupado} onFase={fase} />
@@ -627,7 +637,7 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
         <Campo etiqueta="Hora de publicar" ayuda={"Si la dejas vacía, la del negocio (" + ((neg && neg.hora_publicar) || "13:00") + ")."}><Entrada type="time" value={f.hora} onChange={e => setF({ ...f, hora: e.target.value })} /></Campo>
         <Campo etiqueta="Enlace de la publicación"><Entrada value={f.enlace} onChange={e => setF({ ...f, enlace: e.target.value })} placeholder="TikTok, Instagram…" autoCapitalize="none" /></Campo>
       </div>
-      <Campo etiqueta="Notas"><textarea rows={3} value={f.notas} onChange={e => setF({ ...f, notas: e.target.value })} style={tarea} /></Campo>
+      {!v.improvisado && <Campo etiqueta="Notas"><textarea rows={3} value={f.notas} onChange={e => setF({ ...f, notas: e.target.value })} style={tarea} /></Campo>}
       <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
         <div style={{ fontWeight: 800, fontSize: 14 }}>Historial</div>
         {[...(v.historial || [])].reverse().map((h, i) => <div key={i} style={{ fontSize: 13, color: "var(--text-2)" }}>

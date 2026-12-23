@@ -75,7 +75,7 @@ async function renovar(t) {
 }
 /* (0.26.0) Lo NUEVO lleva su número: si la respuesta se pierde por la cobertura y se vuelve a dar a «Guardar», el servidor
  * reconoce que es lo mismo y no lo apunta dos veces. El número se recuerda mientras no conteste bien (10 min). */
-const CREA = /^(reporte|tarea|tip|idea|video|grabacion|prospecto)_guardar$/;
+const CREA = /^((reporte|tarea|tip|idea|video|grabacion|prospecto)_guardar|video_grabado)$/;
 const _nuevos = new Map();
 function numeroDe(accion, datos) {
   if (!CREA.test(accion) || datos.id || datos.nuevo) return null;
@@ -85,7 +85,7 @@ function numeroDe(accion, datos) {
   _nuevos.set(k, { n, t: Date.now() }); return { k, n };
 }
 /** Las que se pueden mandar dos veces sin que pase nada: si se corta la red, se reintentan solas una vez. */
-const REPETIBLE = /^(yo|contenido|tareas|tips|reportes|grabaciones|prospectos|tandas|candidatos|idea_ver|siguiente_idea|maps_clave|osm_detalle|admin_usuarios|reporte_responder|video_subida|semana_guardar|semana_grabada|negocio_investigar|\w+_guardar)$/;
+const REPETIBLE = /^(yo|contenido|tareas|tips|reportes|grabaciones|prospectos|tandas|candidatos|idea_ver|siguiente_idea|maps_clave|osm_detalle|admin_usuarios|reporte_responder|video_subida|semana_guardar|semana_grabada|video_grabado|negocio_investigar|\w+_guardar)$/;
 /** Una petición a /api/mdm. */
 export async function api(accion, datos = {}) {
   const num = numeroDe(accion, datos);

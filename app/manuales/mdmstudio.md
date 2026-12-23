@@ -479,6 +479,19 @@ tips yo a mano… pon un botón… que los apruebe»; «descripción es lo que t
   quien lo apuntó o un admin.
 - De «si quieres pon un botón de dar tips que los apruebe» se ha entendido: el tip pasa por revisión y se aprueba con un botón.
 
+## 7 duodecies. «Añadir vídeo grabado» (0.32.0, pedido por Dani en su reporte del 23-12)
+
+Dani: «ayer grabé y a veces improvisamos y hacemos vídeo nuevo… añadir vídeo… la idea principal, el guion… indicaciones al editor».
+- Ficha del negocio › Ideas › Por semanas: botón «Añadir vídeo grabado» (`src/mdm/video_grabado.jsx`), para cualquiera que vea el negocio.
+  Título (obligatorio), idea principal, características, guion e indicaciones; cada campo se puede dictar (un solo `useDictado`) y hay
+  borrador (`rmdm_borrador_grabado_<negocio>`). Sin IA.
+- Servidor: `video_grabado { negocio, semana, titulo, principal?, caracteristicas?, guion?, indicaciones?, nuevo }` crea de una vez la idea
+  (nicho del negocio, manual, aprobada, pulida, sin `libreto`: el guion queda como se escribe) y el vídeo en «Grabado», con el mismo número.
+  El día lo elige el servidor: el primero de subida libre de esa semana desde hoy; si no queda, en la semana sin día.
+- Supabase (migración `mdm_videos_improvisado`): `mdm_videos.improvisado`, `principal` y `caracteristicas`. Las indicaciones al editor son las
+  **notas** del vídeo (Brutos, en RandomStudio, solo recibe título y fase: no hay otro sitio que se las enseñe a quien monta).
+- Ficha del vídeo: en los improvisados salen arriba «Indicaciones para el editor» (destacadas), idea principal y características, editables.
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -542,6 +555,7 @@ tips yo a mano… pon un botón… que los apruebe»; «descripción es lo que t
   recomienda una más larga.
 
 ## Historial
+- 23-12-2026: 0.32.0 (Studio 4.187.0). Dani: «Añadir vídeo grabado» en la semana del negocio (ver §7 duodecies). Hecho por Maggi automático (reporte r0ienzdy66lbu; Worker fbe6c12c).
 - 22-12-2026: 0.31.0 (Studio 4.186.0). Dani: sección «Tips» con revisión (ver §7 undecies). Hecho por Maggi automático (reporte r0zqx8ezoft8e; Worker e81b6901).
 - 22-12-2026: 0.30.0 (Studio 4.185.0). Dani: nota de reutilización del 1 al 5 en cada idea (ver §7 decies). Hecho por Maggi automático (reporte r7md0es8eqzhc; Worker bca32bc9).
 - 22-12-2026: 0.29.0 (Studio 4.183.0). Dani: «Qué investigar» y «Pedir tanda extra» en cada negocio (ver §7 nonies; falta que la tarea de ideas lo lea). Hecho por Maggi automático (reporte rueb7z6yari3f; Worker 0fa59695).

@@ -16,6 +16,7 @@ import React from "react";
 import { api } from "./api";
 import { Chip, FaseChip, FichaVideo, IdeasDePdf, K_PDF, deIso, fechaCorta, iso, lunes, sumar } from "./contenido";
 import { Acciones, contactoDe, direccionesNeg, mapaDe, textoDir, useMovil, AMARILLO, Aviso, Boton, Entrada, Tarjeta, Ventana, VERDE } from "./ui";
+import { VideoGrabado } from "./video_grabado";   // (0.32.0) Dani: los vídeos improvisados
 import { QueInvestigar } from "./investigar";   // (0.29.0) Dani: qué investigar y tanda extra
 const { useState, useMemo } = React;
 
@@ -233,7 +234,7 @@ export function IdeasNegocio({ neg, datos, setDatos, admin, cont, aviso }) {
   const esta = lunes(cont.hoy);
   const [modo, setModo] = useState("semana"), [semana, setSemana] = useState(esta), [eligiendo, setEligiendo] = useState(null), [abierto, setAbierto] = useState(null);
   // (0.25.0) «Añadir PDF»: "espera" o el lunes de la semana. Si quedó uno a medias de este negocio, se reabre solo.
-  const mv = useMovil();
+  const mv = useMovil(), [grabado, setGrabado] = useState(null);   // (0.32.0) el lunes de la semana del vídeo improvisado
   const [conPdf, setConPdf] = useState(() => { try { const g = JSON.parse(localStorage.getItem(K_PDF) || "null"); return g && g.negocio === neg.id ? (g.semana || "espera") : null; } catch (e) { return null; } });
   if (!cont.videos || !cont.ideas) return <div style={{ color: "var(--text-3)", fontSize: 14 }}>{cont.error || "Cargando…"}</div>;
   const vs = cont.videos.filter(v => v.negocio === neg.id);
@@ -286,9 +287,11 @@ export function IdeasNegocio({ neg, datos, setDatos, admin, cont, aviso }) {
           : modo === "semana" && !hecha(v) && v.fase === "idea" ? <Boton peque tipo="nada" onClick={() => mover(v, null)}>A espera</Boton>
           : (modo === "grabadas" || modo === "sinsubir" || (modo === "hechas" && !hecha(v))) && !hecha(v) ? <MarcaSubida v={v} cont={cont} aviso={aviso} /> : null} />)}</div>
     {/* (0.27.0) en el móvil, siempre a mano abajo aunque la lista sea larga */}
-    {(modo === "semana" || modo === "espera") && <div style={mv ? { display: "flex", gap: 8, position: "sticky", bottom: -18, margin: "0 -16px -18px", padding: "10px 16px max(12px, env(safe-area-inset-bottom, 0px))", background: "var(--bg-2)", borderTop: "1px solid var(--border)" } : { display: "flex", gap: 6, flexWrap: "wrap" }}>
+    {(modo === "semana" || modo === "espera") && <div style={mv ? { display: "flex", gap: 8, position: "sticky", bottom: -18, margin: "0 -16px -18px", padding: "10px 16px max(12px, env(safe-area-inset-bottom, 0px))", background: "var(--bg-2)", borderTop: "1px solid var(--border)", flexWrap: "wrap" } : { display: "flex", gap: 6, flexWrap: "wrap" }}>
       <Boton peque={!mv} tipo="amarillo" icono="mas" onClick={() => setEligiendo(modo === "semana" ? semana : "espera")} style={mv ? { flex: 1 } : undefined}>{mv ? "Añadir idea" : modo === "semana" ? "Añadir idea a esta semana" : "Añadir idea en espera"}</Boton>
-      <Boton peque={!mv} icono="archivo" onClick={() => setConPdf(modo === "semana" ? semana : "espera")} title="Todas las ideas de un PDF, ya pulidas">{mv ? "PDF" : "Añadir PDF"}</Boton></div>}
+      <Boton peque={!mv} icono="archivo" onClick={() => setConPdf(modo === "semana" ? semana : "espera")} title="Todas las ideas de un PDF, ya pulidas">{mv ? "PDF" : "Añadir PDF"}</Boton>
+      {modo === "semana" && <Boton peque={!mv} icono="video" onClick={() => setGrabado(semana)} title="Uno que habéis improvisado y no estaba en las ideas" style={mv ? { flex: "1 1 100%" } : undefined}>Añadir vídeo grabado</Boton>}</div>}
+    {grabado && <VideoGrabado neg={neg} semana={grabado} cont={cont} aviso={aviso} onCerrar={() => setGrabado(null)} />}
     {conPdf && <IdeasDePdf nichos={(datos.nichos || []).filter(n => admin || datos.negocios.some(x => x.nicho === n.id))} aviso={aviso} cont={cont} datos={datos} neg={neg} semana={conPdf === "espera" ? null : conPdf} onCerrar={() => setConPdf(null)}
       onGuardadas={() => { if (conPdf === "espera") setModo("espera"); else { setModo("semana"); setSemana(conPdf); } }} />}
     {eligiendo && <ElegirIdea neg={neg} datos={datos} cont={cont} titulo={eligiendo === "espera" ? "Idea en espera para " + neg.nombre : neg.nombre + " · " + semanaTxt(eligiendo, cont.hoy).toLowerCase()}

@@ -234,11 +234,21 @@ export function instalar() {
           if (b.fase && b.fase !== v.fase) { v.historial.push({ fecha: ahora, quien: yo.id, de: v.fase, a: b.fase }); v.fase = b.fase; }
           if ("idea" in b) { v.idea = b.idea || null; const i = d.ideas.find(x => x.id === b.idea); if (i && !b.titulo) v.titulo = i.titulo; }
           if (b.titulo) v.titulo = b.titulo;
-          for (const k of ["fecha_subida", "enlace", "notas", "hora", "semana"]) if (k in b) v[k] = b[k] || null;
+          for (const k of ["fecha_subida", "enlace", "notas", "hora", "semana", "principal", "caracteristicas"]) if (k in b) v[k] = b[k] || null;
           if ("tipo" in b) v.tipo = b.tipo === "foto" ? "foto" : "video";
           if ("descripcion" in b) v.descripcion = b.descripcion || null;
           if (b.convertido && !v.convertido) v.convertido = b.convertido;
           v.actualizado = ahora; return fin({ video: v }); }
+        case "video_grabado": { const neg = negocios().find(n => n.id === b.negocio), ahora = new Date().toISOString(); if (!neg) throw fallo("No tienes acceso a ese negocio", 403);   // (0.32.0)
+          const titulo = String(b.titulo || "").trim(); if (titulo.length < 2) throw fallo("Ponle un título al vídeo");
+          const ya = d.videos.find(x => x.id === "v" + b.nuevo); if (ya) return { success: true, video: ya, idea: d.ideas.find(i => i.id === ya.idea) };
+          const t = (k) => String(b[k] || "").trim() || null, dN = (n) => new Date(n * 86400000).toISOString().slice(0, 10);
+          const idea = { id: "i" + b.nuevo, nicho: neg.nicho || null, titulo, gancho: null, guion: t("guion"), notas: [t("principal") && "Idea principal: " + t("principal"), t("caracteristicas") && "Características: " + t("caracteristicas")].filter(Boolean).join("\n\n") || null,
+            etiquetas: [], origen: "manual", estado: "aprobada", pulida: true, tipo: "guion", creada_por: yo.id, creado: ahora, actualizado: ahora };
+          const dia = Array.from({ length: 7 }, (_, i) => dN(nF(b.semana) + i)).find(f => f >= hoyF() && (neg.dias_subida || []).includes(new Date(nF(f) * 86400000).getUTCDay()) && !d.videos.some(v => v.negocio === neg.id && v.fecha_subida === f)) || null;
+          const video = { id: "v" + b.nuevo, negocio: neg.id, idea: idea.id, titulo, fase: "grabado", fecha_subida: dia, semana: b.semana, improvisado: true, principal: t("principal"), caracteristicas: t("caracteristicas"), notas: t("indicaciones"),
+            historial: [{ fecha: ahora, quien: yo.id, a: "grabado", nota: "improvisado" }], creado: ahora, creado_por: yo.id, actualizado: ahora };
+          d.ideas.push(idea); d.videos.push(video); return fin({ video, idea }); }
         // (0.8.12) la misma cuenta que el servidor (api/mdm.js › posponer)
         case "publicacion_responder": { const v = d.videos.find(x => x.id === b.id); if (!v) throw fallo("Esa publicación ya no existe", 404);
           const neg = d.negocios.find(n => n.id === v.negocio), ahora = new Date().toISOString();
