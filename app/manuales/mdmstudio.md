@@ -573,7 +573,7 @@ y luego por si salen poca investiga ideas de y ya pongo yo el tipo que yo quiera
   recomienda una más larga.
 
 ## Historial
-- 23-12-2026: 0.33.0 (Studio 4.188.0). Dani: categorías de las ideas e «Investigar más ideas» (ver §7 terdecies; falta que la tarea de ideas lo lea). Hecho por Maggi automático (reporte ri1b1hoakejwx).
+- 23-12-2026: 0.33.0 (Studio 4.188.0). Dani: categorías de las ideas e «Investigar más ideas» (ver §7 terdecies; falta que la tarea de ideas lo lea). Hecho por Maggi automático (reporte ri1b1hoakejwx; Worker 73673947).
 - 23-12-2026: 0.32.0 (Studio 4.187.0). Dani: «Añadir vídeo grabado» en la semana del negocio (ver §7 duodecies). Hecho por Maggi automático (reporte r0ienzdy66lbu; Worker fbe6c12c).
 - 22-12-2026: 0.31.0 (Studio 4.186.0). Dani: sección «Tips» con revisión (ver §7 undecies). Hecho por Maggi automático (reporte r0zqx8ezoft8e; Worker e81b6901).
 - 22-12-2026: 0.30.0 (Studio 4.185.0). Dani: nota de reutilización del 1 al 5 en cada idea (ver §7 decies). Hecho por Maggi automático (reporte r7md0es8eqzhc; Worker bca32bc9).
