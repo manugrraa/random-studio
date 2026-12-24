@@ -593,6 +593,7 @@ y luego por si salen poca investiga ideas de y ya pongo yo el tipo que yo quiera
   recomienda una más larga.
 
 ## Historial
+- 25-12-2026: solo servidor (Worker 4264deff; la app no cambia). De dos reels sobre ganchos y retención que pasó Manu: en `api/mdm_guion.js`, los guiones de NEGOCIOS rellenan antes un `plan` (lo que el cliente cree, promesa, prueba que se ve, lo mejor al final, repasar los consejos técnicos), que no se guarda. `sinInventar()` cambia por `[dato]` toda cifra con unidad que no venga en la idea. Dar solo las reglas, sin el `plan`, no cambiaba nada (probado). RDeRandom recibe lo mismo que antes, a propósito: él dijo «en un futuro». Los finales siguen siendo algo genéricos («escríbenos»).
 - 24-12-2026: 0.34.0 (Studio 4.189.0, Worker ba24cb3e). Las carpetas de montaje del Studio salen solas en el plan, cambiar el día y «Reorganizar» (ver §7 quaterdecies).
 - 23-12-2026: 0.33.0 (Studio 4.188.0). Dani: categorías de las ideas e «Investigar más ideas» (ver §7 terdecies; falta que la tarea de ideas lo lea). Hecho por Maggi automático (reporte ri1b1hoakejwx; Worker 73673947).
 - 23-12-2026: 0.32.0 (Studio 4.187.0). Dani: «Añadir vídeo grabado» en la semana del negocio (ver §7 duodecies). Hecho por Maggi automático (reporte r0ienzdy66lbu; Worker fbe6c12c).
