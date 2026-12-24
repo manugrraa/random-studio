@@ -1,3 +1,4 @@
+import { repartir } from "./carpetas";   // (0.34.0) el mismo reparto que enseña la app
 /** (0.8.7) como el servidor: cada código postal es una zona y los dos primeros números, la ciudad */
 const PROV_FALSA = { "14": ["Córdoba", "Córdoba"], "23": ["Jaén", "Jaén"] };
 function zf(d) {
@@ -29,7 +30,12 @@ const base = () => ({
   ],
   videos: ["2026-11-21", "2026-11-22", "2026-11-23", "2026-11-25", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"].map((f, i) => ({ id: "vcar" + i, negocio: "reachit-carental", idea: "icar" + i,
     titulo: ["Audi Q3", "Mercedes A180", "Motor Renault", "Discos oxidados", "Coches a la carta", "GTI", "Black Friday", "300€ al mes"][i], fase: "publicado", fecha_subida: f, enlace: null, carpeta: null, notas: null,
-    historial: [{ fecha: f + "T12:00:00Z", quien: "dueno", a: "publicado" }], creado: f + "T12:00:00Z", creado_por: "dueno" })),
+    historial: [{ fecha: f + "T12:00:00Z", quien: "dueno", a: "publicado" }], creado: f + "T12:00:00Z", creado_por: "dueno" }))
+    // (0.34.0) tres carpetas de montaje del Studio
+    .concat([["Arteon defectuoso", "montado", "revisar", 1], ["3 coches por Reyes", "grabado", "sin", 2], ["BMW como parte de pago", "subido", "subido", null]].map(([t, fase, paso, k], i) => { const h = new Date(Date.now() - 864e5).toISOString();
+      let f = null; if (k) { let n = nF(hoyF()), q = k; while (q) { n++; if ([1, 3, 5, 6, 0].includes(new Date(n * 864e5).getUTCDay())) q--; } f = new Date(n * 864e5).toISOString().slice(0, 10); }
+      return { id: "vcfalsa" + i, negocio: "reachit-carental", idea: null, titulo: t, fase, fecha_subida: f, enlace: null, notas: null, carpeta: "cfalsa" + i, carpeta_info: { nombre: t, paso, clips: 2 + i, creada: h.slice(0, 10), auto: true },
+        historial: [{ fecha: h, quien: "studio", a: fase, nota: "carpeta de montaje del Studio" }], creado: h, creado_por: "studio" }; })),
   nichos: [{ id: "compraventa", nombre: "Compraventa de coches", orden: 0 }, { id: "restauracion", nombre: "Restauración", orden: 1 }, { id: "rivals", nombre: "RIVALS (Roblox)", orden: 3 }]
     .map(n => n.id === "compraventa" ? { ...n, ficha: { resumen: "Compraventas y concesionarios. Funciona el precio, la sorpresa y la confianza.", tipos: [{ n: "Vuelta al coche", d: "Por fuera y por dentro, con el precio al final." }, { n: "¿Cuánto crees que cuesta?", d: "El precio como remate." }], visita: ["El coche por fuera: de frente, en diagonal, por detrás y una vuelta entera", "Dentro: el puesto del conductor, el cuadro encendido y el maletero", "Arrancarlo, con el sonido limpio", "Alguien del negocio a cámara, 20 segundos"], cuidado: ["Matrícula y papeles tapados", "El precio, confirmado ese mismo día"] } } : n),
   negocios: [
@@ -235,6 +241,7 @@ export function instalar() {
           if (b.fase && b.fase !== v.fase) { v.historial.push({ fecha: ahora, quien: yo.id, de: v.fase, a: b.fase }); v.fase = b.fase; }
           if ("idea" in b) { v.idea = b.idea || null; const i = d.ideas.find(x => x.id === b.idea); if (i && !b.titulo) v.titulo = i.titulo; }
           if (b.titulo) v.titulo = b.titulo;
+          if (b.id && "fecha_subida" in b && (b.fecha_subida || null) !== (v.fecha_subida || null)) v.fecha_mano = !!b.fecha_subida;   // (0.34.0)
           for (const k of ["fecha_subida", "enlace", "notas", "hora", "semana", "principal", "caracteristicas"]) if (k in b) v[k] = b[k] || null;
           if ("tipo" in b) v.tipo = b.tipo === "foto" ? "foto" : "video";
           if ("descripcion" in b) v.descripcion = b.descripcion || null;
@@ -294,6 +301,12 @@ export function instalar() {
         case "plan_quitar": { const ids = new Set(b.ids || []), borrados = [], sinDia = [];
           d.videos = d.videos.filter(v => { if (!ids.has(v.id)) return true; if (v.fase === "idea") { borrados.push(v.id); return false; } v.fecha_subida = null; sinDia.push(v.id); return true; });
           return fin({ borrados: borrados.length, sin_dia: sinDia.length, quitados: borrados, sin_dia_ids: sinDia }); }
+        case "plan_reorganizar": { const neg = negocios().find(n => n.id === b.negocio); if (!neg) throw fallo("No tienes acceso a ese negocio", 403);   // (0.34.0)
+          const out = []; for (const [id, f] of repartir(neg, (b.ids || []).filter(id => d.videos.some(v => v.id === id && v.fase !== "publicado" && v.fecha_subida !== hoyF())), d.videos, hoyF())) { const v = d.videos.find(x => x.id === id);
+            if (!f || (f === v.fecha_subida && !v.fecha_mano)) continue; v.historial.push({ fecha: new Date().toISOString(), quien: yo.id, nota: "reorganizado: " + (v.fecha_subida || "sin día") + " → " + f }); v.fecha_subida = f; v.fecha_mano = false; out.push(v); }
+          return fin({ videos: out, sin_hueco: 0 }); }
+        case "carpeta_unir": { const v = d.videos.find(x => x.id === b.id), w = d.videos.find(x => x.id === b.con); if (!v || !w) throw fallo("Ese vídeo ya no existe", 404);
+          Object.assign(w, { carpeta: v.carpeta, carpeta_info: { ...v.carpeta_info, auto: false }, fecha_subida: w.fecha_subida || v.fecha_subida, fase: v.fase }); d.videos = d.videos.filter(x => x.id !== v.id); return fin({ video: w, quitado: v.id }); }
         case "plan_rellenar": { const objetivo = b.negocio ? negocios().filter(n => n.id === b.negocio) : negocios().filter(n => n.plan_modo !== "manual"); const h = nF(hoyF()), nuevos = [], sin = [];
           for (let n = h; n < h + (b.semanas || 2) * 7; n++) { const fecha = new Date(n * 86400000).toISOString().slice(0, 10), dia = new Date(n * 86400000).getUTCDay();
             for (const neg of objetivo) { if (!(neg.dias_subida || []).includes(dia) || d.videos.some(v => v.negocio === neg.id && v.fecha_subida === fecha)) continue;

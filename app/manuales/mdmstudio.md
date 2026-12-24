@@ -510,6 +510,26 @@ y luego por si salen poca investiga ideas de y ya pongo yo el tipo que yo quiera
   idea; (2) que `mandar_ideas.py` (electron/ y MDM/ideas) deje pasar `categoria` y `reutilizable`. Hasta entonces lo pedido se guarda, pero ninguna
   tanda lo lee, y las ideas de Claude llegan sin categoría.
 
+## 7 quaterdecies. Las carpetas de montaje del Studio en el plan (0.34.0, idea de Dani, pedido por Manu el 24-12)
+
+- **Entran solas.** Al crear una carpeta de montaje de un negocio en RandomStudio (PC o móvil), sale en MDM Studio como un vídeo, en el
+  siguiente día de subida libre de ese negocio (desde mañana). Se ve en la ficha del negocio (Ideas › «En montaje»), en el calendario y en Vídeos.
+- **Dónde está hecho:** en el servidor. `/api/datos`, tras guardar `<MAIN>-reachit-…-brutos`, llama a `sincronizarCarpetas` (api/mdm.js). No
+  depende de la versión del Studio. `mdm_videos.carpeta_info` = { nombre, paso, clips, creada, auto, mdm_video, falta }.
+- **Fase:** sube con el montaje (sin montar o en cola = Grabado, por revisar = Montado, visto bueno = Revisado, en Drive = Subido); nunca baja.
+  Si se renombra la carpeta, cambia el título, salvo que alguien lo haya cambiado en MDM Studio.
+- **Si ya estaba en el plan:** con el mismo título (o elegida en Brutos) se unen y conserva su día. Con otro título, en la ficha del vídeo está «Ya
+  estaba en el plan con otro título» (`carpeta_unir`): queda el del plan, con su idea.
+- **Cambiar el día:** icono de calendario en cada vídeo del calendario, o «Cambiar día» en la ficha: próximos días de subida, libres u ocupados;
+  en uno ocupado se cambia uno por otro o se ponen los dos. Eso marca `fecha_mano`: lo automático ya no lo mueve.
+- **Reorganizar** (calendario, ficha del negocio y Vídeos; lo puede usar todo el equipo): `plan_reorganizar { negocio, ids }`, uno por día de
+  subida desde mañana, lo grabado delante de las ideas. Enseña cómo queda antes de aplicarlo. Lo puesto a mano sale sin marcar, y también lo que
+  está en Drive sin día o con el día pasado (puede estar ya publicado). Lo de hoy y lo publicado no se toca.
+- **Quitar:** quitado del plan aquí, la carpeta no vuelve a entrar (`mdm_negocios.carpetas_fuera`). Si se borra la carpeta en el Studio, el vídeo se
+  va a los 10 min si nadie lo ha tocado; si no, se queda y pone que ya no está en RandomStudio.
+- Las carpetas de antes del 23-12 entran sin día (desde el 10-12); las anteriores no entran. Negocio con el plan «a mano»: entran sin día.
+- Pruebas: `mdm_servidor.mjs` (servidor) y `mdm_carpetas.mjs <carpeta> [ancho] [alto]` (pantallas).
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -573,6 +593,7 @@ y luego por si salen poca investiga ideas de y ya pongo yo el tipo que yo quiera
   recomienda una más larga.
 
 ## Historial
+- 24-12-2026: 0.34.0 (Studio 4.189.0, Worker ba24cb3e). Las carpetas de montaje del Studio salen solas en el plan, cambiar el día y «Reorganizar» (ver §7 quaterdecies).
 - 23-12-2026: 0.33.0 (Studio 4.188.0). Dani: categorías de las ideas e «Investigar más ideas» (ver §7 terdecies; falta que la tarea de ideas lo lea). Hecho por Maggi automático (reporte ri1b1hoakejwx; Worker 73673947).
 - 23-12-2026: 0.32.0 (Studio 4.187.0). Dani: «Añadir vídeo grabado» en la semana del negocio (ver §7 duodecies). Hecho por Maggi automático (reporte r0ienzdy66lbu; Worker fbe6c12c).
 - 22-12-2026: 0.31.0 (Studio 4.186.0). Dani: sección «Tips» con revisión (ver §7 undecies). Hecho por Maggi automático (reporte r0zqx8ezoft8e; Worker e81b6901).

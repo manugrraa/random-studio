@@ -18,6 +18,7 @@ import { Chip, FaseChip, FichaVideo, IdeasDePdf, K_PDF, deIso, fechaCorta, iso, 
 import { Acciones, contactoDe, direccionesNeg, mapaDe, textoDir, useMovil, AMARILLO, Aviso, Boton, Entrada, Tarjeta, Ventana, VERDE } from "./ui";
 import { VideoGrabado } from "./video_grabado";   // (0.32.0) Dani: los vídeos improvisados
 import { FilaCategorias, InvestigarMas, catDe, pasaCat } from "./categorias";   // (0.33.0) Dani: filtrar por categoría
+import { PasoMontaje, PonerDia, Reorganizar, enMontaje } from "./carpetas";   // (0.34.0)
 import { QueInvestigar } from "./investigar";   // (0.29.0) Dani: qué investigar y tanda extra
 const { useState, useMemo } = React;
 
@@ -228,7 +229,7 @@ function FilaVideo({ v, neg, datos, cont, onAbrir, acciones }) {
     <button type="button" onClick={() => onAbrir(v)} style={{ flex: mv ? "1 1 100%" : "1 1 160px", minWidth: 0, textAlign: "left", background: "none", border: "none", padding: 0, color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
       <div style={{ fontWeight: 800, fontSize: mv ? 15.5 : 13.5, lineHeight: 1.3, ...(mv ? {} : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }}>{v.titulo}</div>
       <div style={{ fontSize: mv ? 13.5 : 12, color: "var(--text-3)", marginTop: 2 }}>{v.fecha_subida ? fechaCorta(v.fecha_subida) : v.semana ? semanaTxt(v.semana, cont.hoy) + ", sin día" : "En espera"}
-        {v.subida === "si" ? <span style={{ color: VERDE, fontWeight: 800 }}> · Subida</span> : v.subida === "no" ? <span style={{ color: NARANJA, fontWeight: 800 }}> · No subida</span> : null}</div>
+        {v.subida === "si" ? <span style={{ color: VERDE, fontWeight: 800 }}> · Subida</span> : v.subida === "no" ? <span style={{ color: NARANJA, fontWeight: 800 }}> · No subida</span> : null}<PasoMontaje v={v} antes=" · " /></div>
       {v.idea && <TextoUsos cont={cont} datos={datos} ideaId={v.idea} negId={neg.id} max={1} />}
     </button>
     {mv && <FaseChip id={v.fase} />}
@@ -240,6 +241,7 @@ function FilaVideo({ v, neg, datos, cont, onAbrir, acciones }) {
 export function IdeasNegocio({ neg, datos, setDatos, admin, cont, aviso }) {
   const esta = lunes(cont.hoy);
   const [modo, setModo] = useState("semana"), [semana, setSemana] = useState(esta), [eligiendo, setEligiendo] = useState(null), [abierto, setAbierto] = useState(null);
+  const [mueve, setMueve] = useState(null), [reorg, setReorg] = useState(false);   // (0.34.0)
   // (0.25.0) «Añadir PDF»: "espera" o el lunes de la semana. Si quedó uno a medias de este negocio, se reabre solo.
   const mv = useMovil(), [grabado, setGrabado] = useState(null);   // (0.32.0) el lunes de la semana del vídeo improvisado
   const [conPdf, setConPdf] = useState(() => { try { const g = JSON.parse(localStorage.getItem(K_PDF) || "null"); return g && g.negocio === neg.id ? (g.semana || "espera") : null; } catch (e) { return null; } });
@@ -253,12 +255,13 @@ export function IdeasNegocio({ neg, datos, setDatos, admin, cont, aviso }) {
   const atras = vs.filter(sinSubir).sort(porFecha);   // «Sin subir»: grabadas que se quedaron sin subir
   const anteriores = vs.filter(v => semanaDe(v) && semanaDe(v) < esta).sort((a, b) => String(semanaDe(b)).localeCompare(String(semanaDe(a))));
   const usadas = vs.filter(v => v.idea).sort(porFecha);   // (0.23.0) «Usadas»: todas las ideas que ha usado este negocio
+  const montaje = vs.filter(enMontaje).sort((a, b) => (a.fecha_subida || "9").localeCompare(b.fecha_subida || "9") || String(a.creado).localeCompare(String(b.creado)));   // (0.34.0) las carpetas del Studio
   const contratadas = (neg.dias_subida || []).length;
   const mover = async (v, sem) => {
     try { const r = await api("video_guardar", { id: v.id, semana: sem, ...(sem ? {} : { fecha_subida: null }) }); cont.ponVideo(r.video); aviso(sem ? "A " + semanaTxt(sem, cont.hoy).toLowerCase() + " (ponle el día en el vídeo)" : "En espera"); }
     catch (e) { aviso(e.message); }
   };
-  const lista = modo === "semana" ? porSemana : modo === "espera" ? espera : modo === "grabadas" ? grabadas : modo === "hechas" ? hechas : modo === "sinsubir" ? atras : modo === "usadas" ? usadas : anteriores;
+  const lista = modo === "montaje" ? montaje : modo === "semana" ? porSemana : modo === "espera" ? espera : modo === "grabadas" ? grabadas : modo === "hechas" ? hechas : modo === "sinsubir" ? atras : modo === "usadas" ? usadas : anteriores;
   const c = contactoDe(neg.telefono), dir = direccionesNeg(neg)[0], sitio = dir && textoDir(dir);
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
     {mv && <Acciones ops={[sitio && { ic: "pin", n: "Cómo llegar", href: mapaDe(neg.nombre + ", " + sitio) }, c.tel && { ic: "telefono", n: "Llamar", href: "tel:" + c.tel }, c.wa && { ic: "whatsapp", n: "WhatsApp", href: "https://wa.me/" + c.wa }]} />}
@@ -269,7 +272,7 @@ export function IdeasNegocio({ neg, datos, setDatos, admin, cont, aviso }) {
       </div></Tarjeta>}
     {setDatos && <QueInvestigar neg={neg} datos={datos} setDatos={setDatos} aviso={aviso} />}
     <div style={mv ? { display: "flex", gap: 6, overflowX: "auto", margin: "0 -16px", padding: "0 16px 2px" } : { display: "flex", gap: 5, flexWrap: "wrap" }}>
-      {[["semana", "Por semanas"], ["espera", "En espera · " + espera.length], ["grabadas", "Grabadas · " + grabadas.length], ["hechas", "Subidas · " + hechas.length], ["sinsubir", "Sin subir · " + atras.length], ["usadas", "Usadas · " + usadas.length], ["anteriores", "Anteriores"]].map(([id, n]) => <Chip key={id} on={modo === id} onClick={() => setModo(id)}>{n}</Chip>)}</div>
+      {[["semana", "Por semanas"], ["montaje", "En montaje · " + montaje.length], ["espera", "En espera · " + espera.length], ["grabadas", "Grabadas · " + grabadas.length], ["hechas", "Subidas · " + hechas.length], ["sinsubir", "Sin subir · " + atras.length], ["usadas", "Usadas · " + usadas.length], ["anteriores", "Anteriores"]].map(([id, n]) => <Chip key={id} on={modo === id} onClick={() => setModo(id)}>{n}</Chip>)}</div>
     {modo === "semana" && <>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <Boton peque tipo={mv ? "normal" : "nada"} icono={mv ? "izq" : undefined} onClick={() => setSemana(sumar(semana, -7))} aria-label="Semana anterior" style={mv ? { width: 48, padding: 0 } : undefined}>{mv ? null : "‹"}</Boton>
@@ -286,11 +289,15 @@ export function IdeasNegocio({ neg, datos, setDatos, admin, cont, aviso }) {
           <div style={{ height: "100%", width: Math.min(100, porSemana.length / contratadas * 100) + "%", background: porSemana.length >= contratadas ? VERDE : AMARILLO }} /></div>}
       </div>
       <DiaGrabacion neg={neg} semana={semana} cont={cont} aviso={aviso} /></>}
+    {modo === "montaje" && montaje.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 9, alignItems: "flex-start" }}>
+      <div style={{ fontSize: 13, color: "var(--text-3)", lineHeight: 1.45 }}>Cada carpeta de montaje de RandomStudio entra aquí sola, en el siguiente día de subida libre. Cámbiale el día si hace falta.</div>
+      {contratadas > 0 && <Boton peque icono="calendario" onClick={() => setReorg(true)}>Reorganizar los días</Boton>}</div>}
     {modo === "grabadas" && grabadas.length > 0 && <div style={{ fontSize: 12.5, color: "var(--text-3)", lineHeight: 1.45 }}>Al acabar la semana, marca cada una como subida o no subida. Las no subidas pasan a «Sin subir» para que no se queden atrás.</div>}
-    {!lista.length && <div style={{ fontSize: 13.5, color: "var(--text-3)" }}>{modo === "semana" ? "Ninguna idea para esta semana todavía." : modo === "espera" ? "No hay ideas en espera." : modo === "grabadas" ? "No hay grabadas pendientes de marcar. Pasan aquí al contestar «Sí» a «¿Grabasteis?»." : modo === "hechas" ? "Aún no hay ninguna subida." : modo === "sinsubir" ? "Ninguna se ha quedado sin subir." : modo === "usadas" ? "Este negocio aún no ha usado ninguna idea." : "Nada en semanas anteriores."}</div>}
+    {!lista.length && <div style={{ fontSize: 13.5, color: "var(--text-3)" }}>{modo === "montaje" ? "No hay carpetas de montaje pendientes. Cuando se cree una en RandomStudio, sale aquí sola." : modo === "semana" ? "Ninguna idea para esta semana todavía." : modo === "espera" ? "No hay ideas en espera." : modo === "grabadas" ? "No hay grabadas pendientes de marcar. Pasan aquí al contestar «Sí» a «¿Grabasteis?»." : modo === "hechas" ? "Aún no hay ninguna subida." : modo === "sinsubir" ? "Ninguna se ha quedado sin subir." : modo === "usadas" ? "Este negocio aún no ha usado ninguna idea." : "Nada en semanas anteriores."}</div>}
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       {lista.map(v => <FilaVideo key={v.id} v={v} neg={neg} datos={datos} cont={cont} onAbrir={x => setAbierto(x.id)}
         acciones={modo === "espera" ? <Boton peque tipo="nada" onClick={() => mover(v, esta)}>A esta semana</Boton>
+          : modo === "montaje" || (modo === "semana" && enMontaje(v)) ? <Boton peque onClick={() => setMueve(v.id)}>{v.fecha_subida ? "Cambiar día" : "Poner día"}</Boton>
           : modo === "semana" && !hecha(v) && v.fase === "idea" ? <Boton peque tipo="nada" onClick={() => mover(v, null)}>A espera</Boton>
           : (modo === "grabadas" || modo === "sinsubir" || (modo === "hechas" && !hecha(v))) && !hecha(v) ? <MarcaSubida v={v} cont={cont} aviso={aviso} /> : null} />)}</div>
     {/* (0.27.0) en el móvil, siempre a mano abajo aunque la lista sea larga */}
@@ -303,6 +310,8 @@ export function IdeasNegocio({ neg, datos, setDatos, admin, cont, aviso }) {
       onGuardadas={() => { if (conPdf === "espera") setModo("espera"); else { setModo("semana"); setSemana(conPdf); } }} />}
     {eligiendo && <ElegirIdea neg={neg} datos={datos} setDatos={setDatos} aviso={aviso} cont={cont} titulo={eligiendo === "espera" ? "Idea en espera para " + neg.nombre : neg.nombre + " · " + semanaTxt(eligiendo, cont.hoy).toLowerCase()}
       onCerrar={() => setEligiendo(null)} onElegir={async (i) => { const r = await asignarIdea({ cont, neg, idea: i, semana: eligiendo === "espera" ? null : eligiendo }); aviso(r.txt); setEligiendo(null); }} />}
+    {mueve && vs.some(v => v.id === mueve) && <PonerDia v={vs.find(v => v.id === mueve)} neg={neg} cont={cont} aviso={aviso} onCerrar={() => setMueve(null)} />}
+    {reorg && <Reorganizar negocios={[neg]} cont={cont} aviso={aviso} onCerrar={() => setReorg(false)} />}
     {abierto && cont.videos.find(v => v.id === abierto) && <FichaVideo v={cont.videos.find(v => v.id === abierto)} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setAbierto(null)} />}
   </div>;
 }

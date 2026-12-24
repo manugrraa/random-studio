@@ -14,6 +14,7 @@ import { YT_BACKEND } from "../datos";
 import { FASES, faseDe, fechaCorta, fechaLarga, iso, deIso, sumar, lunes, FaseChip, FichaVideo, tarde } from "./contenido";
 import { Libreto, libretoListo } from "./guion";   // (0.12)
 import { fichaDe, QueGrabar } from "./nichos";
+import { PasoMontaje, PonerDia, Reorganizar, SinDiaCalendario } from "./carpetas";   // (0.34.0)
 import { Rodaje, VerGrabacion } from "./rodaje";   // (0.27.0) el día de grabación en el móvil
 import { esMovil, useMovil, direccionesNeg, textoDir, useFicha, AvisoChoque, Recuperado, veNegocio, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Inicial, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect } = React;
@@ -46,6 +47,7 @@ export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso, cre
   const [editar, setEditar] = useState(false);   // (0.27.0) en el móvil, tocar una la enseña; «Cambiar» abre el formulario
   useEffect(() => { if (crear === "calendario") { setNueva({ fecha: iso(new Date()) }); setCrear(null); } }, [crear]);   // desde Inicio
   const [ver, setVer0] = useState(() => { try { return localStorage.getItem("rmdm_cal_ver") || "todo"; } catch (e) { return "todo"; } }), [vid, setVid] = useState(null);
+  const [mueve, setMueve] = useState(null), [reorg, setReorg] = useState(false);   // (0.34.0) el vídeo al que se le cambia el día
   const setVer = (x) => { setVer0(x); try { localStorage.setItem("rmdm_cal_ver", x); } catch (e) {} };
   if (!grab.lista) return <ErrorCarga error={grab.error} onReintentar={grab.cargar} />;
   const hoy = iso(new Date());
@@ -54,7 +56,10 @@ export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso, cre
   // el servidor solo manda los vídeos de los negocios a los que esta persona tiene acceso
   const pubs = !conVideos || ver === "grabaciones" ? [] : ((cont && cont.videos) || []).filter(v => v.fecha_subida && datos.negocios.some(n => n.id === v.negocio) && (vista === "general" || v.negocio === vista))
     .map(v => ({ ...v, _h: v.hora || (datos.negocios.find(n => n.id === v.negocio) || {}).hora_publicar || "" }));
-  const tarjetaPub = (v) => <TarjetaPub key={v.id} v={v} datos={datos} hoy={hoy} onAbrir={() => setVid(v.id)} />;
+  const tarjetaPub = (v) => <TarjetaPub key={v.id} v={v} datos={datos} hoy={hoy} onAbrir={() => setVid(v.id)} onDia={() => setMueve(v.id)} />;
+  const deVista = ((cont && cont.videos) || []).filter(v => vista === "general" ? datos.negocios.some(n => n.id === v.negocio) : v.negocio === vista);
+  const negsVista = vista === "general" ? datos.negocios : datos.negocios.filter(n => n.id === vista);
+  const vMueve = mueve && ((cont && cont.videos) || []).find(v => v.id === mueve);
   const vAbierto = vid && ((cont && cont.videos) || []).find(v => v.id === vid);
   const g = abierta && grab.lista.find(x => x.id === abierta), gh = hoja && grab.lista.find(x => x.id === hoja);
   // (0.8.3) solo cuentan los vídeos que siguen en el plan (antes «2 vídeos» aunque uno ya se hubiera quitado)
@@ -69,6 +74,9 @@ export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso, cre
     {conVideos && <div style={{ display: "flex", gap: 6 }} role="group" aria-label="Qué se ve">
       {[["todo", "Todo"], ["grabaciones", "Grabaciones"], ["videos", "Vídeos"]].map(([id, n]) => <button key={id} type="button" aria-pressed={ver === id} onClick={() => setVer(id)} style={{ minHeight: pc ? 34 : 44, padding: "0 14px", borderRadius: 999, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
         background: ver === id ? AMARILLO_SUAVE : "transparent", color: ver === id ? AMARILLO : "var(--text-2)", border: "1px solid " + (ver === id ? "rgba(250,204,21,.45)" : "var(--border)") }}>{n}</button>)}</div>}
+    {conVideos && ver !== "grabaciones" && cont && cont.videos && <>
+      <SinDiaCalendario videos={deVista} datos={datos} hoy={hoy} onAbrir={v => setVid(v.id)} onDia={v => setMueve(v.id)} />
+      {negsVista.some(n => (n.dias_subida || []).length) && <div><Boton peque icono="calendario" onClick={() => setReorg(true)} title="Un vídeo por día de subida, en los días de cada negocio">Reorganizar los vídeos</Boton></div>}</>}
     {vista === "mio" && <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Solo las grabaciones en las que vas tú.</div>}
     {modo === "agenda" ? <Agenda gs={gs} pubs={pubs} tarjetaPub={tarjetaPub} ver={conVideos ? ver : "grabaciones"} hoy={hoy} tarjeta={tarjeta} pasadas={pasadas} setPasadas={setPasadas} />
       : <Mes gs={gs} pubs={pubs} tarjetaPub={tarjetaPub} datos={datos} mes={mes} setMes={setMes} hoy={hoy} diaSel={diaSel} setDiaSel={setDiaSel} tarjeta={tarjeta} pc={pc} onNueva={(f) => setNueva({ fecha: f })} />}
@@ -77,20 +85,24 @@ export function Calendario({ datos, admin, yo, vista, pc, cont, grab, aviso, cre
     {nueva && <FichaGrab nueva g={{ negocio: vista !== "general" && vista !== "mio" ? vista : (datos.negocios[0] || {}).id, inicio: new Date(nueva.fecha + "T10:00").toISOString(), quien: [yo.id], estado: "por_concretar", videos: [], material: [] }}
       datos={datos} yo={yo} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setNueva(null)} onCreada={(id) => { setNueva(null); setAbierta(id); }} />}
     {vAbierto && <FichaVideo v={vAbierto} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setVid(null)} />}
+    {vMueve && <PonerDia v={vMueve} neg={datos.negocios.find(n => n.id === vMueve.negocio) || {}} cont={cont} aviso={aviso} onCerrar={() => setMueve(null)} />}
+    {reorg && <Reorganizar negocios={negsVista} cont={cont} aviso={aviso} onCerrar={() => setReorg(false)} />}
     {gh && <HojaRodaje g={gh} datos={datos} cont={cont} grab={grab} aviso={aviso} onCerrar={() => setHoja(null)} />}
   </div>;
 }
 
 /** (0.28.0) Un vídeo o una foto que se publica ese día. */
-function TarjetaPub({ v, datos, hoy, onAbrir }) {
+function TarjetaPub({ v, datos, hoy, onAbrir, onDia }) {
   const n = datos.negocios.find(x => x.id === v.negocio), late = tarde(v, hoy);
   return <Tarjeta pad={12} onClick={onAbrir} style={{ borderLeft: "3px solid " + ((n && n.color) || "#A1A1AA") }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, minWidth: 44, color: "var(--text-2)" }}><Ic n="video" tam={17} />{v._h && <div style={{ fontWeight: 800, fontSize: 12.5, color: "var(--text)" }}>{v._h}</div>}</div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: 800, fontSize: 14.5, lineHeight: 1.3, overflowWrap: "anywhere" }}>{v.titulo}</div>
-        <div style={{ fontSize: 12.5, color: late ? ROJO : "var(--text-3)" }}>{(n ? n.nombre : "Negocio") + " · " + (v.fase === "publicado" ? "publicado" : "se publica") + (v.tipo === "foto" ? " (foto)" : "") + (late ? " · va tarde" : "")}</div></div>
+        <div style={{ fontSize: 12.5, color: late ? ROJO : "var(--text-3)" }}>{(n ? n.nombre : "Negocio") + " · " + (v.fase === "publicado" ? "publicado" : "se publica") + (v.tipo === "foto" ? " (foto)" : "") + (late ? " · va tarde" : "")}<PasoMontaje v={v} antes=" · " /></div></div>
       <FaseChip id={v.fase} peque />
+      {onDia && v.fase !== "publicado" && <button type="button" aria-label={"Cambiar el día de " + v.titulo} title="Cambiar el día" onClick={e => { e.stopPropagation(); onDia(); }}
+        style={{ width: 44, height: 44, margin: "-6px -6px -6px -4px", flex: "none", borderRadius: 11, border: "none", background: "none", color: "var(--text-2)", cursor: "pointer", display: "grid", placeItems: "center" }}><Ic n="calendario" tam={19} /></button>}
     </div></Tarjeta>;
 }
 function TarjetaGrab({ g, datos, onAbrir, compacta }) {

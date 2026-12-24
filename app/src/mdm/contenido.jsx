@@ -15,6 +15,7 @@ import { GuionEscribiendose, Libreto, LibretoEditor, libretoListo, libretoParaGu
 import { FiltrosIdeas, RevisarIdeas, VerIdea } from "./ideas_movil";   // (0.27.0)
 import { CATEGORIAS, FilaCategorias, InvestigarMas, Pedidos, catDe, opsCat, pasaCat } from "./categorias";   // (0.33.0)
 import { tiposDe } from "./nichos";
+import { DeCarpeta, PasoMontaje, Reorganizar } from "./carpetas";   // (0.34.0) las carpetas de montaje del Studio
 import { esMovil, useMovil, Plegable, useFicha, AvisoChoque, Recuperado, useAlVolver, ErrorCarga, AMARILLO, AMARILLO_SUAVE, Aviso, Boton, Campo, DIAS, Entrada, Grupo, Ic, Interruptor, ROJO, Selector, Tarjeta, Titulo, VERDE, Ventana, hace } from "./ui";
 const { useState, useEffect, useMemo, useCallback } = React;
 
@@ -137,7 +138,7 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
   const [modo, setModo] = useState(() => guardadoLS("rmdm_videos_modo", "dias"));
   const [desde, setDesde] = useState(() => lunes(cont.hoy));
   const [abierto, setAbierto] = useState(null), [hueco, setHueco] = useState(null), [rellenando, setRellenando] = useState(false);
-  const [confirmarRelleno, setConfirmarRelleno] = useState(false), [quitando, setQuitando] = useState(false), [organizar, setOrganizar] = useState(false);
+  const [confirmarRelleno, setConfirmarRelleno] = useState(false), [quitando, setQuitando] = useState(false), [organizar, setOrganizar] = useState(false), [reorg, setReorg] = useState(false);
   const negocios = negociosDeVista(datos, vista);
   const conConv = negocios.some(n => CONVERTIDORES.has(n.id));
   const ponModo = (m) => { setModo(m); guardaLS("rmdm_videos_modo", m); };
@@ -159,6 +160,7 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
   return <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
     <Titulo accion={!pc ? <Boton peque icono="ajustes" disabled={!negocios.length} onClick={() => setOrganizar(true)}>Organizar</Boton> : <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
       <Boton peque icono="basura" disabled={!negocios.length} onClick={() => setQuitando(true)}>Quitar</Boton>
+      <Boton peque icono="calendario" disabled={!negocios.length} onClick={() => setReorg(true)}>Reorganizar</Boton>
       <Boton peque tipo="amarillo" icono="rayo" disabled={rellenando || !negocios.length} onClick={() => setConfirmarRelleno(true)}>{rellenando ? "Rellenando…" : "Rellenar huecos"}</Boton></div>}>Vídeos</Titulo>
     <Pestanas valor={conConv && modo === "candidatos" ? modo : modo === "candidatos" ? "dias" : modo} onCambio={ponModo} ops={[["dias", "Por días"], ["fases", "Por fases"], ...(conConv ? [["candidatos", "Candidatos"]] : [])]} />
     {conConv && modo === "candidatos" ? <Candidatos negocios={negocios.filter(n => CONVERTIDORES.has(n.id))} cont={cont} admin={admin} aviso={aviso} onAbrir={setAbierto} /> :
@@ -169,6 +171,8 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
     {organizar && <Ventana titulo="Organizar el plan" onCerrar={() => setOrganizar(false)} ancho={440}>
       <Boton icono="rayo" tipo="amarillo" disabled={rellenando} onClick={() => { setOrganizar(false); setConfirmarRelleno(true); }} style={{ width: "100%" }}>{rellenando ? "Rellenando…" : "Rellenar los días libres"}</Boton>
       <div style={{ fontSize: 14, color: "var(--text-3)", lineHeight: 1.45, marginTop: -6 }}>Pone una idea del carrete en cada día sin vídeo de las 2 próximas semanas.</div>
+      <Boton icono="calendario" onClick={() => { setOrganizar(false); setReorg(true); }} style={{ width: "100%" }}>Reorganizar los días</Boton>
+      <div style={{ fontSize: 14, color: "var(--text-3)", lineHeight: 1.45, marginTop: -6 }}>Lo grabado y montado, uno por día de subida. Ves cómo queda antes de aplicarlo.</div>
       <Boton icono="basura" onClick={() => { setOrganizar(false); setQuitando(true); }} style={{ width: "100%" }}>Quitar vídeos del plan</Boton>
       <div style={{ fontSize: 14, color: "var(--text-3)", lineHeight: 1.45, marginTop: -6 }}>Eliges cuáles. Lo grabado o montado no se borra.</div></Ventana>}
     {confirmarRelleno && <Ventana titulo="Rellenar huecos" onCerrar={() => setConfirmarRelleno(false)} ancho={440}
@@ -176,6 +180,7 @@ export function Videos({ datos, setDatos, admin, aviso, vista, pc, cont, yo }) {
       <div style={{ fontSize: 14.5, color: "var(--text-2)", lineHeight: 1.5 }}>Pone una idea del carrete en cada día de subida que esté libre en las 2 próximas semanas{negocios.length === 1 ? " de " + negocios[0].nombre : ""}. Los días que ya tienen vídeo no se tocan.
         Si luego sobran, se quitan con «Quitar».
         {negocios.length > 1 && negocios.some(n => n.plan_modo === "manual") && <> Los que se llenan a mano ({negocios.filter(n => n.plan_modo === "manual").map(n => n.nombre).join(", ")}) no se tocan; si quieres rellenar uno de ellos con ideas, elígelo arriba y dale aquí.</>}</div></Ventana>}
+    {reorg && <Reorganizar negocios={negocios} cont={cont} aviso={aviso} onCerrar={() => setReorg(false)} />}
     {quitando && <QuitarDelPlan videos={videos} negocios={negocios} cont={cont} aviso={aviso} multi={negocios.length > 1} onCerrar={() => setQuitando(false)} />}
     {hueco && <NuevoVideo base={hueco} datos={datos} setDatos={setDatos} aviso={aviso} cont={cont} onCerrar={() => setHueco(null)} onCreado={(id) => { setHueco(null); setAbierto(id); }} />}
   </div>;
@@ -410,7 +415,7 @@ function SinDia({ videos, negocios, onAbrir, multi }) {
         return <button key={v.id} type="button" onClick={() => onAbrir(v.id)} style={{ display: "flex", alignItems: "center", gap: 8, textAlign: "left", padding: "8px 10px", borderRadius: 10, border: "1px solid var(--border)", background: "transparent", color: "var(--text)", cursor: "pointer", fontFamily: "inherit" }}>
           {multi && neg && <span style={{ width: 8, height: 8, borderRadius: "50%", background: neg.color || "#A1A1AA", flex: "none" }} />}
           <span style={{ flex: 1, minWidth: 0, fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v.titulo}</span>
-          <span style={{ fontSize: 11.5, color: "var(--text-3)", flex: "none" }}>{v.semana ? "semana del " + fechaCorta(v.semana) : "en espera"}</span><FaseChip id={v.fase} peque /></button>; })}
+          <span style={{ fontSize: 11.5, color: "var(--text-3)", flex: "none" }}>{v.carpeta_info ? <PasoMontaje v={v} /> : v.semana ? "semana del " + fechaCorta(v.semana) : "en espera"}</span><FaseChip id={v.fase} peque /></button>; })}
     </div></Tarjeta>;
 }
 function PorFases({ negocios, videos, cont, pc, onAbrir, multi }) {
@@ -588,7 +593,7 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
   };
   const guardarFicha = (forzar) => { ficha.sinChoque(); if (!ficha.hay) { borr.limpiar(); onCerrar(); return; } guardar(ficha.paraGuardar(forzar)); };
   const fase = async (id) => { const r = await guardar({ fase: id, antes: { fase: v.fase } }, false); if (r) aviso(r.titulo + ": " + faseDe(id).n.toLowerCase()); };
-  const borrar = async () => { if (!confirm("¿Quitar «" + v.titulo + "» del plan?")) return;
+  const borrar = async () => { if (!confirm("¿Quitar «" + v.titulo + "» del plan?" + (v.carpeta_info && !v.carpeta_info.falta ? " Su carpeta de montaje sigue en RandomStudio, pero ya no volverá a salir aquí." : ""))) return;
     try { await api("video_borrar", { id: v.id }); cont.quitaVideo(v.id); aviso("Quitado del plan"); onCerrar(); } catch (e) { setError(e.message); } };
   const [buscandoIdea, setBuscandoIdea] = useState(false);
   const abrirCambio = () => { setCambiarIdea([]); setBuscandoIdea(true);
@@ -610,6 +615,7 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
           <textarea id={"indic_" + v.id} rows={altoDe(f.notas, 3)} maxLength={2000} value={f.notas} onChange={e => setF({ ...f, notas: e.target.value })} placeholder="Sin indicaciones" style={tarea} /></div>
         <Campo etiqueta="Idea principal"><textarea rows={altoDe(f.principal, 2)} maxLength={1000} value={f.principal} onChange={e => setF({ ...f, principal: e.target.value })} style={tarea} /></Campo>
         <Campo etiqueta="Características"><textarea rows={altoDe(f.caracteristicas, 3)} maxLength={2000} value={f.caracteristicas} onChange={e => setF({ ...f, caracteristicas: e.target.value })} style={tarea} /></Campo></>}
+      <DeCarpeta v={v} cont={cont} aviso={aviso} onUnido={onCerrar} />
       <Pestanas valor={f.tipo} onCambio={t => setF({ ...f, tipo: t })} ops={[["video", "Vídeo"], ["foto", "Foto"]]} />
       <Grupo etiqueta="Fases">
         <ListaFases actual={v.fase} admin={admin} ocupado={ocupado} onFase={fase} />
@@ -634,7 +640,7 @@ export function FichaVideo({ v, datos, admin, aviso, cont, onCerrar }) {
       <Campo etiqueta={v.convertido ? "Descripción (la original, cámbiala si quieres)" : "Descripción para publicar"}><textarea rows={5} value={f.descripcion} onChange={e => setF({ ...f, descripcion: e.target.value })} style={tarea} /></Campo>
       {f.descripcion.trim() && <div style={{ marginTop: -6 }}><Boton peque tipo="nada" onClick={() => navigator.clipboard.writeText(f.descripcion).then(() => aviso("Descripción copiada"), () => aviso("No se pudo copiar"))}>Copiar descripción</Boton></div>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
-        <Campo etiqueta="Día de subida"><Entrada type="date" value={f.fecha_subida} onChange={e => setF({ ...f, fecha_subida: e.target.value })} /></Campo>
+        <Campo etiqueta="Día de subida" ayuda={v.fecha_mano && v.fecha_subida ? "Puesto a mano: «Reorganizar» no lo mueve si no lo marcas." : undefined}><Entrada type="date" value={f.fecha_subida} onChange={e => setF({ ...f, fecha_subida: e.target.value })} /></Campo>
         <Campo etiqueta="Hora de publicar" ayuda={"Si la dejas vacía, la del negocio (" + ((neg && neg.hora_publicar) || "13:00") + ")."}><Entrada type="time" value={f.hora} onChange={e => setF({ ...f, hora: e.target.value })} /></Campo>
         <Campo etiqueta="Enlace de la publicación"><Entrada value={f.enlace} onChange={e => setF({ ...f, enlace: e.target.value })} placeholder="TikTok, Instagram…" autoCapitalize="none" /></Campo>
       </div>
