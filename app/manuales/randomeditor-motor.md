@@ -46,3 +46,16 @@ orden de la principal magnética → rejilla de fotogramas → `enlazar` → `su
   `proyecto_viaje.cjs`) siguen yendo a la carpeta real.
 - Repaso del modelo: abrir copias de todos los proyectos, aplicar cortes, borrados, aire y duplicados al azar, y mirar que nada
   se pise, que las parejas sigan cuadradas y que abrir dos veces dé lo mismo.
+
+## Exportar no se puede quedar colgado (25-12)
+Él: «se ha quedado pillado el vídeo de hoy al exportarse y no acaba» («Suscriptores reales», 11 s, 65 entradas).
+- **Qué era:** ffmpeg 9 se bloqueaba (1.293 hilos esperándose, 0 de procesador). Pasaba con la gráfica, con x264 y con un ffmpeg más
+  nuevo: el reparto entre muchas entradas `-i` y el gráfico se cruza.
+- **Ahora** (`clon/random_editor.py`, `dos_pasos`): la imagen y el sonido van en dos órdenes a la vez y se juntan sin recodificar la
+  imagen. En la de la imagen, los vídeos y PNG se leen dentro del gráfico (`movie=`, `_como_movie`). Siguen como `-i` los girados (iPhone),
+  los que no empiezan en 0 y los `.webm`.
+- **Vigilante** (`_lanzar`, `ATASCO` = 60 s sin gastar procesador): lo cierra, lo reintenta una vez con un hilo y, si no, da un error.
+- **Ojo:** `movie` pone las imágenes a 1/25 s. Hay que poner `settb=1/fps` ANTES de `setpts=N`; sin eso salía un fotograma en negro en
+  un corte y las palabras llegaban tarde (le pasaba también al modo corto).
+- El concat de imagen+sonido juntos metía 0,33 ms de más por cada hueco de un fotograma y las capas salían un fotograma tarde; ya no.
+- Comparado con el método antiguo: «Fallos Sniper», idéntico (1.536 fotogramas y sonido). Pruebas: `probar_atasco`.
