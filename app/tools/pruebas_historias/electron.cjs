@@ -39,5 +39,20 @@ const lim=(p,ms)=>Promise.race([p,new Promise(o=>setTimeout(()=>o("COLGADO (nunc
  // cifras
  fs.writeFileSync(c+"/rodar.py","");fs.writeFileSync(T+"/proy/guiones/historia-91-x.md","**Contador: NO.** nada de cifras sobre la cabeza");fs.writeFileSync(c+"/planos.py",'("s01", "a", "b")');fs.mkdirSync(c+"/planos_fotos");fs.writeFileSync(c+"/planos_fotos/s01.png","x");
  const e=await H["estudio-etapas"]({},"91_corte");console.log("5) guion «Contador: NO» → escribir:",e.etapas.find(x=>x.id==="escribir").estado);
+ // (26-12) capítulos de «SIN GUION»: montar acepta el guion y las etapas son las suyas; rehacer reescribe idea y guion
+ const cl=require(EL+"/claude.cjs");cl.exeClaude=()=>null;const P=T+"/proy",w=(p,t)=>{fs.mkdirSync(path.dirname(P+"/"+p),{recursive:true});fs.writeFileSync(P+"/"+p,t||"")};
+ const ev={sender:{send:nada,isDestroyed:()=>false}},est6=async(id)=>(await H["estudio-etapas"]({},id)).etapas.map(x=>x.id+":"+x.estado).join(" ");
+ w("estudio/ideas.json",JSON.stringify([{id:"a8",titulo:"PELEAMOS 🍕!!",temporada:"SIN GUION · cap. 8",estado:"nueva",regla:"x"},{id:"a9",titulo:"TENGO HIPO",temporada:"SIN GUION · cap. 9",estado:"guardada"}]));
+ w("guiones/serie-08-peleamos.md","# guion ocho");w("guiones/serie-09-hipo.md","# guion viejo");
+ console.log("6) sin el mundo de la serie:",JSON.stringify(await H["estudio-serie"](ev,"a8","montar")));
+ w("estudio/_roblox/mundo_historias.rbxl");w("estudio/_roblox/serie/graficos.py");w("tools/serie/etapa.py");
+ let pedido="";cl.generar=async(p)=>{pedido=p;return JSON.stringify([{titulo:"HIPO NUEVO",regla:"otra",temporada:"MAL",guion:"# nuevo "+"g".repeat(500)}])};
+ console.log("   rehacer sin comentario:",JSON.stringify(await H["estudio-serie"](ev,"a9","rehacer","")),"· con comentario:",JSON.stringify(await H["estudio-serie"](ev,"a9","rehacer","más corto")));
+ await new Promise(o=>setTimeout(o,300));const i9=JSON.parse(fs.readFileSync(P+"/estudio/ideas.json","utf8")).find(x=>x.id==="a9");
+ console.log("   idea rehecha:",i9.titulo,i9.temporada,i9.estado,"· guion nuevo:",fs.readFileSync(P+"/guiones/serie-09-hipo.md","utf8").slice(0,7),"· copia del viejo:",fs.readdirSync(P+"/estudio/_guiones_antes").length,"· lleva su nota y el guion:",pedido.includes("más corto")&&pedido.includes("# guion viejo"));
+ const m8=await H["estudio-serie"](ev,"a8","montar"),c8=P+"/historias/"+m8.id;console.log("   montar:",JSON.stringify(m8),"→",await est6(m8.id),"· guion.md:",fs.readFileSync(c8+"/guion.md","utf8"));
+ for(const e of ["voces","escribir","escena","render","animatic"])fs.writeFileSync(c8+"/.serie_"+e,"");fs.writeFileSync(c8+"/animatic.mp4","x".repeat(30000));fs.mkdirSync(c8+"/miniaturas");fs.writeFileSync(c8+"/miniaturas/1.jpg","x");
+ console.log("   con el vídeo hecho →",await est6(m8.id));const mt=await H["estudio-material"]({},m8.id);console.log("   material: capítulo",mt.serie,"· miniaturas",mt.miniaturas.length,"· guion",mt.guion);
+ const l6=await H["historias-lista"]({});console.log("   lista:",JSON.stringify(l6.historias.filter(x=>x.id===m8.id).map(x=>[x.serie,x.minis])));
  fs.rmSync(T,{recursive:true,force:true});process.exit();
 })();

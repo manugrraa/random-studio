@@ -73,7 +73,8 @@ async function ejecutar(o) {
     // este equipo, aunque fuera otra historia)
     case "cancelar": return a.historia || !a.pedido ? s.historiasCancelar(a.historia || undefined) : { ok: true, nada: true };
     case "ideas_generar": return s.estudioIdeasGenerar(Number(a.n) || 5, String(a.pista || ""), null, { tipo: a.tipo || "" });   // (30-11) por tipo
-    case "idea_poner": return s.estudioIdeaPoner(a.id, { estado: a.estado });
+    // (26-12) los capítulos de «SIN GUION» van por esta orden (el servidor solo deja pasar las que conoce): a.serie = montar | rehacer
+    case "idea_poner": return a.serie ? (s.estudioSerie ? s.estudioSerie(a.id, a.serie, String(a.nota || "")) : { ok: false, error: "Este equipo necesita la versión nueva de RandomStudio" }) : s.estudioIdeaPoner(a.id, { estado: a.estado });
     // (v3.38.1: ya no hay orden «crear»: toda historia nueva pasa por la cola, que es la que impide repetirlas)
     case "borrar": return Array.isArray(a.ids) ? borrarVarias(a.ids.map(String).filter(x => /^\d{2,3}_[\w-]+$/.test(x)).slice(0, 200)) : borrarHistoria(a.id);
     case "parar_todo": return pararTodo();
@@ -211,7 +212,7 @@ export function iniciarRemotoEscritorio(t) {
     }
     const historias = [];
     for (const h of l.historias.slice(0, 12)) {
-      const x = { id: h.id, titulo: h.titulo, etapas: h.etapas, entregada: h.entregada, entregaAqui: h.entregaAqui, legado: h.legado, drive: h.drive, driveRevision: h.driveRevision };
+      const x = { id: h.id, titulo: h.titulo, etapas: h.etapas, entregada: h.entregada, entregaAqui: h.entregaAqui, legado: h.legado, drive: h.drive, driveRevision: h.driveRevision, ...(h.serie ? { serie: h.serie, minis: h.minis } : {}) };
       if ((h.etapas || []).some(e => e.estado === "revisar" && e.id === "guion")) {
         try { const m = await s.estudioMaterial(h.id); x.narracion = (m.narracion || "").slice(0, 8000); x.guionTitulo = m.titulo; } catch (e) {}
       }
@@ -491,6 +492,16 @@ export function numeroSiguiente(todos, locales) {
   const ns = [...(locales || [])];
   (todos || []).forEach(e => ((e.datos && e.datos.numeros) || []).forEach(n => ns.push(n)));
   return (ns.length ? Math.max(...ns) : 0) + 1;
+}
+/** (26-12) Montar o rehacer un capítulo de «SIN GUION»: aquí si este equipo tiene el mundo de la serie; si no, se le manda al dueño. */
+export const esSerieIdea = (i) => /^\s*SIN GUION\b/i.test(String((i && i.temporada) || ""));
+export async function capituloSerie(ideaId, accion, nota) {
+  const s = window.studioFS;
+  if (s && s.estudioSerie) { const p = await s.estudioSerie(ideaId, "puede").catch(() => null); if (p && p.puede) { const r = await s.estudioSerie(ideaId, accion, nota); if (!r || r.ok === false) throw new Error((r && r.error) || "No se pudo"); return "aqui"; } }
+  const d = ((await remotoApi("GET")).equipos || []).find(e => e.rol === "dueno");
+  if (!d) throw new Error("No encuentro el Portátil, que es quien hace los capítulos");
+  await remotoApi("POST", { accion: "orden", para: d.id, que: "idea_poner", args: { id: ideaId, serie: accion, nota: String(nota || "").slice(0, 4000) } });
+  return d.en_linea ? "enviado" : "apagado";
 }
 export async function ordenA(para, que, args) { return remotoApi("POST", { accion: "orden", para, que, args }); }
 

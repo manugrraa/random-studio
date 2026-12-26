@@ -1,7 +1,7 @@
 import React from "react";
 const { useState, useEffect, useCallback, useRef, useMemo } = React;
 import { Icons } from "./base";
-import { bajarTerminada, borrarHistoria, borrarTerminadas, pedidosApi, remotoApi, sincronizarTerminadas, terminadasEstado } from "./remoto";
+import { bajarTerminada, borrarHistoria, borrarTerminadas, capituloSerie, esSerieIdea, pedidosApi, remotoApi, sincronizarTerminadas, terminadasEstado } from "./remoto";
 import { BotonDisponible, BotonPararTodo, ColaTrabajo, NuevaPeticion } from "./cola";
 import { cloudFecha, cloudLoad, cloudSave, driveConectado, driveConectar, driveDesconectar, driveToken, getSyncCode } from "./datos";
 import { cambiarIdeasNube, fechaIdeasNube, leerIdeasNube, sincronizarIdeas } from "./ideas_nube";
@@ -33,6 +33,9 @@ const PASOS = {
 };
 const ETAPA_ICONO = { guion: "📝", voces: "🎙️", escribir: "✍️", escena: "🧱", animatic: "🎞️", render: "🎬", montaje: "📦" };
 const ETAPA_NOMBRE = { guion: "Guion", voces: "Voces y efectos", escribir: "Escribir escena", escena: "Escena 3D", animatic: "Animatic", render: "Render", montaje: "Montaje y entrega", recopilacion: "Intro y outro de la recopilación" };
+// (26-12) los capítulos de «SIN GUION» (electron/serie.cjs): las mismas etapas con otro contenido
+const ETAPA_SERIE = { guion: "Guion", voces: "Voces", escribir: "Modelos y planos", escena: "Pruebas en Roblox", render: "Rodaje", animatic: "Vídeo y miniaturas", montaje: "Entrega" };
+const nomEt = (h, id) => (h && h.serie ? ETAPA_SERIE : ETAPA_NOMBRE)[id];
 const SF = () => window.studioFS;
 
 const tarjeta = { background: "var(--card)", border: "1px solid var(--border)", borderRadius: 16, padding: 16 };
@@ -156,17 +159,31 @@ function TareaEnMarcha({ tarea, ahora, onCancelar, titulo }) {
 }
 
 // ------------------------------------------------------------------ revisar una etapa
+/* (26-12) las miniaturas de un capítulo de «SIN GUION»: se elige una al aprobar el vídeo. En el móvil salen numeradas al final del vídeo. */
+function ElegirDeSerie({ minis, sel, setSel }) {
+  return (
+    <div style={{ marginTop: 12 }}>
+      <b style={{ fontSize: 13.5 }}>Miniatura</b>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+        {minis.map(m => (
+          <button key={m.n} onClick={() => setSel(m.n)} aria-pressed={sel === m.n} style={{ borderRadius: 10, overflow: "hidden", border: "2px solid " + (sel === m.n ? "var(--gold)" : "var(--border)"), padding: m.img ? 0 : "10px 18px", fontWeight: 800, color: sel === m.n ? "var(--gold)" : "var(--text-2)", background: "var(--card-2)" }}>
+            {m.img ? <img src={m.img} alt={"Miniatura " + m.n} style={{ width: 120, display: "block" }} /> : m.n}</button>))}
+      </div>
+    </div>);
+}
 function Revision({ id, etapa, mat, onAprobar, onCambios, ocupado, cambiosOcupado }) {
   const [nota, setNota] = useState("");
   const [verGuion, setVerGuion] = useState(false);
+  const minis = (mat.serie && etapa === "animatic" && mat.miniaturas) || [];
+  const [mini, setMini] = useState(minis.length === 1 ? minis[0].n : "");
   const textos = { guion: "Lee el guion. Si está bien, apruébalo y Claude sigue con las voces.",
     voces: "Escucha la voz con los efectos. Si está bien, apruébalo y Claude monta la escena 3D.",
     animatic: "Mira el animatic (fotos + voz + subtítulos). Si está bien, apruébalo y empieza el render." };
   const inf = mat.informes && mat.informes[etapa === "animatic" ? "escena" : etapa];
   return (
     <div style={{ ...tarjeta, borderColor: "rgba(245,158,11,.55)", background: "linear-gradient(135deg,rgba(245,158,11,0.10),rgba(245,158,11,0.02))", animation: "rh-entra .3s ease both" }}>
-      <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 16 }}>Te toca revisar: {ETAPA_NOMBRE[etapa]}</div>
-      <div style={{ fontSize: 12.5, color: "var(--text-2)", margin: "4px 0 12px" }}>{textos[etapa]}</div>
+      <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 16 }}>Te toca revisar: {mat.serie ? "el capítulo " + Number(mat.serie) : ETAPA_NOMBRE[etapa]}</div>
+      <div style={{ fontSize: 12.5, color: "var(--text-2)", margin: "4px 0 12px" }}>{mat.serie ? "Este es el vídeo acabado. Si está bien, elige la miniatura y apruébalo: se guarda con tus Shorts." : textos[etapa]}</div>
       {etapa === "guion" && (
         <div>
           <div style={{ fontFamily: "'Sora'", fontWeight: 800, fontSize: 15, marginBottom: 8 }}>{mat.titulo}</div>
@@ -178,14 +195,15 @@ function Revision({ id, etapa, mat, onAprobar, onCambios, ocupado, cambiosOcupad
       {etapa === "animatic" && (mat.animatic
         ? <video controls src={mat.animatic} style={{ width: "100%", maxWidth: 340, borderRadius: 12, border: "1px solid var(--border)", display: "block", background: "#000" }} />
         : (mat.driveRevision || {}).animatic ? <VideoDrive link={mat.driveRevision.animatic} />
-        : <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Aún no hay animatic.</div>)}
-      {etapa === "animatic" && id && <EstiloCifras id={id} />}
+        : <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Aún no hay {mat.serie ? "vídeo" : "animatic"}.</div>)}
+      {minis.length > 0 && <ElegirDeSerie minis={minis} sel={mini} setSel={setMini} />}
+      {etapa === "animatic" && id && !mat.serie && <EstiloCifras id={id} />}
       {inf && inf.texto && <details style={{ marginTop: 10 }}><summary style={{ fontSize: 12, color: "var(--text-3)", cursor: "pointer" }}>Lo que dice Claude de su trabajo</summary>
         <div style={{ fontSize: 12.5, color: "var(--text-2)", whiteSpace: "pre-wrap", marginTop: 6, lineHeight: 1.55 }}>{inf.texto}</div></details>}
       <textarea value={nota} onChange={e => setNota(e.target.value)} rows={3} placeholder="Si quieres cambios, escríbelos aquí (qué cambiar y cómo). Si está bien, deja esto vacío y aprueba."
         style={{ width: "100%", marginTop: 12, fontSize: 13, lineHeight: 1.5, padding: 10, borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)", resize: "vertical" }} />
       <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-        <button disabled={ocupado || !!nota.trim()} onClick={onAprobar} className="grad-gold" style={{ ...botonOro, opacity: (ocupado || nota.trim()) ? 0.5 : 1 }}>✓ Está bien, seguir</button>
+        <button disabled={ocupado || !!nota.trim() || (minis.length > 0 && !mini)} onClick={() => onAprobar(mini)} title={minis.length > 0 && !mini ? "Elige antes la miniatura" : ""} className="grad-gold" style={{ ...botonOro, opacity: (ocupado || nota.trim() || (minis.length > 0 && !mini)) ? 0.5 : 1 }}>✓ Está bien, seguir</button>
         <button disabled={ocupado || cambiosOcupado || !nota.trim()} title={cambiosOcupado ? "Espera a que termine lo que está en marcha" : ""} onClick={() => onCambios(nota.trim())} style={{ ...botonSec, color: "#F59E0B", borderColor: "rgba(245,158,11,.45)", opacity: (ocupado || cambiosOcupado || !nota.trim()) ? 0.5 : 1 }}>Pedir estos cambios</button>
       </div>
     </div>);
@@ -759,7 +777,27 @@ function useTerminadasIdeas() {
 /* (29-11, Fase 5; 1-12 también en el móvil) LA PANTALLA DE IDEAS, igual en el PC y en el móvil: categorías (y dentro de
  * Anime, un apartado por anime), estado, orden, la lista desplegable y los botones de pedir 2 ideas por tipo. Los datos y
  * las acciones los pone quien la usa: el PC con su disco (Ideas) y el móvil con la nube y la cola (IdeasRemotas). */
-function IdeasUI({ ideas, virales, cola, pista, setPista, onGenerar, onCrear, onPoner, onCrearViral, onPonerViral, enviando, info, extra }) {
+/** (26-12) dentro de un capítulo propuesto: su guion entero y «Rehacer» con lo que Manu quiere cambiar. */
+function CapituloIdea({ i, onRehacer }) {
+  const [ver, setVer] = useState(false);
+  const [nota, setNota] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const enviar = async () => { setEnviando(true); if (await onRehacer(i, nota.trim())) setNota(""); setEnviando(false); };
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
+      {i.guion && <button onClick={() => setVer(v => !v)} aria-expanded={ver} style={{ ...botonSec, alignSelf: "flex-start" }}>{ver ? "Ocultar el guion" : "Leer el guion"}</button>}
+      {ver && <div style={{ fontSize: 13, lineHeight: 1.65, whiteSpace: "pre-wrap", background: "var(--bg-2)", border: "1px solid var(--border)", borderRadius: 12, padding: 14, maxHeight: 460, overflow: "auto" }}>{String(i.guion).replace(/\*\*/g, "").replace(/^#+ */gm, "")}</div>}
+      {i.rehecha && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Rehecho con tu comentario: «{String(i.rehecha.nota).slice(0, 200)}»</div>}
+      {i.estado !== "usada" && i.estado !== "en_cola" && <>
+        <textarea value={nota} onChange={e => setNota(e.target.value)} rows={2} placeholder="¿No te convence? Escribe qué cambiarías y pulsa Rehacer"
+          style={{ width: "100%", fontSize: 13, lineHeight: 1.5, padding: 10, borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)", resize: "vertical" }} />
+        <button disabled={!nota.trim() || enviando} onClick={enviar} style={{ ...botonSec, alignSelf: "flex-start", color: "#F59E0B", opacity: !nota.trim() || enviando ? .5 : 1 }}>{enviando ? "Enviando…" : "Rehacer"}</button></>}
+    </div>);
+}
+const rehacerSerie = async (toast, i, nota) => { try { toast(avisoSerie(await capituloSerie(i.id, "rehacer", nota), "rehacer", i)); return true; } catch (e) { toast("❌ " + e.message); return false; } };
+const avisoSerie = (como, accion, i) => como === "apagado" ? "El Portátil está apagado: empezará cuando se encienda" : accion === "rehacer" ? "Claude está rehaciendo «" + i.titulo + "»" : "Empieza el capítulo «" + i.titulo + "»";
+
+function IdeasUI({ ideas, virales, cola, pista, setPista, onGenerar, onCrear, onPoner, onCrearViral, onPonerViral, enviando, info, extra, onRehacer }) {
   const estrecho = useEstrecho();
   const [filtro, setFiltro] = useState("todas");
   const [tipoF, setTipoF] = useState(() => { try { return localStorage.getItem("rds_ideas_vista") || "*"; } catch (e) { return "*"; } });
@@ -924,6 +962,7 @@ function IdeasUI({ ideas, virales, cola, pista, setPista, onGenerar, onCrear, on
                       {i.regla && <div style={{ fontSize: 12.5, color: "var(--gold)", fontWeight: 600 }}>{i.regla}</div>}
                       <div style={{ fontSize: 12.5, color: "var(--text-2)", lineHeight: 1.6 }}>{i.resumen}</div>
                       <FichaIdea i={i} />
+                      {esSerieIdea(i) && onRehacer && <CapituloIdea i={i} onRehacer={onRehacer} />}
                       {i.visual && <div style={{ fontSize: 12, color: "var(--text-3)" }}><b style={{ color: "var(--text-2)" }}>Se ve: </b>{i.visual}</div>}
                       {i.fundamento && <div style={{ fontSize: 12, color: "var(--text-3)" }}><b style={{ color: "var(--text-2)" }}>Por qué funciona: </b>{i.fundamento}</div>}
                       {i.de && <div style={{ fontSize: 12, color: "#60A5FA", fontWeight: 600 }}>Idea de @{i.de}{i.comentario ? ": «" + String(i.comentario).slice(0, 160) + "»" : ""}</div>}
@@ -999,6 +1038,10 @@ function Ideas({ toast, onCreada }) {
   const crear = async (i) => {
     if (enviando[i.id]) return;
     setEnviando(x => ({ ...x, [i.id]: true }));
+    if (esSerieIdea(i)) {      // (26-12) un capítulo: lo hace el Portátil con el sistema de la serie, sin pasar por la cola
+      try { toast(avisoSerie(await capituloSerie(i.id, "montar"), "montar", i)); setTimeout(() => cargar(true), 1500); } catch (e) { toast("❌ " + e.message); }
+      return setEnviando(x => { const y = { ...x }; delete y[i.id]; return y; });
+    }
     const { id, estado, historia, fecha, ...idea } = i;
     try {
       await pedidosApi("POST", { accion: "crear", tipo: "historia", titulo: i.titulo, args: { idea, ideaId: i.id } });
@@ -1018,7 +1061,7 @@ function Ideas({ toast, onCreada }) {
   const quitarDeCola = async (id) => { const r = await SF().estudioIdeasColaQuitar(id).catch(e => ({ ok: false, error: e.message })); if (r && r.ok) setColaEst(r); else toast((r && r.error) || "No se pudo quitar"); };
   const cola = colaEst && { pensando: colaEst.actual ? [colaEst.actual] : [], esperan: colaEst.cola || [], espera: colaEst.espera || 0, onQuitar: quitarDeCola };
   return <IdeasUI ideas={ideas} virales={virales} cola={cola} pista={pista} setPista={setPista} onGenerar={generar} onCrear={crear} onPoner={poner}
-    onCrearViral={ideaDeViral} onPonerViral={ponerViral} enviando={enviando} info={info} />;
+    onCrearViral={ideaDeViral} onPonerViral={ponerViral} enviando={enviando} info={info} onRehacer={(i, nota) => rehacerSerie(toast, i, nota)} />;
 }
 
 // ------------------------------------------------------------------ Ideas en el móvil (con la nube y la cola)
@@ -1067,6 +1110,10 @@ function IdeasRemotas({ toast, equipos, pedidosIdeas, pedido }) {
   const crear = async (i) => {
     if (enviando[i.id]) return;
     setEnviando(x => ({ ...x, [i.id]: true }));
+    if (esSerieIdea(i)) {      // (26-12) un capítulo: lo hace el Portátil con el sistema de la serie, sin pasar por la cola
+      try { toast(avisoSerie(await capituloSerie(i.id, "montar"), "montar", i)); setTimeout(() => cargar(true), 1500); } catch (e) { toast("❌ " + e.message); }
+      return setEnviando(x => { const y = { ...x }; delete y[i.id]; return y; });
+    }
     const { id, estado, historia, fecha, e, cambio, ...idea } = i;
     try { await pedidosApi("POST", { accion: "crear", tipo: "historia", titulo: i.titulo, args: { idea, ideaId: i.id } }); toast("📋 «" + i.titulo + "» añadida a la cola"); await cambiar({ ideas: { [i.id]: { estado: "en_cola" } } }); }
     catch (x) { if (/ya está/.test(x.message)) await cambiar({ ideas: { [i.id]: { estado: "en_cola" } } }); toast((/ya está/.test(x.message) ? "📋 " : "❌ ") + x.message); }
@@ -1085,7 +1132,7 @@ function IdeasRemotas({ toast, equipos, pedidosIdeas, pedido }) {
     esperan: pi.filter(p => p.estado === "en_cola").map(p => ({ id: p.id, titulo: p.titulo || "Ideas" })),
     onQuitar: (id) => pedido({ accion: "cancelar", id }, "Quitado de la cola") };
   return <IdeasUI ideas={ideas} virales={nube ? nube.virales : []} cola={cola} pista={pista} setPista={setPista} onGenerar={generar} onCrear={crear}
-    onPoner={(i, estado) => cambiar({ ideas: { [i.id]: { estado } } })} onCrearViral={crearViral} onPonerViral={(v, estado) => cambiar({ virales: { [v.id]: { estado } } })} enviando={enviando}
+    onPoner={(i, estado) => cambiar({ ideas: { [i.id]: { estado } } })} onCrearViral={crearViral} onPonerViral={(v, estado) => cambiar({ virales: { [v.id]: { estado } } })} enviando={enviando} onRehacer={(i, nota) => rehacerSerie(toast, i, nota)}
     info={<>Cada botón pide 2 ideas (solo se enseñan las que llegan a 8 de 10); las piensa el primer equipo libre. Nunca repite las usadas ({usadas}).</>}
     extra={<button onClick={() => pedido({ accion: "crear", tipo: "ideas", titulo: "Ideas de los comentarios", args: { n: 5, comentarios: true } }, "En la cola: ideas de los comentarios")}
       style={botonSec}>Ideas de los comentarios</button>} />;
@@ -1452,11 +1499,11 @@ export function HistoriasView({ toast }) {
                       overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{h.titulo || "(escribiendo el guion…)"}</div>
                     {h.entregada ? <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--green)" }}>● Entregada</span>
                       : trab ? <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--gold)" }}>● Trabajando…</span>
-                      : rev ? <span style={{ fontSize: 10.5, fontWeight: 700, color: "#F59E0B" }}>● Revisa: {ETAPA_NOMBRE[rev.id]}</span>
+                      : rev ? <span style={{ fontSize: 10.5, fontWeight: 700, color: "#F59E0B" }}>● Revisa: {nomEt(h, rev.id)}</span>
                       : <div>
                           <div style={{ display: "flex", alignItems: "center", gap: 6 }}><div style={{ flex: 1 }}><Barra valor={av.hechas / av.total} alto={6} /></div>
                             <span style={{ fontSize: 10.5, color: "var(--text-3)" }}>{av.hechas}/{av.total}</span></div>
-                          {av.siguiente && <div style={{ fontSize: 10.5, fontWeight: 600, marginTop: 4, color: av.falta ? "#F59E0B" : "var(--text-3)" }}>{av.falta ? "Falta: " : "Siguiente: "}{ETAPA_NOMBRE[av.siguiente] || av.siguiente}</div>}</div>}
+                          {av.siguiente && <div style={{ fontSize: 10.5, fontWeight: 600, marginTop: 4, color: av.falta ? "#F59E0B" : "var(--text-3)" }}>{av.falta ? "Falta: " : "Siguiente: "}{nomEt(h, av.siguiente) || av.siguiente}</div>}</div>}
                   </div>
                 </button>);
             })}
@@ -1483,12 +1530,12 @@ export function HistoriasView({ toast }) {
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14, alignItems: "center" }}>
                   {mat.legado && <span style={{ fontSize: 12, color: "var(--text-3)" }}>Hecha antes del estudio: aquí se ve, se elige la miniatura y se apunta la nota.</span>}
                   {!mat.legado && !trabajaAqui(det.id) && siguiente && !espera && (
-                    <button onClick={() => accion(() => SF().estudioAvanzar(det.id), enMarcha ? "En cola: empezará al terminar lo que está en marcha" : "En marcha: " + ETAPA_NOMBRE[siguiente.id])} className="grad-gold"
-                      style={{ ...botonOro, display: "flex", alignItems: "center", gap: 6 }}>▶ {siguiente.estado === "pendiente" && etapas.some(e => e.estado === "hecho") ? "Seguir" : "Empezar"}: {ETAPA_NOMBRE[siguiente.id]}</button>)}
-                  {!mat.legado && <select disabled={!!enMarcha} value="" onChange={e => { const v = e.target.value; if (!v) return; const nota = prompt("¿Qué quieres que cambie al rehacer «" + ETAPA_NOMBRE[v] + "»? (puedes dejarlo vacío)", ""); if (nota === null) return; accion(() => SF().estudioRehacer(det.id, v, nota), "Rehaciendo " + ETAPA_NOMBRE[v]); }}
+                    <button onClick={() => accion(() => SF().estudioAvanzar(det.id), enMarcha ? "En cola: empezará al terminar lo que está en marcha" : "En marcha: " + nomEt(mat, siguiente.id))} className="grad-gold"
+                      style={{ ...botonOro, display: "flex", alignItems: "center", gap: 6 }}>▶ {siguiente.estado === "pendiente" && etapas.some(e => e.estado === "hecho") ? "Seguir" : "Empezar"}: {nomEt(mat, siguiente.id)}</button>)}
+                  {!mat.legado && <select disabled={!!enMarcha} value="" onChange={e => { const v = e.target.value; if (!v) return; const nota = prompt("¿Qué quieres que cambie al rehacer «" + nomEt(mat, v) + "»? (puedes dejarlo vacío)", ""); if (nota === null) return; accion(() => SF().estudioRehacer(det.id, v, nota), "Rehaciendo " + nomEt(mat, v)); }}
                     style={{ ...botonSec, appearance: "auto", paddingRight: 8, opacity: enMarcha ? 0.5 : 1 }}>
                     <option value="">Rehacer una etapa…</option>
-                    {etapas.filter(e => e.estado !== "pendiente").map(e => <option key={e.id} value={e.id}>{ETAPA_NOMBRE[e.id]}</option>)}
+                    {etapas.filter(e => e.estado !== "pendiente").map(e => <option key={e.id} value={e.id}>{nomEt(mat, e.id)}</option>)}
                   </select>}
                   <span style={{ flex: 1 }} />
                   <button onClick={() => SF().historiasAbrir(det.id, "carpeta")} style={botonSec}>Carpeta</button>
@@ -1505,12 +1552,12 @@ export function HistoriasView({ toast }) {
               </div>
 
               {espera && !trabajaAqui(det.id) && <Revision key={det.id + espera.id} id={det.id} etapa={espera.id} mat={mat} ocupado={false} cambiosOcupado={!!enMarcha}
-                onAprobar={() => accion(() => SF().estudioRevisar(det.id, espera.id, true, ""), "✓ Aprobado: seguimos")}
+                onAprobar={(mini) => accion(() => SF().estudioRevisar(det.id, espera.id, true, mini ? "miniatura " + mini : ""), "✓ Aprobado: seguimos")}
                 onCambios={(nota) => accion(() => SF().estudioRevisar(det.id, espera.id, false, nota), "Claude está aplicando tus cambios")} />}
 
               {!(espera && espera.id === "animatic") && (mat.animatic || (mat.driveRevision || {}).animatic) && <VerAnimatic key={"a" + det.id} mat={mat} />}
               {(terminada || (mat.legado && det.final)) && <Terminado key={det.id} det={det} mat={mat} toast={toast} onGuardada={() => cargarDet(det.id)} />}
-              {etapas.find(e => e.id === "escena" && e.estado === "hecho") && <ElegirMiniatura key={"m" + det.id} det={det} toast={toast} onHecha={() => { cargar(); cargarDet(det.id); }} />}
+              {!mat.serie && etapas.find(e => e.id === "escena" && e.estado === "hecho") && <ElegirMiniatura key={"m" + det.id} det={det} toast={toast} onHecha={() => { cargar(); cargarDet(det.id); }} />}
             </div>)}
         </div>)}
     </div>);
@@ -1659,14 +1706,14 @@ export function HistoriasRemoto({ toast, incrustado }) {
         : it.grupo === "marcha_pausa" ? "Cambiando de equipo… (" + (it.p.detalle || it.p.estado) + ")"
         : it.p.estado === "asignado" ? "Empezando en " + (it.p.equipo_nombre || "un equipo") + "…" : it.pos === 0 ? "La siguiente en empezar" : "Esperando · puesto " + (it.pos + 1);
       color = it.grupo === "paradas" ? "var(--red)" : it.p.estado === "por_animar" ? "#60A5FA" : "var(--text-3)";
-    } else if (it.rev) { estado = "Revisa: " + ETAPA_NOMBRE[it.rev.id]; color = "#F59E0B"; }
+    } else if (it.rev) { estado = "Revisa: " + nomEt(h, it.rev.id); color = "#F59E0B"; }
     else if (it.t) {
-      estado = (ETAPA_NOMBRE[it.t.etapa] || "Trabajando") + (it.t.render ? " · plano " + it.t.render.plano + (it.t.render.total ? " (" + it.t.render.hechos + "/" + it.t.render.total + ")" : "") : it.t.accion ? " · " + String(it.t.accion).slice(0, 60) : "");
+      estado = (nomEt(h, it.t.etapa) || "Trabajando") + (it.t.render ? " · plano " + it.t.render.plano + (it.t.render.total ? " (" + it.t.render.hechos + "/" + it.t.render.total + ")" : "") : it.t.accion ? " · " + String(it.t.accion).slice(0, 60) : "");
       color = "var(--gold)";
     } else if (h.entregada) { estado = h.drive ? "Lista y en tu Drive" : "Lista"; color = "var(--green)"; }
     else if (it.grupo === "paradas") { estado = "Parada" + (it.p && it.p.detalle ? ": " + it.p.detalle : ""); color = "var(--red)"; }
     else if (it.p && it.p.estado === "por_animar") { estado = "Preparada: espera al portátil para animarla"; color = "#60A5FA"; }
-    else { const s = (h.etapas || []).find(x => x.estado === "pendiente"); estado = s ? "Siguiente: " + ETAPA_NOMBRE[s.id] : "A medias"; color = "var(--text-2)"; }
+    else { const s = (h.etapas || []).find(x => x.estado === "pendiente"); estado = s ? "Siguiente: " + nomEt(h, s.id) : "A medias"; color = "var(--text-2)"; }
     const siguiente = h && (h.etapas || []).find(x => x.estado === "pendiente");
     return (
       <div key={it.clave} style={{ ...tarjeta, padding: 12, borderColor: it.grupo === "revisar" ? "rgba(245,158,11,.5)" : it.grupo === "marcha" ? "var(--border-gold)" : "var(--border)" }}>
@@ -1696,11 +1743,11 @@ export function HistoriasRemoto({ toast, incrustado }) {
               onCancelar={() => { if (confirm("¿Parar «" + (h.titulo || h.id) + "»?")) ordenA(e, "cancelar", {}, "Parando…"); }} />}
             {/* (22-12) en el móvil, lo que te toca revisar va antes que la rejilla de etapas (la barra de arriba ya dice por dónde va) */}
             {estrecho && it.rev && <RevisionRemota h={h} etapa={it.rev.id} onOrden={(q, a, ok) => ordenA(e, q, a, ok)} />}
-            {!(estrecho && it.rev) && <Etapas etapas={(h.etapas || []).map(x => ({ ...x, nombre: ETAPA_NOMBRE[x.id] }))} />}
+            {!(estrecho && it.rev) && <Etapas etapas={(h.etapas || []).map(x => ({ ...x, nombre: h.serie ? ETAPA_SERIE[x.id] : ETAPA_NOMBRE[x.id] }))} />}
             {!it.t && !it.rev && siguiente && !h.entregada && (
               <button disabled={!e.en_linea || !!e.datos.tarea} onClick={() => ordenA(e, "avanzar", { id: h.id }, "▶ En marcha")} className="grad-gold"
                 style={{ ...botonOro, alignSelf: "flex-start", opacity: (!e.en_linea || e.datos.tarea) ? .5 : 1 }}>
-                ▶ Seguir: {ETAPA_NOMBRE[siguiente.id]}{e.datos.tarea ? " (cuando " + e.nombre + " acabe lo que hace)" : !e.en_linea ? " (" + e.nombre + " apagado)" : ""}</button>)}
+                ▶ Seguir: {nomEt(h, siguiente.id)}{e.datos.tarea ? " (cuando " + e.nombre + " acabe lo que hace)" : !e.en_linea ? " (" + e.nombre + " apagado)" : ""}</button>)}
             {/* (3/11) elegir en qué equipo sigue: escena, animatic o render (el montaje necesita los planos y son 4 min) */}
             {!it.rev && !h.entregada && e.en_linea && ["escena", "animatic", "render"].includes((it.t && it.t.etapa) || (siguiente && siguiente.id)) && (
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
@@ -1966,16 +2013,19 @@ function SaludEquipo({ e, ultima, onGit, onCuda }) {
 function RevisionRemota({ h, etapa, onOrden }) {
   const [nota, setNota] = useState("");
   const link = (h.driveRevision || {})[etapa];
+  const [mini, setMini] = useState("");
+  const minis = h.serie && etapa === "animatic" ? Array.from({ length: h.minis || 0 }, (_, i) => ({ n: String(i + 1) })) : [];
   return (
     <div style={{ border: "1px solid rgba(245,158,11,.5)", borderRadius: 12, padding: 12, background: "rgba(245,158,11,.06)", display: "flex", flexDirection: "column", gap: 8 }}>
-      <b>Te toca revisar: {ETAPA_NOMBRE[etapa]}</b>
+      <b>Te toca revisar: {h.serie ? "el capítulo " + Number(h.serie) : ETAPA_NOMBRE[etapa]}</b>
       {etapa === "guion" && <div style={{ fontSize: 13.5, lineHeight: 1.7, whiteSpace: "pre-wrap", maxHeight: 340, overflow: "auto", background: "var(--bg-2)", borderRadius: 10, padding: 12 }}>{h.narracion || "(cargando el texto…)"}</div>}
       {etapa !== "guion" && (link ? <VideoDrive link={link} audio={etapa === "voces"} />
         : <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Subiéndolo a Drive para que lo veas…</div>)}
+      {minis.length > 0 && <div><div style={{ fontSize: 12, color: "var(--text-3)" }}>Las miniaturas salen numeradas al final del vídeo.</div><ElegirDeSerie minis={minis} sel={mini} setSel={setMini} /></div>}
       <textarea value={nota} onChange={e => setNota(e.target.value)} rows={3} placeholder="Cambios (vacío si está bien)"
         style={{ width: "100%", fontSize: 13, padding: 10, borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button disabled={!!nota.trim()} onClick={() => onOrden("revisar", { id: h.id, etapa, ok: true }, "✓ Aprobado")} className="grad-gold" style={{ ...botonOro, opacity: nota.trim() ? .5 : 1 }}>✓ Está bien, seguir</button>
+        <button disabled={!!nota.trim() || (minis.length > 0 && !mini)} onClick={() => onOrden("revisar", { id: h.id, etapa, ok: true, ...(mini ? { nota: "miniatura " + mini } : {}) }, "✓ Aprobado")} className="grad-gold" style={{ ...botonOro, opacity: nota.trim() || (minis.length > 0 && !mini) ? .5 : 1 }}>✓ Está bien, seguir</button>
         <button disabled={!nota.trim()} onClick={() => onOrden("revisar", { id: h.id, etapa, ok: false, nota: nota.trim() }, "Cambios enviados")} style={{ ...botonSec, color: "#F59E0B", opacity: nota.trim() ? 1 : .5 }}>Pedir estos cambios</button>
       </div>
     </div>);

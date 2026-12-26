@@ -166,6 +166,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   estudioIdeasGenerar: (n, pista, comentarios, opciones) => ipcRenderer.invoke("estudio-ideas-generar", n, pista, comentarios, opciones),   // (30-11) opciones: { tipo, viral }
   estudioIdeasCola: () => ipcRenderer.invoke("estudio-ideas-cola"),                       // (4-12) la cola de tandas de ideas
   estudioIdeasColaQuitar: (id) => ipcRenderer.invoke("estudio-ideas-cola-quitar", id),
+  estudioSerie: (ideaId, accion, nota) => ipcRenderer.invoke("estudio-serie", ideaId, accion, nota),   // (26-12) capítulos de «SIN GUION»
   agendaEntrada: () => ipcRenderer.invoke("agenda-entrada"),                         // (10-12) buzón de la agenda (perfil Manu)
   agendaHechos: (archivos) => ipcRenderer.invoke("agenda-hechos", archivos),
   mdmIdeasEntrada: () => ipcRenderer.invoke("mdm-ideas-entrada"),                     // (10-12) buzón de las ideas de MDM Studio

@@ -227,10 +227,10 @@ function repararEtapa(t, id) {
     const rel = path.relative(raiz(), c).replace(/\\/g, "/");
     const sello = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
     const informe = `estudio/_reparaciones/${sello}_${id}_${t.etapa}.md`;
-    const comprobar = t.etapa === "render"
+    const comprobar = esSerie(c) ? `cd ${path.relative(raiz(), serie.dirCap(raiz(), serie.capDe(est.idea))).replace(/\\/g, "/")} && python -X utf8 planos.py` : t.etapa === "render"
       ? `cd ${rel} && python rodar.py fotos <los planos que fallaban, separados por comas> (NO ruedes el vídeo final)`
       : `python tools/cadena.py ${rel} --solo ${paso || (t.etapa === "animatic" ? "animatic" : "montar")}`;
-    const errores = t.etapa === "render" ? erroresDelRender(log) : log.split(/\r?\n/).slice(-70).join("\n");
+    const errores = t.etapa === "render" && !esSerie(c) ? erroresDelRender(log) : log.split(/\r?\n/).slice(-70).join("\n");
     const prompt = instrucciones("reglas") + `\n\n---\nREPARAR UN FALLO de la historia ${rel}: la etapa «${t.etapa}» (paso «${paso || "?"}») ha fallado por un
 error de código. Intento ${est[clave]} de 2. Lo que ya está aprobado (guion, voces, escena) NO se cambia.
 
@@ -268,7 +268,8 @@ function lanzar(sender, id, args, etapa, alTerminar) {
   if (tarea && !deFondo) throw new Error("Ya hay una tarea en marcha (" + tarea.id + ")");
   if (fondo && (USAN_STUDIO.includes(etapa) || fondo.id === id)) throw new Error("Roblox Studio está grabando " + fondo.id);
   const c = carpetaDe(id);
-  const proc = spawn("python", [path.join(raiz(), "tools", "cadena.py"), path.relative(raiz(), c), ...args], {
+  const orden = esSerie(c) ? ["-X", "utf8", path.join(raiz(), "tools", "serie", "etapa.py"), path.relative(raiz(), c), etapa || ""] : [path.join(raiz(), "tools", "cadena.py"), path.relative(raiz(), c), ...args];
+  const proc = spawn("python", orden, {
     cwd: raiz(), env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", RH_ENTREGAS: listasDir() }, windowsHide: true,
   });
   const t = { proc, id, args, tipo: "cadena", etapa: etapa || null, inicio: Date.now(), lineas: [], paso: null, render: null, sender, nPlanos: planos(c).length, alTerminar, fondo: deFondo };
@@ -340,7 +341,7 @@ async function leerLista() {
   for (const id of ids) {
     try {
       const est = estudioDe(carpetaDe(id));
-      historias.push({ ...resumen(id), etapas: etapasDe(id).map(x => ({ id: x.id, estado: x.estado })), legado: !est.creado,
+      historias.push({ ...resumen(id), etapas: etapasDe(id).map(x => ({ id: x.id, estado: x.estado })), legado: !est.creado, ...(serie.esIdea(est.idea) ? { serie: serie.capDe(est.idea), minis: serie.MINIS(carpetaDe(id)).length } : {}),
         drive: est.drive || null, driveRevision: est.driveRevision || {}, revMs: revMs(carpetaDe(id)) });
     } catch (e) { historias.push({ id, error: e.message }); }
     await ceder();
@@ -920,6 +921,10 @@ const ETAPAS = [
     hecho: c => { const t = titulo(c); return (!!t && existe(path.join(dirEntrega(t), tituloArchivo(t) + ".mp4"))) || !!estudioDe(c).drive; } },
 ];
 const REVISABLES = ["guion", "voces", "animatic"];
+// (26-12) los capítulos de «SIN GUION» tienen sus propias etapas (electron/serie.cjs)
+const serie = require("./serie.cjs");
+const esSerie = (c) => serie.esIdea(estudioDe(c).idea);
+const etapasDef = (c) => esSerie(c) ? serie.etapas(raiz(), ETAPAS[ETAPAS.length - 1].hecho) : ETAPAS;
 
 function etapasDe(id) {
   const c = carpetaDe(id), est = estudioDe(c), aj = ajustes();
@@ -928,14 +933,15 @@ function etapasDe(id) {
   // y al equipo de paso se le borran los planos al subir a Drive, y salían «a medias» aunque estuvieran terminadas
   // (22-12) y con todas las pruebas, no solo si el vídeo sigue en este equipo: al limpiar los viejos volvían a salir «a medias»
   const entregada = acabada(id, c).acabada;
-  return ETAPAS.map(e => {
+  const deSerie = esSerie(c);
+  return etapasDef(c).map(e => {
     const hecho = entregada || e.hecho(c), rev = (est.revisiones || {})[e.id] || null;
     // las historias hechas antes del estudio (sin estudio.json) ya se revisaron en el chat
-    const pideRevision = REVISABLES.includes(e.id) && aj.revisar[e.id] && !!est.creado && !entregada;
+    const pideRevision = (deSerie ? e.id === "animatic" : REVISABLES.includes(e.id) && aj.revisar[e.id]) && !!est.creado && !entregada;   // (de un capítulo, Manu aprueba siempre el vídeo; el guion ya lo aceptó al montarlo)
     let estado = hecho ? "hecho" : "pendiente";
     if (hecho && pideRevision && !(rev && rev.estado === "aprobado")) estado = "revisar";
     const tm = enMarcha(id);
-    if (tm && (tm.etapa === e.id || (e.id === "animatic" && tm.etapa === "escena" && hecho))) estado = "trabajando";
+    if (tm && (tm.etapa === e.id || (e.id === "animatic" && tm.etapa === "escena" && hecho && !deSerie))) estado = "trabajando";
     const r = { id: e.id, nombre: e.nombre, estado, revision: rev, pideRevision, bloqueada: !antesHecho };
     antesHecho = antesHecho && hecho && estado !== "revisar";
     return r;
@@ -1074,6 +1080,7 @@ function lanzarAgente(sender, id, etapa, prompt, alTerminar) {
 const sinHacer = {};
 function faltanDe(etapa, c) {
   try {
+    if (esSerie(c)) return etapasDef(c).find(x => x.id === etapa).hecho(c) ? [] : ["dejar hecha la etapa «" + etapa + "» (con su marca .serie_" + etapa + (etapa === "animatic" ? ", animatic.mp4 y miniaturas/1.jpg…" : "") + ")"];
     if (etapa === "guion") return ["titulo.txt", "narracion.txt", "planos.py"].filter(f => !existe(path.join(c, f)));
     if (etapa === "voces") return ["duraciones.json", "audio/voz_final.wav", "audio/mezcla.wav"].filter(f => !existe(path.join(c, f)));
     if (etapa === "escribir") {
@@ -1098,6 +1105,10 @@ function instrucciones(n) { return leer(path.join(raiz(), "tools", "estudio", n 
 function promptEtapa(id, etapa, nota) {
   const c = carpetaDe(id), est = estudioDe(c);
   const rel = path.relative(raiz(), c).replace(/\\/g, "/");
+  if (serie.esIdea(est.idea)) {
+    const pv = sinHacer[id + ":" + etapa];
+    return serie.prompt({ raiz: raiz(), c, cap: serie.capDe(est.idea), etapa, nota, reglas: instrucciones("reglas"), serie: instrucciones("serie"), previo: pv ? pv.final : "" });
+  }
   const base = etapa === "animatic" ? "escena" : etapa;   // los cambios del animatic se hacen en la escena
   if (base === "escena") apartarBlender(c);                // v3.47.0: lo empezado en Blender se rehace en Roblox
   // (v3.48.2) escena hecha salvo las cifras: solo se pide eso, sin rehacer nada
@@ -1150,10 +1161,14 @@ comprueba dos o tres planos con python tools/contadores.py ${rel} sXX y no rehag
 
 /** Ejecuta una etapa (y, con «avanzar solo», las siguientes hasta una revisión o el final). */
 function correrEtapa(sender, id, etapaId, nota, encadenar) {
-  const e = ETAPAS.find(x => x.id === etapaId);
+  const c0 = carpetaDe(id), deSerie = esSerie(c0), e = etapasDef(c0).find(x => x.id === etapaId);
   if (!e) throw new Error("etapa no válida");
   const seguir = encadenar ? (ok, snd) => { if (ok) avanzar(snd, id, true); } : null;
-  if (etapaId === "animatic" && nota) {
+  if (deSerie) {
+    if (!serie.puede(raiz())) return { ok: false, error: "Los capítulos de «SIN GUION» se hacen en el equipo que tiene su mundo de Roblox (el Portátil)" };
+    if (nota) serie.borrarMarcas(c0, etapaId);
+  }
+  if (etapaId === "animatic" && nota && !deSerie) {
     // cambios del animatic: Claude corrige la escena y rehace las fotos; después se vuelve a montar el animatic
     return lanzarAgente(sender, id, "escena", promptEtapa(id, "animatic", nota), (ok, snd) => { if (ok) lanzar(snd, id, e.args, "animatic", seguir); });
   }
@@ -1307,7 +1322,7 @@ function trasEtapa(t, id, ok, etapa) {
     setTimeout(() => sacarDeCola(t && t.sender), 1500);
   };
   let hecha = false;
-  try { const e = ETAPAS.find(x => x.id === etapa); hecha = !!(e && e.hecho(carpetaDe(id))); } catch (x) {}
+  try { const c = carpetaDe(id), e = etapasDef(c).find(x => x.id === etapa); hecha = !!(e && e.hecho(c)) && !esSerie(c); } catch (x) {}   // (un capítulo no pasa a otro equipo: solo el Portátil tiene su mundo)
   if (ok && hecha && RELEVABLES.includes(etapa)) instantanea(t && t.sender, id, etapa).finally(seguir);
   else seguir();
 }
@@ -1812,6 +1827,7 @@ ipcMain.handle("estudio-ideas-generar", async (e, cuantas, pista, comentarios, o
 /** Piensa UNA tanda de ideas con Claude y las guarda. Devuelve cuántas nuevas quedaron. */
 function pensarIdeas({ n, pista, comentarios, opciones }) {
   const op = opciones || {};
+  if (op.rehacer) return rehacerCapitulo(op);
   const tipo = ["anime", "miedo", "aleatoria"].includes(op.tipo) ? op.tipo : "";
   const viral = op.viral && typeof op.viral === "object" && op.viral.titulo ? op.viral : null;
   if (viral && !viral.fuente) { const v = leerVirales().find(x => x.id === viral.id); if (v) viral.fuente = v.fuente; }   // (del móvil llega sin el enlace)
@@ -1908,7 +1924,8 @@ function slugDe(t) {
 }
 
 // opts.nn: número que toca contando las historias de TODOS los equipos (trabajo dual); opts.idea: la idea si viene de otro equipo
-ipcMain.handle("estudio-crear", async (e, ideaId, opts) => {
+ipcMain.handle("estudio-crear", (e, ideaId, opts) => crearHistoria(e, ideaId, opts));
+async function crearHistoria(e, ideaId, opts) {
   // (30-11) nunca lanza: si falla DESPUÉS de crear la carpeta, devuelve su id (quien llama la apunta y no crea otra repetida)
   let creada = null;
   try {
@@ -1922,6 +1939,10 @@ ipcMain.handle("estudio-crear", async (e, ideaId, opts) => {
   if (!idea && opts && opts.idea && opts.idea.titulo) idea = ideas.find(x => x.estado === "en_cola" && x.titulo === opts.idea.titulo);
   if (!idea && opts && opts.idea && opts.idea.titulo) { idea = { ...opts.idea, id: ideaId }; ideas.unshift(idea); }
   if (!idea) throw new Error("idea no encontrada");
+  // (26-12) un capítulo de «SIN GUION»: Montar = aceptar el guion que ya trae
+  const cap = serie.esIdea(idea) ? serie.capDe(idea) : "", guionCap = cap ? serie.archivoGuion(raiz(), cap) : null;
+  if (cap && !serie.puede(raiz())) throw new Error("Los capítulos de «SIN GUION» se hacen en el equipo que tiene su mundo de Roblox (el Portátil)");
+  if (cap && !guionCap && !idea.guion) throw new Error("El capítulo " + Number(cap) + " aún no tiene guion escrito");
   const nums = fs.readdirSync(histDir()).map(n => parseInt(n, 10)).filter(n => !isNaN(n));
   const pedido = opts && Number.isInteger(opts.nn) ? opts.nn : 0;
   const nn = String(Math.max(pedido, (nums.length ? Math.max(...nums) : 0) + 1)).padStart(2, "0");
@@ -1929,17 +1950,56 @@ ipcMain.handle("estudio-crear", async (e, ideaId, opts) => {
   const c = path.join(histDir(), id);
   fs.mkdirSync(c, { recursive: true });
   creada = id;
-  const { id: _i, estado: _e, ...datosIdea } = idea;
-  guardarEstudio(c, { creado: new Date().toISOString(), idea: datosIdea, revisiones: {} });
+  const { id: _i, estado: _e, guion: _g, ...datosIdea } = idea;
+  guardarEstudio(c, { creado: new Date().toISOString(), idea: datosIdea, revisiones: cap ? { guion: { estado: "aprobado", nota: "", fecha: new Date().toISOString() } } : {} });
+  if (cap) {
+    fs.writeFileSync(path.join(c, "guion.md"), guionCap ? leer(guionCap, "") : String(idea.guion), "utf-8");
+    fs.writeFileSync(path.join(c, "titulo.txt"), String(idea.titulo).trim() + "\n", "utf-8");
+  }
   idea.estado = "usada"; idea.historia = id; idea.cambio = Date.now();
   escribirJson(ideasArchivo(), ideas);
-  correrEtapa(e.sender, id, "guion", idea.nota || null, true);
+  if (cap) avanzar(e.sender, id, false); else correrEtapa(e.sender, id, "guion", idea.nota || null, true);
   return { ok: true, id };
   } catch (x) {
     registro.anotar("historias", "no se pudo crear la historia" + (creada ? " (la carpeta " + creada + " ya está creada)" : "") + ": " + x.message);
     return { ok: false, id: creada, error: x.message };
   }
+}
+
+/* (26-12) la idea de un capítulo: «montar» (acepta su guion y empieza) o «rehacer» (Claude reescribe idea y guion con el
+ * comentario de Manu; se piensa en la misma cola que las ideas). «puede»: si este equipo tiene el mundo de la serie. */
+ipcMain.handle("estudio-serie", async (e, ideaId, accion, nota) => {
+  if (accion === "puede") return { ok: true, puede: serie.puede(raiz()) };
+  if (!serie.puede(raiz())) return { ok: false, error: "Los capítulos de «SIN GUION» se hacen en el Portátil" };
+  const idea = leerIdeas().find(x => x.id === ideaId);
+  if (!idea || !serie.esIdea(idea)) return { ok: false, error: "No encuentro ese capítulo" };
+  if (idea.estado === "usada") return { ok: false, error: "Ese capítulo ya se está haciendo" };
+  if (accion === "montar") return crearHistoria(e, ideaId, {});
+  const texto = String(nota || "").trim().slice(0, 4000);
+  if (accion !== "rehacer" || !texto) return { ok: false, error: "Escribe qué quieres cambiar" };
+  if ((ideasActual && ideasActual.opciones.rehacer === ideaId) || ideasCola.some(x => x.opciones.rehacer === ideaId)) return { ok: false, error: "Ya se está rehaciendo" };
+  const x = { id: "t" + Date.now().toString(36), n: 1, pista: "", comentarios: null, opciones: { rehacer: ideaId, nota: texto }, pedido: null, titulo: "Rehacer «" + String(idea.titulo).slice(0, 60) + "»" };
+  ideasCola.push(x); avisarColaIdeas(); siguienteIdeas();
+  return { ok: true, titulo: x.titulo };
 });
+function rehacerCapitulo({ rehacer, nota }) {
+  const idea = leerIdeas().find(x => x.id === rehacer);
+  if (!idea) return Promise.reject(new Error("No encuentro ese capítulo"));
+  const f = serie.archivoGuion(raiz(), serie.capDe(idea)), guion = f ? leer(f, "") : String(idea.guion || "");
+  return claude.generar(serie.promptRehacer({ idea, guion, nota, reglas: instrucciones("reglas"), ideas: instrucciones("ideas"), serie: instrucciones("serie") }), { cwd: raiz(), herramientas: "lectura", segundos: 900, perfil: "randomhistorias" })
+    .then(txt => {
+      const n = extraerJson(txt)[0];
+      if (!n || !n.titulo || String(n.guion || "").length < 400) throw new Error("Claude no devolvió el guion entero: vuelve a pedirlo");
+      if (f) { const cop = path.join(estudioDir(), "_guiones_antes"); fs.mkdirSync(cop, { recursive: true }); fs.copyFileSync(f, path.join(cop, path.basename(f, ".md") + "_" + Date.now() + ".md")); }
+      const destino = f || path.join(raiz(), "guiones", "serie-" + serie.capDe(idea) + "-" + slugDe(n.titulo).replace(/_/g, "-") + ".md");
+      fs.writeFileSync(destino, String(n.guion).trim() + "\n", "utf-8");
+      const ideas = leerIdeas(), i = ideas.findIndex(x => x.id === rehacer);
+      if (i < 0) throw new Error("La idea se borró mientras tanto");
+      ideas[i] = { ...ideas[i], ...n, id: rehacer, fecha: ideas[i].fecha, temporada: ideas[i].temporada, historia: ideas[i].historia, estado: "nueva", rehecha: { nota, fecha: new Date().toISOString() }, cambio: Date.now() };
+      escribirJson(ideasArchivo(), ideas);
+      return 1;
+    });
+}
 
 // ------------------------------------------------------------------ etapas, revisiones y notas
 ipcMain.handle("estudio-etapas", async (e, id) => ({ ok: true, etapas: etapasDe(id), ajustes: ajustes() }));
@@ -1948,7 +2008,7 @@ ipcMain.handle("estudio-avanzar", async (e, id) => avanzar(e.sender, id, false))
 
 ipcMain.handle("estudio-rehacer", async (e, id, etapaId, nota) => {
   if (LIGERAS.includes(etapaId) ? enMarcha(id) : ocupado()) return { ok: false, error: "Ya hay una tarea en marcha" };
-  if (!ETAPAS.some(x => x.id === etapaId)) return { ok: false, error: "Esa etapa no existe: " + etapaId };
+  if (!etapasDef(carpetaDe(id)).some(x => x.id === etapaId)) return { ok: false, error: "Esa etapa no existe: " + etapaId };
   const c = carpetaDe(id), est = estudioDe(c);
   delete sinHacer[id + ":" + etapaId];     // (30-11) rehacer a mano vuelve a contar desde cero
   est.revisiones = { ...(est.revisiones || {}) };
@@ -2047,9 +2107,10 @@ ipcMain.handle("estudio-material", async (e, id) => {
   const guion = (() => { try { return fs.readdirSync(path.join(raiz(), "guiones")).find(n => n.startsWith("historia-" + numDe(id) + "-")); } catch (x) { return null; } })();
   const final = path.join(c, `historia${numDe(id)}_final.mp4`);
   return {
-    ok: true, legado: !est.creado, drive: est.drive || null, driveRevision: est.driveRevision || {}, idea: est.idea || null, revisiones: est.revisiones || {}, informes: est.informes || {}, nota_final: est.nota_final || null,
+    ok: true, serie: serie.esIdea(est.idea) ? serie.capDe(est.idea) : null, miniaturas: serie.esIdea(est.idea) ? serie.MINIS(c).map(n => ({ n: n[0], img: miniDataUrl(path.join(c, "miniaturas", n), 360) })) : [],
+    legado: !est.creado, drive: est.drive || null, driveRevision: est.driveRevision || {}, idea: est.idea || null, revisiones: est.revisiones || {}, informes: est.informes || {}, nota_final: est.nota_final || null,
     titulo: titulo(c), narracion: leer(path.join(c, "narracion.txt"), ""),
-    guion: guion ? leer(path.join(raiz(), "guiones", guion), "") : "",
+    guion: serie.esIdea(est.idea) ? leer(path.join(c, "guion.md"), "") : guion ? leer(path.join(raiz(), "guiones", guion), "") : "",
     audio: existe(path.join(c, "audio", "mezcla.wav")) ? urlArchivo(path.join(c, "audio", "mezcla.wav")) : null,
     animatic: existe(path.join(c, "animatic.mp4")) ? urlArchivo(path.join(c, "animatic.mp4")) : null,
     video: existe(final) ? urlArchivo(final) : null,
