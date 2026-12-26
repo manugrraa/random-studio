@@ -195,6 +195,7 @@ export const esIphone = () => /iPhone|iPad/i.test(navigator.userAgent);
 export const enPantallaInicio = () => !!(window.matchMedia && (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true));
 export const pushPosible = () => location.protocol === "https:" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 export async function estadoPush() {
+  if (falsa() && window.__mdmPush) return window.__mdmPush;   // (0.35.0) para probar la tarjeta de Inicio
   if (!pushPosible()) return { posible: false };
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = reg && await reg.pushManager.getSubscription().catch(() => null);

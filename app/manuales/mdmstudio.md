@@ -530,6 +530,19 @@ y luego por si salen poca investiga ideas de y ya pongo yo el tipo que yo quiera
 - Las carpetas de antes del 23-12 entran sin día (desde el 10-12); las anteriores no entran. Negocio con el plan «a mano»: entran sin día.
 - Pruebas: `mdm_servidor.mjs` (servidor) y `mdm_carpetas.mjs <carpeta> [ancho] [alto]` (pantallas).
 
+## 7 quindecies. «Vídeo Subido» (0.35.0, pedido por Manu el 26-12)
+
+- Cada vez que un vídeo de un negocio sube a su carpeta final de Drive, llega un aviso al móvil: «Vídeo Subido» · «<negocio>: «<vídeo>»». Al
+  tocarlo se abre su ficha (`mdm.html?video=<id>`). Va a quien lleva ese negocio y a los administradores, a cualquier hora (también de noche).
+- **Carpetas de montaje:** lo manda el servidor (`avisarSubido`, api/mdm.js) desde `sincronizarCarpetas`, con el `subido` de la carpeta (la hora
+  de cada subida). Si se corrige y se vuelve a subir, avisa otra vez. No avisa de lo publicado ni de lo subido hace más de 48 h.
+- **Vídeos sueltos** (sin carpeta de montaje): el Studio llama a `studio_subido` al terminar (evento `rs-salida-subido`, salida_drive.js). Hace
+  falta el Studio 4.190.0 en el equipo que lo sube.
+- `mdm_subidos`: una fila por subida, para no repetir aunque guarden varios equipos. `avisados` = a cuántos aparatos llegó.
+- **Cada persona tiene que activar los avisos en su móvil.** En Inicio sale «Activa los avisos» mientras ese aparato no los tenga («Ahora no» lo
+  esconde una semana). En iPhone, antes hay que poner la app en la pantalla de inicio.
+- Pruebas: `mdm_subidos.mjs` (servidor) y `mdm_avisos.mjs <carpeta> [ancho] [alto]` (pantallas).
+
 ## 8. Permisos
 
 | | Manu (admin) | Dani (miembro) |
@@ -594,6 +607,7 @@ y luego por si salen poca investiga ideas de y ya pongo yo el tipo que yo quiera
 
 ## Historial
 - 25-12-2026: solo servidor (Worker 4264deff; la app no cambia). De dos reels sobre ganchos y retención que pasó Manu: en `api/mdm_guion.js`, los guiones de NEGOCIOS rellenan antes un `plan` (lo que el cliente cree, promesa, prueba que se ve, lo mejor al final, repasar los consejos técnicos), que no se guarda. `sinInventar()` cambia por `[dato]` toda cifra con unidad que no venga en la idea. Dar solo las reglas, sin el `plan`, no cambiaba nada (probado). RDeRandom recibe lo mismo que antes, a propósito: él dijo «en un futuro». Los finales siguen siendo algo genéricos («escríbenos»).
+- 26-12-2026: 0.35.0 (Studio 4.190.0). Aviso «Vídeo Subido» y botón para activar los avisos en Inicio (ver §7 quindecies).
 - 24-12-2026: 0.34.0 (Studio 4.189.0, Worker ba24cb3e). Las carpetas de montaje del Studio salen solas en el plan, cambiar el día y «Reorganizar» (ver §7 quaterdecies).
 - 23-12-2026: 0.33.0 (Studio 4.188.0). Dani: categorías de las ideas e «Investigar más ideas» (ver §7 terdecies; falta que la tarea de ideas lo lea). Hecho por Maggi automático (reporte ri1b1hoakejwx; Worker 73673947).
 - 23-12-2026: 0.32.0 (Studio 4.187.0). Dani: «Añadir vídeo grabado» en la semana del negocio (ver §7 duodecies). Hecho por Maggi automático (reporte r0ienzdy66lbu; Worker fbe6c12c).

@@ -121,6 +121,8 @@ let iniciado = false;
 export function iniciarSalida() {
   if (iniciado || !(window.studioFS && window.studioFS.terminadosLista)) return;
   iniciado = true;
+  // (MDM Studio 0.35.0) cada vídeo suelto que sube, a quien lleva ese negocio: «Vídeo Subido»
+  window.addEventListener("rs-salida-subido", (e) => { const d = e.detail || {}; import("./mdm/studio_puente").then(m => m.avisarSubidoMdm(d.perfil || perfilActual(), d.nombre)).catch(() => {}); });
   // (4.44.0) todos los negocios a la vez (los de antes de esta versión, sin enPerfil: solo el abierto, como siempre)
   setInterval(() => { (window.studioFS.enPerfil ? subirTodosNegocios() : subirNuevos()); }, 60000);
 }

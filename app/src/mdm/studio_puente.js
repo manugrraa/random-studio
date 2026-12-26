@@ -56,6 +56,14 @@ export async function marcarMdm(negocio, carpeta, fase) {
   }
 }
 
+/** (MDM 0.35.0) Un vídeo suelto (sin carpeta de montaje) ya está en Drive: «Vídeo Subido» a quien lleva ese negocio. Los de las
+ *  carpetas los avisa el servidor solo, al guardarse Brutos. Nunca lanza. */
+export async function avisarSubidoMdm(negocio, titulo) {
+  if (!esNegocioMdm(negocio) || !titulo) return;
+  try { await pedir("studio_subido", negocio, { titulo, clave: new Date().toISOString() }); }
+  catch (e) { registrar("aviso de vídeo subido: " + e.message); }
+}
+
 /* MDM Studio 0.7.1 (10-12, él: «no se van a poder pedir dentro de MDM Studio. Se hacen desde aquí… y se mandan a MDM
  * Studio»): las IDEAS DE CLAUDE las investiga una sesión de Claude los lunes y jueves y las deja con mandar_ideas.py en
  * <RandomStudio>\MDM\ideas\entrada. Este Studio mira el buzón cada 2 min y las sube (studio_ideas_subir) con su firma y la

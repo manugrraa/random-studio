@@ -77,6 +77,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
   // toca el aviso en sí, se abre la pregunta)
   const [preguntar, setPreguntar] = useState(null);
   const [abrirReporte, setAbrirReporte] = useState(null);   // (0.18.0) al tocar el aviso de un reporte nuevo: mdm.html?reporte=<id>
+  const [verVideo, setVerVideo] = useState(null);   // (0.35.0) al tocar «Vídeo Subido»: mdm.html?video=<id>
   const [preguntarGrab, setPreguntarGrab] = useState(null);   // (0.22.0) «<negocio>:<lunes>»
   useEffect(() => {
     const leerUrl = async (url) => {
@@ -97,6 +98,11 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
         if (new URL(url, location.href).href === location.href) { const l = new URL(location.href); l.searchParams.delete("reporte"); history.replaceState(null, "", l.pathname + l.search + l.hash); }
         setSec("reportes"); setAbrirReporte(rep); reportes.cargar(); return;
       }
+      const vid = q.get("video");
+      if (vid) {
+        if (new URL(url, location.href).href === location.href) { const l = new URL(location.href); l.searchParams.delete("video"); history.replaceState(null, "", l.pathname + l.search + l.hash); }
+        setVerVideo(vid); cont.cargar && cont.cargar(); return;
+      }
       if (!id) return;
       if (new URL(url, location.href).href === location.href) { const l = new URL(location.href); l.searchParams.delete("publicar"); l.searchParams.delete("r"); history.replaceState(null, "", l.pathname + l.search + l.hash); }
       if (r === "si" || r === "no") {
@@ -111,6 +117,8 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
     if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", m);
     return () => { if (navigator.serviceWorker) navigator.serviceWorker.removeEventListener("message", m); };
   }, []);   // eslint-disable-line
+  const vVer = verVideo && (cont.videos || []).find(v => v.id === verVideo);
+  const ventanaVideo = vVer && <FichaVideo v={vVer} datos={datos} admin={admin} aviso={aviso} cont={cont} onCerrar={() => setVerVideo(null)} />;
   const vPreg = preguntar && (cont.videos || []).find(v => v.id === preguntar);
   const ventanaPreg = vPreg && <Ventana titulo={"¿Has publicado " + (vPreg.tipo === "foto" ? "la foto" : "el vídeo") + "?"} onCerrar={() => setPreguntar(null)} ancho={440}>
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -159,7 +167,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
         {sinRed}{cuerpo}
       </div>
     </main>
-    {ventanaPreg}{ventanaGrab}{pieToast}
+    {ventanaPreg}{ventanaGrab}{ventanaVideo}{pieToast}
   </div>;
 
   return <div style={{ minHeight: "100dvh", background: "var(--bg, #09090B)", color: "var(--text)", fontFamily: "Inter, system-ui, sans-serif" }}>
@@ -169,7 +177,7 @@ export function MdmApp({ datos, setDatos, recargar, onSalir }) {
       <LogoMarca tam={30} /><Logo tam={16} /><div style={{ flex: 1 }} />{selector}
     </header>
     <main style={{ padding: "14px 14px calc(96px + env(safe-area-inset-bottom, 0px))" }}>{sinRed}{cuerpo}</main>
-    {ventanaPreg}{ventanaGrab}
+    {ventanaPreg}{ventanaGrab}{ventanaVideo}
     <nav style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 60, background: "rgba(12,12,14,.96)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)",
       borderTop: "1px solid var(--border)", display: "flex", padding: "6px 6px calc(6px + env(safe-area-inset-bottom, 0px))" }}>
       {barra.map(s => { const on = s.id === actual || (s.id === "mas" && enMas);
@@ -264,6 +272,7 @@ function Inicio({ datos, yo, admin, vista, setSec, cont, grab, aviso, tareas, pc
       <div style={{ fontFamily: "Sora, Inter, sans-serif", fontSize: 22, fontWeight: 800, letterSpacing: -0.4 }}>Hola, {yo.nombre}</div>
       <div style={{ color: "var(--text-2)", fontSize: 13.5, marginTop: 2 }}>{fecha.charAt(0).toUpperCase() + fecha.slice(1)}</div>
     </div>
+    <ActivarAvisos aviso={aviso} style={o(0)} />
     {(() => { const fin = new Date(sumar(hoyI, 2) + "T00:00");
       const proximas = grabacionesDeVista(grab.lista, datos, vista, yo).filter(g => g.estado !== "cancelada" && g.estado !== "hecha" && new Date(g.inicio) >= new Date(hoyI + "T00:00") && new Date(g.inicio) < fin);
       if (!proximas.length) return null;
@@ -752,6 +761,27 @@ function Bloque({ t, children }) {
     <div style={{ fontWeight: 800, fontSize: 14.5 }}>{t}</div>{children}</div>;
 }
 
+/** (0.35.0) En Inicio, mientras este aparato no tenga los avisos: sin ellos no llega ni «Vídeo Subido» ni «¿Has publicado?», y
+ *  en Ajustes no los encontraba nadie. «Ahora no» lo esconde una semana. */
+const K_AVISOS_NO = "rmdm_avisos_no";
+function ActivarAvisos({ aviso, style }) {
+  const [est, setEst] = useState(null), [ocupado, setOcupado] = useState(false);
+  const [no, setNo] = useState(() => { try { return Date.now() - (+localStorage.getItem(K_AVISOS_NO) || 0) < 7 * 864e5; } catch (e) { return false; } });
+  useEffect(() => { estadoPush().then(setEst).catch(() => {}); }, []);
+  const faltaInicio = !!est && !est.posible && esIphone() && !enPantallaInicio();
+  if (no || !est || est.activos || (!est.posible && !faltaInicio)) return null;
+  const activar = async () => { setOcupado(true); try { await activarPush(); aviso("Avisos activados"); } catch (e) { aviso(e.message); } setEst(await estadoPush().catch(() => est)); setOcupado(false); };
+  const luego = () => { try { localStorage.setItem(K_AVISOS_NO, String(Date.now())); } catch (e) {} setNo(true); };
+  return <Tarjeta style={{ ...(style || {}), borderColor: "rgba(250,204,21,.4)" }}>
+    <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 4 }}>Activa los avisos</div>
+    <div style={{ fontSize: 14, color: "var(--text-2)", lineHeight: 1.45, marginBottom: 12 }}>{faltaInicio ? "Para que te avise cuando se suba un vídeo, pon MDM Studio en tu pantalla de inicio: Compartir › Añadir a pantalla de inicio. Ábrela desde ahí y actívalos."
+      : est.permiso === "denied" ? "Están bloqueados en este aparato. Permite las notificaciones de MDM Studio en sus ajustes y te avisará cuando se suba un vídeo."
+      : "Te llega un mensaje cuando se sube un vídeo de tus negocios y cuando toca publicar."}</div>
+    <div style={{ display: "flex", gap: 8 }}>{!faltaInicio && est.permiso !== "denied" && <Boton tipo="amarillo" disabled={ocupado} onClick={activar}>{ocupado ? "Activando…" : "Activar"}</Boton>}
+      <Boton tipo="nada" onClick={luego}>Ahora no</Boton></div>
+  </Tarjeta>;
+}
+
 /* ---------------------------------------------------------------- Ajustes */
 /** (0.8.12) Los avisos en el móvil: «¿Has publicado?» a la hora de cada publicación, con «Sí» o «No: pasarlo». */
 function AvisosMovil({ aviso, yo, recargar }) {
@@ -765,7 +795,7 @@ function AvisosMovil({ aviso, yo, recargar }) {
   const hacer = async (fn, ok) => { setOcupado(true); try { await fn(); if (ok) aviso(ok); } catch (e) { aviso(e.message); } await mirar(); setOcupado(false); };
   return <Tarjeta>
     <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 6 }}>Avisos en el móvil</div>
-    <div style={{ fontSize: 13, color: "var(--text-2)", marginBottom: 10, lineHeight: 1.45 }}>A la hora de cada publicación te pregunta «¿Has publicado?». Con «Sí» queda como publicado; con «No» pasa al siguiente día de subida y lo de detrás se corre un día.</div>
+    <div style={{ fontSize: 13, color: "var(--text-2)", marginBottom: 10, lineHeight: 1.45 }}>Cada vez que un vídeo de tus negocios sube a Drive te llega «Vídeo Subido», con su nombre y el negocio. Y a la hora de cada publicación te pregunta «¿Has publicado?». Con «Sí» queda como publicado; con «No» pasa al siguiente día de subida y lo de detrás se corre un día.</div>
     {!est ? null : !est.posible ? <div style={{ fontSize: 13, color: "var(--text-3)" }}>{esIphone() && !enPantallaInicio() ? "En iPhone: Compartir › Añadir a pantalla de inicio, y abre MDM Studio desde ahí para activarlos." : "Este navegador no admite avisos. Ábrelo en el móvil, desde la web."}</div>
       : est.activos ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <span style={{ fontSize: 13.5, color: VERDE, fontWeight: 700 }}>Activados en este móvil</span>
