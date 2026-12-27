@@ -15,4 +15,9 @@ Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (E
 - **Compilar:** `npx electron-builder --win dir` en `codigo` (sale a `_salida`) y copiar a `App`. Se abre con el Programador de tareas, nunca
   desde la terminal de Claude (burbuja MSIX).
 
-Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0.
+- **Siempre encendida:** clave Run de Windows (entre comillas: sin ellas no arrancó) y la tarea «MaggiSiempre», que la abre cada 2 min si no está.
+  Si Manu la apaga desde el icono del reloj, `datos/apagada` hace que el guardián la respete.
+- **Borrar:** solo a la papelera y en dos pasos; el código exige un sí suyo en un turno posterior y rechaza grabaciones, proyectos enteros y RandomStudio.
+- **Parrafadas:** cuanto más habla, más pausa se le deja (0,85 s → 2,4 s); si añade algo mientras piensa, se junta.
+
+Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar.
