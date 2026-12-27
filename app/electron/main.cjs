@@ -1659,6 +1659,7 @@ require("./contador.cjs");
 // v3.40 (Carental): perfiles locales (sin Google) y brutos para montar con el clon
 require("./brutos.cjs");
 require("./checklists.cjs");
+require("./maggi_enlace.cjs");   // (27-12, 4.193.0) la app Maggi: le pasa la cuenta, la voz y cómo van los ordenadores
 require("./mdm_ideas.cjs");   // (10-12) el buzón de las ideas de MDM Studio (mandar_ideas.py desde las sesiones de Claude)
 require("./agenda.cjs");   // (10-12) el buzón de la agenda del perfil Manu (agenda.py desde las sesiones de Claude)   // (30-11, 4.22.0) el buzón de las checklists (checklist.py desde las sesiones de Claude)
 require("./audio.cjs");

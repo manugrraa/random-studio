@@ -248,6 +248,7 @@ export function iniciarRemotoEscritorio(t) {
       // v3.45.4: los módulos del kit creados en este equipo (los demás bajan los que les falten); 3-11: todo el kit compartido
       kitPropio: _kitPropio && _kitPropio.archivo ? _kitPropio : null, kitHuella: miKitHuella(),
     };
+    try { if (window.studioFS && window.studioFS.maggiEstado) window.studioFS.maggiEstado({ yo: datos, otros: _otros }); } catch (e) {}   // (27-12) la app Maggi de este equipo
     /* (10-11, Vercel pausó el servidor: 12 GB/mes de «Fast Origin Transfer», casi todo esto) el estado entero (~44 KB) solo
      * se manda cuando CAMBIA algo que se vea; si no, un «sigo vivo» de unos bytes (o, con el servidor de antes, el estado
      * entero cada 60 s: «en línea» dura 90 s). Las líneas del registro de la tarea no cuentan como cambio. */

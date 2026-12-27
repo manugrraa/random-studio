@@ -169,6 +169,7 @@ contextBridge.exposeInMainWorld("studioFS", {
   estudioSerie: (ideaId, accion, nota) => ipcRenderer.invoke("estudio-serie", ideaId, accion, nota),   // (26-12) capítulos de «SIN GUION»
   agendaEntrada: () => ipcRenderer.invoke("agenda-entrada"),                         // (10-12) buzón de la agenda (perfil Manu)
   agendaHechos: (archivos) => ipcRenderer.invoke("agenda-hechos", archivos),
+  maggiEstado: (d) => ipcRenderer.send("maggi-estado", d),                            // (27-12) cómo van los ordenadores, para la app Maggi
   mdmIdeasEntrada: () => ipcRenderer.invoke("mdm-ideas-entrada"),                     // (10-12) buzón de las ideas de MDM Studio
   mdmIdeasHechas: (archivo, resultado) => ipcRenderer.invoke("mdm-ideas-hechas", archivo, resultado),
   checklistsEntrada: () => ipcRenderer.invoke("checklists-entrada"),                 // (30-11) buzón de las checklists

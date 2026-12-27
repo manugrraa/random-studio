@@ -1,0 +1,18 @@
+# Maggi (la app)
+
+Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (Electron + Python) en `<RandomStudio>\Maggi`:
+`codigo/` (repo git local, no se publica), `datos/` (ajustes, charlas, muestras de voz) y `App/Maggi.exe`. No va en este repositorio.
+
+- **RandomStudio** solo pone `electron/maggi_enlace.cjs`: lee `Maggi\datos\enlace.json`, se conecta a su tubería local (nombre nuevo en cada
+  arranque) y le pasa la cuenta de Claude, la clave de fish.audio y el estado de los ordenadores (`src/remoto.js` → `maggiEstado`).
+  Las claves viajan solo por la tubería; Maggi las guarda cifradas con la cuenta de Windows.
+- **Estados:** reposo → escuchando → pensando → hablando → escuchando unos segundos → reposo. Acaba con silencio o «ya está», «para», «gracias».
+- **Oído** (`py/oido.py`): detector entrenado (`oye_maggi.npz`) y, si salta, Whisper lo confirma. Todo en el equipo.
+- **Cerebro** (`cerebro.cjs`): Claude Code abierto, Sonnet 5.6 (Opus se elige en Ajustes). Solo lee; no escribe archivos ni ejecuta comandos.
+- **Manos** (`manos.cjs`, `py/manos.py`): ventanas, música, volumen, abrir, sesiones, historias, checklist, recordatorios, mirar la pantalla.
+- **Modo noche** 23:30-9:00: nada suena, contesta en pantalla. **Modo streamer:** micro cerrado y oído apagado; solo lo quita Manu.
+- **Desde fuera** (Stream Deck): `Maggi.exe --hablar | --streamer | --noche | --callar`.
+- **Compilar:** `npx electron-builder --win dir` en `codigo` (sale a `_salida`) y copiar a `App`. Se abre con el Programador de tareas, nunca
+  desde la terminal de Claude (burbuja MSIX).
+
+Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0.
