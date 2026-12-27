@@ -74,4 +74,24 @@ Responde SOLO con un array JSON de UN elemento, con los mismos campos de la fich
 "guion": el guion entero en Markdown, con el mismo formato que el de arriba.`;
 }
 
-module.exports = { esIdea, capDe, archivoGuion, dirCap, puede, etapas, prompt, promptRehacer, borrarMarcas, MINIS };
+/** (27-12-2026) Los programas que lanzó Claude en una etapa y que siguieron vivos al pararla: Git Bash corta la cadena de
+ * padres y «taskkill /T» no los alcanza (un rodar.py siguió con Roblox Studio; al reanudar habría dos a la vez).
+ * De la lista de procesos ({ pid, padre, desde (ms), nombre, orden }): los que empezaron con la etapa, corren un programa de
+ * la serie y ya no cuelgan de nadie (arriba del todo solo hay bash o python). Devuelve sus pid. */
+const DE_SERIE = /\b(rodar\w*|montar\w*|mundo\d*|personas\d*|gente\d*|planos|previa\d*|portada\d*|prueba_cuerpo|poner_ropa|etapa|abrir_\w+|desde_cero)\.(py|sh)\b/i;
+function huerfanos(procesos, desde) {
+  const por = new Map(procesos.map(p => [p.pid, p]));
+  const cima = (p) => { for (let i = 0; i < 40; i++) { const q = por.get(p.padre); if (!q || q.pid === p.pid || q.desde > p.desde) return p; p = q; } return null; };
+  return procesos.filter(p => /^(python|bash|sh)\.exe$/i.test(p.nombre) && p.desde >= desde && DE_SERIE.test(p.orden || "") && /^(python|bash|sh)\.exe$/i.test((cima(p) || {}).nombre || "")).map(p => p.pid);
+}
+/** Los cierra (Windows). sincrono: al salir de la app. */
+function barrer(desde, sincrono) {
+  if (process.platform !== "win32") return;
+  const cp = require("child_process"), orden = "Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; padre=$_.ParentProcessId; desde=([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds(); nombre=$_.Name; orden=$(if ($_.Name -match '^(python|bash|sh)\\.exe$') { $_.CommandLine } else { '' }) } } | ConvertTo-Json -Compress";
+  const args = ["-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + orden], op = { windowsHide: true, timeout: 15000, maxBuffer: 2e7, encoding: "utf8" };
+  const matar = (txt) => { try { const ids = huerfanos(JSON.parse(txt), desde).flatMap(p => ["/PID", String(p)]); if (ids.length) cp[sincrono ? "spawnSync" : "spawn"]("taskkill", [...ids, "/T", "/F"], { windowsHide: true }); return ids.length / 2; } catch (e) { return 0; } };
+  if (sincrono) { try { return matar(cp.execFileSync("powershell.exe", args, op)); } catch (e) { return 0; } }
+  return new Promise(ok => cp.execFile("powershell.exe", args, op, (e, out) => ok(e ? 0 : matar(out))));
+}
+
+module.exports = { esIdea, capDe, archivoGuion, dirCap, puede, etapas, prompt, promptRehacer, borrarMarcas, MINIS, huerfanos, barrer };

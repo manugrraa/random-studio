@@ -15,4 +15,8 @@ pon("historias/118_trozo/animatic.mp4", "x".repeat(30000)); pon("historias/118_t
 s.borrarMarcas(c, "escena"); a.equal(hechas(), "guion,voces,escribir");
 const p = s.prompt({ raiz: R, c, cap: "08", etapa: "voces", nota: "más rápido", reglas: "R", serie: "S", previo: "" }); a(p.includes("estudio/_roblox/cap08") && p.includes(".serie_voces") && p.includes("más rápido") && !/undefined|GUION_KIT|MARCA\b/.test(p.split("CAPÍTULO 8")[1]));
 a(s.prompt({ raiz: R, c, cap: "08", etapa: "guion", nota: "x", reglas: "", serie: "" }).includes("guiones/serie-08-peleamos.md")); a(s.promptRehacer({ idea: { ...idea, guion: "viejo" }, guion: "G", nota: "N", reglas: "", ideas: "", serie: "" }).includes("GUION:\nG"));
+// los sueltos al parar: solo los de la serie, empezados con la etapa y sin padre vivo
+const Q = [{ pid: 1, padre: 0, desde: 1, nombre: "claude.exe" }, { pid: 2, padre: 1, desde: 50, nombre: "bash.exe", orden: "bash" }, { pid: 3, padre: 2, desde: 51, nombre: "python.exe", orden: "python rodar.py fotos A1" },
+  { pid: 5, padre: 99, desde: 60, nombre: "bash.exe", orden: "bash -c x" }, { pid: 6, padre: 5, desde: 61, nombre: "python.exe", orden: "python -X utf8 rodar.py fotos B9" }, { pid: 7, padre: 99, desde: 10, nombre: "python.exe", orden: "python montar.py" }, { pid: 8, padre: 99, desde: 62, nombre: "python.exe", orden: "python servidor.py" }];
+a.deepEqual(s.huerfanos(Q, 40), [6]);
 fs.rmSync(R, { recursive: true, force: true }); console.log("serie: todo bien");

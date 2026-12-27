@@ -380,6 +380,8 @@ ipcMain.handle("historias-tarea-estado", async (e) => {
     render: tarea.render, accion: tarea.accion, acciones: (tarea.acciones || []).slice(-30), lineas: tarea.lineas.slice(-60), fondo: f, ligeras: lg };
 });
 
+// (27-12) al parar un capítulo de «SIN GUION», también lo que Claude dejó corriendo suelto (ver barrer en serie.cjs)
+const barrerSerie = (t, sincrono) => { try { if (!t || t.tipo !== "agente" || !esSerie(carpetaDe(t.id))) return; if (sincrono) serie.barrer(t.inicio, true); else setTimeout(() => serie.barrer(t.inicio).then(n => { if (n) registro.anotar("historias", "cerrados " + n + " programas que seguían sueltos de " + t.etapa + " de " + t.id); }), 1500); } catch (e) {} };
 ipcMain.handle("historias-cancelar", async (e, soloId) => {
   // soloId: cancelar solo si lo que está en marcha es esa historia (lo pide la cola compartida); y sacarla de la cola local
   if (soloId) { const i = cola.indexOf(soloId); if (i >= 0) cola.splice(i, 1); }
@@ -387,6 +389,7 @@ ipcMain.handle("historias-cancelar", async (e, soloId) => {
     if (!t || (soloId && t.id !== soloId)) continue;
     t.alTerminar = null; t.cancelada = true;   // cancelar también para el avance automático (y no se reintenta)
     if (t.proc) { try { spawn("taskkill", ["/PID", String(t.proc.pid), "/T", "/F"], { windowsHide: true }); } catch (x) {} }
+    barrerSerie(t);
   }
   return { ok: true };
 });
@@ -394,7 +397,9 @@ ipcMain.handle("historias-cancelar", async (e, soloId) => {
 // v3.41.9: al cerrar la app (o reiniciarla para actualizar) se mata el árbol de la tarea en marcha: antes Blender o Claude
 // seguían huérfanos y la app nueva, al no verlos, lanzaba otra tarea sobre la misma historia
 app.on("before-quit", () => {
-  for (const t of todasTareas()) if (t && t.proc) { try { require("child_process").spawnSync("taskkill", ["/PID", String(t.proc.pid), "/T", "/F"], { windowsHide: true, timeout: 8000 }); } catch (e) {} }
+  const tareas = [...todasTareas()].filter(Boolean);
+  for (const t of tareas) if (t && t.proc) { try { require("child_process").spawnSync("taskkill", ["/PID", String(t.proc.pid), "/T", "/F"], { windowsHide: true, timeout: 8000 }); } catch (e) {} }
+  for (const t of tareas) barrerSerie(t, true);
 });
 
 // v3.38.2: PARAR TODO (p. ej. antes de apagar el equipo): vacía la cola local y para lo que esté en marcha.
@@ -406,6 +411,7 @@ ipcMain.handle("historias-parar-todo", async () => {
     if (!t) continue;
     t.alTerminar = null; t.cancelada = true;
     if (t.proc) { try { spawn("taskkill", ["/PID", String(t.proc.pid), "/T", "/F"], { windowsHide: true }); } catch (x) {} }
+    barrerSerie(t);
   }
   return { ok: true, parados: habia };
 });
@@ -1308,6 +1314,7 @@ setInterval(() => {
     if (quieto < (/^Roblox/.test(t.accion || "") ? 45 : 30) * 60000) continue;
     t.atascada = Math.round(quieto / 60000);
     try { spawn("taskkill", ["/PID", String(t.proc.pid), "/T", "/F"], { windowsHide: true }); } catch (e) {}
+    barrerSerie(t);
   }
 }, 60000);
 
@@ -1943,9 +1950,9 @@ async function crearHistoria(e, ideaId, opts) {
   const cap = serie.esIdea(idea) ? serie.capDe(idea) : "", guionCap = cap ? serie.archivoGuion(raiz(), cap) : null;
   if (cap && !serie.puede(raiz())) throw new Error("Los capítulos de «SIN GUION» se hacen en el equipo que tiene su mundo de Roblox (el Portátil)");
   if (cap && !guionCap && !idea.guion) throw new Error("El capítulo " + Number(cap) + " aún no tiene guion escrito");
-  const nums = fs.readdirSync(histDir()).map(n => parseInt(n, 10)).filter(n => !isNaN(n));
+  const nums = fs.readdirSync(histDir()).map(n => parseInt(n, 10)).filter(n => n > 0 && n < 900);   // (27-12) del 900 en adelante no cuentan: 9NN son los capítulos de «SIN GUION» (cap. 8 = 908) y 9999 una carpeta de pruebas, que dejó la 10000 como «historia no válida»
   const pedido = opts && Number.isInteger(opts.nn) ? opts.nn : 0;
-  const nn = String(Math.max(pedido, (nums.length ? Math.max(...nums) : 0) + 1)).padStart(2, "0");
+  const nn = cap ? "9" + cap : String(Math.max(pedido, (nums.length ? Math.max(...nums) : 0) + 1)).padStart(2, "0");
   const id = nn + "_" + slugDe(idea.titulo);
   const c = path.join(histDir(), id);
   fs.mkdirSync(c, { recursive: true });
