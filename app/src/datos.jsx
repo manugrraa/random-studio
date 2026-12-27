@@ -686,6 +686,17 @@ export async function ytUpdateSchedule(videoId, isoFecha){
   return true;
 }
 
+/* ——— Quitarle la hora a un vídeo programado: se queda en privado y no se publica (27-12) ——— */
+export async function ytRetirar(videoId){
+  await ytEnsureToken();
+  const res = await fetch("https://www.googleapis.com/youtube/v3/videos?part=status", {
+    method:"PUT", headers:{ ...ytAuthHeader(), "Content-Type":"application/json" },
+    body: JSON.stringify({ id: videoId, status: { privacyStatus:"private", selfDeclaredMadeForKids:false } })
+  });
+  if(!res.ok){ const d = await res.json().catch(()=>({})); throw new Error(d?.error?.message||("Error al quitarle la hora ("+res.status+")")); }
+  return true;
+}
+
 /* ——— Comentarios del canal (hilos recientes de todos los vídeos) ——— */
 export async function ytListChannelComments(pageToken){
   await ytEnsureToken();

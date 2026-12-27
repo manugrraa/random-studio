@@ -15,7 +15,7 @@ import React from "react";
 import ReactDOM from "react-dom";
 const { useState, useEffect, useMemo, useRef } = React;
 import { Icons } from "./base";
-import { getSyncCode, ytAuthHeader, ytEnsureToken, ytGetChannelStats, ytGetTokens, ytIsConnected, ytSetThumbnail, ytStartAuth, ytUpdateSchedule, ytUpdateVideoMeta } from "./datos";
+import { getSyncCode, ytAuthHeader, ytEnsureToken, ytGetChannelStats, ytGetTokens, ytIsConnected, ytRetirar, ytSetThumbnail, ytStartAuth, ytUpdateSchedule, ytUpdateVideoMeta } from "./datos";
 import { bajarTerminada, ponerYtTerminada, sincronizarTerminadas, terminadasEstado } from "./remoto";
 import { avisar } from "./avisos";
 import { AUTO_ANTES, AVISO_ANTES, INICIO_SERIE, PLANTILLA_DEF, RECOP_DEF, autoYt, esHuecoRecop, guardarAutoYt, guardarHorasYt, guardarPlantillaYt, guardarRecopYt, horasDef, horasDelDia, horasYt, lecturaCanalYt, plantillaYt, recopYt } from "./yt_horario";
@@ -184,7 +184,11 @@ export async function subirYt(nombre, datos) {
   const cuando = Number(datos.cuando);
   // (22-12) si este Short ya tiene su vídeo en YouTube (salió «error» pero sigue allí), no se sube otro: se le pone la hora
   const fila = filaDe(nombre), previo = (fila && fila.yt) || {};
-  if (previo.videoId) {
+  // (27-12) «Subir la versión corregida»: se sube el vídeo nuevo a la misma hora y el anterior se queda en privado y sin hora (no se borra)
+  const viejo = datos.sustituye && previo.videoId === datos.sustituye ? previo.videoId : null;
+  if (datos.sustituye && !viejo) throw new Error("El vídeo programado ha cambiado mientras tanto: vuelve a abrirlo");
+  if (viejo && esPublico(await estadoVideo(viejo))) { await apuntarYt(nombre, { estado: "publicado", error: null }); throw new Error("Ya está publicado en YouTube: no se puede cambiar el vídeo"); }
+  if (previo.videoId && !viejo) {
     const st = await estadoVideo(previo.videoId);
     if (esPublico(st)) { await apuntarYt(nombre, { estado: "publicado", error: null }); return previo.videoId; }
     if (st && st.uploadStatus !== "rejected" && st.uploadStatus !== "failed") {
@@ -199,6 +203,7 @@ export async function subirYt(nombre, datos) {
   // última lectura podía ser de ayer y no traer lo que acababa de subir otro equipo o una subida cortada
   { let videos = videosCanalYt();
     try { const l = await subidasCanalApi(); if (l.length) { videos = l; guardarVideosCanal(l); } } catch (e) {}
+    if (viejo) videos = videos.filter(v => v.id !== viejo);
     // (planYt da por «subiendo» una subida cortada: aquí cuenta como sin subir)
     const it = fila && planYt([{ ...fila, yt: { ...previo, videoId: null, estado: previo.estado === "subiendo" ? "pedido" : previo.estado } }], horasYt());
     const ya = it && casarConCanal(it, videos).find(x => x.nivel !== "claves");
@@ -213,12 +218,14 @@ export async function subirYt(nombre, datos) {
   if (!arch || !arch.aqui) throw new Error("El vídeo no está en este equipo");
   const titulo = String(datos.titulo || nombre).replace(/[<>]/g, "").trim().slice(0, 100) || nombre.slice(0, 100);
   const descripcion = String(datos.descripcion || "").replace(/[<>]/g, "").slice(0, 4900);
+  // si la versión corregida no llega a subirse, la de antes sigue programada como estaba
+  const devolver = { estado: previo.estado || null, cuando: previo.cuando || null, titulo: previo.titulo, descripcion: previo.descripcion, mini: previo.mini || null, error: null };
   _enCurso.set(nombre, { pct: 0, paso: "Subiendo" }); avisarProgreso();
   // (22-12) «Subiendo» es el aviso de que otro equipo no lo suba también: si no se puede dar, no se sube
   try { await ponerYtTerminada(nombre, { estado: "subiendo", cuando: new Date(cuando).toISOString(), titulo, descripcion, mini: datos.mini || null, error: null, auto: datos.auto ? true : null }); }
   catch (e) {
     _enCurso.delete(nombre); avisarProgreso();
-    await apuntarYt(nombre, { estado: previo.estado || null }).catch(() => {});
+    await apuntarYt(nombre, viejo ? devolver : { estado: previo.estado || null }).catch(() => {});
     throw new Error("No hay conexión con la lista compartida (" + String(e.message || e).slice(0, 80) + "): no lo subo para no duplicarlo");
   }
   const off = sf.onUploadProgress && sf.onUploadProgress(d => { _enCurso.set(nombre, { pct: d.pct, paso: "Subiendo" }); avisarProgreso(); });
@@ -233,19 +240,25 @@ export async function subirYt(nombre, datos) {
   } catch (e) {
     if (off) off(); _enCurso.delete(nombre); avisarProgreso();
     const msg = String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
-    await apuntarYt(nombre, { estado: "error", error: msg.slice(0, 300) }).catch(() => {});
-    avisar("No se pudo programar", "«" + titulo + "»: " + msg.slice(0, 160), "yt-" + nombre);
+    await apuntarYt(nombre, viejo ? { ...devolver, aviso: "La versión corregida no se subió: " + msg.slice(0, 200) } : { estado: "error", error: msg.slice(0, 300) }).catch(() => {});
+    avisar(viejo ? "No se pudo cambiar el vídeo (sigue el anterior)" : "No se pudo programar", "«" + titulo + "»: " + msg.slice(0, 160), "yt-" + nombre);
     throw new Error(msg);
   }
   if (off) off();
   await apuntarYt(nombre, { estado: "programado", videoId, subido: new Date().toISOString(), error: null }).catch(() => {});
+  let avisoViejo = null;
+  if (viejo) {
+    try { await ytRetirar(viejo).catch(async () => { await new Promise(r => setTimeout(r, 20000)); await ytRetirar(viejo); }); await apuntarYt(nombre, { anteriores: [...(previo.anteriores || []), viejo] }).catch(() => {}); }
+    catch (e) { avisoViejo = "la versión anterior sigue programada: quítale la hora en YouTube Studio (" + viejo + ")"; avisar("Hay dos versiones programadas", "«" + titulo + "»: " + avisoViejo, "yt-doble-" + nombre); }
+    if (!avisoViejo) await ytUpdateVideoMeta(viejo, { title: ("[VERSIÓN ANTERIOR] " + titulo).slice(0, 100) }).catch(() => {});
+  }
   // (7-12) el anti-olvidos lo dice distinto: así se sabe que se programó solo
   if (datos.auto) avisar("Programado solo (anti-olvidos)", "No se había programado: «" + titulo + "» sale el " + fechaLarga(cuando), "yt-" + nombre);
   else avisar("Short programado", "«" + titulo + "» sale el " + fechaLarga(cuando), "yt-" + nombre);
   // la miniatura, cuando YouTube termine de procesarlo (de fondo: la subida ya está hecha)
   _enCurso.set(nombre, { pct: 100, paso: "Poniendo la miniatura" }); avisarProgreso();
   (async () => {
-    let aviso = null;
+    let aviso = avisoViejo;
     try {
       const img = await imagenMiniatura(nombre, arch, datos.mini);
       if (img && img.vista) {
@@ -257,7 +270,7 @@ export async function subirYt(nombre, datos) {
           catch (e) { await new Promise(r => setTimeout(r, 60000)); await ytSetThumbnail(videoId, blob); }
         }
       }
-    } catch (e) { aviso = "miniatura: " + (e.message || e); }
+    } catch (e) { aviso = (avisoViejo ? avisoViejo + " · " : "") + "miniatura: " + (e.message || e); }
     _enCurso.delete(nombre); avisarProgreso();
     await apuntarYt(nombre, { aviso }).catch(() => {});
     if (aviso) avisar("Programado, pero falta algo", "«" + titulo + "»: " + aviso, "yt-mini-" + nombre);
@@ -1239,6 +1252,7 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
   const [fotos, setFotos] = useState(null);
   const [ocupado, setOcupado] = useState("");
   const [elegirVideo, setElegirVideo] = useState(false);
+  const [cambiaVideo, setCambiaVideo] = useState(false);
   const fijo = FIJOS.has(i.estado);
   const editaYt = i.estado === "programado" && i.yt.videoId;
   useEffect(() => { if (pc && SF().rhYtArchivos) SF().rhYtArchivos(i.nombre).then(setArch).catch(() => setArch({ aqui: false })); }, [i.nombre, pc]);
@@ -1283,6 +1297,12 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
       toast && toast("Hecho: lo sube el portátil o, si no está, el Ordenador (te llega un aviso)");
       onCerrar();
     } catch (e) { toast && toast("No se pudo: " + e.message); setOcupado(""); }
+  };
+  const corregida = () => {
+    onCerrar();
+    toast && toast("Subiendo la versión corregida de «" + tituloDe(i) + "»…");
+    subirYt(i.nombre, { cuando: i.cuando, titulo: tituloDe(i), descripcion: descripcionDe(i), mini: i.yt.mini || "entrega", sustituye: i.yt.videoId })
+      .then(() => toast && toast("Cambiado: la versión corregida sale el " + fechaLarga(i.cuando))).catch(e => toast && toast("No se pudo cambiar el vídeo: " + e.message));
   };
   const aMano = async () => {
     try { await navigator.clipboard.writeText(titulo.trim() + "\n\n" + desc); } catch (e) {}
@@ -1361,6 +1381,11 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
             : aqui ? "Se sube ahora en privado y YouTube lo publica solo a esa hora, aunque el PC esté apagado."
             : "Lo sube el portátil o, si no está, el Ordenador (con el perfil RandomHistorias abierto). Te llega un aviso con el resultado."}
         </div>
+        {cambiaVideo && <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 12.5, border: "1px solid var(--border)", borderRadius: 10, padding: 10 }}>
+          <span style={{ flex: 1, minWidth: 220 }}>Se sube el vídeo que hay ahora en la carpeta de entrega, a la misma hora y con el mismo título. El anterior se queda en YouTube en privado y sin hora.</span>
+          <button onClick={() => setCambiaVideo(false)} style={boton}>No</button>
+          <button onClick={corregida} className="grad-gold" style={{ fontSize: 13, fontWeight: 700, padding: "8px 16px", borderRadius: 9, color: "#000" }}>Sí, cambiar el vídeo</button>
+        </div>}
         {elegirVideo && <ElegirVideo i={i} items={items} onCerrar={() => setElegirVideo(false)}
           onElegido={(v) => v ? marcar({ estado: "publicado", videoId: v.id, cuando: v.publishedAt || null, tituloYt: String(v.title || "").slice(0, 120), detectado: false, casado: "a mano", error: null }, "Apuntado: ya está en YouTube")
             : marcar({ estado: "ya", cuando: new Date(cuando).toISOString(), error: null }, "Apuntado como subido (sin enlace)")} />}
@@ -1371,6 +1396,7 @@ function TarjetaYt({ i, items, horas, recop, plantilla, pc, toast, onCerrar }) {
           {!ocupado && i.estado === "pedido" && <button onClick={() => marcar({ estado: null }, "Cancelado: ya no se subirá solo")} style={{ ...boton, marginRight: "auto" }}>Cancelar el pedido</button>}
           {!ocupado && aqui && (i.estado === "propuesto" || i.estado === "error") && <button onClick={aMano} style={boton} title="Por si YouTube no deja subir desde la app">Subir a mano</button>}
           {!ocupado && !i.yt.videoId && i.estado !== "pedido" && i.estado !== "subiendo" && <button onClick={() => setElegirVideo(true)} style={boton}>Ya está subido</button>}
+          {!ocupado && editaYt && aqui && !cambiaVideo && <button onClick={() => setCambiaVideo(true)} title="Sube el vídeo que hay ahora en la carpeta de entrega y deja el anterior en privado" style={{ ...boton, marginRight: "auto" }}>Subir la versión corregida</button>}
           <button onClick={onCerrar} disabled={!!ocupado} style={boton}>Cerrar</button>
           {(!fijo || editaYt) && <button onClick={guardar} disabled={!!ocupado} style={boton}>Guardar</button>}
           {!fijo && <button onClick={programar} disabled={!!ocupado || (pc && !arch)} className="grad-gold" style={{ fontSize: 13, fontWeight: 700, padding: "8px 16px", borderRadius: 9, color: "#000" }}>Programar</button>}
