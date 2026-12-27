@@ -26,6 +26,20 @@ async function bajarDeDrive(id, alProgreso) {
   throw new Error(ultimo);
 }
 
+/** (27-12) Una imagen de Drive (las miniaturas de un capítulo, en el móvil). */
+export function ImagenDrive({ id, alt, style }) {
+  const [url, setUrl] = useState(() => cache.get("img" + id) || null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (cache.has("img" + id)) { setUrl(cache.get("img" + id)); return; }
+    let vivo = true; setUrl(null); setError(false);
+    bajarDeDrive(id, () => {}).then(u => { cache.set("img" + id, u); if (vivo) setUrl(u); }).catch(() => vivo && setError(true));
+    return () => { vivo = false; };
+  }, [id]);
+  if (url) return <img src={url} alt={alt} style={{ display: "block", ...style }} />;
+  return <div role="img" aria-label={alt} style={{ aspectRatio: "9 / 16", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11.5, color: "var(--text-3)", ...style }}>{error ? "No se pudo cargar" : "Cargando…"}</div>;
+}
+
 /** Reproductor de un archivo de Drive (enlace de driveRevision: { id?, ver, fecha }). audio: true para la voz. */
 export function VideoDrive({ link, audio, ancho = 340 }) {
   const id = idDeDrive(link), clave = id + "@" + (link && link.fecha);

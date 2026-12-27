@@ -2142,7 +2142,9 @@ ipcMain.handle("estudio-drive-subir", async (e, id, token, perfilNombre, que) =>
   } else if (que === "voces" || que === "animatic") {
     const f = que === "voces" ? path.join(c, "audio", "mezcla.wav") : path.join(c, "animatic.mp4");
     if (!existe(f)) return { ok: false, error: "Aún no existe" };
-    archivos = [f]; partes = [...base, "_Para revisar", id];
+    // (27-12) las miniaturas de un capítulo de «SIN GUION» suben con su vídeo: en el móvil se elige viéndolas
+    archivos = [f, ...(que === "animatic" && serie.esIdea(estudioDe(c).idea) ? serie.MINIS(c).map(n => path.join(c, "miniaturas", n)) : [])];
+    partes = [...base, "_Para revisar", id];
   } else return { ok: false, error: "No sé qué subir" };
   subiendo.add(clave);
   try {
@@ -2156,7 +2158,8 @@ ipcMain.handle("estudio-drive-subir", async (e, id, token, perfilNombre, que) =>
     const est = estudioDe(c), carpetaUrl = "https://drive.google.com/drive/folders/" + hechos[0].carpeta;
     // (v3.43.3) con el id y el md5 de cada archivo: la app reproduce el animatic desde Drive y el portátil baja los Shorts
     if (que === "short") est.drive = { fecha: new Date().toISOString(), carpeta: carpetaUrl, nombreCarpeta: tituloArchivo(t), archivos: hechos.map(h => ({ id: h.id, md5: h.md5, nombre: h.nombre, tam: h.tam, ver: h.ver, bajar: h.bajar, verificado: h.verificado })) };
-    else est.driveRevision = { ...(est.driveRevision || {}), [que]: { fecha: new Date().toISOString(), id: hechos[0].id, tam: hechos[0].tam, ver: hechos[0].ver, bajar: hechos[0].bajar } };
+    else est.driveRevision = { ...(est.driveRevision || {}), [que]: { fecha: new Date().toISOString(), id: hechos[0].id, tam: hechos[0].tam, ver: hechos[0].ver, bajar: hechos[0].bajar,
+      ...(hechos.length > 1 ? { minis: hechos.slice(1).map(h => ({ n: h.nombre.replace(/\.\w+$/, ""), id: h.id })) } : {}) } };
     guardarEstudio(c, est);
     // equipo de paso (el ordenador): con el Short ya en Drive y comprobado, se borra lo pesado de este equipo
     if (que === "short" && ajustes().equipoDePaso && !esOrigen() && hechos.every(h => h.verificado)) {

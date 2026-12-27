@@ -10,7 +10,7 @@ import { UsoClaude, UsoCuentas, usoDeEquipos } from "./uso_claude";
 import { alTimbre } from "./timbre";
 import { analizarCompetencia } from "./competencia";
 import { AccionesDeVista } from "./base";
-import { VideoDrive } from "./drive_video";
+import { ImagenDrive, VideoDrive } from "./drive_video";
 import { Recopilaciones } from "./recopilaciones";
 import { ProgramarShort } from "./redes";
 import { AjustesYoutube, ProgramarHistorias, detectarSubidos, subidoYt, urlVideo } from "./programar_historias";
@@ -159,15 +159,16 @@ function TareaEnMarcha({ tarea, ahora, onCancelar, titulo }) {
 }
 
 // ------------------------------------------------------------------ revisar una etapa
-/* (26-12) las miniaturas de un capítulo de «SIN GUION»: se elige una al aprobar el vídeo. En el móvil salen numeradas al final del vídeo. */
+/* (26-12) las miniaturas de un capítulo de «SIN GUION»: se elige una al aprobar el vídeo. En el móvil llegan por Drive (m.id). */
 function ElegirDeSerie({ minis, sel, setSel }) {
   return (
     <div style={{ marginTop: 12 }}>
       <b style={{ fontSize: 13.5 }}>Miniatura</b>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
         {minis.map(m => (
-          <button key={m.n} onClick={() => setSel(m.n)} aria-pressed={sel === m.n} style={{ borderRadius: 10, overflow: "hidden", border: "2px solid " + (sel === m.n ? "var(--gold)" : "var(--border)"), padding: m.img ? 0 : "10px 18px", fontWeight: 800, color: sel === m.n ? "var(--gold)" : "var(--text-2)", background: "var(--card-2)" }}>
-            {m.img ? <img src={m.img} alt={"Miniatura " + m.n} style={{ width: 120, display: "block" }} /> : m.n}</button>))}
+          <button key={m.n} onClick={() => setSel(m.n)} aria-pressed={sel === m.n} style={{ borderRadius: 10, overflow: "hidden", border: "2px solid " + (sel === m.n ? "var(--gold)" : "var(--border)"), padding: m.img || m.id ? 0 : "10px 18px", ...(m.id ? { width: "calc((100% - 16px) / 3)", maxWidth: 150 } : {}), fontWeight: 800, color: sel === m.n ? "var(--gold)" : "var(--text-2)", background: "var(--card-2)" }}>
+            {m.img ? <img src={m.img} alt={"Miniatura " + m.n} style={{ width: 120, display: "block" }} />
+              : m.id ? <><ImagenDrive id={m.id} alt={"Miniatura " + m.n} style={{ width: "100%" }} /><div style={{ padding: "6px 0" }}>{m.n}</div></> : m.n}</button>))}
       </div>
     </div>);
 }
@@ -1742,7 +1743,7 @@ export function HistoriasRemoto({ toast, incrustado }) {
             {it.t && <TareaEnMarcha tarea={{ ...it.t, lineas: [] }} ahora={ahora} titulo={h.titulo}
               onCancelar={() => { if (confirm("¿Parar «" + (h.titulo || h.id) + "»?")) ordenA(e, "cancelar", {}, "Parando…"); }} />}
             {/* (22-12) en el móvil, lo que te toca revisar va antes que la rejilla de etapas (la barra de arriba ya dice por dónde va) */}
-            {estrecho && it.rev && <RevisionRemota h={h} etapa={it.rev.id} onOrden={(q, a, ok) => ordenA(e, q, a, ok)} />}
+            {estrecho && it.rev && <RevisionRemota h={h} e={e} etapa={it.rev.id} onOrden={(q, a, ok) => ordenA(e, q, a, ok)} />}
             {!(estrecho && it.rev) && <Etapas etapas={(h.etapas || []).map(x => ({ ...x, nombre: h.serie ? ETAPA_SERIE[x.id] : ETAPA_NOMBRE[x.id] }))} />}
             {!it.t && !it.rev && siguiente && !h.entregada && (
               <button disabled={!e.en_linea || !!e.datos.tarea} onClick={() => ordenA(e, "avanzar", { id: h.id }, "▶ En marcha")} className="grad-gold"
@@ -1757,7 +1758,7 @@ export function HistoriasRemoto({ toast, incrustado }) {
                     ordenA(e, "pasar", { id: h.id, a: o.id }, "➡️ Pasando a " + o.nombre + "…");
                   }} style={{ ...botonSec, padding: "6px 12px" }}>➡️ Seguir en {corto(o.nombre)}</button>))}
               </div>)}
-            {!estrecho && it.rev && <RevisionRemota h={h} etapa={it.rev.id} onOrden={(q, a, ok) => ordenA(e, q, a, ok)} />}
+            {!estrecho && it.rev && <RevisionRemota h={h} e={e} etapa={it.rev.id} onOrden={(q, a, ok) => ordenA(e, q, a, ok)} />}
             {!(it.rev && it.rev.id === "animatic") && (h.driveRevision || {}).animatic && <AnimaticRemoto link={h.driveRevision.animatic} />}
             {h.drive && (
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -2010,18 +2011,25 @@ function SaludEquipo({ e, ultima, onGit, onCuda }) {
     </div>);
 }
 
-function RevisionRemota({ h, etapa, onOrden }) {
+function RevisionRemota({ h, e, etapa, onOrden }) {
   const [nota, setNota] = useState("");
   const link = (h.driveRevision || {})[etapa];
   const [mini, setMini] = useState("");
-  const minis = h.serie && etapa === "animatic" ? Array.from({ length: h.minis || 0 }, (_, i) => ({ n: String(i + 1) })) : [];
+  const minis = h.serie && etapa === "animatic" ? ((link && link.minis) || Array.from({ length: h.minis || 0 }, (_, i) => ({ n: String(i + 1) }))) : [];
+  const grande = minis.find(m => m.n === mini && m.id);
+  const equipo = (e && e.nombre) || "el equipo";
   return (
     <div style={{ border: "1px solid rgba(245,158,11,.5)", borderRadius: 12, padding: 12, background: "rgba(245,158,11,.06)", display: "flex", flexDirection: "column", gap: 8 }}>
       <b>Te toca revisar: {h.serie ? "el capítulo " + Number(h.serie) : ETAPA_NOMBRE[etapa]}</b>
       {etapa === "guion" && <div style={{ fontSize: 13.5, lineHeight: 1.7, whiteSpace: "pre-wrap", maxHeight: 340, overflow: "auto", background: "var(--bg-2)", borderRadius: 10, padding: 12 }}>{h.narracion || "(cargando el texto…)"}</div>}
       {etapa !== "guion" && (link ? <VideoDrive link={link} audio={etapa === "voces"} />
-        : <div style={{ fontSize: 12.5, color: "var(--text-3)" }}>Subiéndolo a Drive para que lo veas…</div>)}
-      {minis.length > 0 && <div><div style={{ fontSize: 12, color: "var(--text-3)" }}>Las miniaturas salen numeradas al final del vídeo.</div><ElegirDeSerie minis={minis} sel={mini} setSel={setMini} /></div>}
+        : <div style={{ fontSize: 12.5, color: "var(--text-3)", display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start" }}>
+          <span>{e && !e.en_linea ? "Lo verás aquí cuando se encienda " + equipo + " y lo suba a Drive."
+            : h.driveFallo ? "No se pudo subir a Drive. Se vuelve a intentar a las " + new Date(h.driveFallo).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) + "."
+            : "Subiéndolo a Drive para que lo veas (menos de un minuto)…"}</span>
+          {h.driveFallo && !(e && !e.en_linea) && <button onClick={() => onOrden("drive_subir", { id: h.id, que: etapa }, "Subiéndolo otra vez…")} style={botonSec}>Subirlo ahora</button>}</div>)}
+      {minis.length > 0 && <div>{!minis[0].id && <div style={{ fontSize: 12, color: "var(--text-3)" }}>Las miniaturas salen numeradas al final del vídeo.</div>}<ElegirDeSerie minis={minis} sel={mini} setSel={setMini} />
+        {grande && <ImagenDrive id={grande.id} alt={"Miniatura " + grande.n + " en grande"} style={{ width: "100%", maxWidth: 340, borderRadius: 12, marginTop: 10 }} />}</div>}
       <textarea value={nota} onChange={e => setNota(e.target.value)} rows={3} placeholder="Cambios (vacío si está bien)"
         style={{ width: "100%", fontSize: 13, padding: 10, borderRadius: 10, border: "1px solid var(--border)", background: "var(--bg-2)", color: "var(--text)" }} />
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

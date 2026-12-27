@@ -144,15 +144,20 @@ export function iniciarRemotoEscritorio(t) {
     if (kEnt !== _kEntregadas) { const primera = _kEntregadas === null; _kEntregadas = kEnt; if (!primera) sincronizarTerminadas(true); }
     // Drive: el Short entregado (si está activado) y lo que espera revisión de voces o animatic, de uno en uno
     if (!subiendo && driveConectadoTrabajo()) {
-      const frenada = (h, q) => ((_frenoDrive[h.id + ":" + q] || {}).hasta || 0) > Date.now();
+      // (27-12) el freno es de ESE archivo: si el vídeo ha cambiado desde el fallo, se sube ya
+      const revDe = (h, q) => (h.revMs && h.revMs[q]) || 0;
+      const frenada = (h, q) => { const f = _frenoDrive[h.id + ":" + q]; return !!f && f.hasta > Date.now() && f.rev === revDe(h, q); };
+      // (27-12) y no se sube mientras se está escribiendo: la etapa acabada y el archivo quieto 15 s (el capítulo 8 se subió a medias,
+      // la copia no salió idéntica y el móvil se quedó en «Subiéndolo a Drive…»)
+      const quieta = (h, q) => Date.now() - revDe(h, q) > 15000 && (h.etapas || []).some(x => x.id === q && (x.estado === "hecho" || x.estado === "revisar"));
       const lista = aj.ajustes.driveAuto && l.historias.find(h => !h.legado && h.entregada && h.entregaAqui !== false && !h.drive && !frenada(h, "short"));
       const pend = lista ? { h: lista, que: "short" } : null;
       // (v3.43.3) también si la de Drive es más vieja que la del disco (tras pedir cambios), y el animatic de TODAS las
       // historias aunque no esté en revisión: así se ve dentro de la app desde cualquier equipo y desde el móvil
-      const vieja = (h, q) => { const d = (h.driveRevision || {})[q]; return !d || !!(h.revMs && h.revMs[q] && Date.parse(d.fecha) < h.revMs[q]); };
+      const vieja = (h, q) => { const d = (h.driveRevision || {})[q]; return !d || !!(h.revMs && h.revMs[q] && Date.parse(d.fecha) < h.revMs[q]) || (q === "animatic" && !!h.serie && (d.minis || []).length < (h.minis || 0)); };
       const rev = !pend && l.historias.map(h => ({ h, e: (h.etapas || []).find(x => x.estado === "revisar" && (x.id === "voces" || x.id === "animatic")) }))
-        .find(x => x.e && vieja(x.h, x.e.id) && !frenada(x.h, x.e.id));
-      const anim = !pend && !rev && l.historias.find(h => h.revMs && h.revMs.animatic && vieja(h, "animatic") && !frenada(h, "animatic"));
+        .find(x => x.e && vieja(x.h, x.e.id) && quieta(x.h, x.e.id) && !frenada(x.h, x.e.id));
+      const anim = !pend && !rev && l.historias.find(h => h.revMs && h.revMs.animatic && vieja(h, "animatic") && quieta(h, "animatic") && !frenada(h, "animatic"));
       const tarea = pend || (rev && { h: rev.h, que: rev.e.id }) || (anim && { h: anim, que: "animatic" });
       if (tarea) {
         subiendo = true;
@@ -160,7 +165,7 @@ export function iniciarRemotoEscritorio(t) {
         const fallo = (err) => {
           if (/Ya se est[áa] subiendo/i.test(err)) return;
           const n = ((_frenoDrive[clave] || {}).n || 0) + 1, espera = Math.min(6 * 3600000, 10 * 60000 * 2 ** (n - 1));
-          _frenoDrive[clave] = { n, hasta: Date.now() + espera };
+          _frenoDrive[clave] = { n, hasta: Date.now() + espera, rev: revDe(tarea.h, tarea.que) };
           anotar("drive", "no se pudo subir " + tarea.que + " de " + tarea.h.id + " a Drive (vez " + n + "): " + err + " · se reintenta en " + Math.round(espera / 60000) + " min");
         };
         driveTokenTrabajo().then(dt => s.estudioDriveSubir(tarea.h.id, dt, perfilDrive(), tarea.que))
@@ -213,6 +218,8 @@ export function iniciarRemotoEscritorio(t) {
     const historias = [];
     for (const h of l.historias.slice(0, 12)) {
       const x = { id: h.id, titulo: h.titulo, etapas: h.etapas, entregada: h.entregada, entregaAqui: h.entregaAqui, legado: h.legado, drive: h.drive, driveRevision: h.driveRevision, ...(h.serie ? { serie: h.serie, minis: h.minis } : {}) };
+      const fr = ["voces", "animatic"].map(q => _frenoDrive[h.id + ":" + q]).find(f => f && f.hasta > Date.now());
+      if (fr) x.driveFallo = fr.hasta;   // (27-12) el móvil dice que no se pudo subir y cuándo se reintenta
       if ((h.etapas || []).some(e => e.estado === "revisar" && e.id === "guion")) {
         try { const m = await s.estudioMaterial(h.id); x.narracion = (m.narracion || "").slice(0, 8000); x.guionTitulo = m.titulo; } catch (e) {}
       }
