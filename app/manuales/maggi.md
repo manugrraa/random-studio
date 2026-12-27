@@ -20,4 +20,10 @@ Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (E
 - **Borrar:** solo a la papelera y en dos pasos; el código exige un sí suyo en un turno posterior y rechaza grabaciones, proyectos enteros y RandomStudio.
 - **Parrafadas:** cuanto más habla, más pausa se le deja (0,85 s → 2,4 s); si añade algo mientras piensa, se junta.
 
-Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar.
+- **Encargos (0.3.0):** `encargar` + `confirmar_encargo` (el código exige un sí en un turno posterior) guardan `datos/encargos/<id>.json`.
+  La sesión de RandomStudio los recoge con `python -X utf8 encargo.py escuchar` en segundo plano (en `Maggi\codigo`): al acabar, imprime el
+  encargo; hay que **volver a lanzarlo**, marcar `recibido`, trabajar y marcar `hecho|duda|no "frase"` (la app lo dice al momento).
+  Si nadie escucha en 60 s, manda un mensaje entre sesiones, que Claude puede retener hasta que Manu lo permita.
+  El sí de un encargo vale para ese trabajo; publicar algo suyo, comprar, mandar mensajes o borrar para siempre se le sigue preguntando.
+
+Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos.
