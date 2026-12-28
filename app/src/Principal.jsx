@@ -13,7 +13,7 @@ import { ConvertidorRedesView } from "./convertidor_redes";
 import { HistoriasView } from "./historias";
 import { ordenarTabs, useModulosOff, useOrdenModulos } from "./modulos";
 import { AdminView, esAdmin, useRolEquipo, useSolicitudesPendientes } from "./admin";
-import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
+import { iniciarRemotoEscritorio, iniciarTrabajador, terminadasEstado } from "./remoto";
 import { videosAbiertos } from "./maggi_videos";
 import { iniciarVigilante } from "./vigilante";
 import { iniciarCopiaNube } from "./copia_nube";   // (22-12) la copia de seguridad diaria de la base de datos
@@ -883,7 +883,8 @@ export function App() {
 
   const duplicateVideo = (v) => {
     const copy = {...clone(v), id:uid(), title:v.title+" (copia)", status:"idea", date:null, createdAt:Date.now(), updatedAt:Date.now(),
-      youtubeId:null, youtubeStatus:null, youtubeUrl:null, pinnedCommentPosted:false, importedFromYT:false};   // (22-12) la copia no es el vídeo de YouTube del original
+      youtubeId:null, youtubeStatus:null, youtubeUrl:null, pinnedCommentPosted:false, importedFromYT:false,   // (22-12) la copia no es el vídeo de YouTube del original
+      archivoLocal:null, miniaturaLocal:null, terminado:null};   // (28-12) ni su archivo: es una idea nueva y se podía subir el vídeo del original
     setVideos(vs=>[...vs, copy]);
     setEditing(copy);
     toast("Vídeo duplicado");
@@ -1020,7 +1021,8 @@ export function App() {
       if(parado || document.visibilityState!=="visible") return;
       const perfil = perfilDeAhora();
       const perfilNombre = ((PERFILES_TODOS||[]).find(p=>p.id===perfil)||{}).nombre || "";
-      const r = await recogerTerminados({ leer: ()=>stateRef.current, setVideos, formats: stateRef.current.formats, perfil, perfilNombre, forzarYt });
+      const r = await recogerTerminados({ leer: ()=>stateRef.current, setVideos, formats: stateRef.current.formats, perfil, perfilNombre, forzarYt,
+        registro: esPerfilHistorias() ? terminadasEstado().filas : null });   // (28-12) RandomHistorias se casa por su registro de subidas, no por la duración
       if(parado || !r) return;
       (r.altas||[]).slice(0,3).forEach(v=>{
         toast(v.youtubeId

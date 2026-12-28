@@ -536,3 +536,12 @@ Manu: «atractivos para todo el mundo, no solo para los que entiendan el lore de
 - `python tools/estudio/registro_ideas.py --titulo "TÍTULO"` avisa de nombres propios, número de capítulo, fórmulas viejas y largo. `--comprobar` también.
 - Los capítulos de `guiones/serie_2027.md` llevan títulos nuevos (propuesta).
 - Pedidos 56 y 57, «trabajando» desde el 19-11 con la copia rota: cancelados a mano por orden suya. Desde la 4.177 un pedido sin historia en ningún equipo se cierra solo a las 24 h.
+
+## Las fichas del calendario y sus vídeos (28-12, 4.194.3)
+Fallo: `terminados_calendario.js` casaba cada vídeo montado con YouTube por la duración (±1,5 s). Aquí casi todos duran 80-90 s: 40 fichas acabaron con el archivo de otro vídeo (título, enlace y día, los buenos) y 7 Shorts se quedaron sin ficha. En YouTube no se subió nada mal: el programador busca por el nombre de la carpeta.
+- RandomHistorias se casa por su registro de subidas (`terminadas.yt.videoId`, por nombre) o por el título exacto (`casarConRegistro`). Nunca por la duración, tampoco si el registro aún no ha cargado.
+- `corregirCruces` arregla en cada pasada las fichas cuyo archivo no es el del vídeo de YouTube: pone el bueno si está en ese equipo y, si no, ninguno.
+- Los demás perfiles: la duración vale si el título comparte palabras con el archivo o si no hay duda (una subida y un montado con esa duración). Con duda, se queda en «Sin asignar».
+- «Duplicar» una ficha ya no copia su archivo: se podía subir el vídeo del original.
+- Prueba: `node tools/pruebas_terminados.mjs` (con un `datos.json` de fichas y registro, repasa las de verdad).
+- Copia de antes de corregir: fila `…-randomhistorias-copia-calendario-20261228` en `rivals_data`.
