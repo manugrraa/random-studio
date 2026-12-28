@@ -31,4 +31,7 @@ Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (E
 - **De noche:** el primer filtro se abre un poco y «alguien habla» se decide con ganancia; lo que se transcribe no se toca. `casi` en el log = estuvo a punto.
 - **Entrenar:** pestaña «Oye Maggi» o pedírselo hablando; de noche pide voz de noche. Rechaza lo que no se parezca a la frase.
 
-Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando.
+- **Susurros:** el detector de voz (Silero) no los ve: en una habitación tranquila basta con sobresalir del fondo (`aire` en oido.py), y el
+  entrenamiento aprende cada muestra también susurrada (`py/susurro.py`). Sin muestras suyas casi no le reconoce: las doce son imprescindibles.
+
+Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando. 0.3.2: susurros.
