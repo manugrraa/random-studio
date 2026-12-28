@@ -183,4 +183,6 @@ Manu: «si crees que Sonnet puede contestar solo, aplícalo; si no, para los rep
 - `src/maggi_videos.js` junta los vídeos de MDM (`leerMdm`) y de los canales (`fechaPerfil` + `leerPerfil`; el perfil abierto, de memoria) y `electron/maggi_enlace.cjs` los manda por la tubería: `{"tipo":"videos","negocios":[…]}`.
 - Los pide Electron al conectar con Maggi y cada 5 min; al cambiar algo desde aquí, a los 2 s. Sin Maggi abierta no se lee nada. Lo que cambie Dani en MDM Studio tarda hasta 5 min.
 - Solo id, título, fase, día, hora y tipo. De 14 días atrás a 14 adelante y los sin día no publicados. Si un negocio falla, va con `error` y sin `videos`: Maggi se queda con lo último.
+- (4.194.2) Se arranca en `main.jsx`, con lo demás de fondo: el Studio suele quedarse en la pantalla de elegir perfil y desde `Principal.jsx` no empezaba. Los canales se leen con `tokenTrabajo` (sin perfil abierto no hay `cloudToken`).
+- (4.194.1) Cada lectura tiene un tope de 25 s: una petición colgada dejaría a Maggi sin ningún negocio. Cómo fue cada uno queda en el registro (ámbito «maggi»).
 - Prueba: `node tools/pruebas_maggi_videos.mjs [ruta de tareas.cjs de Maggi]`.

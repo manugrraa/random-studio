@@ -26,13 +26,17 @@ export const deCanal = (videos, ahora) => limpiar((videos || []).filter(v => v &
 export const deMdm = (d, negocio, ahora) => limpiar([...(d.videos || []), ...(d.sin_dia || [])].filter(v => v && v.negocio === negocio).map(v => uno(v, v.fase, v.fecha, v.hora, v.titulo)), ahora);
 
 const fallo = (e) => String((e && e.message) || e || "sin respuesta").slice(0, 120);
+/* (4.194.1) una petición colgada no puede dejar a Maggi sin nada: a los 25 s ese negocio va con error y los demás salen. */
+let TOPE_MS = 25000;
+export const ponerTope = (ms) => { TOPE_MS = ms; };        // (para la prueba)
+const conTope = (p) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error("no contesta")), TOPE_MS); })]).finally(() => clearTimeout(t)); };
 let abierto = { perfil: "", videos: null };
 const _copia = {};                    // canal -> { fecha, videos ya limpios de lo que no hace falta }
 /** Todo, negocio a negocio: el que falla va con «error» y no estropea a los demás. */
-export async function reunir(N, ahora = Date.now()) {
+export async function reunir(N, ahora = Date.now(), pedirToken = undefined) {
   const mdm = (async () => {
     try {
-      const [desde, hasta] = rango(ahora), d = await N.leerMdm(desde, hasta, true);
+      const [desde, hasta] = rango(ahora), d = await conTope(N.leerMdm(desde, hasta, true));
       const ids = new Map(DE_MDM); for (const n of d.negocios || []) if (n && !n.canal && /^[a-z0-9][a-z0-9-]{1,60}$/.test(n.id || "")) ids.set(n.id, n.nombre || n.id);
       const estan = new Set((d.negocios || []).map(n => n.id));
       return [...ids].map(([perfil, nombre]) => estan.has(perfil) ? { perfil, nombre, videos: deMdm(d, perfil, ahora) } : { perfil, nombre, error: "no está en MDM Studio" });
@@ -41,9 +45,9 @@ export async function reunir(N, ahora = Date.now()) {
   const canales = CANALES.map(async ([perfil, nombre]) => {
     try {
       if (abierto.perfil === perfil && abierto.videos) return { perfil, nombre, videos: deCanal(abierto.videos, ahora) };
-      const f = await N.fechaPerfil(perfil), ya = _copia[perfil];
+      const f = await conTope(N.fechaPerfil(perfil, pedirToken)), ya = _copia[perfil];
       if (!ya || !f || ya.fecha !== f) {
-        const d = await N.leerPerfil(perfil);
+        const d = await conTope(N.leerPerfil(perfil, pedirToken));
         if (!d || !Array.isArray(d.videos)) throw new Error("no hay copia en la nube");
         _copia[perfil] = { fecha: f, videos: d.videos.map(v => v && { id: v.id, title: v.title, status: v.status, date: v.date, time: v.time, archivoLocal: v.archivoLocal }) };
       }
@@ -53,13 +57,19 @@ export async function reunir(N, ahora = Date.now()) {
   return [...await mdm, ...await Promise.all(canales)];
 }
 
-let _pedido = 0, _leyendo = false, _otra = false, _pronto = null, _antes = "";
+let _pedido = 0, _leyendo = false, _otra = false, _pronto = null, _antes = "", _dicho = "";
+const registrar = (t, d) => { try { SF().registro("maggi", t, { como: d }); } catch (e) {} };
 const SF = () => (typeof window !== "undefined" ? window.studioFS : null);
 const escucha = () => _pedido && Date.now() - _pedido < 11 * 60000;       // Maggi ha preguntado hace poco: está abierta
 async function mandarTodo() {
   if (_leyendo) { _otra = true; return; }
   _leyendo = true;
-  try { SF().maggiVideos(await reunir(await import("./manu/nube"))); } catch (e) {}
+  try {
+    const [N, { tokenTrabajo }] = await Promise.all([import("./manu/nube"), import("./sesion_historias")]);
+    const l = await reunir(N, Date.now(), tokenTrabajo); SF().maggiVideos(l);
+    // al registro solo si cambia lo que falla (sin títulos): si no llegan, se ve por qué
+    const h = l.map(g => g.nombre + ": " + (g.error || "bien")).join(" · "); if (h !== _dicho) { _dicho = h; registrar("vídeos para Maggi", h); }
+  } catch (e) { registrar("vídeos para Maggi", fallo(e)); }
   finally { _leyendo = false; if (_otra) { _otra = false; setTimeout(mandarTodo, 1000); } }
 }
 /** Los vídeos del perfil abierto cada vez que cambian: a Maggi al momento, sin tocar la nube. */
@@ -73,6 +83,7 @@ export function videosAbiertos(perfil, videos) {
   }, 2000);
 }
 let _puesto = false;
+/** Desde main.jsx, con lo demás de fondo: también en la pantalla de elegir perfil (la 4.194.0 esperaba a que entrara en uno y a Maggi no le llegaba nada). */
 export function iniciarMaggiVideos() {
   const s = SF();
   if (_puesto || !s || !s.maggiVideos || !s.onMaggiVideosPedir) return;

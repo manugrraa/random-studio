@@ -14,7 +14,7 @@ import { HistoriasView } from "./historias";
 import { ordenarTabs, useModulosOff, useOrdenModulos } from "./modulos";
 import { AdminView, esAdmin, useRolEquipo, useSolicitudesPendientes } from "./admin";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
-import { iniciarMaggiVideos, videosAbiertos } from "./maggi_videos";
+import { videosAbiertos } from "./maggi_videos";
 import { iniciarVigilante } from "./vigilante";
 import { iniciarCopiaNube } from "./copia_nube";   // (22-12) la copia de seguridad diaria de la base de datos
 import { AvisoActualizacion } from "./actualizar";
@@ -255,7 +255,7 @@ export function App() {
   useEffect(() => { const h = (e) => toast(e.detail); window.addEventListener("rs-toast", h); return () => window.removeEventListener("rs-toast", h); }, []);   // (30-11) nadie escuchaba estos avisos
   // v3.30: el escritorio publica cómo va y atiende las órdenes del móvil (y sube los Shorts a Drive)
   // (4.44.0) la segunda ventana no arranca nada de fondo: el equipo ya trabaja desde la principal (si no, todo iría doble)
-  useEffect(()=>{ if (esSegundaVentana()) return; iniciarRemotoEscritorio(toast); iniciarTrabajador(toast); iniciarVigilante(); iniciarCopiaNube(); iniciarMaggiVideos(); },[]);
+  useEffect(()=>{ if (esSegundaVentana()) return; iniciarRemotoEscritorio(toast); iniciarTrabajador(toast); iniciarVigilante(); iniciarCopiaNube(); },[]);
   useEffect(()=>{ if (!esSegundaVentana()) videosAbiertos(perfilDeAhora(), videos); },[videos]);   // (28-12) las tareas del día de Maggi
   useSesionChat(toast, esSegundaVentana());   // v3.8.2: la sesión de YouTube llega al RandomChat esté donde esté
 

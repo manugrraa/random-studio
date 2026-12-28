@@ -130,10 +130,10 @@ export async function leerFotoManu() { const r = await cLoad(FOTO); return r && 
 
 /** El calendario de todo: la copia de un perfil (solo lectura). */
 export const codigoDePerfil = (id) => id === "rderandom" ? MAIN_SYNC_CODE : MAIN_SYNC_CODE + "-" + id;
-export async function leerPerfil(id) {
+export async function leerPerfil(id, pedirToken = cloudToken) {       // (28-12) pedirToken: el de trabajo, para leer sin ningún perfil abierto
   const code = codigoDePerfil(id);
   if (falsa()) return falsa().perfil ? falsa().perfil(id) : null;
-  const token = await cloudToken();
+  const token = await pedirToken();
   const r = await fetch(YT_BACKEND + "/api/datos?manu=1&code=" + encodeURIComponent(code),
     { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) } });
   const j = await r.json().catch(() => ({}));
@@ -141,9 +141,9 @@ export async function leerPerfil(id) {
   return j.data || null;
 }
 /** (28-12) Solo cuándo cambió la copia de un perfil (ms): para no bajarla entera si es la misma. */
-export async function fechaPerfil(id) {
+export async function fechaPerfil(id, pedirToken = cloudToken) {
   if (falsa()) return 0;
-  const token = await cloudToken();
+  const token = await pedirToken();
   const r = await fetch(YT_BACKEND + "/api/datos?manu=1&solo=fecha&code=" + encodeURIComponent(codigoDePerfil(id)),
     { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) } });
   const j = await r.json().catch(() => ({}));

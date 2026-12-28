@@ -29,6 +29,15 @@ marca = 6; n.leer = 0; await M.reunir(N, T); ve("con cambios, sí", n.leer === 2
 cae = true; r = await M.reunir(N, T); ve("sin sesión de MDM: lo dice y los canales siguen", /sesión/.test(de("reachit-carental").error) && de("rderandom").videos.length === 5); cae = false;
 M.videosAbiertos("rderandom", [v("z", "edicion", "2026-12-28")]); n.fecha = 0; r = await M.reunir(N, T); ve("el perfil abierto sale de memoria", de("rderandom").videos[0].id === "z" && n.fecha === 1);
 
+// (4.194.2) sin perfil abierto, los canales se leen con la sesión de trabajo
+{ const vistos = []; await M.reunir({ ...N, fechaPerfil: async (p, t) => { vistos.push(t); return 99; }, leerPerfil: async (p, t) => { vistos.push(t); return { videos: [] }; } }, T, "trabajo"); ve("los canales, con la sesión de trabajo", vistos.length >= 2 && vistos.every(x => x === "trabajo"), vistos); marca = 100; }
+// (4.194.1) una petición colgada: ese negocio, con error; los demás salen, y la siguiente vez se vuelve a intentar
+M.ponerTope(300); const cuelga = () => new Promise(() => {}), t0 = Date.now();
+r = await M.reunir({ ...N, leerMdm: cuelga }, T); ve("MDM colgado: los canales salen", de("reachit-carental").error === "no contesta" && de("rderandom").videos.length === 1 && Date.now() - t0 < 2000, r);
+M.videosAbiertos("randomhistorias", [v("rh", "edicion", "2026-12-28")]); marca = 7;
+r = await M.reunir({ ...N, leerPerfil: cuelga }, T); ve("RDeRandom colgado: MDM y RandomHistorias salen", de("rderandom").error === "no contesta" && de("reachit-carental").videos.length === 2 && de("randomhistorias").videos.length === 1, r);
+r = await M.reunir(N, T); ve("y a la siguiente ya está", de("rderandom").videos.length === 5, de("rderandom"));
+
 // la tubería de verdad, con Electron de mentira
 const req = createRequire(import.meta.url), Module = req("module"), raiz = fs.mkdtempSync(path.join(os.tmpdir(), "maggi-")), h = {}, pedidas = [];
 const nombre = "maggi-" + crypto.randomBytes(12).toString("hex"), tubo = process.platform === "win32" ? "\\\\.\\pipe\\" + nombre : path.join(raiz, nombre + ".sock");
