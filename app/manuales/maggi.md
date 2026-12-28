@@ -42,4 +42,6 @@ Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (E
 - **No inventar** (`dictar`): la pista de Whisper son nombres, NUNCA frases de ejemplo (un soplido acababa en «siguiente canción»). Poca voz = segunda opinión sin pista.
 - **Su nombre**: se dice con el acento en la i; a la voz se le escribe «Mayíi» (medido: «Mayí» cargaba la a).
 
-Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando. 0.3.2: susurros. 0.4.0: tres rondas. 0.5.0: hablar por encima, dictado en directo, sin frases inventadas.
+- **Logo** (28-12, lo eligió él): ecualizador dorado que forma una M. Sale de `codigo/marca/logos.py 1 oro`; en `Maggi.exe` se mete con rcedit y con Maggi cerrada (parar antes la tarea MaggiSiempre o Windows no suelta el archivo).
+
+Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando. 0.3.2: susurros. 0.4.0: tres rondas. 0.5.0: hablar por encima, dictado en directo, sin frases inventadas. 0.5.1: logo.
