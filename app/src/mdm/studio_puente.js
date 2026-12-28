@@ -44,11 +44,12 @@ export async function nichoMdm(negocio) {
   try { return (await pedir("studio_fases", negocio)).nicho || null; } catch (e) { return null; }
 }
 
+const avisarMaggi = () => { try { window.dispatchEvent(new Event("rs-mdm-videos")); } catch (e) {} };       // (28-12) sus tareas del día: maggi_videos.js
 /** Avisa a MDM Studio de que una carpeta se montó o se revisó. Nunca lanza: devuelve el vídeo tocado o null. */
 export async function marcarMdm(negocio, carpeta, fase) {
   if (!esNegocioMdm(negocio) || !carpeta) return null;
   try {
-    const d = await pedir("studio_fase", negocio, { video: carpeta.mdm_video || null, carpeta: carpeta.id, titulo: carpeta.titulo || carpeta.nombre || "", fase });
+    const d = await pedir("studio_fase", negocio, { video: carpeta.mdm_video || null, carpeta: carpeta.id, titulo: carpeta.titulo || carpeta.nombre || "", fase }); avisarMaggi();
     return d.video || null;
   } catch (e) {
     try { console.warn("MDM Studio (" + fase + "):", e.message); } catch (x) {}
@@ -60,7 +61,7 @@ export async function marcarMdm(negocio, carpeta, fase) {
  *  carpetas los avisa el servidor solo, al guardarse Brutos. Nunca lanza. */
 export async function avisarSubidoMdm(negocio, titulo) {
   if (!esNegocioMdm(negocio) || !titulo) return;
-  try { await pedir("studio_subido", negocio, { titulo, clave: new Date().toISOString() }); }
+  try { await pedir("studio_subido", negocio, { titulo, clave: new Date().toISOString() }); avisarMaggi(); }
   catch (e) { registrar("aviso de vídeo subido: " + e.message); }
 }
 

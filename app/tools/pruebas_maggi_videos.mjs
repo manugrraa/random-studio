@@ -1,0 +1,51 @@
+/* El estado de los vídeos que se manda a Maggi (28-12): node tools/pruebas_maggi_videos.mjs   (nube, Electron y Maggi de mentira) */
+import { createRequire } from "module"; import net from "net"; import fs from "fs"; import os from "os"; import path from "path"; import crypto from "crypto";
+const eventos = {}, enviado = [];
+globalThis.window = { studioFS: null, addEventListener: (n, f) => { eventos[n] = f; } };
+const M = await import("../src/maggi_videos.js");
+let mal = 0; const ve = (n, c, x) => { console.log((c ? "bien  " : "MAL   ") + n + (c ? "" : " → " + JSON.stringify(x))); if (!c) mal++; };
+const T = new Date(2026, 11, 28, 20, 0).getTime();
+ve("14 días atrás y adelante", M.rango(T).join() === "2026-12-14,2027-01-11", M.rango(T));
+ve("con el cambio de hora no se salta un día", M.rango(new Date(2026, 2, 28, 23, 30).getTime()).join() === "2026-03-14,2026-04-11");
+const v = (id, status, date, x) => ({ id, title: "T " + id, status, date, time: "20:00", notes: "SECRETO", script: "SECRETO", youtubeUrl: "SECRETO", ...x });
+const canal = [v("a", "edicion", "2026-12-28"), v("b", "publicado", "2026-12-14"), v("c", "publicado", "2026-12-13"), v("d", "idea", ""), v("e", "publicado", null), v("f", "programado", "2027-01-11"), v("g", "programado", "2027-01-12"),
+  v("h", "grabacion", undefined, { time: undefined }), v("i", "edicion", "2026-12-28", { archivoLocal: "E:\\x\\Vídeo.exportando.mp4" }), v("j", "raro", "2026-12-28"), null];
+let l = M.deCanal(canal, T);
+ve("qué entra y en qué orden", l.map(x => x.id).join() === "b,a,f,h,d" || l.map(x => x.id).join() === "b,a,f,d,h", l);
+ve("fases de los canales", l.find(x => x.id === "a").fase === "montado" && l.find(x => x.id === "h").fase === "grabado");
+ve("sin día: null y hora vacía", l.find(x => x.id === "h").fecha === null && l.find(x => x.id === "h").hora === "");
+ve("solo los campos pactados", l.every(x => Object.keys(x).join() === "id,titulo,fase,fecha,hora,tipo") && !JSON.stringify(l).includes("SECRETO"));
+ve("600 como mucho, y no se cae ninguno con día", (() => { const g = M.deCanal([...Array.from({ length: 900 }, (_, i) => v("s" + i, "idea", "")), v("hoy", "edicion", "2026-12-28")], T); return g.length === 600 && g[0].id === "hoy"; })());
+const n = { mdm: 0, fecha: 0, leer: 0 }; let marca = 5, cae = false;
+const N = { leerMdm: async () => { n.mdm++; if (cae) throw new Error("Falta la sesión de Google de MDM en este equipo"); return { negocios: [{ id: "reachit-carental", nombre: "Carental" }, { id: "nuevo", nombre: "Reformas" }, { id: "rderandom", nombre: "R", canal: true }],
+    videos: [{ id: "m1", negocio: "reachit-carental", titulo: "Audi", fase: "subido", fecha: "2026-12-28", hora: "20:00:00", tipo: "foto" }], sin_dia: [{ id: "m2", negocio: "reachit-carental", titulo: "BMW", fase: "grabado", fecha: null, hora: null }] }; },
+  fechaPerfil: async () => { n.fecha++; return marca; }, leerPerfil: async (p) => { n.leer++; if (p === "randomhistorias") throw new Error("Error 403"); return { videos: canal }; } };
+let r = await M.reunir(N, T); const de = (p) => r.find(x => x.perfil === p);
+ve("Carental, tal cual", de("reachit-carental").videos.map(x => x.fase + x.hora + x.tipo).join() === "subido20:00foto,grabadovideo", de("reachit-carental"));
+ve("un negocio nuevo también va; los canales de MDM, no dos veces", !!de("nuevo") && r.filter(x => x.perfil === "rderandom").length === 1);
+ve("lo que falla: error y sin «videos»", de("randomhistorias").error === "Error 403" && !("videos" in de("randomhistorias")) && !!de("reachit-telepizzajaen").error);
+n.leer = 0; await M.reunir(N, T); ve("sin cambios no se baja RDeRandom otra vez", n.leer === 1, n);          // (1 = RandomHistorias, que falló)
+marca = 6; n.leer = 0; await M.reunir(N, T); ve("con cambios, sí", n.leer === 2, n);
+cae = true; r = await M.reunir(N, T); ve("sin sesión de MDM: lo dice y los canales siguen", /sesión/.test(de("reachit-carental").error) && de("rderandom").videos.length === 5); cae = false;
+M.videosAbiertos("rderandom", [v("z", "edicion", "2026-12-28")]); n.fecha = 0; r = await M.reunir(N, T); ve("el perfil abierto sale de memoria", de("rderandom").videos[0].id === "z" && n.fecha === 1);
+
+// la tubería de verdad, con Electron de mentira
+const req = createRequire(import.meta.url), Module = req("module"), raiz = fs.mkdtempSync(path.join(os.tmpdir(), "maggi-")), h = {}, pedidas = [];
+const nombre = "maggi-" + crypto.randomBytes(12).toString("hex"), tubo = process.platform === "win32" ? "\\\\.\\pipe\\" + nombre : path.join(raiz, nombre + ".sock");
+fs.mkdirSync(path.join(raiz, "Maggi", "datos"), { recursive: true }); fs.writeFileSync(path.join(raiz, "Maggi", "datos", "enlace.json"), JSON.stringify({ tubo }));
+const o = Module._load; Module._load = function (q) { if (q === "electron") return { app: { isPackaged: true, getPath: () => path.join(raiz, "App", "x.exe") }, ipcMain: { on: (c, f) => { h[c] = f; } } };
+  if (/claude\.cjs$/.test(q)) return { entornoClaude: () => ({}) }; if (/carpetas\.cjs$/.test(q)) return { perfilPrincipal: () => "" }; if (/historias\.cjs$/.test(q)) return { claveFish: () => "" }; return o.apply(this, arguments); };
+let buf = ""; const srv = net.createServer(s => { s.on("data", d => { buf += d; }); s.on("error", () => {}); }); await new Promise(k => srv.listen(tubo, k));
+req("../electron/maggi_enlace.cjs");
+const win = { isDestroyed: () => false, send: (c) => pedidas.push(c) }; h["maggi-videos-aqui"]({ sender: win });
+ve("sin Maggi no se pide nada", pedidas.length === 0);
+await new Promise(k => setTimeout(k, 4800)); ve("al conectar, los pide", pedidas.join() === "maggi-videos-pedir", pedidas);
+h["maggi-videos"]({ sender: {} }, [{ perfil: "x", videos: [] }]);                                       // otra ventana: no vale
+h["maggi-videos"]({ sender: win }, [{ perfil: "reachit-carental", nombre: "Carental", clave: "SECRETO", videos: [{ id: "1", titulo: "Audi\ncon salto", fase: "montado", fecha: "2026-12-28", hora: "20:00", tipo: "video", notas: "SECRETO" }] }, { perfil: "rderandom", nombre: "R", error: "Error 403" }]);
+await new Promise(k => setTimeout(k, 300)); const ls = buf.trim().split("\n").map(x => JSON.parse(x)).filter(x => x.tipo === "videos");
+ve("llega una línea, limpia", ls.length === 1 && ls[0].negocios.length === 2 && ls[0].negocios[1].error === "Error 403" && !buf.includes("SECRETO"), buf);
+if (process.argv[2]) {   // con el tareas.cjs de Maggi: lo entiende
+  const { Tareas } = req(path.resolve(process.argv[2])), d = path.join(raiz, "t"); fs.mkdirSync(d, { recursive: true });
+  let t; try { t = new Tareas({ datos: d, dir: d, ahora: () => T, log: () => {} }); const f = Object.getOwnPropertyNames(Object.getPrototypeOf(t)); console.log("métodos de Maggi:", f.join(" ")); const g = f.find(k => /recib|studio|llega|guardaVideos/i.test(k)); console.log("recibe:", g, "→", g && t[g](ls[0])); } catch (e) { console.log("Maggi:", e.message); }
+}
+console.log(mal ? mal + " MAL" : "TODO BIEN"); process.exit(mal ? 1 : 0);

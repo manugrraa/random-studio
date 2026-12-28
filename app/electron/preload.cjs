@@ -169,6 +169,9 @@ contextBridge.exposeInMainWorld("studioFS", {
   estudioSerie: (ideaId, accion, nota) => ipcRenderer.invoke("estudio-serie", ideaId, accion, nota),   // (26-12) capítulos de «SIN GUION»
   agendaEntrada: () => ipcRenderer.invoke("agenda-entrada"),                         // (10-12) buzón de la agenda (perfil Manu)
   agendaHechos: (archivos) => ipcRenderer.invoke("agenda-hechos", archivos),
+  maggiVideos: (l) => ipcRenderer.send("maggi-videos", l),                            // (28-12) el estado de los vídeos, para sus tareas del día
+  maggiVideosAqui: () => ipcRenderer.send("maggi-videos-aqui"),
+  onMaggiVideosPedir: (cb) => { const f = () => cb(); ipcRenderer.on("maggi-videos-pedir", f); return () => ipcRenderer.removeListener("maggi-videos-pedir", f); },
   maggiEstado: (d) => ipcRenderer.send("maggi-estado", d),                            // (27-12) cómo van los ordenadores, para la app Maggi
   mdmIdeasEntrada: () => ipcRenderer.invoke("mdm-ideas-entrada"),                     // (10-12) buzón de las ideas de MDM Studio
   mdmIdeasHechas: (archivo, resultado) => ipcRenderer.invoke("mdm-ideas-hechas", archivo, resultado),

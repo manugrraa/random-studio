@@ -2,6 +2,8 @@
  * Maggi\datos\enlace.json el nombre de una tubería local, distinto en cada arranque; aquí nos conectamos y le pasamos:
  *  - la cuenta de Claude y la clave de la voz (viajan solo por la tubería, nunca a un archivo ni a un registro);
  *  - cómo van este ordenador y los demás (lo mismo que ya se publica para el móvil), para que sepa contestar «¿cómo va…?».
+ *  - (28-12) cómo van los vídeos de cada negocio y canal, para sus tareas del día. Los junta la ventana principal
+ *    (src/maggi_videos.js); aquí se le piden al conectar y cada 5 min, y solo pasan los campos de la lista.
  * Si Maggi no está, no hace nada. Solo el Studio principal (no RandomEditor, Food…) la llama: lo carga main.cjs. */
 const { app, ipcMain } = require("electron");
 const fs = require("fs"), path = require("path"), net = require("net");
@@ -30,9 +32,24 @@ function mirar() {
     if (!/^(\\\\\.\\pipe\\maggi-[0-9a-f]{24}|\/.*\/maggi-[0-9a-f]{24}\.sock)$/.test(j.tubo || "")) return;
     const s = net.connect(j.tubo);
     s.on("error", () => {}); s.on("close", () => { if (socket === s) socket = null; });
-    s.on("connect", () => { socket = s; mio = j.tubo; mandado = ""; claves(); if (ultimo) mandar({ tipo: "estado", estado: ultimo }); });
+    s.on("connect", () => { socket = s; mio = j.tubo; mandado = ""; claves(); if (ultimo) mandar({ tipo: "estado", estado: ultimo }); pedirVideos(); });
   } catch (e) {}
 }
+let ventana = null, pedido = 0;
+const conMaggi = () => !!(socket && !socket.destroyed);
+function pedirVideos() { try { if (conMaggi() && ventana && !ventana.isDestroyed()) { pedido = Date.now(); ventana.send("maggi-videos-pedir"); } } catch (e) {} }
+ipcMain.on("maggi-videos-aqui", (e) => { ventana = e.sender; pedirVideos(); });
+const t = (x, n) => String(x == null ? "" : x).slice(0, n);
+ipcMain.on("maggi-videos", (e, l) => {
+  try {
+    if (e.sender !== ventana || !Array.isArray(l)) return;
+    const negocios = l.slice(0, 20).map(g => ({ perfil: t(g.perfil, 60), nombre: t(g.nombre, 80), ...(Array.isArray(g.videos)
+      ? { videos: g.videos.slice(0, 600).map(v => ({ id: t(v.id, 60), titulo: t(v.titulo, 200), fase: t(v.fase, 20), fecha: v.fecha ? t(v.fecha, 10) : null, hora: t(v.hora, 5), tipo: v.tipo === "foto" ? "foto" : "video" })) }
+      : { error: t(g.error || "sin datos", 120) }) }));
+    if (negocios.length) mandar({ tipo: "videos", negocios });
+  } catch (x) {}
+});
+setInterval(() => { if (Date.now() - pedido > 5 * 60000 - 5000) pedirVideos(); }, 60000).unref?.();
 ipcMain.on("maggi-estado", (e, d) => {
   try { ultimo = { este_portatil: corto(d.yo), otros: (d.otros || []).map(o => ({ nombre: o.nombre, en_linea: !!o.en_linea, ...corto(o) })) }; mandar({ tipo: "estado", estado: ultimo }); } catch (x) {}
 });

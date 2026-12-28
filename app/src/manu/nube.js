@@ -140,6 +140,17 @@ export async function leerPerfil(id) {
   if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
   return j.data || null;
 }
+/** (28-12) Solo cuándo cambió la copia de un perfil (ms): para no bajarla entera si es la misma. */
+export async function fechaPerfil(id) {
+  if (falsa()) return 0;
+  const token = await cloudToken();
+  const r = await fetch(YT_BACKEND + "/api/datos?manu=1&solo=fecha&code=" + encodeURIComponent(codigoDePerfil(id)),
+    { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")) } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  return aMs(j.updated_at);
+}
+const cambioMdm = () => { try { window.dispatchEvent(new Event("rs-mdm-videos")); } catch (e) {} };       // (lo escucha maggi_videos.js)
 /** (15-12) Cambiar UN vídeo de otro perfil desde el calendario de «Manu» (día, hora, estado, título). El servidor lee la
  * copia, toca solo ese vídeo con updatedAt nuevo y la guarda (api/datos.js › cambioDesdeManu). */
 export async function cambiarVideo(perfilId, id, campos) {
@@ -171,13 +182,13 @@ export async function leerMdm(desde, hasta, sinDia) {
 }
 export async function cambiarMdm(id, negocio, campos) {
   if (falsa()) { (window.__llamadasMdm || []).push({ id, negocio, ...campos }); return { id, ...campos }; }
-  return (await pedirMdm("studio_video_cambiar", { id, negocio, ...campos })).video;
+  const v = (await pedirMdm("studio_video_cambiar", { id, negocio, ...campos })).video; cambioMdm(); return v;
 }
 /** (22-12) Un vídeo del Studio al que se le ha puesto día: entra en MDM Studio. «nuevo» = su clave, para no repetirlo. */
 export async function ponerMdm(negocio, campos) {
   if (falsa()) (window.__llamadasMdm || []).push({ negocio, ...campos });
   if (falsa()) return { id: "v" + campos.nuevo, titulo: campos.titulo, fase: campos.fase, fecha_subida: campos.fecha, hora: campos.hora, tipo: "video" };
-  return (await pedirMdm("studio_video_poner", { negocio, ...campos })).video;
+  const v = (await pedirMdm("studio_video_poner", { negocio, ...campos })).video; cambioMdm(); return v;
 }
 /** (15-12) El gestor de ideas de RDeRandom (las de MDM Studio del nicho «rivals»). */
 export async function leerIdeasMdm(negocio) {
