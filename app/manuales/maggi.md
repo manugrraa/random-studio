@@ -36,4 +36,10 @@ Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (E
 - **Tres rondas de diez** (idea de Manu): susurro, normal y mal (sin vocalizar); el tipo va en el nombre del archivo (`entrenamiento/suyas/<tipo>-…wav`).
   Una de cada cuatro se guarda para examinarse y el % se da por ronda. Mientras entrena, ningún otro estado puede sacarle (`cambiar`).
 
-Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando. 0.3.2: susurros. 0.4.0: tres rondas.
+- **Hablar por encima** (`encima` en oido.py): mientras habla, si oye a Manu se calla (`corta`) y la misma frase sigue. `nuevas` descarta su propia voz
+  (compara con lo que está diciendo); si su voz se cuela por el micro (`fuga`), exige que él suene más fuerte que el eco.
+- **Dictado en directo** (`escribir`, evento `parcial`): el texto sale mientras habla; en la primera pausa queda hecho el entero. Frase a medias («que...») = se espera 2,4 s.
+- **No inventar** (`dictar`): la pista de Whisper son nombres, NUNCA frases de ejemplo (un soplido acababa en «siguiente canción»). Poca voz = segunda opinión sin pista.
+- **Su nombre**: se dice con el acento en la i; a la voz se le escribe «Mayíi» (medido: «Mayí» cargaba la a).
+
+Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando. 0.3.2: susurros. 0.4.0: tres rondas. 0.5.0: hablar por encima, dictado en directo, sin frases inventadas.
