@@ -1022,7 +1022,7 @@ export function App() {
       const perfil = perfilDeAhora();
       const perfilNombre = ((PERFILES_TODOS||[]).find(p=>p.id===perfil)||{}).nombre || "";
       const r = await recogerTerminados({ leer: ()=>stateRef.current, setVideos, formats: stateRef.current.formats, perfil, perfilNombre, forzarYt,
-        registro: esPerfilHistorias() ? terminadasEstado().filas : null });   // (28-12) RandomHistorias se casa por su registro de subidas, no por la duración
+        registro: esPerfilHistorias() ? terminadasEstado().filas : null, quitarFicha: quitarVideoCallado });   // (28-12) RandomHistorias se casa por su registro de subidas, no por la duración
       if(parado || !r) return;
       (r.altas||[]).slice(0,3).forEach(v=>{
         toast(v.youtubeId

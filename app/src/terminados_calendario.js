@@ -125,10 +125,11 @@ let enMarcha = false, ultimaYt = 0;
 /**
  * Una pasada: mete en el calendario los vídeos montados nuevos y casa con YouTube los que aún no lo están.
  * registro (solo RandomHistorias) = las filas de Terminadas, con su subida a YouTube en yt.
+ * quitarFicha(id) = a la papelera (con su lápida: sin ella, la ficha volvía desde el otro equipo; 28-12).
  * leer() → { videos }; setVideos(fn); perfil = id del perfil; perfilNombre para limpiar «Carental - …».
  * Devuelve { nuevos, casados }.
  */
-export async function recogerTerminados({ leer, setVideos, formats, perfil, perfilNombre, forzarYt = false, registro = null }) {
+export async function recogerTerminados({ leer, setVideos, formats, perfil, perfilNombre, forzarYt = false, registro = null, quitarFicha = null }) {
   const fs = typeof window !== "undefined" && window.studioFS;
   if (enMarcha || !fs || !fs.terminadosLista) return { nuevos: 0, casados: 0 };
   enMarcha = true;
@@ -186,6 +187,9 @@ export async function recogerTerminados({ leer, setVideos, formats, perfil, perf
     // las que ya estaban montadas y ahora aparecen en YouTube
     const cambios = {};
     if (subidas.length || registro) for (const v of sinYt) {
+      // su vídeo ya tiene su ficha, con este mismo archivo: la suelta (sin día) sobra
+      const f = registro && registro.find((x) => claveNombre(x.nombre) === claveNombre(nombreDe(v))), yt = f && f.yt && f.yt.videoId;
+      if (yt && !v.date && videos.some((x) => x.id !== v.id && x.youtubeId === yt && x.archivoLocal && claveNombre(nombreDe(x)) === claveNombre(f.nombre))) { quitar.add(v.id); continue; }
       const u = casar({ nombre: nombreDe(v), dur: v.durationSec, fecha: v.createdAt || Date.now() }, v.id);
       if (!u) continue;
       usados.add(u.id); casados++;
@@ -196,8 +200,9 @@ export async function recogerTerminados({ leer, setVideos, formats, perfil, perf
       } else cambios[v.id] = { ...ytCampos(u), ...(v.title && v.terminado && v.terminado.startsWith(String(v.title).toLowerCase() + "|") && u.title ? { title: u.title } : {}) };
     }
     if (altas.length || Object.keys(pegar).length || Object.keys(cambios).length || quitar.size) {
-      setVideos((vs) => [...vs.filter((x) => !quitar.has(x.id)).map((x) => pegar[x.id] ? { ...x, ...pegar[x.id], updatedAt: Date.now() }
+      setVideos((vs) => [...vs.filter((x) => quitarFicha || !quitar.has(x.id)).map((x) => pegar[x.id] ? { ...x, ...pegar[x.id], updatedAt: Date.now() }
         : cambios[x.id] ? { ...x, ...cambios[x.id], updatedAt: Date.now() } : x), ...altas]);
+      if (quitarFicha) quitar.forEach((id) => quitarFicha(id));
     }
     try { localStorage.setItem(K_VISTOS(perfil), JSON.stringify(vistos)); } catch (e) {}
     return { nuevos: altas.length, casados, altas };

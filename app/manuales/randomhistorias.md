@@ -541,6 +541,7 @@ Manu: «atractivos para todo el mundo, no solo para los que entiendan el lore de
 Fallo: `terminados_calendario.js` casaba cada vídeo montado con YouTube por la duración (±1,5 s). Aquí casi todos duran 80-90 s: 40 fichas acabaron con el archivo de otro vídeo (título, enlace y día, los buenos) y 7 Shorts se quedaron sin ficha. En YouTube no se subió nada mal: el programador busca por el nombre de la carpeta.
 - RandomHistorias se casa por su registro de subidas (`terminadas.yt.videoId`, por nombre) o por el título exacto (`casarConRegistro`). Nunca por la duración, tampoco si el registro aún no ha cargado.
 - `corregirCruces` arregla en cada pasada las fichas cuyo archivo no es el del vídeo de YouTube: pone el bueno si está en ese equipo y, si no, ninguno.
+- (4.194.4) Una ficha suelta y sin día cuyo vídeo ya tiene la suya va a la papelera con su lápida. Antes se quitaba sin lápida y volvía desde el otro equipo.
 - Los demás perfiles: la duración vale si el título comparte palabras con el archivo o si no hay duda (una subida y un montado con esa duración). Con duda, se queda en «Sin asignar».
 - «Duplicar» una ficha ya no copia su archivo: se podía subir el vídeo del original.
 - Prueba: `node tools/pruebas_terminados.mjs` (con un `datos.json` de fichas y registro, repasa las de verdad).

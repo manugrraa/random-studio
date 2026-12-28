@@ -39,6 +39,9 @@ lista = [arch("EL TREN 🚂", 88.8)]; videos = [cruz()]; await pasar({ registro:
 ve("cruzada, con el bueno aquí: se le pone", videos.length === 1 && /EL TREN/.test(videos[0].archivoLocal) && videos[0].durationSec === 89, videos);
 lista = []; videos = [cruz()]; await pasar({ registro: [fila("EL TREN 🚂", "yTren")] }); ve("cruzada, sin el bueno: se queda sin archivo", videos[0].archivoLocal === null && videos[0].youtubeId === "yTren", videos);
 const buena = cruz({ archivoLocal: "C:\\E\\EL TREN 🚂\\EL TREN 🚂.mp4", updatedAt: 5 }); videos = [buena]; await pasar({ registro: [fila("EL TREN 🚂", "yTren")] }); ve("una bien puesta no se toca", videos[0] === buena, videos);
+const suelta = cruz({ id: "s", youtubeId: null, status: "edicion", date: null, title: "EL TREN 🚂", archivoLocal: buena.archivoLocal }); let fuera = [];
+videos = [buena, suelta]; await pasar({ registro: [fila("EL TREN 🚂", "yTren")], quitarFicha: (id) => fuera.push(id) }); ve("repetida de una ya subida: a la papelera", fuera.join() === "s" && videos.length === 2, [fuera, videos]);
+fuera = []; videos = [buena, { ...suelta, date: "2027-01-09" }]; await pasar({ registro: [fila("EL TREN 🚂", "yTren")], quitarFicha: (id) => fuera.push(id) }); ve("si él le puso día, no se quita", !fuera.length && videos.length === 2, fuera);
 // los demás perfiles, como antes si no hay duda
 lista = [arch("fallos sniper", 26.4)]; subidas = [sub("y1", "ERRORES que NO DEBES COMETER", 26)]; videos = []; await pasar({}); ve("otro título, una sola posible: se casa", videos[0].youtubeId === "y1", videos);
 lista = [arch("clip uno", 12.1), arch("clip dos", 12.4)]; subidas = [sub("y1", "SOLO para SUSCRIPTORES", 12)]; videos = []; await pasar({}); ve("dos montados iguales y una subida: ninguno", videos.length === 2 && videos.every((v) => !v.youtubeId), videos);
