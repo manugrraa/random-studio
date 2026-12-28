@@ -26,4 +26,9 @@ Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (E
   Si nadie escucha en 60 s, manda un mensaje entre sesiones, que Claude puede retener hasta que Manu lo permita.
   El sí de un encargo vale para ese trabajo; publicar algo suyo, comprar, mandar mensajes o borrar para siempre se le sigue preguntando.
 
-Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos.
+- **Micro:** se guarda por nombre (`microNombre`; Manu quiere el RODE NT-USB). Windows le cambia el identificador y la coletilla al reenchufar.
+  Si falta, avisa, usa otro de verdad (el de Voicemod viene mudo) y vuelve solo cuando aparece.
+- **De noche:** el primer filtro se abre un poco y «alguien habla» se decide con ganancia; lo que se transcribe no se toca. `casi` en el log = estuvo a punto.
+- **Entrenar:** pestaña «Oye Maggi» o pedírselo hablando; de noche pide voz de noche. Rechaza lo que no se parezca a la frase.
+
+Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando.
