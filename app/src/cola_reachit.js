@@ -87,13 +87,29 @@ async function leer(perfil, token) {
   const r = await fetch(YT_BACKEND + "/api/datos?code=" + encodeURIComponent(codigoBrutos(perfil)), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")), ...cabeceraDe(perfil) }, ...tope() });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  recordar(perfil, j.updated_at, j.data);
   return j.data ? { ...estadoVacio(), ...j.data } : null;
 }
+/* (28-12, 4.193.1) la vuelta de cada minuto bajaba la copia entera de cada negocio aunque no hubiera cambiado nada (unas 3.800 al día,
+ * 48 KB cada una de Carental): ahora se pregunta la fecha y, si es la misma, vale la última. Para CAMBIAR algo se sigue leyendo entera. */
+const _ultima = {};                    // perfil -> { fecha, txt }
+const recordar = (perfil, updated_at, data) => { const f = Date.parse(updated_at || "") || 0; if (f && data) _ultima[perfil] = { fecha: f, txt: JSON.stringify(data) }; else delete _ultima[perfil]; };
+async function leerSiCambia(perfil, token) {
+  const u = _ultima[perfil];
+  if (u) {
+    const r = await fetch(YT_BACKEND + "/api/datos?solo=fecha&code=" + encodeURIComponent(codigoBrutos(perfil)), { headers: { Authorization: "Bearer " + token, ...(await cabecerasEquipo("GET", "/api/datos")), ...cabeceraDe(perfil) }, ...tope() });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.success && j.updated_at && Date.parse(j.updated_at) === u.fecha) return { ...estadoVacio(), ...JSON.parse(u.txt) };
+  }
+  return leer(perfil, token);
+}
 async function guardar(perfil, token, est) {
+  const data = { ...est, guardado: new Date().toISOString() };
   const r = await fetch(YT_BACKEND + "/api/datos", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(await cabecerasEquipo("POST", "/api/datos")), ...cabeceraDe(perfil) },
-    body: JSON.stringify({ code: codigoBrutos(perfil), data: { ...est, guardado: new Date().toISOString() } }), ...tope() });
+    body: JSON.stringify({ code: codigoBrutos(perfil), data }), ...tope() });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.success) throw new Error(j.error || ("Error " + r.status));
+  recordar(perfil, j.updated_at, data);
 }
 /** Un cambio sobre lo que hay AHORA en la nube (otro equipo o el móvil pudieron tocar la cola). */
 async function cambiarEst(perfil, token, cambio) {
@@ -272,7 +288,7 @@ async function unaVuelta() {
   for (const n of PERFILES.filter(p => p.tipo === "negocio" && p.activo)) {
     const token = await tokenDeEmpresa(n.padre).catch(() => null);
     if (!token) { anotar("cola: sin la sesión de Google de la empresa de " + n.nombre + " en este equipo (entra una vez en el negocio)"); continue; }
-    let est; try { est = await leer(n.id, token); } catch (e) { anotar("cola: no se pudo leer la cola de " + n.nombre + ": " + e.message); continue; }
+    let est; try { est = await leerSiCambia(n.id, token); } catch (e) { anotar("cola: no se pudo leer la cola de " + n.nombre + ": " + e.message); continue; }
     est = await senales(n, token, est || estadoVacio(), yo);
     _salidas[n.id] = est.salida || null;      // (4.44.0) la carpeta de Drive de sus terminados, para la subida de fondo
     try { _mp4s[n.id] = (await import("./montajes_drive")).mp4sDe(est); } catch (e) {}

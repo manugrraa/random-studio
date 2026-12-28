@@ -168,3 +168,12 @@ Manu: «si crees que Sonnet puede contestar solo, aplícalo; si no, para los rep
 - **Un cambio pedido desde Food, Fit o Cash no se programa solo** (en Food entra gente de fuera): queda «apuntado», le llega un aviso a Manu y en Food
   sale en Admin › Reportes con la nota de Maggi. En MDM los encargos siguen programándose como antes.
 - Pruebas: `_ronda_opus56/pruebas/t_reportes.mjs` (servidor) y `t_contesta.py` (8 casos contestados de verdad).
+
+## Revisión del 28-12 (4.193.1)
+Él: «si quieres buscar fallos, sabes que puedes hacerlo sin preguntarme… es una cosa necesaria que deberíamos hacer cada X tiempo».
+- **Lista de historias** (`historias.cjs › leer`): cada vuelta leía 330 veces los mismos `estudio.json` (560 ms y tirones de 150-340 ms, unas 7 veces por minuto). El texto de los archivos pequeños se recuerda por tamaño y fecha: unos 200 ms, con el mismo resultado.
+- **Tráfico de Supabase**: Brutos (cada 20 s) y la cola (cada minuto) bajaban enteras las copias `-brutos`: ~3.800 veces al día, 48 KB la de Carental. Ahora preguntan la fecha (`?solo=fecha`) y solo bajan si cambió: `nubeLeerSiCambia` y `leerSiCambia`. **Para cambiar algo se lee siempre entera.**
+- **El registro decía otra versión**: `app.getVersion()` es la del programa instalado, no la de `versiones/`. Para saber la que está en marcha: `require("../package.json").version`.
+- **RandomEditor** (`Vista.jsx`): los efectos se recalculan también al cambiar el formato del proyecto.
+- Mirado y bien: claves, dependencias de la app, permisos y errores de Supabase, registros de 5 días.
+- **Cómo se repite**: `npm run revisar`; `vigia_tirones.json` y `registro/` REALES (desde una terminal de Claude se ven copias viejas, ver «burbuja» en randomhistorias.md); registros de Supabase por ruta; medir antes y después.

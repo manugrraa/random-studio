@@ -296,7 +296,7 @@ export const Vista = React.memo(forwardRef(function Vista({ redes, sinAudio, pro
   const [W, H] = [proyecto.ancho, proyecto.alto];
   // (16/11, fase 4) los filtros de color, solo cuando cambian las pistas (no en cada fotograma de la vara)
   const filtrosHtml = React.useMemo(()=>{ const cs = proyecto.pistas.filter(x=>x.tipo==="video").flatMap(x=>x.clips);
-    return cs.filter(conColor).map(c=>svgFiltro("rfc_" + c.id, c)).join("") + cs.filter(conFxSvg).map(c=>svgFx("rfx_" + c.id, c, proyecto.ancho, proyecto.alto)).join(""); }, [proyecto.pistas]);
+    return cs.filter(conColor).map(c=>svgFiltro("rfc_" + c.id, c)).join("") + cs.filter(conFxSvg).map(c=>svgFx("rfx_" + c.id, c, proyecto.ancho, proyecto.alto)).join(""); }, [proyecto.pistas, proyecto.ancho, proyecto.alto]);
   const estiloV = {position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"contain",opacity:0,transition:"none"};
   // la altura de cada pista de vídeo: la de más abajo en la línea de tiempo, al fondo
   const vids = proyecto.pistas.filter(x=>x.tipo==="video"), zDe = id => 1 + vids.length - vids.findIndex(x=>x.id===id);

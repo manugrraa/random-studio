@@ -47,7 +47,7 @@ function guardar() {
   try {
     const peticiones = [...stats.entries()].map(([canal, s]) => ({ canal, veces: s.n, media_ms: Math.round(s.total / s.n), max_ms: Math.round(s.max), lentas: s.lentas, total_s: Math.round(s.total / 100) / 10 }))
       .sort((a, b) => b.total_s - a.total_s).slice(0, 60);
-    fs.writeFileSync(archivo(), JSON.stringify({ version: app.getVersion(), desde: inicio, guardado: new Date().toISOString(),
+    fs.writeFileSync(archivo(), JSON.stringify({ version: require("../package.json").version, desde: inicio, guardado: new Date().toISOString(),
       tirones_total: tirones.length, tirones: tirones.slice(-80), peticiones,
       ventana_largas: largas.length, ventana: largas.slice(-120) }, null, 1));
   } catch (e) {}

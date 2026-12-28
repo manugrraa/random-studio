@@ -22,7 +22,20 @@ const histDir = () => path.join(raiz(), "historias");
 const listasDir = () => carpetas().entregas;
 const PASOS = ["sincronizar", "revisar", "fotos", "mezclar", "subtitulos", "animatic", "render", "montar", "miniatura", "entregar"];
 
-const leer = (p, def) => { try { return fs.readFileSync(p, "utf-8"); } catch (e) { return def; } };
+/* (28-12, 4.193.1) la lista de historias leía 330 veces los mismos estudio.json en cada vuelta (6 por historia, unas 7 vueltas por
+ * minuto): 0,6 s de disco y tirones de 150-340 ms. El texto de los archivos pequeños se recuerda mientras no cambien su tamaño ni
+ * su fecha. Uno tocado hace menos de 2 s se lee siempre (dos guardados en el mismo instante pueden dejar la misma fecha). */
+const _textos = new Map();             // ruta -> { k, t }
+const leer = (p, def) => {
+  try {
+    const st = fs.statSync(p), k = st.size + ":" + st.mtimeMs, ya = _textos.get(p);
+    if (ya && ya.k === k) return ya.t;
+    const t = fs.readFileSync(p, "utf-8");
+    if (st.size < 262144 && Date.now() - st.mtimeMs > 2000) { if (_textos.size > 1500) _textos.clear(); _textos.set(p, { k, t }); }
+    else _textos.delete(p);
+    return t;
+  } catch (e) { return def; }
+};
 const leerJson = (p, def) => { try { return JSON.parse(leer(p, "").replace(/^\uFEFF/, "")); } catch (e) { return def; } };
 const existe = (p) => { try { return fs.existsSync(p); } catch (e) { return false; } };
 // (7-12) las historias pasan de la 99: el número es lo que va antes del primer «_» (2 o 3 cifras), no los 2 primeros

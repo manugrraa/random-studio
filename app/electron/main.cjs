@@ -1133,7 +1133,7 @@ function iconosAlDia() {
     try { require("./registro.cjs").anotar("apps", "iconos e identificadores de los accesos directos al día"); } catch (x) {} }
   // (11-12) los .exe de <RandomStudio>\Apps, en cada equipo: se rehacen si faltan o si cambió su logo (electron/lanzadores.cjs)
   try {
-    require("./lanzadores.cjs").hacerLanzadores({ carpeta, exe: process.execPath, version: app.getVersion(), ico: (t) => iconoApp(t) })
+    require("./lanzadores.cjs").hacerLanzadores({ carpeta, exe: process.execPath, version: require("../package.json").version, ico: (t) => iconoApp(t) })
       .then((r) => { if (r.length) { try { require("child_process").spawn("ie4uinit.exe", ["-show"], { detached: true, stdio: "ignore", windowsHide: true }).unref(); } catch (e) {}
         try { require("./registro.cjs").anotar("apps", "lanzadores .exe rehechos: " + r.join(", ")); } catch (x) {} } }).catch(() => {});
   } catch (e) {}
@@ -1390,7 +1390,8 @@ app.whenReady().then(() => {
   try {
     const registro = require("./registro.cjs");
     registro.iniciar({ proyecto: () => { try { return require("./carpetas.cjs").carpetasHistorias().historias; } catch (e) { return null; } } });
-    registro.anotar("arranque", "RandomStudio " + app.getVersion() + " (Electron " + process.versions.electron + ", " + process.platform + ")", { empaquetada: app.isPackaged, equipo: require("os").hostname() });
+    // (28-12) app.getVersion() es la del programa instalado, no la de versiones/: el registro decía 4.191.1 con la 4.193.0 en marcha
+    registro.anotar("arranque", "RandomStudio " + require("../package.json").version + " (Electron " + process.versions.electron + ", " + process.platform + ")", { empaquetada: app.isPackaged, equipo: require("os").hostname() });
   } catch (e) {}
 });
 // v3.45.5: en el ordenador (el equipo sin el RandomChat de origen), mientras Studio esté abierto la pantalla no se apaga

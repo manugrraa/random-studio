@@ -5,7 +5,7 @@
  *  - El estado (descartes, carpetas de montaje, nombres y la carpeta de Drive) vive en la nube, igual en todos los equipos.
  *    En el PC además se escribe en estado.json, que es donde el clon apunta el montaje (estado y resultado de cada carpeta).
  *  - Al montar, el PC baja SOLO los clips de esa carpeta a su carpeta de brutos (los que ya estén con el mismo tamaño, no). */
-import { cloudLoad, cloudSave, cloudToken, fijarRecuperadorEmpresa, getSyncCode, EMPRESA_SCOPES, YT_BACKEND, YT_CLIENT_ID, YT_REDIRECT, ytCanjear } from "./datos";
+import { cloudFecha, cloudLoad, cloudSave, cloudToken, fijarRecuperadorEmpresa, getSyncCode, EMPRESA_SCOPES, YT_BACKEND, YT_CLIENT_ID, YT_REDIRECT, ytCanjear } from "./datos";
 import { accesoApi } from "./seguridad";
 import { almacenDe } from "./perfiles";
 import { empresaDe, negociosDe, perfilEnUso } from "./perfil_estado";
@@ -164,6 +164,16 @@ export async function driveBrutos(raiz, tokenDado) {
 const codigo = () => getSyncCode() + "-brutos";
 export const estadoVacio = () => ({ descartados: [], carpetas: [], nombres: {}, drive: null });
 export async function nubeLeer() { const r = await cloudLoad(codigo()); return r && r.data ? { ...estadoVacio(), ...r.data } : null; }
+/** (28-12, 4.193.1) Para el repaso de cada 20 s: primero solo la fecha y, si nadie ha guardado nada, vale la última copia. Antes se
+ *  bajaba entera cada vez (la de Carental ya pesa 48 KB). Para CAMBIAR algo, siempre nubeLeer. */
+let _vista = { code: "", fecha: 0, txt: "" };
+export async function nubeLeerSiCambia() {
+  const code = codigo();
+  if (_vista.code === code && _vista.fecha && await cloudFecha(code) === _vista.fecha) return { ...estadoVacio(), ...JSON.parse(_vista.txt) };
+  const r = await cloudLoad(code), hay = !!(r && r.data);
+  _vista = { code, fecha: (hay && Date.parse(r.updated_at || "")) || 0, txt: hay ? JSON.stringify(r.data) : "" };
+  return hay ? { ...estadoVacio(), ...r.data } : null;
+}
 export async function nubeGuardar(est) { await cloudSave(codigo(), { ...est, guardado: new Date().toISOString() }); }
 
 /** El mismo cambio que hace electron/brutos.cjs en estado.json, aplicado al estado de la nube. */

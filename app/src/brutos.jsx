@@ -5,7 +5,7 @@ import { driveConectado, driveConectar, driveCorreo, driveToken } from "./datos"
 import { PERFILES, perfilActual } from "./perfiles";
 import { esNegocioMdm, marcarMdm, nichoMdm, videosMdm } from "./mdm/studio_puente";
 import { tipoPerfil } from "./perfil_estado";
-import { aplicarCambio, conDriveCompleto, driveBrutos, driveCarpetas, driveCrearCarpeta, driveNombre, drivePapelera, juntar, nubeGuardar, nubeLeer, resumenBorrado } from "./brutos_drive";
+import { aplicarCambio, conDriveCompleto, driveBrutos, driveCarpetas, driveCrearCarpeta, driveNombre, drivePapelera, juntar, nubeGuardar, nubeLeer, nubeLeerSiCambia, resumenBorrado } from "./brutos_drive";
 import { salidaGuardar, salidaLeer, subirNuevos, progLeer, progPoner } from "./salida_drive";
 import { cloudToken } from "./datos";
 import VideoDrive from "./ver_drive";
@@ -305,14 +305,14 @@ export function BrutosView({ toast }) {
   /* (6-12, 4.47.6, él: «¿y por qué no sale en el portátil? en el móvil sale bien») el estado de un negocio solo se leía al
    * abrir Brutos: en el portátil la cola se quedaba como estaba (el Ordenador «apagado, visto hace 14 min», montadas que
    * seguían «esperando turno»). Ahora se vuelve a leer de la nube cada 20 s mientras se ve, y al volver a la ventana.
-   * Solo se LEE (~14 KB): no se sube nada, para no gastar la cuota de Supabase. */
+   * Solo se LEE, y entera solo si ha cambiado (28-12: se mira antes la fecha), para no gastar la cuota de Supabase. */
   useEffect(() => {
     if (!negocio) return;
     let vivo = true;
     const refrescar = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const nube = await nubeLeer();
+        const nube = await nubeLeerSiCambia();
         if (!vivo || !nube) return;
         const local = enPC ? await window.studioFS.brutosEstado().catch(() => null) : null;
         const junto = juntar(nube, local && local.estado);
