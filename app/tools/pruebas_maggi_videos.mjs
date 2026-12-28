@@ -38,6 +38,23 @@ M.videosAbiertos("randomhistorias", [v("rh", "edicion", "2026-12-28")]); marca =
 r = await M.reunir({ ...N, leerPerfil: cuelga }, T); ve("RDeRandom colgado: MDM y RandomHistorias salen", de("rderandom").error === "no contesta" && de("reachit-carental").videos.length === 2 && de("randomhistorias").videos.length === 1, r);
 r = await M.reunir(N, T); ve("y a la siguiente ya está", de("rderandom").videos.length === 5, de("rderandom"));
 
+// (4.195.0) los propuestos de RandomHistorias
+{ const en = (d, h, m = 10) => new Date(2026, 11, d, h, m).getTime(), pl = (nombre, estado, cuando, titulo) => ({ nombre, estado, cuando, titulo });
+  const f = [v("p1", "edicion", null, { title: "NO TE ESCONDAS AQUÍ 🫣😰" }), v("p2", "edicion", null, { title: "Otro título", archivoLocal: "C:\\E\\EL PEZ 🐟\\EL PEZ 🐟.mp4" }), v("p2b", "edicion", null, { title: "EL PEZ 🐟" }), v("p3", "programado", "2026-12-30", { title: "YA PUESTO" }),
+    v("p4", "edicion", null, { title: "FUERA DEL PLAN" }), v("p5", "edicion", null, { title: "LEJOS" }), v("p6", "publicado", "2026-12-20", { title: "RESUBIDO" }), v("p7", "edicion", "2026-12-28", { title: "x.exportando" })];
+  const antes = JSON.stringify(f), plan = [pl("NO TE ESCONDAS AQUÍ 🫣😰", "propuesto", en(28, 23)), pl("EL PEZ 🐟", "pedido", en(29, 20)), pl("YA PUESTO", "propuesto", en(30, 20)), pl("FUERA DEL PLAN", "fuera", null), pl("LEJOS", "propuesto", en(28 + 20, 20)),
+    pl("RESUBIDO", "propuesto", en(30, 23)), pl("SIN FICHA", "subiendo", en(31, 20), "Con su título"), pl("CON ERROR", "error", en(31, 23)), pl("PUBLICADO", "publicado", en(27, 20))];
+  const q = M.conPropuestos(f, plan, T), x = (id) => q.find(z => z.id === id), dice = (z) => z && [z.fase, z.fecha, z.hora].join(" "), suelta = q.find(z => z.titulo === "Con su título");
+  ve("la ficha pasa a propuesto, con día y hora, una sola vez", dice(x("p1")) === "propuesto 2026-12-28 23:10" && q.filter(z => /ESCONDAS/.test(z.titulo)).length === 1, q);
+  ve("la reconoce por el archivo; la repetida no sale", dice([x("p2"), x("p2b")].find(Boolean)) === "propuesto 2026-12-29 20:10" && !(x("p2") && x("p2b")), q);
+  ve("programado y publicado, como estaban", dice(x("p3")) === "programado 2026-12-30 20:00" && dice(x("p6")) === "publicado 2026-12-20 20:00" && q.filter(z => z.titulo === "RESUBIDO" && z.fase === "propuesto").length === 1, q);
+  ve("fuera del plan y a más de 14 días: montado y sin día", [x("p4"), x("p5")].every(z => z.fase === "montado" && z.fecha === null), [x("p4"), x("p5")]);
+  ve("sin ficha: id fijo por el nombre", dice(suelta) === "propuesto 2026-12-31 20:10" && /^rh-/.test(suelta.id) && suelta.id === M.conPropuestos([], plan, T).find(z => z.titulo === "Con su título").id, q);
+  ve("ni errores, ni publicados del plan, ni a medio exportar, ni nada de más", q.length === 8 && !x("p7") && q.every(z => Object.keys(z).join() === "id,titulo,fase,fecha,hora,tipo"), q);
+  ve("no toca el calendario", JSON.stringify(f) === antes);
+  M.videosAbiertos("randomhistorias", f); const conPlan = await M.reunir(N, T, undefined, async () => plan), roto = await M.reunir(N, T, undefined, async () => { throw new Error("roto"); }), h = (l) => l.find(z => z.perfil === "randomhistorias").videos;
+  ve("por reunir; si el plan falla, el calendario solo", h(conPlan).some(z => z.fase === "propuesto") && h(roto).length > 0 && !h(roto).some(z => z.fase === "propuesto")); }
+
 // la tubería de verdad, con Electron de mentira
 const req = createRequire(import.meta.url), Module = req("module"), raiz = fs.mkdtempSync(path.join(os.tmpdir(), "maggi-")), h = {}, pedidas = [];
 const nombre = "maggi-" + crypto.randomBytes(12).toString("hex"), tubo = process.platform === "win32" ? "\\\\.\\pipe\\" + nombre : path.join(raiz, nombre + ".sock");

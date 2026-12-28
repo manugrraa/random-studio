@@ -15,8 +15,10 @@ const HORAS_VIEJAS = "17:10,20:10,23:10", K_DOS = "rh_yt_dos";
 export const PLANTILLA_DEF = "";
 const K_HORAS = "rh_yt_horas", K_PLANT = "rh_yt_plantilla";
 const hora = (h) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(h || "")) ? String(h) : null;
-export function horasYt() {
-  try { const j = JSON.parse(localStorage.getItem(K_HORAS) || "null"); if (Array.isArray(j)) { const l = [...new Set(j.map(hora).filter(Boolean))].sort(); if (l.length && !(l.join() === HORAS_VIEJAS && !localStorage.getItem(K_DOS))) return l; } } catch (e) {}
+/* (28-12) `de`: el almacén de un perfil (perfiles.jsx › almacenDe), para leerlo con otro perfil abierto; sin él, el del perfil abierto. */
+const leerDe = (de, k) => (de ? de.get(k) : localStorage.getItem(k));
+export function horasYt(de) {
+  try { const j = JSON.parse(leerDe(de, K_HORAS) || "null"); if (Array.isArray(j)) { const l = [...new Set(j.map(hora).filter(Boolean))].sort(); if (l.length && !(l.join() === HORAS_VIEJAS && !leerDe(de, K_DOS))) return l; } } catch (e) {}
   return horasDef();
 }
 export function guardarHorasYt(l) {
@@ -29,8 +31,8 @@ export function guardarHorasYt(l) {
  * recopilación, Manu arrastra un Short ahí a mano. null = sin hueco reservado. */
 export const RECOP_DEF = { dia: 0, hora: "17:10" };
 const K_RECOP = "rh_yt_recop";
-export function recopYt() {
-  try { const j = JSON.parse(localStorage.getItem(K_RECOP) || "null"); if (j === false) return null; if (j && hora(j.hora) && +j.dia >= 0 && +j.dia <= 6) return { dia: +j.dia, hora: j.hora }; } catch (e) {}
+export function recopYt(de) {
+  try { const j = JSON.parse(leerDe(de, K_RECOP) || "null"); if (j === false) return null; if (j && hora(j.hora) && +j.dia >= 0 && +j.dia <= 6) return { dia: +j.dia, hora: j.hora }; } catch (e) {}
   return { ...RECOP_DEF };
 }
 export function guardarRecopYt(r) {
