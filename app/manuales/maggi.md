@@ -38,7 +38,7 @@ Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (E
 
 - **Hablar por encima** (`encima` en oido.py): mientras habla, si oye a Manu se calla (`corta`) y la misma frase sigue. `nuevas` descarta su propia voz
   (compara con lo que está diciendo); si su voz se cuela por el micro (`fuga`), exige que él suene más fuerte que el eco.
-- **Dictado en directo** (`escribir`, evento `parcial`): el texto sale mientras habla; en la primera pausa queda hecho el entero. Frase a medias («que...») = se espera 2,4 s.
+- **Dictado en directo** (`escribir`, evento `parcial`): el texto sale mientras habla; en la primera pausa queda hecho el entero. Frase a medias («que...») = se espera 3 s.
 - **No inventar** (`dictar`): la pista de Whisper son nombres, NUNCA frases de ejemplo (un soplido acababa en «siguiente canción»). Poca voz = segunda opinión sin pista.
 - **Su nombre**: se dice con el acento en la i; a la voz se le escribe «Mayíi» (medido: «Mayí» cargaba la a).
 
@@ -51,6 +51,12 @@ Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (E
 - **Modo enter** (0.7.0, `cfg.envio`): lo que dice se manda al decir «enter», no al callarse (tarda unos 0,3 s). `con_enter()` en `oido.py`: «entel», «ente»… valen; «el modo enter» o «la diferencia entre» no.
   Lo callado no se guarda y lo ya dicho no se vuelve a transcribir (si no, con ruidos iba por detrás). Tres minutos callado sin «enter»: queda escrito en la caja, sin mandar. Se cambia en Ajustes o
   diciendo «activa el modo enter / automático» (`CAMBIA` en main.cjs y `CAMBIA_MODO` en oido.py: van a la par).
+- **Stop** (0.9.0, la palabra la eligió él): tira lo dictado en los dos modos; mientras hablo o pienso, me calla. `con_stop` en `oido.py`: «stop», «estop», «etop», «e top» valen por su forma; lo parecido («esto», «top»), solo si va
+  suelto y `otra_vez()` lo confirma. «Dale al stop», «que diga stop» o «el stock» no borran. Sale el aviso «Borrado» con lo que se ha tirado. Susurrado se escapa a veces, y un «top» final tras una pausa puede borrar.
+- **Al decir «enter»** (0.9.0, `quieta` en main.cjs): la luz se apaga en ese momento y el oído pasa a `espera`: no transcribe, solo dice si hay voz; siguen valiendo «oye Maggi», «para» y «stop». Vuelve a escuchar solo si la
+  respuesta acaba en pregunta.
+- **No hablarle encima** (0.9.0, `seHaCallado`): espera 1,2 s de silencio de verdad. Antes había un tope de 60 s y le pisaba. Tras el «enter», si a los 45 s siguen las voces (tele, otra persona), la respuesta queda escrita en un aviso.
+  Un susurro después del «enter» no cuenta como voz.
 - **Tu acento** (0.8.0, `py/acento.py`, frases en `ui/frases.js`): dos rondas de 40 frases, «Susurrando» y «Voz normal». Cada frase se guarda al leerla en `datos/entrenamiento/acento/<susurro|normal>-NN.wav` + `.txt`
   (los `NN.wav` antiguos también cuentan). Se para y se sigue otro día; repetir una ronda no toca la otra. Aprende de todo junto y deja `datos/acento.json`: `haz`, `cambios` seguros, `dudas` (van a las instrucciones
   del cerebro), `enter`, `stop` y el porcentaje por ronda. Frases nuevas, siempre al final de su ronda: el número es el nombre del audio. Por voz: `entrenar_voz` con `acento`, `acento_susurro` o `acento_normal`.
@@ -65,4 +71,4 @@ Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (E
   (`git worktree add ../ramas/<id> -b enc-<id>`), se juntan de una en una y se instala con `python -X utf8 instalar.py` (espera a que él no esté hablando y a que no instale otro; no toca nada si hay cambios sin
   guardar). La sesión de los encargos se cambia dejando `--casa local_…` en `datos/entrada/x.txt`.
 
-Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando. 0.3.2: susurros. 0.4.0: tres rondas. 0.5.0: hablar por encima, dictado en directo, sin frases inventadas. 0.5.1: logo. 0.5.2: el logo llega a la barra. 0.6.0: avisos con el ratón. 0.7.0: modo enter, acento, encargos directos y a la vez. 0.7.1: la flecha de los avisos. 0.8.0: informes en pantalla y acento en dos rondas.
+Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando. 0.3.2: susurros. 0.4.0: tres rondas. 0.5.0: hablar por encima, dictado en directo, sin frases inventadas. 0.5.1: logo. 0.5.2: el logo llega a la barra. 0.6.0: avisos con el ratón. 0.7.0: modo enter, acento, encargos directos y a la vez. 0.7.1: la flecha de los avisos. 0.8.0: informes en pantalla y acento en dos rondas. 0.9.0: «stop», la luz se apaga al «enter» y no le habla encima.
