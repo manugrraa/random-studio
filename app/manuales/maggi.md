@@ -46,4 +46,17 @@ Compañero por voz del portátil: «Oye Maggi…». Es un **programa aparte** (E
 - **Cambiar el logo**: Windows guarda el dibujo por nombre de archivo. Cada logo, un `.ico` con NOMBRE NUEVO en `ICO_WIN` (main.cjs): la ventana (`setAppDetails`), la bandeja
   y los accesos se actualizan solos al arrancar. Comprobarlo mirando la barra de tareas de verdad, no solo el archivo.
 
-Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando. 0.3.2: susurros. 0.4.0: tres rondas. 0.5.0: hablar por encima, dictado en directo, sin frases inventadas. 0.5.1: logo. 0.5.2: el logo llega a la barra.
+- **Avisos** (0.6.0): se van solos (7,5 a 15 s según lo largo); con el ratón encima se quedan, se oscurecen, enseñan el texto entero y una flecha para ocultarlos. La ventana de bordes
+  deja pasar el ratón; `mirarRaton()` (main.cjs) mira su posición solo mientras hay avisos.
+- **Modo enter** (0.7.0, `cfg.envio`): lo que dice se manda al decir «enter», no al callarse (tarda unos 0,3 s). `con_enter()` en `oido.py`: «entel», «ente»… valen; «el modo enter» o «la diferencia entre» no.
+  Lo callado no se guarda y lo ya dicho no se vuelve a transcribir (si no, con ruidos iba por detrás). Tres minutos callado sin «enter»: queda escrito en la caja, sin mandar. Se cambia en Ajustes o
+  diciendo «activa el modo enter / automático» (`CAMBIA` en main.cjs y `CAMBIA_MODO` en oido.py: van a la par).
+- **Tu acento** (0.7.0, `py/acento.py`): lee 20 frases (`FRASES` en ui.js) y queda `datos/acento.json`: afinado del dictado, cambios seguros (vistos dos veces y sin contradicción) y dudas, que van a las
+  instrucciones del cerebro. Con voces falsas el dictado solo sube uno o dos puntos: lo que más ayuda es que el cerebro sepa qué confunde. Mejora grande = entrenar Whisper con sus audios
+  (quedan en `datos/entrenamiento/acento`); exige descargar varios GB: pedírselo antes.
+- **Encargos directos** (0.7.0, lo pidió él): `encargar` manda sin segundo sí, salvo que en esa respuesta haya leído algo de fuera (web, archivo, sesión, pantalla). Borrar sigue pidiendo su sí.
+- **Varios encargos a la vez**: los recoge la sesión «Maggi» (`encargo.py escuchar`), que hace cada uno en una bifurcación en segundo plano. Código de Maggi: cada una en su rama
+  (`git worktree add ../ramas/<id> -b enc-<id>`), se juntan de una en una y se instala con `python -X utf8 instalar.py` (espera a que él no esté hablando y a que no instale otro; no toca nada si hay cambios sin
+  guardar). La sesión de los encargos se cambia dejando `--casa local_…` en `datos/entrada/x.txt`.
+
+Historial: 27-12-2026 primera versión (0.1.0) y enlace en RandomStudio 4.193.0. 28-12-2026 0.2.0: guardián, iconos, historial de chats, borrar. 0.3.0: encargos. 0.3.1: Rode fijo, oído de noche, entrenar hablando. 0.3.2: susurros. 0.4.0: tres rondas. 0.5.0: hablar por encima, dictado en directo, sin frases inventadas. 0.5.1: logo. 0.5.2: el logo llega a la barra. 0.6.0: avisos con el ratón. 0.7.0: modo enter, acento, encargos directos y a la vez.
