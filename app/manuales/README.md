@@ -178,7 +178,7 @@ Manu: «si crees que Sonnet puede contestar solo, aplícalo; si no, para los rep
 - Mirado y bien: claves, dependencias de la app, permisos y errores de Supabase, registros de 5 días.
 - **Cómo se repite**: `npm run revisar`; `vigia_tirones.json` y `registro/` REALES (desde una terminal de Claude se ven copias viejas, ver «burbuja» en randomhistorias.md); registros de Supabase por ruta; medir antes y después.
 
-## El estado de los vídeos para Maggi (28-12)
+## El estado de los vídeos para Maggi (28-12, 4.194.0)
 Él, a Maggi: «que tú detectes todos los vídeos: los hechos, los que me quedan por hacer, por revisar, por montar».
 - `src/maggi_videos.js` junta los vídeos de MDM (`leerMdm`) y de los canales (`fechaPerfil` + `leerPerfil`; el perfil abierto, de memoria) y `electron/maggi_enlace.cjs` los manda por la tubería: `{"tipo":"videos","negocios":[…]}`.
 - Los pide Electron al conectar con Maggi y cada 5 min; al cambiar algo desde aquí, a los 2 s. Sin Maggi abierta no se lee nada. Lo que cambie Dani en MDM Studio tarda hasta 5 min.
