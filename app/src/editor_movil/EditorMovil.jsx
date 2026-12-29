@@ -18,6 +18,7 @@ import { HojaVolumen, HojaVelocidad, HojaPistas, HojaMarcadores, HojaAnimacion, 
 import { NuevoVideo, subirVideo, puedeSubir, ESTILOS_NUEVO } from "./nuevo_movil";
 import { Teclado, HojaMeterTexto, HojaEstiloTexto, HojaSubtitulos, HojaTarjeta, HojaGuion, PRESETS_BASE, estiloPara, ESTILOS_TEXTOS } from "./textos_movil";
 import { plantillaDe } from "../editor/Subtitulos";
+import { animaDe } from "../editor/Textos";
 import { HojaEncuadre, HojaColor, HojaMascara, HojaFormato, HojaAtributos, CapaGestos, ICONOS3, ESTILOS_ENCUADRE } from "./encuadre_movil";
 import { copiarDe, pegarEn, claseDe } from "../editor/Atributos";
 import { GenerarSubs, HojaVozIA, HojaBiblioteca, HojaMejorarVoz, SeguirCaraMovil, EsperaPC, ESTILOS_PC } from "./pc_movil";
@@ -521,6 +522,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     const t0 = M.cuantiza(reloj.t, fps), tot = M.total(pRef.current);
     const dur = propio ? M.durTexto(pRef.current, t0, propio.dur > 0.05 ? propio.dur : 3) : titulo && tot - t0 > 1 ? tot - t0 : 3;
     const c = M.nuevoTexto(propio ? (propio.texto || "Texto") : titulo ? "Título del Short" : "Texto", estilo, t0, dur, titulo ? "titulo" : null);
+    if (propio && propio.anima) Object.assign(c, animaDe(propio.anima));
     cambiar(q => ({ ...q, pistas: M.colocar(q.pistas, c, null, "texto") }));
     setSel(new Set([c.id])); setHoja("texto"); setEscribiendo(c.id);
   };
@@ -699,7 +701,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     : hoja === "velocidad" ? <HojaVelocidad uno={uno && sonoro(uno) || (uno && pistaDe(uno).tipo === "video") ? uno : null} cambiarClip={cambiarClip} alGesto={alGesto} onCerrar={cerrarHoja}/>
     : hoja === "pistas" ? <HojaPistas p={p} filas={filasP} accionPista={accionPista} cerrarHuecos={cerrarHuecos} ponerMagnetica={ponerMagnetica} onCerrar={cerrarHoja}/>
     : hoja === "meter-texto" ? <HojaMeterTexto info={info} onMeter={meterTexto} onCerrar={cerrarHoja}/>
-    : hoja === "texto" && uno && esTexto(uno) ? <HojaEstiloTexto c={uno} info={info} W={W} H={H} cambiarEstilo={cambiarEstilo} alGesto={alGesto} onEscribir={() => setEscribiendo(uno.id)} onCerrar={cerrarHoja}/>
+    : hoja === "texto" && uno && esTexto(uno) ? <HojaEstiloTexto c={uno} reloj={reloj} cambiarClip={cambiarClip} ir={(t) => { detener(); ir(t); }} info={info} W={W} H={H} cambiarEstilo={cambiarEstilo} alGesto={alGesto} onEscribir={() => setEscribiendo(uno.id)} onCerrar={cerrarHoja}/>
     : hoja === "subtitulos" ? <HojaSubtitulos info={info} pista={pistaSubsP} cambiarPistaSubs={cambiarPistaSubs} alGesto={alGesto} onPosTodas={posTodas} onQuitar={quitarSubs} onCerrar={cerrarHoja}
         generar={<GenerarSubs info={info} hay={!!pistaSubsP} plantillaActual={pistaSubsP && pistaSubsP.plantilla} onGenerar={(q) => pedirAlPC(q, "Generando los subtítulos")}/>}/>
     : hoja === "tarjeta" && uno && esSub(uno) ? <HojaTarjeta c={uno} base={(plantillaDe(info, pistaSubsP) || {}).estilo} alGesto={alGesto} onPos={(pos, g) => posTarjeta(uno.id, pos, g)}

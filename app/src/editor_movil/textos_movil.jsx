@@ -8,11 +8,12 @@
  * - Lo que solo hace el PC (generar subtítulos con Whisper, las 200 fuentes instaladas) llega en la fase M4. */
 import React from "react";
 import * as M from "../editor/modelo";
-import { fin } from "../editor/modelo";
+import { fin, largo } from "../editor/modelo";
 import { I } from "../editor/iconos";
 import { familiaCss, ANIMS_TEXTO } from "../editor/Textos";
 import { estiloPx, plantillaDe } from "../editor/Subtitulos";
 import { Regulador, Hoja } from "./hojas_movil";
+import { AnimarTextoMovil } from "./encuadre_movil";
 
 const { useState, useEffect, useRef, useMemo, useLayoutEffect } = React;
 
@@ -86,7 +87,7 @@ export function HojaMeterTexto({ info, onMeter, onCerrar }) {
 }
 
 /* ---------------- EL ESTILO DE UN TEXTO ---------------- */
-export function HojaEstiloTexto({ c, info, W, H, cambiarEstilo, alGesto, onEscribir, onCerrar }) {
+export function HojaEstiloTexto({ c, info, W, H, cambiarEstilo, alGesto, onEscribir, onCerrar, reloj, cambiarClip, ir }) {
   const e = c.estilo || {};
   const [pest, setPest] = useState("estilo");
   const tx = (info && info.textos) || {}, estilos = tx.estilos || [];
@@ -136,15 +137,16 @@ export function HojaEstiloTexto({ c, info, W, H, cambiarEstilo, alGesto, onEscri
         <div className="tm-sec">Entrada</div>
         <div className="hm-chips">{ANIMS_TEXTO.map(([v, n]) => <button key={v || "no"} className={"hm-chip" + ((ai.tipo || "") === v ? " on" : "")}
           onClick={() => cambiarEstilo({ anim_in: v ? { tipo: v, dur: ai.dur || (v === "izquierda" || v === "derecha" ? 0.3 : 0.2) } : null })}>{n}</button>)}</div>
-        {ai.tipo && <Regulador nombre="Duración de la entrada" texto={(ai.dur ?? 0.3).toFixed(2) + " s"} valor={ai.dur ?? 0.3} min={0.05} max={3} paso={0.05} alGesto={alGesto}
+        {ai.tipo && <Regulador nombre="Duración de la entrada" texto={(ai.dur ?? 0.3).toFixed(2) + " s"} valor={ai.dur ?? 0.3} min={0.05} max={Math.max(3, +largo(c).toFixed(2))} paso={0.05} alGesto={alGesto}
           onCambio={(v, g) => cambiarEstilo({ anim_in: { ...ai, dur: v } }, g)} onMenos={() => cambiarEstilo({ anim_in: { ...ai, dur: Math.max(0.05, +((ai.dur ?? 0.3) - 0.05).toFixed(2)) } })}
-          onMas={() => cambiarEstilo({ anim_in: { ...ai, dur: Math.min(3, +((ai.dur ?? 0.3) + 0.05).toFixed(2)) } })}/>}
+          onMas={() => cambiarEstilo({ anim_in: { ...ai, dur: Math.min(Math.max(3, largo(c)), +((ai.dur ?? 0.3) + 0.05).toFixed(2)) } })}/>}
         <div className="tm-sec">Salida</div>
         <div className="hm-chips">{[["", "Sin animación"], ["fundido", "Fundido"]].map(([v, n]) => <button key={v || "no"} className={"hm-chip" + ((ao.tipo || "") === v ? " on" : "")}
           onClick={() => cambiarEstilo({ anim_out: v ? { tipo: "fundido", dur: ao.dur || 0.3 } : null })}>{n}</button>)}</div>
-        {ao.tipo && <Regulador nombre="Duración de la salida" texto={(ao.dur ?? 0.3).toFixed(2) + " s"} valor={ao.dur ?? 0.3} min={0.05} max={3} paso={0.05} alGesto={alGesto}
+        {ao.tipo && <Regulador nombre="Duración de la salida" texto={(ao.dur ?? 0.3).toFixed(2) + " s"} valor={ao.dur ?? 0.3} min={0.05} max={Math.max(3, +largo(c).toFixed(2))} paso={0.05} alGesto={alGesto}
           onCambio={(v, g) => cambiarEstilo({ anim_out: { ...ao, dur: v } }, g)} onMenos={() => cambiarEstilo({ anim_out: { ...ao, dur: Math.max(0.05, +((ao.dur ?? 0.3) - 0.05).toFixed(2)) } })}
-          onMas={() => cambiarEstilo({ anim_out: { ...ao, dur: Math.min(3, +((ao.dur ?? 0.3) + 0.05).toFixed(2)) } })}/>}
+          onMas={() => cambiarEstilo({ anim_out: { ...ao, dur: Math.min(Math.max(3, largo(c)), +((ao.dur ?? 0.3) + 0.05).toFixed(2)) } })}/>}
+        <AnimarTextoMovil c={c} reloj={reloj} cambiarClip={cambiarClip} cambiarEstilo={cambiarEstilo} alGesto={alGesto} ir={ir}/>
       </>}
       {pest === "pre" && <>
         <div className="hm-nota">Toca uno para ponerle su estilo a este texto (fuente, tamaño, color, contorno, sombras, sitio y animación).</div>

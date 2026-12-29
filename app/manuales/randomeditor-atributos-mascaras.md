@@ -529,3 +529,17 @@ título elegidos, Q en 39,78 con la principal magnética, y el vídeo se iba al 
   último clip (cortar y pegar) ni con «Conectados» apagado.
 - `M.durTexto`: un texto predefinido no pasa del final del vídeo al meterlo (PC y móvil).
 - Pruebas: `node tools/pruebas_conectados.mjs [carpeta de proyectos]` (los proyectos solo se leen).
+
+## Animar los títulos (1.22.0, 29-12)
+Él: «que también se puedan animar los títulos… quiero bajarle la opacidad, que se vaya quitando con el paso del tiempo, y no puedo».
+- Un texto usa los mismos `transform` y `kf` que un clip (`valorEn`, `ponerProp`, `PanelTransformar` con `orden` y `sinEntrada`), alrededor
+  de su sitio (`estilo.x`, `estilo.y`): `x` e `y` son lo que se aparta de él. Arrastrarlo en el visor con ◆ de posición cambia el ◆ del cabezal.
+- Inspector del texto: la caja de escribir, y debajo las pestañas Estilo y Animar. «Irse poco a poco desde el cabezal» no pone puntos: es la
+  salida «fundido» con la duración que falta, atada al final (si el título se acorta, sigue acabando a cero). «Aparecer», lo mismo al principio.
+  Un fundido nunca dura más que el texto. En el móvil, `AnimarTextoMovil` y `PropsAnimadas` (encuadre_movil.jsx).
+- Exportar: `random_editor._texto_animado` y `textos.recorte` (el texto recortado, pintado más grande si la animación lo amplía). La opacidad
+  animada va con `sendcmd` + `colorchannelmixer`, no con `geq`: 60 s de vídeo tardan lo mismo con el título quieto que animado (14 s).
+- El «fundido» de entrada se exportaba siempre en 0,1 s; ahora, lo que diga.
+- Recortar por la izquierda con el ratón (LineaTiempo) pasa los ◆ por `kfTramo`, como Q y el móvil.
+- Predefinidos: `anima` = { transform, kf, kfTodo } del texto con el que se guardó; se pone al meterlo.
+- Pruebas: `probar_titulo_animado` en probar_sistema.py. Visor y vídeo exportado comparados: como mucho 5 px (girando) y la misma opacidad.

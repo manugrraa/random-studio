@@ -1,5 +1,5 @@
 import React from "react";
-import { mt, fin, largo, tc, corto, puntosDeCorte, cuantiza, solapa, vel, nuevaPistaAudio, nuevaPistaVideo, nuevaPistaTexto } from "./modelo";
+import { mt, fin, largo, tc, corto, puntosDeCorte, cuantiza, solapa, vel, nuevaPistaAudio, nuevaPistaVideo, nuevaPistaTexto, kfTramo } from "./modelo";
 import { I } from "./iconos";
 const { useEffect, useLayoutEffect, useRef, useState, useMemo, memo, useCallback } = React;
 
@@ -471,7 +471,9 @@ export function LineaTiempo({ proyecto, zoom, setZoom, sel, setSel, herramienta,
             // (8/11, fallo: recortando se montaba encima del de al lado) el principio no pasa del final del anterior
             if(!(pi.id==="v1" && mag)){ const ant = Math.max(0, ...pi.clips.filter(x=>x.id!==y.id && fin(x) <= y.en + 1e-6).map(fin)); desde = Math.max(desde, y.desde - (y.en - ant) * vy); }
             txt = `${desde - y.desde >= 0 ? "−" : "+"}${tc(Math.abs(desde - y.desde) / vy, fps)}  ·  dura ${tc((y.hasta - desde) / vy, fps)}`;
-            const n = {...y, desde, en: pi.id==="v1" && mag ? y.en : y.en + (desde - y.desde) / vy};
+            const corte = (desde - y.desde) / vy, n = {...y, desde, en: pi.id==="v1" && mag ? y.en : y.en + corte};
+            // (29-12: como con Q y en el móvil) lo animado se queda en su instante: los ◆ no se corren con el borde
+            if(y.kf && Math.abs(corte) > 1e-6) n.kf = corte > 0 ? kfTramo(y, corte, 1e9) : Object.fromEntries(Object.entries(y.kf).map(([pr, l])=>[pr, (l || []).map(x=>[+(x[0] - corte).toFixed(4), ...x.slice(1)])]));
             return !(pi.id==="v1" && mag) && solapa(pi, n.en, largo(n), n.id) ? y : n;
           }
           if(modo === "der"){

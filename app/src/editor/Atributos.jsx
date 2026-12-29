@@ -1,5 +1,5 @@
 import React from "react";
-import { TRANS0 } from "./modelo";
+import { TRANS0, transformado } from "./modelo";
 import { copia } from "./predefinidos";
 import { I } from "./iconos";
 
@@ -23,7 +23,7 @@ export const APARTADOS = {
   texto: [
     { id:"sitio", nombre:"Sitio y tamaño", claves:["x","y","tam","max_ancho"] },
     { id:"aspecto", nombre:"Fuente, color, contorno y sombras", claves:null },
-    { id:"anim", nombre:"Animación de entrada y salida", claves:["anim_in","anim_out"] },
+    { id:"anim", nombre:"Animación (entrada, salida, opacidad, movimiento…)", claves:["anim_in","anim_out"] },
   ],
   sub: [ { id:"pos", nombre:"Sitio y tamaño propios" } ],
 };
@@ -34,7 +34,7 @@ export const claseDe = c => !c ? null : c.tipo === "sub" ? "sub" : c.tipo === "t
 // ¿ese apartado del clip tiene algo distinto de lo normal?
 function tiene(c, ap, clase) {
   if(clase === "sub") return !!(c.pos && Object.keys(c.pos).length);
-  if(clase === "texto"){ const e = c.estilo || {}; if(ap.id === "anim") return !!(e.anim_in || e.anim_out || c.anim_in || c.anim_out);
+  if(clase === "texto"){ const e = c.estilo || {}; if(ap.id === "anim") return !!(e.anim_in || e.anim_out || c.anim_in || c.anim_out || transformado(c));
     return Object.keys(e).some(k=>ap.claves ? ap.claves.includes(k) : !NO_ASPECTO.has(k)); }
   const kf = c.kf || {}, conKf = (ap.kf || []).some(k=>(kf[k] || []).length);
   switch(ap.id){
@@ -70,7 +70,7 @@ export function pegarEn(c, pa, ids) {
     for(const ap of APARTADOS.texto.filter(a=>ids.includes(a.id))){
       const ks = ap.claves || [...new Set([...Object.keys(e), ...Object.keys(es)])].filter(k=>!NO_ASPECTO.has(k));
       for(const k of ks){ if(es[k] === undefined) delete e[k]; else e[k] = copia(es[k]); }
-      if(ap.id === "anim") for(const k of ["anim_in","anim_out"]){ if(src[k] === undefined) delete x[k]; else x[k] = copia(src[k]); }
+      if(ap.id === "anim") for(const k of ["anim_in","anim_out","transform","kf","kfTodo"]){ if(src[k] === undefined) delete x[k]; else x[k] = copia(src[k]); }
     }
     return {...x, estilo: e};
   }

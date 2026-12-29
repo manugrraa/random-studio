@@ -10,7 +10,7 @@ import { LineaTiempo } from "./LineaTiempo";
 import { Biblioteca } from "./Biblioteca";
 import { I } from "./iconos";
 import { Fps, Medidor, AjustesEditor, useAjuste } from "./Rendimiento";
-import { InspectorTexto } from "./Textos";
+import { InspectorTexto, animaDe } from "./Textos";
 import { PanelTransformar, PanelVelocidad } from "./Transformar";
 import { PanelColor } from "./PanelColor";
 import { PanelFx } from "./Fx";
@@ -414,6 +414,7 @@ export function RandomEditor({ toast }) {
     const tot = M.total(pRef.current);
     const dur = propio ? M.durTexto(pRef.current, t0, propio.dur > 0.05 ? propio.dur : 3) : titulo && tot - t0 > 1 ? tot - t0 : 3;
     const c = M.nuevoTexto(propio ? (propio.texto || "Texto") : titulo ? "Título del Short" : "Texto", estilo, t0, dur, titulo ? "titulo" : null);
+    if(propio && propio.anima) Object.assign(c, animaDe(propio.anima));
     cambiar(q=>({...q, pistas: M.colocar(q.pistas, c, pistaId, "texto")}));
     setSel(new Set([c.id]));
     setTimeout(()=>{ const ta = document.querySelector(".rd-insp textarea"); if(ta){ ta.focus(); ta.select(); } }, 80);
@@ -1242,7 +1243,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
           {uno && uno.horario && !["transformar","anim","velocidad","color","fx","mascara"].includes(pestInsp) && <InspectorHorario c={uno} cambiarClip={cambiarClip} toast={toast}/>}
           {uno && uno.tipo === "contador" && <InspectorContador c={uno} W={p.ancho} cambiarClip={cambiarClip}
             onDuracion={d=>cambiarTiempos({...uno, hasta: +(uno.desde + M.cuantiza(d, fps)).toFixed(4)})}/>}
-          {uno && uno.tipo === "texto" && <InspectorTexto c={uno} fuentes={fuentes} presets={presets} alGesto={alGesto} cambiarEstilo={cambiarEstilo} cambiarTexto={cambiarTexto} W={p.ancho} H={p.alto}
+          {uno && uno.tipo === "texto" && <InspectorTexto c={uno} reloj={reloj} cambiarClip={cambiarClip} ir={t=>{ setJugando(0); ir(t); }} fuentes={fuentes} presets={presets} alGesto={alGesto} cambiarEstilo={cambiarEstilo} cambiarTexto={cambiarTexto} W={p.ancho} H={p.alto}
             dictar={botonDictar([uno], "texto", t=>{ cambiarTexto(t); alGesto("fin"); toast("Dictado puesto (Ctrl+Z para deshacer)"); })}
             estilos={estilosTexto} setEstilos={setEstilosTexto}/>}
           {/* 31/10 (v3.18): propiedades por pestañas, como CapCut: Básico · Transformar · Velocidad */}

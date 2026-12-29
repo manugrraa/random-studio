@@ -170,7 +170,7 @@ export function CampoNum({ pr, v, a, b, alGesto, poner }) {
 }
 
 // ---- en propiedades: transformar (con fotogramas clave y curvas) y la velocidad
-export function PanelTransformar({ c, reloj, alGesto, cambiarClip, ir, onRastrear, rastreando, onCara, haciendoCara }) {
+export function PanelTransformar({ c, reloj, alGesto, cambiarClip, ir, onRastrear, rastreando, onCara, haciendoCara, orden, sinEntrada }) {
   const [t, setT] = useState(reloj.t);
   // (8/11, fallo: tras moverse rápido, el ◆ se ponía en el instante de antes) + el último instante siempre llega
   useEffect(()=>{ let ult = 0, tm = 0; const q = reloj.oir(x=>{ const a = performance.now(); clearTimeout(tm); if(a - ult > 90){ ult = a; setT(x); } else tm = setTimeout(()=>setT(reloj.t), 100); }); return ()=>{ clearTimeout(tm); q && q(); }; },[reloj]);
@@ -197,7 +197,7 @@ export function PanelTransformar({ c, reloj, alGesto, cambiarClip, ir, onRastrea
         return k0 ? <label style={{...fila,fontSize:11.5,color:"#ddd",background:"#141414",border:"1px solid #2a2a2a",borderRadius:5,padding:"4px 6px"}}>Animación hasta este ◆ (todo)
           <select value={k0[2] || "lineal"} onChange={e=>cambiarClip(curvaKfTodo(c, tRel, e.target.value))} className="rd-input" style={{padding:"2px 6px",fontSize:11}}>
             {Object.keys(CURVAS).map(x=><option key={x} value={x}>{NOMBRE_CURVA[x]}</option>)}</select></label> : null; })()}
-      {PROPS.map(([pr, n, a, b, st, fmt])=>{
+      {(orden ? orden.map(k=>PROPS.find(x=>x[0]===k)) : PROPS).map(([pr, n, a, b, st, fmt])=>{
         const v = valorEn(c, pr, tRel), k = kfEn(c, pr, tRel), hay = ((c.kf || {})[pr] || []).length > 0;
         return (
           <div key={pr} style={{display:"flex",flexDirection:"column",gap:3}}>
@@ -217,7 +217,7 @@ export function PanelTransformar({ c, reloj, alGesto, cambiarClip, ir, onRastrea
           </div>);
       })}
       <Curvas c={c} tRel={tRel} alGesto={alGesto} cambiarClip={cambiarClip}/>
-      <EntradaClip c={c} cambiarClip={cambiarClip}/>
+      {!sinEntrada && <EntradaClip c={c} cambiarClip={cambiarClip}/>}
       {onCara && <SeguirCara onCara={onCara} haciendo={haciendoCara}/>}
       {onRastrear && <button onClick={onRastrear} disabled={rastreando} className="rd-btn" style={{justifyContent:"center"}}
         title="Pon el centro de este clip encima de lo que quieres seguir (al principio del clip) y pulsa: se moverá con ello">{rastreando ? "Siguiendo…" : "Seguir lo de debajo (rastreo)"}</button>}

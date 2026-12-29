@@ -1,5 +1,6 @@
 import React from "react";
-import { fin, largo } from "./modelo";
+import { fin, largo, valorEn, transformado } from "./modelo";
+import { PanelTransformar, ponerProp } from "./Transformar";
 import { I } from "./iconos";
 const { useState, useEffect, useLayoutEffect, useRef, useMemo } = React;
 
@@ -40,6 +41,8 @@ export const sombrasTexto = (e, esc) => !(e.sombras && e.sombras.length) ? undef
   const d = (s.distance || 0) * 0.975 * esc, a = (s.angle ?? -45) * Math.PI / 180, r = (s.feather || 0) * (e.tam || 72);
   const sig = r > 0.5 ? (0.3 * (r - 1) + 0.8) * esc : 0, h = (s.color || "#000000").replace("#", "");
   return `${(d * Math.cos(a)).toFixed(2)}px ${(-d * Math.sin(a)).toFixed(2)}px ${(2 * sig).toFixed(2)}px rgba(${[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)||0).join(",")},${s.alpha ?? 1})`; }).join(", ");
+// (29-12) lo animado de un texto, para guardarlo con su predefinido y ponerlo al meterlo
+export const animaDe = c => JSON.parse(JSON.stringify({ transform: c.transform, kf: c.kf, kfTodo: c.kfTodo }));
 // la ENTRADA y la SALIDA (las de CapCut: llega desde 2,66 veces su ancho/alto con quadOut, opaco en 0,1 s)
 export const ANIMS_TEXTO = [["", "Sin animación"], ["izquierda", "Desde la izquierda"], ["derecha", "Desde la derecha"], ["arriba", "Desde arriba"], ["abajo", "Desde abajo"], ["fundido", "Fundido"]];
 function animEn(c, t, w, h) {
@@ -47,14 +50,14 @@ function animEn(c, t, w, h) {
   let dx = 0, dy = 0, op = 1;
   const r = t - c.en;
   if(ai.tipo){
-    const d = Math.max(0.05, ai.dur ?? 0.3), u = Math.min(1, Math.max(0, r / d)), q = 1 - (1 - u) * (1 - u);
+    const d = Math.max(0.05, Math.min(largo(c), ai.dur ?? 0.3)), u = Math.min(1, Math.max(0, r / d)), q = 1 - (1 - u) * (1 - u);
     const ua = Math.min(1, Math.max(0, r / (ai.tipo === "fundido" ? d : Math.min(0.1, d))));   // (8/11: el «fundido» de entrada dura lo que dice)
-    op = 1 - (1 - ua) * (1 - ua);
+    op = ai.tipo === "fundido" ? ua : 1 - (1 - ua) * (1 - ua);          // (29-12: el fundido, a ritmo constante, como sale al exportar)
     const off = 1 - q;
     if(ai.tipo === "izquierda") dx = -2.66 * w * off; else if(ai.tipo === "derecha") dx = 2.66 * w * off;
     else if(ai.tipo === "arriba") dy = -2.66 * h * off; else if(ai.tipo === "abajo") dy = 2.66 * h * off;
   }
-  if(ao.tipo === "fundido"){ const d = Math.max(0.05, ao.dur ?? 0.3); op *= Math.min(1, Math.max(0, (fin(c) - t) / d)); }
+  if(ao.tipo === "fundido"){ const d = Math.max(0.05, Math.min(largo(c), ao.dur ?? 0.3)); op *= Math.min(1, Math.max(0, (fin(c) - t) / d)); }
   return { dx, dy, op };
 }
 // cada Enter, una fila (29-12: «Siempre en una línea» se los comía; ya no existe esa opción)
@@ -75,6 +78,7 @@ const desvio = (el, fuente) => {
 export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
   const caja = useRef(null), els = useRef({}), guiaV = useRef(null), guiaH = useRef(null);
   const [esc, setEsc] = useState(0.3);
+  const escRef = useRef(esc); escRef.current = esc;
   const W = proyecto.ancho || 1080, H = proyecto.alto || 1920;
   useEffect(()=>{ const el = caja.current; if(!el) return; const ro = new ResizeObserver(()=>setEsc(el.clientWidth / W)); ro.observe(el); setEsc(el.clientWidth / W); return ()=>ro.disconnect(); },[W]);
   // de arriba abajo en la línea de tiempo = de encima a debajo: se pintan al revés
@@ -90,8 +94,11 @@ export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
   const mostrar = t => tRef.current.forEach(c=>{ const el = els.current[c.id]; if(!el) return; const vis = t >= c.en && t < fin(c);
     el.style.visibility = vis ? "visible" : "hidden";
     const e = c.estilo || {};
-    if(vis && (c.anim_in || c.anim_out || e.anim_in || e.anim_out)){ const a = animEn(c, t, el.offsetWidth, el.offsetHeight);
-      el.style.transform = `translate(-50%,-50%) translate(${a.dx}px,${a.dy}px)`; el.style.opacity = a.op; }
+    // (29-12, él: «que también se puedan animar los títulos») los mismos `transform` y `kf` que los clips de vídeo, alrededor de su sitio
+    const tr = vis && transformado(c);
+    if(vis && (tr || c.anim_in || c.anim_out || e.anim_in || e.anim_out)){ const a = animEn(c, t, el.offsetWidth, el.offsetHeight), v = p => valorEn(c, p, t - c.en), k = escRef.current;
+      el.style.transform = `translate(-50%,-50%) translate(${a.dx + (tr ? v("x") * k : 0)}px,${a.dy + (tr ? v("y") * k : 0)}px)` + (tr ? ` rotate(${v("rot")}deg) scale(${v("escala")})` : "");
+      el.style.opacity = a.op * (tr ? Math.max(0, Math.min(1, v("opacidad"))) : 1); }
     else if(el.style.opacity !== "" ){ el.style.transform = "translate(-50%,-50%)"; el.style.opacity = ""; } });
   useEffect(()=>reloj.oir(mostrar),[reloj]);
   useLayoutEffect(()=>{
@@ -111,12 +118,16 @@ export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
     textos.forEach(c=>{ const el = els.current[c.id]; if(el) el.style.marginTop = "plantilla" in c ? "" : (desvio(el, (c.estilo || {}).fuente) * parseFloat(el.style.fontSize)) + "px"; });
     mostrar(reloj.t);
   },[firmaTam, esc, fuentesListas]);       // (8/11, fallo de fluidez: se medía cada texto en CADA fotograma de la reproducción)
+  useLayoutEffect(()=>mostrar(reloj.t),[textos]);          // (29-12: al cambiar la animación en pausa se ve al momento)
   const pRef = useRef(proyecto); pRef.current = proyecto;
   const arrastrar = (e, c) => {
     if(e.button !== 0) return;
     e.preventDefault(); e.stopPropagation();
     onElegir(c.id);
-    const x0 = e.clientX, y0 = e.clientY, ex = c.estilo.x, ey = c.estilo.y;
+    // (29-12) lo que se arrastra es lo que se ve: con ◆ de posición, se cambia (o se pone) el del cabezal; sin ellos, su sitio
+    const tRel = Math.max(0, Math.min(largo(c), reloj.t - c.en)), ox = valorEn(c, "x", tRel), oy = valorEn(c, "y", tRel);
+    const conKf = ["x","y"].some(p=>((c.kf || {})[p] || []).length);
+    const x0 = e.clientX, y0 = e.clientY, ex = c.estilo.x + ox, ey = c.estilo.y + oy;
     let movido = false;
     const mover = ev => {
       const dx = (ev.clientX - x0) / esc, dy = (ev.clientY - y0) / esc;
@@ -129,7 +140,7 @@ export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
       if(guiaV.current) guiaV.current.style.display = ix ? "block" : "none";
       if(guiaH.current){ guiaH.current.style.display = iy != null ? "block" : "none"; if(iy != null) guiaH.current.style.top = (iy * esc) + "px"; }
       const p = pRef.current;
-      onGesto("durante", {...p, pistas: p.pistas.map(pi=>pi.tipo!=="texto" ? pi : {...pi, clips: pi.clips.map(y2=>y2.id!==c.id ? y2 : {...y2, estilo:{...y2.estilo, x, y}})})});
+      onGesto("durante", {...p, pistas: p.pistas.map(pi=>pi.tipo!=="texto" ? pi : {...pi, clips: pi.clips.map(y2=>y2.id!==c.id ? y2 : conKf ? ponerProp(ponerProp(y2, "x", x - y2.estilo.x, tRel), "y", y - y2.estilo.y, tRel) : {...y2, estilo:{...y2.estilo, x: x - ox, y: y - oy}})})});
     };
     // (7-12, M2: con eventos de puntero, para que también se arrastre con el dedo en el editor del móvil)
     const soltar = () => { window.removeEventListener("pointermove", mover); window.removeEventListener("pointerup", soltar); window.removeEventListener("pointercancel", soltar);
@@ -172,17 +183,53 @@ function BotonFuente({ f, elegida, onElegir }) {
     {f.familia}{f.estilo !== "Regular" ? <span style={{fontFamily:"system-ui",fontSize:10.5,color:"#888"}}> · {f.estilo}</span> : null}</button>;
 }
 
+/* 29-12 (él: «quiero bajarle la opacidad, que se vaya quitando con el paso del tiempo, pero no puedo»). ANIMAR un texto: lo rápido
+   (aparecer o irse poco a poco: un fundido tan largo como haga falta, atado al principio o al final del texto) y, debajo, lo
+   mismo que los clips: opacidad, escala, posición y giro con fotogramas clave ◆ y sus curvas. */
+const ORDEN_TEXTO = ["opacidad","escala","x","y","rot"];
+export const irseDesde = (c, t) => ({ anim_out: { tipo:"fundido", dur: +Math.max(0.05, fin(c) - Math.max(c.en, t)).toFixed(3) } });
+export const aparecerHasta = (c, t) => ({ anim_in: { tipo:"fundido", dur: +Math.max(0.05, Math.min(fin(c), t) - c.en).toFixed(3) } });
+function AnimarTexto({ c, reloj, alGesto, cambiarEstilo, cambiarClip, ir }) {
+  const e = c.estilo || {}, L = largo(c);
+  const col = { display:"flex", flexDirection:"column", gap:3, fontSize:11.5, color:"#aaa" };
+  const dentro = () => reloj.t > c.en + 0.04 && reloj.t < fin(c) - 0.04;
+  const segundos = (campo, a) => <label style={col}>s<input type="number" step={0.05} min={0.05} max={+L.toFixed(2)} disabled={!a.tipo} value={a.dur ?? 0.3} className="rd-input"
+    onChange={ev=>cambiarEstilo({[campo]: {...a, dur: Math.max(0.05, Math.min(L, Number(ev.target.value) || 0.05))}})}/></label>;
+  const ai = e.anim_in || {}, ao = e.anim_out || {};
+  return (
+    <div style={{display:"flex",flexDirection:"column",gap:10}}>
+      <div style={{display:"flex",flexDirection:"column",gap:5}}>
+        <button className="rd-btn" style={{justifyContent:"center"}} onClick={()=>cambiarEstilo(irseDesde(c, dentro() ? reloj.t : c.en))}
+          title="Baja la opacidad poco a poco desde el cabezal hasta el final del título (con el cabezal fuera, durante todo el título)">Irse poco a poco desde el cabezal</button>
+        <button className="rd-btn" style={{justifyContent:"center"}} onClick={()=>cambiarEstilo(aparecerHasta(c, dentro() ? reloj.t : fin(c)))}
+          title="Sube la opacidad poco a poco desde el principio del título hasta el cabezal (con el cabezal fuera, durante todo el título)">Aparecer poco a poco hasta el cabezal</button>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 64px",gap:6,alignItems:"end"}}>
+        <label style={col}>Entrada
+          <select className="rd-input" value={ai.tipo || ""} onChange={ev=>cambiarEstilo({anim_in: ev.target.value ? {tipo:ev.target.value, dur: ai.dur || (ev.target.value==="izquierda"||ev.target.value==="derecha" ? 0.3 : 0.2)} : null})}>
+            {ANIMS_TEXTO.map(([v, n])=><option key={v} value={v}>{n}</option>)}</select></label>
+        {segundos("anim_in", ai)}
+        <label style={col}>Salida
+          <select className="rd-input" value={ao.tipo || ""} onChange={ev=>cambiarEstilo({anim_out: ev.target.value ? {tipo:"fundido", dur: ao.dur || 0.3} : null})}>
+            <option value="">Sin animación</option><option value="fundido">Fundido</option></select></label>
+        {segundos("anim_out", ao)}
+      </div>
+      <PanelTransformar c={c} reloj={reloj} alGesto={alGesto} cambiarClip={cambiarClip} ir={ir} orden={ORDEN_TEXTO} sinEntrada/>
+    </div>);
+}
+
 // ---- el inspector de un texto
-export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, cambiarTexto, W = 1080, H = 1920, estilos = [], setEstilos, dictar }) {
+export function InspectorTexto({ reloj, cambiarClip, ir, c, fuentes, presets, alGesto, cambiarEstilo, cambiarTexto, W = 1080, H = 1920, estilos = [], setEstilos, dictar }) {
   const e = c.estilo || {};
   const [busca, setBusca] = useState("");
   const [nomEst, setNomEst] = useState("");
+  const [pest, setPest] = useState("estilo");
   const [conTexto, setConTexto] = useState(true);
   // (30-11, 4.23) un texto predefinido: su estilo, su texto (si se quiere), lo que dura y el lienzo en que se hizo
   const guardarPredef = () => { const n = nomEst.trim(); if(!n) return;
     const viejo = estilos.find(y=>y.nombre === n);
     setEstilos([...estilos.filter(y=>y.nombre !== n), { id: viejo ? viejo.id : Date.now().toString(36), nombre: n, estilo: {...e},
-      ...(conTexto && String(c.texto || "").trim() ? { texto: c.texto } : {}), dur: +largo(c).toFixed(3), W, H }]);
+      ...(conTexto && String(c.texto || "").trim() ? { texto: c.texto } : {}), dur: +largo(c).toFixed(3), W, H, ...(transformado(c) ? { anima: animaDe(c) } : {}) }]);
     setNomEst(""); };
   const fam = useMemo(()=>{
     const q = busca.trim().toLowerCase();
@@ -199,6 +246,10 @@ export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, ca
       <textarea value={c.texto} rows={3} className="rd-input" style={{resize:"vertical",fontFamily:"inherit",lineHeight:1.4}}
         onFocus={()=>alGesto("inicio")} onBlur={()=>alGesto("fin")} onChange={ev=>cambiarTexto(ev.target.value)} placeholder="Escribe el texto… (Enter: otra fila)"/>
       {dictar}
+      <div style={{display:"flex",gap:3}}>
+        {[["estilo","Estilo"],["animar","Animar"]].map(([k, l])=><button key={k} onClick={()=>setPest(k)} className={"rd-tab"+(pest===k ? " on" : "")} style={{fontSize:11.5,padding:"5px 0"}}>{l}</button>)}
+      </div>
+      {pest === "animar" ? <AnimarTexto c={c} reloj={reloj} alGesto={alGesto} cambiarEstilo={cambiarEstilo} cambiarClip={cambiarClip} ir={ir}/> : <>
       {/* 8/11 (fase 3, CapCut «Mis estilos»): guardar el estilo de este texto y ponerlo en otros con un clic.
           30-11 (4.23): TEXTOS PREDEFINIDOS, en un archivo (no en la ventana); guardan también el texto y lo que dura, y salen en
           la Biblioteca › Texto para meterlos con un clic o arrastrándolos */}
@@ -237,16 +288,6 @@ export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, ca
         {e.acento && <input type="color" value={e.acento} onChange={ev=>cambiarEstilo({acento:ev.target.value})}/>}</span></label>
       <label style={{...fila,cursor:"pointer"}} title="El halo suave de los textos de CapCut (el de las fichas de Carental)"><span>Sombra suave (halo)</span>
         <input type="checkbox" checked={!!(e.sombras && e.sombras.length)} onChange={ev=>cambiarEstilo({sombras: ev.target.checked ? [{alpha:0.4,angle:0,distance:0,feather:0.0333,color:"#000000"}] : null})}/></label>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 64px",gap:6,alignItems:"end"}}>
-        <label style={{display:"flex",flexDirection:"column",gap:3,fontSize:11.5,color:"#aaa"}}>Entrada
-          <select className="rd-input" value={(e.anim_in || {}).tipo || ""} onChange={ev=>cambiarEstilo({anim_in: ev.target.value ? {tipo:ev.target.value, dur:(e.anim_in || {}).dur || (ev.target.value==="izquierda"||ev.target.value==="derecha" ? 0.3 : 0.2)} : null})}>
-            {ANIMS_TEXTO.map(([v, n])=><option key={v} value={v}>{n}</option>)}</select></label>
-        <label style={{display:"flex",flexDirection:"column",gap:3,fontSize:11.5,color:"#aaa"}}>s<input type="number" step={0.05} min={0.05} max={3} disabled={!(e.anim_in||{}).tipo} value={(e.anim_in || {}).dur ?? 0.3} className="rd-input" onChange={ev=>cambiarEstilo({anim_in:{...(e.anim_in||{}), dur:Number(ev.target.value)}})}/></label>
-        <label style={{display:"flex",flexDirection:"column",gap:3,fontSize:11.5,color:"#aaa"}}>Salida
-          <select className="rd-input" value={(e.anim_out || {}).tipo || ""} onChange={ev=>cambiarEstilo({anim_out: ev.target.value ? {tipo:"fundido", dur:(e.anim_out || {}).dur || 0.3} : null})}>
-            <option value="">Sin animación</option><option value="fundido">Fundido</option></select></label>
-        <label style={{display:"flex",flexDirection:"column",gap:3,fontSize:11.5,color:"#aaa"}}>s<input type="number" step={0.05} min={0.05} max={3} disabled={!(e.anim_out||{}).tipo} value={(e.anim_out || {}).dur ?? 0.3} className="rd-input" onChange={ev=>cambiarEstilo({anim_out:{...(e.anim_out||{}), dur:Number(ev.target.value)}})}/></label>
-      </div>
       {deslizador("Ancho máximo (si no cabe, la letra encoge)", "max_ancho", 100, 1080, 10, v=>Math.round(v)+" px")}
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
         <label style={{display:"flex",flexDirection:"column",gap:3,fontSize:11.5,color:"#aaa"}}>X<input type="number" value={Math.round(e.x)} className="rd-input" onChange={ev=>cambiarEstilo({x:Number(ev.target.value)})}/></label>
@@ -257,5 +298,6 @@ export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, ca
         {H > W && <button onClick={()=>cambiarEstilo({x:W / 2, y:738})} className="rd-btn" title="La línea entre la cámara y el juego, donde van los títulos">A la línea del título</button>}
         {presets && <button onClick={()=>cambiarEstilo({...presets.titulo})} className="rd-btn" title="Fuente, tamaño, contorno, sombra y sitio de los títulos de los Shorts">Estilo de título</button>}
       </div>
+      </>}
     </div>);
 }

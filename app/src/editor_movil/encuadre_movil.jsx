@@ -12,6 +12,7 @@ import { PROPS, ponerProp, kfEn, alternarKf, curvaKf, NOMBRE_CURVA } from "../ed
 import { AJUSTES, COLOR0, FILTROS } from "../editor/color";
 import { FORMAS, nuevaMascara, CAJA } from "../editor/Mascara";
 import { APARTADOS } from "../editor/Atributos";
+import { irseDesde, aparecerHasta } from "../editor/Textos";
 import { ponerMascara } from "../editor/predefinidos";
 import { Hoja, Regulador } from "./hojas_movil";
 
@@ -42,6 +43,40 @@ function useT(reloj) {
 /* ---------------- ENCUADRE (escala, posición, giro, opacidad con ◆ y curvas) + EFECTO DE ENTRADA ---------------- */
 const ENTRADAS = [["", "Ninguno"], ["golpe", "Golpe con estela"], ["desenfoque", "Desenfoque"]];
 const PASO_BOTON = { escala: 0.01, x: 10, y: 10, rot: 1, opacidad: 0.05 };
+/** los reguladores con ◆ y sus curvas (del encuadre de un clip y, 29-12, de la animación de un texto) */
+export function PropsAnimadas({ c, tRel, dentro, orden, cambiarClip, alGesto }) {
+  return (orden ? orden.map(k => PROPS.find(x => x[0] === k)) : PROPS).map(([pr, n, a, b, st, fmt]) => {
+    const v = valorEn(c, pr, tRel), k = kfEn(c, pr, tRel), lista = (c.kf || {})[pr] || [], hay = lista.length > 0;
+    const poner = (x, g) => cambiarClip(ponerProp(c, pr, +tope(x, a, b).toFixed(4), tRel), g);
+    const i = k ? lista.indexOf(k) : -1;
+    return (
+      <div key={pr} className="em3-prop">
+        <Regulador nombre={n} texto={fmt(v)} valor={v} min={a} max={b} paso={st} alGesto={alGesto} onCambio={poner}
+          onMenos={() => poner(v - PASO_BOTON[pr])} onMas={() => poner(v + PASO_BOTON[pr])}
+          extra={<button className={"em3-rombo" + (k ? " on" : hay ? " algo" : "")} disabled={!dentro} aria-label={k ? "Quitar el punto de la vara" : "Poner un punto en la vara"}
+            onClick={() => cambiarClip(alternarKf(c, pr, tRel))}>◆</button>}/>
+        {i > 0 && <div className="hm-chips em3-curvas"><span>Curva hasta aquí</span>
+          {Object.keys(CURVAS).map((x) => <button key={x} className={"hm-chip" + ((k[2] || "lineal") === x ? " on" : "")} onClick={() => cambiarClip(curvaKf(c, pr, tRel, x))}>{NOMBRE_CURVA[x]}</button>)}
+        </div>}
+      </div>);
+  });
+}
+/** 29-12: animar un texto en el móvil: irse o aparecer poco a poco, y los ◆ (lo mismo que AnimarTexto del PC) */
+export function AnimarTextoMovil({ c, reloj, cambiarClip, cambiarEstilo, alGesto, ir }) {
+  const t = useT(reloj), tRel = tope(t - c.en, 0, largo(c)), dentro = t >= c.en - 1e-3 && t <= fin(c) + 1e-3;
+  const enMedio = t > c.en + 0.04 && t < fin(c) - 0.04;
+  const kfs = [...new Set(Object.values(c.kf || {}).flatMap((l) => (l || []).map((x) => +x[0].toFixed(3))))].sort((a, b) => a - b);
+  const saltoKf = (dir) => { const d = dir > 0 ? kfs.find((x) => x > tRel + 0.01) : [...kfs].reverse().find((x) => x < tRel - 0.01); if (d != null) ir(c.en + d); };
+  return <>
+    <button className="hm-boton" onClick={() => cambiarEstilo(irseDesde(c, enMedio ? t : c.en))}>Irse poco a poco desde la vara</button>
+    <button className="hm-boton" onClick={() => cambiarEstilo(aparecerHasta(c, enMedio ? t : fin(c)))}>Aparecer poco a poco hasta la vara</button>
+    <div className="tm-sec">Con puntos ◆{dentro ? "" : " (pon la vara sobre el texto)"}</div>
+    {kfs.length > 0 && <div className="hm-chips"><button className="hm-chip" onClick={() => saltoKf(-1)} aria-label="Punto anterior">‹ ◆</button>
+      <button className="hm-chip" onClick={() => saltoKf(1)} aria-label="Punto siguiente">◆ ›</button>
+      <button className="hm-chip" onClick={() => cambiarClip({ ...c, transform: { ...TRANS0 }, kf: {} })}>Quitar los puntos</button></div>}
+    <PropsAnimadas c={c} tRel={tRel} dentro={dentro} orden={["opacidad", "escala", "x", "y", "rot"]} cambiarClip={cambiarClip} alGesto={alGesto}/>
+  </>;
+}
 export function HojaEncuadre({ c, reloj, W, H, natural, cambiarClip, alGesto, ir, onCerrar, cara }) {
   const t = useT(reloj);
   const [pest, setPest] = useState("encuadre");
@@ -70,21 +105,7 @@ export function HojaEncuadre({ c, reloj, W, H, natural, cambiarClip, alGesto, ir
           {kfs.length > 0 && <button className="hm-chip" onClick={() => saltoKf(-1)} aria-label="Punto anterior">‹ ◆</button>}
           {kfs.length > 0 && <button className="hm-chip" onClick={() => saltoKf(1)} aria-label="Punto siguiente">◆ ›</button>}
         </div>
-        {PROPS.map(([pr, n, a, b, st, fmt]) => {
-          const v = valorEn(c, pr, tRel), k = kfEn(c, pr, tRel), lista = (c.kf || {})[pr] || [], hay = lista.length > 0;
-          const poner = (x, g) => cambiarClip(ponerProp(c, pr, +tope(x, a, b).toFixed(4), tRel), g);
-          const i = k ? lista.indexOf(k) : -1;
-          return (
-            <div key={pr} className="em3-prop">
-              <Regulador nombre={n} texto={fmt(v)} valor={v} min={a} max={b} paso={st} alGesto={alGesto} onCambio={poner}
-                onMenos={() => poner(v - PASO_BOTON[pr])} onMas={() => poner(v + PASO_BOTON[pr])}
-                extra={<button className={"em3-rombo" + (k ? " on" : hay ? " algo" : "")} disabled={!dentro} aria-label={k ? "Quitar el punto de la vara" : "Poner un punto en la vara"}
-                  onClick={() => cambiarClip(alternarKf(c, pr, tRel))}>◆</button>}/>
-              {i > 0 && <div className="hm-chips em3-curvas"><span>Curva hasta aquí</span>
-                {Object.keys(CURVAS).map((x) => <button key={x} className={"hm-chip" + ((k[2] || "lineal") === x ? " on" : "")} onClick={() => cambiarClip(curvaKf(c, pr, tRel, x))}>{NOMBRE_CURVA[x]}</button>)}
-              </div>}
-            </div>);
-        })}
+        <PropsAnimadas c={c} tRel={tRel} dentro={dentro} cambiarClip={cambiarClip} alGesto={alGesto}/>
         <div className="hm-nota">{hayAnim ? "Con ◆ el valor cambia de un punto a otro: mueve la vara y cambia el valor (si no hay punto ahí, se pone solo)."
           : "◆ pone un punto en la vara: mueve la vara, cambia el valor y se anima (como en CapCut)."}</div>
         <button className="hm-boton" onClick={() => { const kf = { ...(c.kf || {}) }; PROPS.forEach(([pr]) => delete kf[pr]); cambiarClip({ ...c, transform: { ...TRANS0 }, kf }); }}>Restablecer el encuadre</button>
