@@ -249,3 +249,16 @@ pero que recorten más: solo los momentos dignos de ver».
 Él: «cuando yo exporto un vídeo, automáticamente tiene que salir como montado». Al acabar bien una exportación (desde el editor o pedida
 por el móvil), `electron/brutos.cjs › exportado()` busca de qué carpeta de brutos salió y la pone «montada»; Brutos se entera al momento
 (`onBrutosExportado`). Al abrir Brutos se repasan también las que ya tenían su vídeo exportado de antes. Si él la cambia a mano, manda él.
+
+## Fondos ya usados: a la papelera, preguntando (29-12)
+Él: «crear un sistema para borrar los fondos que se han usado… no quiero que usemos dos veces el mismo fondo. Por eso hago muchos fondos
+a la vez». «Para borrar necesitas mi permiso»: eligió que se le PREGUNTE al exportar. Nunca se borran solos.
+- `electron/fondos.cjs`. Un fondo es un vídeo de una carpeta «Fondos» (o «Vídeos de fondo») dentro de los brutos de RDeRandom.
+- Al acabar una exportación (editor o móvil) se apuntan los que lleva el proyecto, y el RandomEditor enseña la barra «Fondo ya usado»
+  con «A la papelera» y «Dejarlo». Si no contesta, vuelve a salir al abrir el editor. Si lo deja, se le pregunta otra vez al reexportar.
+- Avisa si el fondo está puesto en otro proyecto. Si mete en un proyecto uno que ya se usó, sale en qué vídeo.
+- Registro: `RandomClon/_trabajo/random_editor/fondos_usados.json`, `{ usados, siguiente }`. `siguiente` es el primer número libre
+  contando también los que ya están en la papelera: **quien ponga nombre a fondos nuevos empieza por ahí**.
+- Se reconocen por ruta, tamaño y fecha: un vídeo nuevo que se llame como uno viejo no cuenta como usado.
+- El 29-12 fueron a la papelera, con su sí, Fondo 01 (CHRISTMAS WINTER CUP), 02 (Suscriptores reales) y 03 (Regalo PDB).
+- Prueba: con `STUDIO_CAPTURA`, `STUDIO_FONDOS_RAIZ` cambia la carpeta de brutos por una de mentira.

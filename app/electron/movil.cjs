@@ -480,6 +480,7 @@ ipcMain.handle("movil-exportar", async (e, perfil, nombre) => {
     }
     try { const c = require("./perfil_ventana.cjs").conPerfil(per || carpetas.perfilActivo(), () => require("./brutos.cjs").exportado(f, fin.salida, mini));   // (22-12) exportado = montado
       if (c) BrowserWindow.getAllWindows().forEach(w => { try { w.webContents.send("brutos-exportado", { ...c, perfil: per }); } catch (x) {} }); } catch (x) {}
+    try { require("./fondos.cjs").exportado(f, fin.salida); } catch (x) {}      // (29-12) se le pregunta al abrir el editor en el PC
     try { require("./registro.cjs").anotar("editor", "exportado desde el móvil: " + fin.salida); } catch (x) {}
     return { ok: true, salida: fin.salida, mini, ligero: existe(ligero) ? ligero : null, mb: Math.round(fs.statSync(fin.salida).size / 1e5) / 10 };
   } finally { exportando = null; }

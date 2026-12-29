@@ -217,8 +217,24 @@ export function RandomEditor({ toast }) {
       vista.current && vista.current.sincronizar(reloj.t, 0);
       return;
     }
-    if(!ev.codigo){ toast("Exportado" + (f && f.salida ? ": " + f.salida : "")); if(f && f.salida) setExportado(f.salida); }
+    if(!ev.codigo){ toast("Exportado" + (f && f.salida ? ": " + f.salida : "")); if(f && f.salida) setExportado(f.salida); mirarFondos(); }
   });
+  /* 29-12 (él: «mandar a la papelera los fondos que ya estén usados… no quiero que usemos dos veces el mismo»): al exportar un vídeo de
+     RDeRandom se le pregunta por los fondos que lleva (electron/fondos.cjs). Si cierra sin contestar, se le vuelve a preguntar al abrir. */
+  const [fondos, setFondos] = useState([]), [quitandoFondos, setQuitandoFondos] = useState(false);
+  const mirarFondos = async () => { try { const r = await window.studioFS.fondosEstado(); setFondos((r && r.pendientes) || []); } catch(e){} };
+  useEffect(()=>{ mirarFondos(); },[]);
+  const decidirFondos = async que => {
+    setQuitandoFondos(true);
+    try {
+      const r = await window.studioFS.fondosDecidir(fondos.map(x=>x.ruta), que);
+      if(r.error || (r.fallos || []).length) toast("No se pudo: " + (r.error || r.fallos.join(" · ")));
+      else if(que === "papelera") toast(r.n === 1 ? "Fondo en la papelera de Windows" : r.n + " fondos en la papelera de Windows");
+    } catch(e){ toast("No se pudo: " + e.message); }
+    setQuitandoFondos(false); mirarFondos();
+  };
+  const avisarSiUsado = async ruta => { try { const u = ((await window.studioFS.fondosEstado()).usados || []).find(x=>x.ruta.toLowerCase() === String(ruta || "").toLowerCase());
+    const de = u && u.usos.filter(x=>x.proyecto !== pRef.current.nombre).pop(); if(de) toast(`Ojo: «${u.nombre}» ya se usó en «${de.proyecto}»`); } catch(e){} };
 
   // (22-12, fallo: si abrías otro proyecto mientras escuchaba, los subtítulos caían en el que estuviera abierto) a SU proyecto
   const subsAOtro = async (de, f) => {
@@ -362,6 +378,7 @@ export function RandomEditor({ toast }) {
   const meter = async (m, tipo, en, pistaId) => {
     let info; try { info = await durDe(m); } catch(e){ toast(e.message); return; }
     if(info.video === false) tipo = "audio";
+    avisarSiUsado(m.ruta);
     const imagen = M.IMAGEN.test(m.ruta || "");
     if(imagen || m.sticker) tipo = "video";       // (8/11, fallo: soltada en una pista de audio quedaba muerta)
     let c = imagen ? { id:M.uid(), ruta:m.ruta, nombre:m.nombre, mini:m.ruta, desde:M.TEXTO0, hasta:M.TEXTO0 + 3, dur_src:1e9, en:0, vol:0, silencio:true, imagen:true }
@@ -1419,6 +1436,14 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             claveProy.current = b.id; sucio.current = true; repintar(x=>x+1); toast(b.p.nombre ? "Recuperado: revisa el nombre y guárdalo" : "Recuperado: ponle un nombre arriba y se guardará solo"); }}>Recuperar</button>
           <button className="rd-btn" onClick={()=>setBorrador(null)}>Luego</button>
           <button className="rd-btn" onClick={()=>{ if(window.confirm("¿Borrar ese trabajo sin guardar? No se puede recuperar.")){ borradorQuitar(borrador.id); setBorrador(leerBorradores()[0] || null); } }}>Borrarlo</button>
+        </div>)}
+      {fondos.length > 0 && (
+        <div className="rd-fondos" style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"8px 12px",background:"rgba(212,175,55,0.14)",borderTop:"1px solid #D4AF37",borderBottom:"1px solid #D4AF37",fontSize:12.5}}>
+          <span style={{flex:"1 1 380px"}}><b>{fondos.length === 1 ? "Fondo ya usado:" : "Fondos ya usados:"}</b> {fondos.map(x=>`${x.nombre} (${((x.usos[x.usos.length - 1] || {}).proyecto || "").replace(/^RDeRandom - /, "")})`).join(", ")}. ¿{fondos.length === 1 ? "Lo mando" : "Los mando"} a la papelera?
+            {" "}<span style={{color:"#bbb"}}>Si luego quieres corregir el vídeo, tendrás que recuperar{fondos.length === 1 ? "lo" : "los"} de ella.</span>
+            {fondos.some(x=>x.otros.length) && <b style={{color:"#f87171"}}> También {fondos.length === 1 ? "está puesto" : "están puestos"} en: {[...new Set(fondos.flatMap(x=>x.otros))].map(n=>"«" + n.replace(/^RDeRandom - /, "") + "»").join(", ")}.</b>}</span>
+          <button className="rd-btn primario" disabled={quitandoFondos || ocupado} onClick={()=>decidirFondos("papelera")}>A la papelera</button>
+          <button className="rd-btn" disabled={quitandoFondos} onClick={()=>decidirFondos("dejar")}>{fondos.length === 1 ? "Dejarlo" : "Dejarlos"}</button>
         </div>)}
       {yaExiste && (
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",padding:"8px 12px",background:"rgba(248,113,113,0.12)",borderTop:"1px solid #f87171",borderBottom:"1px solid #f87171",fontSize:12.5}}>
