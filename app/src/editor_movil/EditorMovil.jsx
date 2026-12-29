@@ -519,7 +519,7 @@ function Editor({ api, id, entrada0, onVolver, toast }) {
     const base = titulo ? (tx.titulo || PRESETS_BASE.titulo) : (tx.normal || PRESETS_BASE.normal);
     const estilo = propio ? { x: W / 2, y: H / 2, ...estiloPara(propio, W, H) } : { ...base, x: W / 2, ...(titulo && H > W ? {} : { y: H / 2 }) };
     const t0 = M.cuantiza(reloj.t, fps), tot = M.total(pRef.current);
-    const dur = propio ? (propio.dur > 0.05 ? propio.dur : 3) : titulo && tot - t0 > 1 ? tot - t0 : 3;
+    const dur = propio ? M.durTexto(pRef.current, t0, propio.dur > 0.05 ? propio.dur : 3) : titulo && tot - t0 > 1 ? tot - t0 : 3;
     const c = M.nuevoTexto(propio ? (propio.texto || "Texto") : titulo ? "Título del Short" : "Texto", estilo, t0, dur, titulo ? "titulo" : null);
     cambiar(q => ({ ...q, pistas: M.colocar(q.pistas, c, null, "texto") }));
     setSel(new Set([c.id])); setHoja("texto"); setEscribiendo(c.id);

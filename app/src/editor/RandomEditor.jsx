@@ -412,7 +412,7 @@ export function RandomEditor({ toast }) {
     const estilo = propio ? {x: W / 2, y: H / 2, ...estiloTextoPara(propio, W, H)} : {...(titulo ? presets.titulo : presets.normal), x: W / 2, ...(titulo && H > W ? {} : {y: H / 2})};
     const t0 = M.cuantiza(en == null ? reloj.t : en, fps);
     const tot = M.total(pRef.current);
-    const dur = propio ? (propio.dur > 0.05 ? propio.dur : 3) : titulo && tot - t0 > 1 ? tot - t0 : 3;
+    const dur = propio ? M.durTexto(pRef.current, t0, propio.dur > 0.05 ? propio.dur : 3) : titulo && tot - t0 > 1 ? tot - t0 : 3;
     const c = M.nuevoTexto(propio ? (propio.texto || "Texto") : titulo ? "Título del Short" : "Texto", estilo, t0, dur, titulo ? "titulo" : null);
     cambiar(q=>({...q, pistas: M.colocar(q.pistas, c, pistaId, "texto")}));
     setSel(new Set([c.id]));

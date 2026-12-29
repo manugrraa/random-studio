@@ -517,3 +517,15 @@ medio… deslizando los bordes, como extiendes una ventana. Exportar ventanas to
 - Fuentes: `textos.fuentes()` lee también `Biblioteca/Fuentes` (viaja al Ordenador con el paquete «clon»). `TikTok.ttf` = TikTok Sans
   Bold (la «Classic» de la app, licencia OFL). `Instagram.ttf` = Inter SemiBold (OFL): la clásica de Instagram es la del sistema del
   móvil (San Francisco / Roboto) e Instagram Sans es privada, así que no se incluye.
+
+## Títulos pegados a la principal (1.21.1, 29-12)
+Él: «los títulos no se imantan ni se conectan a la pista principal». Se vio en los guardados de su proyecto (`registro/`): vídeo y
+título elegidos, Q en 39,78 con la principal magnética, y el vídeo se iba al 0 y el título se quedaba en 39,78.
+- `M.conectar`: con la principal magnética, recortar el principio de un clip corre su contenido pero no su `en`, y se daba por quieto.
+  Ahora lo de encima le sigue: lo que empieza con el clip se queda en su principio, lo que empezaba en el trozo quitado va a ese
+  principio y lo demás se corre lo recortado. Deslizar el contenido (Y) no arrastra nada.
+- Algo recortado a la vez que el vídeo (misma ancla, distinto `en`) no cuenta como movido a mano: también le sigue.
+- `finalConPrincipal`: si el vídeo se acorta, un texto que cabía en él acaba con él (no queda en negro). No, si se ha quitado el
+  último clip (cortar y pegar) ni con «Conectados» apagado.
+- `M.durTexto`: un texto predefinido no pasa del final del vídeo al meterlo (PC y móvil).
+- Pruebas: `node tools/pruebas_conectados.mjs [carpeta de proyectos]` (los proyectos solo se leen).

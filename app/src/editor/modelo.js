@@ -479,7 +479,10 @@ export const mt = m => typeof m === "number" ? m : (m && m.t) || 0;
 
 /* CLIPS CONECTADOS (Final Cut): si un clip de la principal se mueve, lo que empieza encima de él en las demás pistas
    (SFX, textos, fichas, subtítulos, planos) se mueve con él. Se compara el antes y el después de un cambio: solo se
-   corre lo que el cambio NO ha movido ya. */
+   corre lo que el cambio NO ha movido ya.
+   29-12 (él: «los títulos no se quedan pegados a la pista principal»). Con la principal MAGNÉTICA, quitarle el principio a
+   un clip corre su contenido pero no su «en» (el hueco se cierra), y aquí se daba por quieto: lo de encima no le seguía.
+   Y un título recortado A LA VEZ que el vídeo (los dos elegidos y Q) contaba como movido a mano y se quedaba en el hueco. */
 export function conectar(antes, despues) {
   const pa = antes.pistas.find(x=>x.id==="v1"), pd = despues.pistas.find(x=>x.id==="v1");
   if(!pa || !pd || pa === pd) return despues;
@@ -487,23 +490,48 @@ export function conectar(antes, despues) {
   // (lo que cuenta es dónde queda el CONTENIDO: con el mismo archivo, en − desde/velocidad; un rodillo o un recorte por
   // delante cambian «en» pero el contenido no se mueve, y lo de encima tampoco)
   const ancla = c => c.en - c.desde / vel(c);
-  const deltas = pa.clips.map(c=>{ const d = nuevos.get(c.id); if(!d || Math.abs(d.en - c.en) < 1e-6) return null;
-    const dd = d.ruta === c.ruta ? ancla(d) - ancla(c) : d.en - c.en; return Math.abs(dd) > 1e-6 ? [c.en, fin(c), dd] : null; }).filter(Boolean);
-  if(!deltas.length) return despues;
-  const enAntes = new Map(antes.pistas.flatMap(pi=>pi.id==="v1" ? [] : pi.clips.map(c=>[c.id, c.en])));
+  const mismo = (c, d) => d.ruta === c.ruta && vel(d) === vel(c);
+  // [desde, hasta, cuánto se corre, sujeto]: `sujeto` = le han recortado el principio sin moverse del sitio (magnética); lo
+  // que empieza con el clip sigue empezando con él, y lo que empezaba en el trozo quitado, también
+  const deltas = pa.clips.map(c=>{ const d = nuevos.get(c.id); if(!d) return null;
+    const quieto = Math.abs(d.en - c.en) < 1e-6;
+    // (deslizar el contenido con Y cambia el principio y el final a la vez: eso no arrastra nada)
+    if(quieto && !(despues.magnetica && mismo(c, d) && Math.abs(d.hasta - c.hasta) < Math.abs(d.desde - c.desde) / 2)) return null;
+    const dd = mismo(c, d) ? ancla(d) - ancla(c) : d.en - c.en; return Math.abs(dd) > 1e-6 ? [c.en, fin(c), dd, quieto] : null; }).filter(Boolean);
+  const acabar = finalConPrincipal(antes, pa, pd);
+  if(!deltas.length) return acabar(despues);
+  const eran = new Map(antes.pistas.flatMap(pi=>pi.id==="v1" ? [] : pi.clips.map(c=>[c.id, c])));
   let cambio = false;
   const r = {...despues, pistas: despues.pistas.map(pi=>pi.id==="v1" || pi.bloqueada ? pi : {...pi, clips: pi.clips.map(c=>{
-    const e0 = enAntes.get(c.id);
+    const o = eran.get(c.id);
     if(c.fuente && !despues.subs_libres) return c;           // (18-12: las tarjetas enlazadas a su voz van con su voz, no con la principal)
-    if(e0 == null || Math.abs(e0 - c.en) > 1e-6) return c;
-    const d = deltas.find(([a, b])=>e0 >= a - 1e-6 && e0 < b - 1e-6);
+    // (movido por el propio cambio: nada; si solo se le ha recortado el principio, su contenido sigue donde estaba)
+    if(!o || (Math.abs(o.en - c.en) > 1e-6 && !(vel(o) === vel(c) && Math.abs(ancla(o) - ancla(c)) < 1e-3))) return c;
+    const d = deltas.find(([a, b])=>c.en >= a - 1e-6 && c.en < b - 1e-6);
     if(!d) return c;
-    cambio = true; return {...c, en: Math.max(0, qf(c.en + d[2]))};          // (15-12: en un fotograma exacto)
+    const en = qf(!d[3] ? Math.max(0, c.en + d[2]) : c.en < d[0] + 0.5 / FPS ? c.en : Math.max(d[0], c.en + d[2]));     // (15-12: en un fotograma exacto)
+    if(Math.abs(en - c.en) < 1e-6) return c;
+    cambio = true; return {...c, en};
   })})};
-  if(!cambio) return despues;
   // (si al correrse algo cae encima de otro de su pista, pasa a otra pista: nunca dos a la vez)
-  return recolocar(r, antes);
+  return acabar(cambio ? recolocar(r, antes) : despues);
 }
+/* 29-12: un título que cabía en el vídeo no se queda colgando en negro cuando el vídeo se acorta: acaba con él. Solo si el
+   último clip sigue en el montaje (cortar y pegar el último no le quita nada al título) y sin tocar lo que ya sobresalía. */
+const finVideo = p => Math.max(0, ...p.pistas.filter(pi=>pi.tipo === "video").flatMap(pi=>pi.clips.map(fin)));
+function finalConPrincipal(antes, pa, pd) {
+  const ult = pa.clips.reduce((m, c)=>!m || fin(c) > fin(m) ? c : m, null);
+  if(!ult || !pd.clips.some(c=>c.id === ult.id)) return q => q;
+  const f0 = finVideo(antes), eran = new Map(antes.pistas.flatMap(pi=>pi.tipo === "texto" ? pi.clips.map(c=>[c.id, c]) : []));
+  return q => {
+    const f1 = finVideo(q); if(f1 > f0 - 1e-6) return q;
+    const sobra = c => { const o = eran.get(c.id); return o && fin(o) <= f0 + 1e-6 && fin(c) > f1 + 1e-6 && c.en < f1 - 0.1; };
+    if(!q.pistas.some(pi=>pi.tipo === "texto" && !pi.bloqueada && pi.clips.some(sobra))) return q;
+    return {...q, pistas: q.pistas.map(pi=>pi.tipo !== "texto" || pi.bloqueada ? pi : {...pi, clips: pi.clips.map(c=>sobra(c) ? {...c, hasta: +(c.desde + (f1 - c.en) * vel(c)).toFixed(4)} : c)})};
+  };
+}
+/** Lo que dura un texto predefinido al meterlo: lo suyo, sin pasar del final del vídeo (29-12: «Título Nuevo» se guardó con 230 s). */
+export const durTexto = (p, t, dur) => { const queda = finVideo(p) - t; return queda > 0.1 ? Math.min(dur, queda) : dur; };
 
 /* 18-12 (él: «que los subtítulos se adapten automáticamente a lo que dice la voz; si hay mucho lío y se va a hacer mal,
    prefiero que no»): cada tarjeta generada lleva `fuente` = {ruta, t (segundo del archivo donde empieza), v (velocidad)}.
