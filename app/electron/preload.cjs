@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld("studioFS", {
   pickFolder: () => ipcRenderer.invoke("studio-pick-folder"),
   pickVideo: () => ipcRenderer.invoke("studio-pick-video"),
   scanVideos: (dir) => ipcRenderer.invoke("studio-scan-videos", dir),
+  bannerPiezas: () => ipcRenderer.invoke("banner-piezas"),
+  bannerSubir: (args) => ipcRenderer.invoke("banner-subir", args),
   ytUpload: (args) => ipcRenderer.invoke("studio-yt-upload", args),
   // Ranking de Shorts (v3): lo calcula el clon en el PC con Claude Opus
   rankingDatos: () => ipcRenderer.invoke("ranking-datos"),

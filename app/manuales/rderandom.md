@@ -262,3 +262,16 @@ a la vez». «Para borrar necesitas mi permiso»: eligió que se le PREGUNTE al 
 - Se reconocen por ruta, tamaño y fecha: un vídeo nuevo que se llame como uno viejo no cuenta como usado.
 - El 29-12 fueron a la papelera, con su sí, Fondo 01 (CHRISTMAS WINTER CUP), 02 (Suscriptores reales) y 03 (Regalo PDB).
 - Prueba: con `STUDIO_CAPTURA`, `STUDIO_FONDOS_RAIZ` cambia la carpeta de brutos por una de mentira.
+
+## Banner del canal con los suscriptores (29-12, 4.200.0)
+Él: «¿tú serías capaz diariamente de cambiar el banner del canal?… copias exactamente la barra, tal cual». Estadísticas › «Banner del canal»
+(solo RDeRandom y en el PC): vista del banner de hoy, «Subir ahora a YouTube» y «Cambiarlo solo cada día», **apagado de serie**.
+- Dibujo: `src/banner_dibujo.js`, con las piezas de su PSD en `electron/banner/`. Solo repinta el hueco de la barra; el naranja llega al
+  porcentaje de verdad. La misma barra en Python: `Herramientas/Banner RDeRandom/hacer_banner.py`.
+- El número: YouTube solo da el redondeado (34.300). Se parte del último exacto (`base`) y se suman altas y se restan bajas de los días
+  siguientes (llegan con 2-3 días de retraso), sin salirse nunca de la centena redondeada. Comprobado con sus 9 banners (de
+  33.305 a 34.358): 1.034 calculados frente a 1.053 reales. Si se desvía, él escribe el exacto en la tarjeta.
+- Subida: `channelBanners.insert` (sube y pone en un paso) en `electron/banner.cjs`. **Nunca `channels.update`**: borra la descripción y las
+  palabras clave. Después se lee el banner del canal para confirmar que ha cambiado; si no, lo dice y no insiste ese día.
+- Si la cuenta conectada no es la de RDeRandom, no sube nada. La vuelta diaria necesita el Studio abierto en RDeRandom.
+- `node tools/pruebas_banner.mjs` prueba el número.

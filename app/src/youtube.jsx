@@ -7,6 +7,7 @@ import { clasificarFormato, fechaISO, fireNotification, iaDisponible, iaGenerar,
 import { Field, inputStyle } from "./videos";
 import { ytExportarAnalisis } from "./datos";
 import { AccionesDeVista } from "./base";
+import { TarjetaBanner, hayBanner } from "./banner";
 
 export const BarraProgreso = ({pct, alto=8, color}) => (
   <div style={{height:alto, background:"var(--card)", borderRadius:alto, overflow:"hidden"}}>
@@ -1329,6 +1330,8 @@ export function StatsView({ videos, goals, onConnect }) {
       {!datos && !error && cargando && (
         <div style={{textAlign:"center",padding:"60px 0",color:"var(--text-3)",fontSize:13}}>Analizando tu canal…</div>
       )}
+
+      {hayBanner() && <TarjetaBanner />}
     </div>
   );
 }

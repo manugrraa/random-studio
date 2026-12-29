@@ -1661,6 +1661,7 @@ require("./carpetas.cjs");
 require("./contador.cjs");
 // v3.40 (Carental): perfiles locales (sin Google) y brutos para montar con el clon
 require("./brutos.cjs");
+require("./banner.cjs");              // (29-12) el banner de RDeRandom con la barra de suscriptores
 require("./fondos.cjs");              // (29-12) los fondos de RDeRandom ya usados: preguntar y a la papelera
 require("./checklists.cjs");
 require("./maggi_enlace.cjs");   // (27-12, 4.193.0) la app Maggi: le pasa la cuenta, la voz y cómo van los ordenadores

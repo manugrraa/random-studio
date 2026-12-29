@@ -47,6 +47,7 @@ import "./movil/movil.css";
 import { TasksView, dailyDayKey, weekKey } from "./tareas";
 import { ExpandCtx, VideoModal, YouTubeUploadModal, inputStyle } from "./videos";
 import { ScheduledView, StatsView, TrashView } from "./youtube";
+import { arrancarBanner } from "./banner";
 import { RedStats, RED } from "./redes";
 import { CifrasHistorias, esPerfilHistorias } from "./programar_historias";
 import { ProtegerVista } from "./proteger_vista";
@@ -257,6 +258,7 @@ export function App() {
   // (4.44.0) la segunda ventana no arranca nada de fondo: el equipo ya trabaja desde la principal (si no, todo iría doble)
   useEffect(()=>{ if (esSegundaVentana()) return; iniciarRemotoEscritorio(toast); iniciarTrabajador(toast); iniciarVigilante(); iniciarCopiaNube(); },[]);
   useEffect(()=>{ if (!esSegundaVentana()) videosAbiertos(perfilDeAhora(), videos); },[videos]);   // (28-12) las tareas del día de Maggi
+  useEffect(()=>{ if (!esSegundaVentana()) return arrancarBanner(); },[]);   // (29-12) el banner con los suscriptores, una vez al día (si él lo enciende)
   useSesionChat(toast, esSegundaVentana());   // v3.8.2: la sesión de YouTube llega al RandomChat esté donde esté
 
   const lastSyncedRef = useRef(null); // huella de los últimos datos sincronizados (para ignorar ecos)
