@@ -110,8 +110,8 @@ export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
       if(!movido && Math.hypot(dx, dy) < 3 / esc) return;
       if(!movido){ movido = true; onGesto("inicio"); }
       let x = Math.round(ex + dx), y = Math.round(ey + dy);
-      // imán al centro y a la línea cámara/juego de sus Shorts (738)
-      const ix = Math.abs(x - W / 2) < 10 / esc, iy = [H / 2, 738].find(v=>Math.abs(y - v) < 10 / esc);
+      // imán al centro y a la línea cámara/juego de sus Shorts (738); Alt: sin imán
+      const ix = !ev.altKey && Math.abs(x - W / 2) < 10 / esc, iy = ev.altKey ? undefined : [H / 2, 738].find(v=>Math.abs(y - v) < 10 / esc);
       if(ix) x = W / 2; if(iy != null) y = iy;
       if(guiaV.current) guiaV.current.style.display = ix ? "block" : "none";
       if(guiaH.current){ guiaH.current.style.display = iy != null ? "block" : "none"; if(iy != null) guiaH.current.style.top = (iy * esc) + "px"; }

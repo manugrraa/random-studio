@@ -495,3 +495,13 @@ medio… deslizando los bordes, como extiendes una ventana. Exportar ventanas to
 - **La exportación no cambia:** ya iba clip a clip.
 - **Las imágenes en la línea de tiempo:** su «tira» es la propia imagen (un fotograma). Antes se pedía `redtira` y el clip
   salía en negro.
+
+## Zoom del lienzo (1.20.0, 29-12)
+Él: «en el canvas, donde ves el vídeo editándose, me gustaría poder hacer zoom y moverlo… y un botón para restablecer el tamaño».
+- `src/editor/ZoomLienzo.jsx`: `ZonaLienzo` (envuelve a `Vista` en el visor; no a pantalla completa ni en el móvil) y `BotonesZoomLienzo`
+  (− · % · + · restablecer). El estado va fuera de React (`useSyncExternalStore`) para no repintar el editor en cada paso.
+- El lienzo crece de verdad (caja de z × 100 %), **no** con `transform: scale`: la escala de Vista, textos y asas (`k`, `esc`, por
+  `ResizeObserver`) sale sola, todo se ve nítido y el imán (en px de pantalla) es más fino cuanto más cerca. De 25 % a 800 %.
+- Ctrl/Alt+rueda acerca donde está el ratón; rueda y Shift+rueda mueven; arrastrar el fondo mueve (un clic sin arrastrar sigue
+  reproduciendo); con la rueda pulsada, encima de cualquier cosa. Ctrl+0 o el botón: normal. No se guarda en el proyecto.
+- A pantalla completa Vista se monta de nuevo (portal): hay que llamar a `sincronizar` al cambiar `completa` o sale en negro en pausa.

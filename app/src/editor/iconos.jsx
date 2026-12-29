@@ -33,6 +33,7 @@ export const I = {
   menos: S(<path d="M5 12h14"/>, {sw:2.4, w:15}),
   mas: S(<path d="M12 5v14M5 12h14"/>, {sw:2.4, w:15}),
   ajustar: S(<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>),
+  restablecer: S(<><path d="M3.5 12a8.5 8.5 0 108.5-8.5c-2.6 0-5 1.1-6.6 2.9L3 9"/><path d="M3 3.5V9h5.5"/></>, {w:16}),
   completa: S(<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>, {w:16}),
   pista: S(<path d="M3 8h12M3 16h18M19 4v8M15 8h8"/>, {w:16}),
   archivo: S(<><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></>, {w:16}),

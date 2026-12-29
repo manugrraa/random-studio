@@ -5,6 +5,7 @@ import * as M from "./modelo";
 import { crearReloj } from "./reloj";
 import { crearMotorAudio } from "./motorAudio";
 import { Vista, fileUrl } from "./Vista";
+import { ZonaLienzo, BotonesZoomLienzo, restablecerLienzo } from "./ZoomLienzo";
 import { LineaTiempo } from "./LineaTiempo";
 import { Biblioteca } from "./Biblioteca";
 import { I } from "./iconos";
@@ -345,6 +346,8 @@ export function RandomEditor({ toast }) {
   const jugar = () => { if(jugandoRef.current) detener(); else setJugando(1); };
   // (16/11) gancho para las pruebas automáticas (modo de pruebas del Studio): medir sincronía y parada sin tocar la pantalla
   useEffect(()=>{ window.__redPrueba = { M, abrir: n => abrir(n), ir: t => { setJugando(0); ir(t); }, zoom: setZoom, gesto: alGesto, elegir: ids => setSel(new Set(ids)), jugar: v => setJugando(v || 1), detener, t: () => reloj.t, motor: motor.current, vista, p: () => pRef.current }; });
+  // (29-12) a pantalla completa (y al volver) el visor se crea de nuevo: en pausa salía en negro hasta darle a reproducir
+  useEffect(()=>{ if(!jugandoRef.current && vista.current) vista.current.sincronizar(reloj.t, 0); },[completa]);
   // 8/11 (skimming): el visor enseña otro instante sin mover el cabezal (null = vuelve al cabezal); uno por fotograma
   const skimPend = useRef(null);
   const verEn = t => { const prim = skimPend.current === null; skimPend.current = t == null ? -1 : t; if(!prim) return;
@@ -1006,6 +1009,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
       else if(ctrl && K==="t"){ ok(); meterTexto("normal"); }
       else if(ctrl && (k==="+"||k==="=")){ ok(); setZoom(z=>Math.min(2000, z*1.4)); }
       else if(ctrl && (k==="-"||k==="_")){ ok(); setZoom(z=>Math.max(0.5, z/1.4)); }
+      else if(ctrl && k==="0"){ ok(); restablecerLienzo(); }
       else if(ctrl && k==="ArrowLeft"){ ok(); ir([...puntos].reverse().find(x=>x < t - 0.01) ?? 0); }
       else if(ctrl && k==="ArrowRight"){ ok(); ir(puntos.find(x=>x > t + 0.01) ?? M.total(pRef.current)); }
       else if(ctrl) return;
@@ -1168,19 +1172,18 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             {verFps && <Fps vista={vista} jugando={jugando}/>}
             {usarProxies && rutasVideo.length > proxiesListos && <div style={{position:"absolute",right:10,top:8,zIndex:2,fontSize:11,fontWeight:700,padding:"2px 7px",borderRadius:5,background:"rgba(0,0,0,0.6)",color:"#bbb"}}
               title="Copias ligeras para previsualizar: mientras se hacen, se ve el original">Preparando la previsualización fluida… {proxiesListos}/{rutasVideo.length}</div>}
-            <div onClick={jugar} onDoubleClick={()=>{ setJugando(0); setCompleta(true); }} title="Clic: reproducir / pausar · doble clic: pantalla completa"
-              style={{flex:1,minWidth:0,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer"}}>
+            <ZonaLienzo onClick={jugar} onDoubleClick={()=>{ setJugando(0); setCompleta(true); }}>
               {completa ? createPortal(<div style={{position:"fixed",inset:0,zIndex:1500,background:"#000",display:"flex",alignItems:"center",justifyContent:"center"}} onDoubleClick={()=>setCompleta(false)}>{vistaEl}
                 {/* (5/11, él: "que pueda salir de la vista ampliada con una X en la esquina, a parte de pulsando Esc") */}
                 <button onClick={e=>{ e.stopPropagation(); setCompleta(false); }} onDoubleClick={e=>e.stopPropagation()} title="Salir de la vista ampliada (Esc)"
                   style={{position:"fixed",top:16,right:16,zIndex:1501,width:42,height:42,borderRadius:"50%",border:"1px solid rgba(255,255,255,0.35)",
                     background:"rgba(20,20,20,0.75)",color:"#fff",fontSize:22,lineHeight:"40px",cursor:"pointer",boxShadow:"0 4px 14px rgba(0,0,0,0.5)"}}>✕</button>
               </div>, document.body) : vistaEl}
-            </div>
+            </ZonaLienzo>
             {verMedidor && <Medidor reloj={reloj} proyecto={p} ondas={ondas} motor={motor.current}/>}
             <PestanaRedes ajuste={vRedes} setAjuste={setVRedes} nombreDe={"@" + nombreRed} descDe={descRed} vertical={(p.alto || 1920) > (p.ancho || 1080)} derecha={verMedidor ? 78 : 4}/>
           </div>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:"6px 10px",borderTop:"1px solid #222"}}>
+          <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"center",gap:6,padding:"6px 10px",borderTop:"1px solid #222"}}>
             <button onClick={()=>ir(0)} className="rd-ico" title="Al principio (Inicio)">{I.inicio}</button>
             <button onClick={()=>{ setJugando(0); ir([...M.puntosDeCorte(p)].reverse().find(x=>x < reloj.t - 0.01) ?? 0); }} className="rd-ico" title="Corte anterior (↑)">{I.atras}</button>
             <button onClick={jugar} className={"rd-ico grande"+(jugando?" on":"")} title="Reproducir / pausar (Espacio · J/K/L)">{jugando ? I.pausa : I.play}</button>
@@ -1189,6 +1192,7 @@ Cancelar: empezar de nuevo con los clips de la recopilación.`)){
             <span style={{width:12}}/><Contador reloj={reloj} fps={fps}/><span style={{color:"#777",fontFamily:"ui-monospace, Consolas, monospace",fontSize:13}}>/ {tcLargo(dur, fps)}</span>
             {Math.abs(jugando)>1 && <span style={{fontSize:11,color:"var(--gold)"}}>×{jugando}</span>}
             <span style={{flex:1}}/>
+            <BotonesZoomLienzo/><span style={{width:6}}/>
             <button onClick={()=>setGuias(x=>!x)} className={"rd-ico"+(guias?" on":"")} title="Guías de YouTube Shorts (G)">{I.guias}</button>
             <button onClick={()=>setCompleta(true)} className="rd-ico" title="Pantalla completa (Ctrl+Shift+F)">{I.completa}</button>
           </div>
