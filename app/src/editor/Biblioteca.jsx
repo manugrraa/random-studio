@@ -57,7 +57,7 @@ function Carpeta({ r, onAbrir, fav, onFav }) {
 function Textos({ presets, onTexto, favs, onFav, soloFavs, vacio, estilos = [], onQuitar }) {
   if(!presets) return <div style={{fontSize:12.5,color:"#888",padding:8}}>Cargando…</div>;
   const todos = [
-    { id:"titulo", nombre:"Título", ayuda:"Como los títulos de los Shorts: en la línea cámara/juego, una línea, contorno y sombra", estilo:presets.titulo, muestra:"Título del Short 😭" },
+    { id:"titulo", nombre:"Título", ayuda:"Como los títulos de los Shorts: en la línea cámara/juego, con contorno y sombra", estilo:presets.titulo, muestra:"Título del Short 😭" },
     { id:"normal", nombre:"Texto", ayuda:"Un texto normal en el centro (cámbiale lo que quieras)", estilo:presets.normal, muestra:"Texto" },
     // (8/11, fase 3) los estilos que guardaste tú, desde las propiedades de un texto
     // (30-11, 4.23) los textos predefinidos: con su texto y lo que dura

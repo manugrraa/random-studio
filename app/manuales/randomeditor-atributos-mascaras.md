@@ -505,3 +505,15 @@ medio… deslizando los bordes, como extiendes una ventana. Exportar ventanas to
 - Ctrl/Alt+rueda acerca donde está el ratón; rueda y Shift+rueda mueven; arrastrar el fondo mueve (un clic sin arrastrar sigue
   reproduciendo); con la rueda pulsada, encima de cualquier cosa. Ctrl+0 o el botón: normal. No se guarda en el proyecto.
 - A pantalla completa Vista se monta de nuevo (portal): hay que llamar a `sincronizar` al cambiar `completa` o sale en negro en pausa.
+
+## Textos: filas, sitio exacto y fuentes de redes (1.21.0, 29-12)
+Él: «si yo lo divido en 2 filas, el texto tiene que estar en 2 filas» y «mete la fuente clásica de Instagram y TikTok, con su nombre».
+- Cada Enter es una fila, siempre. `una_linea` ya no hace nada (los títulos la llevaban puesta y se comía los Enter); si una fila no
+  cabe en `max_ancho`, encoge la letra de todo el texto. No se parte sola nunca.
+- El paso entre filas es `INTERLINEA` = 1.15, **el mismo número** en `Textos.jsx` y en `clon/textos.py`.
+- Altura: el visor centra la caja de la letra y la exportación centraba «Hg» (17 px de diferencia con Segoe Black a 96). Un texto puesto
+  en el editor (`"plantilla" in c`, lo pone `nuevoTexto`) se exporta como lo pinta el visor (`como_visor`); uno del clon (Carental) se
+  exporta como siempre y es el visor el que se corrige (`desvio`). No quitar la clave `plantilla` de los textos.
+- Fuentes: `textos.fuentes()` lee también `Biblioteca/Fuentes` (viaja al Ordenador con el paquete «clon»). `TikTok.ttf` = TikTok Sans
+  Bold (la «Classic» de la app, licencia OFL). `Instagram.ttf` = Inter SemiBold (OFL): la clásica de Instagram es la del sistema del
+  móvil (San Francisco / Roboto) e Instagram Sans es privada, así que no se incluye.

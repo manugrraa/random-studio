@@ -57,7 +57,19 @@ function animEn(c, t, w, h) {
   if(ao.tipo === "fundido"){ const d = Math.max(0.05, ao.dur ?? 0.3); op *= Math.min(1, Math.max(0, (fin(c) - t) / d)); }
   return { dx, dy, op };
 }
-const lineasDe = (c) => { const e = c.estilo || {}; const ls = String(c.texto || "").split("\n").map(l=>l.split(/\s+/).filter(Boolean).join(" ")); return e.una_linea ? [ls.join(" ").trim()] : ls; };
+// cada Enter, una fila (29-12: «Siempre en una línea» se los comía; ya no existe esa opción)
+const lineasDe = (c) => { const ls = String(c.texto || "").split("\n").map(l=>l.split(/\s+/).filter(Boolean).join(" ")); const v = ls.filter(Boolean); return v.length ? v : [""]; };
+const INTERLINEA = 1.15;                 // (29-12) el paso entre filas, el mismo que en clon/textos.py
+/* (29-12) lo que coloca el clon (sin la clave «plantilla») se exporta centrado por la altura de «Hg», no por la caja de la
+   letra: el visor lo pintaba hasta 17 px más abajo de donde salía. Lo que falta, en em, medido con la propia fuente. */
+const desvios = new Map();
+const desvio = (el, fuente) => {
+  if(desvios.has(fuente)) return desvios.get(fuente);
+  const g = document.createElement("canvas").getContext("2d"); g.font = `200px ${getComputedStyle(el).fontFamily}`;
+  const m = g.measureText("Hg"), d = ((m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) - (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent)) / 400;
+  if(document.fonts.status === "loaded") desvios.set(fuente, d);
+  return d;
+};
 
 // ---- la capa encima del vídeo: cada texto en su sitio, visible solo en su tramo, y se arrastra
 export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
@@ -96,6 +108,7 @@ export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
         if(ancho > max) el.style.fontSize = Math.max(12 * esc, fs * max / ancho) + "px"; else break;
       }
     });
+    textos.forEach(c=>{ const el = els.current[c.id]; if(el) el.style.marginTop = "plantilla" in c ? "" : (desvio(el, (c.estilo || {}).fuente) * parseFloat(el.style.fontSize)) + "px"; });
     mostrar(reloj.t);
   },[firmaTam, esc, fuentesListas]);       // (8/11, fallo de fluidez: se medía cada texto en CADA fotograma de la reproducción)
   const pRef = useRef(proyecto); pRef.current = proyecto;
@@ -134,12 +147,12 @@ export function CapaTextos({ proyecto, reloj, sel, onElegir, onGesto }) {
           <div key={c.id} ref={el=>{ els.current[c.id] = el; }} onPointerDown={ev=>arrastrar(ev, c)} onClick={ev=>ev.stopPropagation()} onDoubleClick={ev=>ev.stopPropagation()}
             title="Arrástralo para moverlo · se edita a la derecha"
             style={{position:"absolute",left:e.x * esc,top:e.y * esc,transform:"translate(-50%,-50%)",pointerEvents:"auto",cursor:"move",touchAction:"none",
-              fontFamily:familiaCss(e.fuente),color:e.color || "#fff",whiteSpace:"pre",textAlign:"center",lineHeight:1.08,
+              fontFamily:familiaCss(e.fuente),color:e.color || "#fff",whiteSpace:"pre",textAlign:"center",lineHeight:INTERLINEA,
               WebkitTextStroke: borde ? `${borde * 2}px ${e.color_borde || "#000"}` : undefined, paintOrder:"stroke fill",
               filter: e.sombra ? `drop-shadow(${4 * k * esc}px ${6 * k * esc}px 0 rgba(0,0,0,0.59))` : undefined, textShadow: sombrasTexto(e, esc),
               outline: sel.has(c.id) ? "1.5px dashed rgba(212,175,55,0.95)" : "none", outlineOffset: 4, visibility:"hidden"}}>
             {lineasDe(c).map((l, i)=><div key={i}>{tramosAcento(l, !!e.acento).map(([tr, ac], m)=>trozos(tr).map(([t, emo], j)=>emo
-              ? <span key={m + "-" + j} style={{fontFamily:"'Segoe UI Emoji'",WebkitTextStroke:0,fontSize:"1.05em",letterSpacing:"0.06em"}}>{t}</span> : <span key={m + "-" + j} style={ac ? {color:e.acento} : undefined}>{t}</span>))}</div>)}
+              ? <span key={m + "-" + j} style={{fontFamily:"'Segoe UI Emoji'",WebkitTextStroke:0,fontSize:"1.05em",lineHeight:0,letterSpacing:"0.06em"}}>{t}</span> : <span key={m + "-" + j} style={ac ? {color:e.acento} : undefined}>{t}</span>))}</div>)}
           </div>);
       })}
     </div>);
@@ -184,7 +197,7 @@ export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, ca
   return (
     <div style={{display:"flex",flexDirection:"column",gap:10}}>
       <textarea value={c.texto} rows={3} className="rd-input" style={{resize:"vertical",fontFamily:"inherit",lineHeight:1.4}}
-        onFocus={()=>alGesto("inicio")} onBlur={()=>alGesto("fin")} onChange={ev=>cambiarTexto(ev.target.value)} placeholder="Escribe el texto…"/>
+        onFocus={()=>alGesto("inicio")} onBlur={()=>alGesto("fin")} onChange={ev=>cambiarTexto(ev.target.value)} placeholder="Escribe el texto… (Enter: otra fila)"/>
       {dictar}
       {/* 8/11 (fase 3, CapCut «Mis estilos»): guardar el estilo de este texto y ponerlo en otros con un clic.
           30-11 (4.23): TEXTOS PREDEFINIDOS, en un archivo (no en la ventana); guardan también el texto y lo que dura, y salen en
@@ -234,8 +247,7 @@ export function InspectorTexto({ c, fuentes, presets, alGesto, cambiarEstilo, ca
             <option value="">Sin animación</option><option value="fundido">Fundido</option></select></label>
         <label style={{display:"flex",flexDirection:"column",gap:3,fontSize:11.5,color:"#aaa"}}>s<input type="number" step={0.05} min={0.05} max={3} disabled={!(e.anim_out||{}).tipo} value={(e.anim_out || {}).dur ?? 0.3} className="rd-input" onChange={ev=>cambiarEstilo({anim_out:{...(e.anim_out||{}), dur:Number(ev.target.value)}})}/></label>
       </div>
-      <label style={{...fila,cursor:"pointer"}}><span>Siempre en una línea (encoge si no cabe)</span><input type="checkbox" checked={!!e.una_linea} onChange={ev=>cambiarEstilo({una_linea:ev.target.checked})}/></label>
-      {deslizador("Ancho máximo", "max_ancho", 100, 1080, 10, v=>Math.round(v)+" px")}
+      {deslizador("Ancho máximo (si no cabe, la letra encoge)", "max_ancho", 100, 1080, 10, v=>Math.round(v)+" px")}
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
         <label style={{display:"flex",flexDirection:"column",gap:3,fontSize:11.5,color:"#aaa"}}>X<input type="number" value={Math.round(e.x)} className="rd-input" onChange={ev=>cambiarEstilo({x:Number(ev.target.value)})}/></label>
         <label style={{display:"flex",flexDirection:"column",gap:3,fontSize:11.5,color:"#aaa"}}>Y<input type="number" value={Math.round(e.y)} className="rd-input" onChange={ev=>cambiarEstilo({y:Number(ev.target.value)})}/></label>

@@ -130,7 +130,6 @@ export function HojaEstiloTexto({ c, info, W, H, cambiarEstilo, alGesto, onEscri
         <div className="hm-nota">También puedes arrastrarlo con el dedo en el vídeo: se engancha al centro y a la línea del título.</div>
         {reg("Horizontal", "x", 0, W, 1, v => Math.round(v) + " px", 10)}
         {reg("Altura", "y", 0, H, 1, v => Math.round(v) + " px", 10)}
-        <label className="hm-check"><input type="checkbox" checked={!!e.una_linea} onChange={ev => cambiarEstilo({ una_linea: ev.target.checked })}/><span>Siempre en una línea<small>Encoge la letra si no cabe</small></span></label>
         {reg("Ancho máximo", "max_ancho", 100, W, 10, v => Math.round(v) + " px", 20)}
       </>}
       {pest === "anim" && <>
