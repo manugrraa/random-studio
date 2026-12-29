@@ -1,0 +1,48 @@
+/* Lo que Maggi pide a MDM (29-12): node tools/pruebas_maggi_prospectos.mjs   (nube, Electron y Maggi de mentira; la tubería, de verdad) */
+import { createRequire } from "module"; import net from "net"; import fs from "fs"; import os from "os"; import path from "path"; import crypto from "crypto";
+import { guardarTanda } from "../src/maggi_prospectos.js";
+let mal = 0; const ve = (n, c, x) => { console.log((c ? "bien  " : "MAL   ") + n + (c ? "" : " → " + JSON.stringify(x))); if (!c) mal++; };
+const neg = (i, x) => ({ place_id: "ChIJprueba" + i, nombre: "Taller " + i, tipo: "taller", ...x }), op = { respiro: 0, tope: 200 };
+let avisos = [], r = await guardarTanda(Array.from({ length: 45 }, (_, i) => neg(i)), async (p, a) => { avisos.push(a); return { ya: p.nombre === "Taller 3" }; }, op);
+ve("nuevos y repetidos", r.nuevos === 44 && r.ya === 1 && !r.fallos.length, r);
+ve("un timbre cada 20 y al acabar", avisos.map((a, i) => a ? i : -1).filter(i => i >= 0).join() === "19,39,44", avisos);
+r = await guardarTanda([neg(1), neg(2, { place_id: "" }), neg(3)], async (p) => { if (p.nombre === "Taller 3") throw new Error("Ponle un nombre"); return {}; }, op);
+ve("los que fallan, con su motivo; los demás se guardan", r.nuevos === 1 && r.fallos.map(f => f.nombre).join() === "Taller 2,Taller 3", r);
+let n = 0; r = await guardarTanda(Array.from({ length: 10 }, (_, i) => neg(i)), async () => { n++; throw new Error("Failed to fetch"); }, op);
+ve("sin red: para a los 3 y lo dice", n === 3 && /conexión/.test(r.error), [n, r]);
+n = 0; r = await guardarTanda([neg(1), neg(2)], async () => { n++; throw new Error("Falta la sesión de Google de MDM en este equipo"); }, op);
+ve("sin sesión: no insiste (15 rechazos bloquean la IP)", n === 1 && /sesión/.test(r.error), [n, r]);
+n = 0; r = await guardarTanda(Array.from({ length: 6 }, (_, i) => neg(i)), async () => { if (n++ < 2) return {}; return new Promise(() => {}); }, op);
+ve("se cuelga a medias: cuenta lo guardado y nombra los demás", r.nuevos === 2 && r.fallos.length === 4 && /Sin probar/.test(r.fallos[3].error), r);
+
+const req = createRequire(import.meta.url), Module = req("module"), raiz = fs.mkdtempSync(path.join(os.tmpdir(), "maggi-")), h = {}, visto = [];
+const nombre = "maggi-" + crypto.randomBytes(12).toString("hex"), tubo = process.platform === "win32" ? "\\\\.\\pipe\\" + nombre : path.join(raiz, nombre + ".sock");
+fs.mkdirSync(path.join(raiz, "Maggi", "datos"), { recursive: true }); fs.writeFileSync(path.join(raiz, "Maggi", "datos", "enlace.json"), JSON.stringify({ tubo }));
+const o = Module._load; Module._load = function (q) { if (q === "electron") return { app: { isPackaged: true, getPath: () => path.join(raiz, "App", "x.exe") }, ipcMain: { on: (c, f) => { h[c] = f; } } };
+  if (/claude\.cjs$/.test(q)) return { entornoClaude: () => ({}) }; if (/carpetas\.cjs$/.test(q)) return { perfilPrincipal: () => "" }; if (/historias\.cjs$/.test(q)) return { claveFish: () => "" }; return o.apply(this, arguments); };
+let buf = "", maggi = null; const srv = net.createServer(s => { maggi = s; s.setEncoding("utf8"); s.on("data", d => { buf += d; }); s.on("error", () => {}); }); await new Promise(k => srv.listen(tubo, k));
+req("../electron/maggi_enlace.cjs");
+const espera = (ms) => new Promise(k => setTimeout(k, ms)), lineas = (t) => buf.split("\n").filter(Boolean).map(x => JSON.parse(x)).filter(x => x.tipo === t);
+await espera(4500);
+maggi.write(JSON.stringify({ tipo: "prospectos_guardar", id: "aa00", lista: [neg(1)] }) + "\n"); await espera(150);
+ve("sin el Studio listo: lo dice", /Abre RandomStudio/.test((lineas("prospectos_guardados")[0] || {}).error), buf);
+const win = { isDestroyed: () => false, send: (c, d) => visto.push([c, d]) }; h["maggi-videos-aqui"]({ sender: win });
+ve("pide la clave", visto.some(x => x[0] === "maggi-google-pedir"), visto);
+const clave = "AIza" + "x".repeat(35);
+h["maggi-google"]({ sender: {} }, clave); h["maggi-google"]({ sender: win }, "otra cosa"); h["maggi-google"]({ sender: win }, clave); h["maggi-google"]({ sender: win }, clave); await espera(100);
+ve("la clave: una vez, y solo de su ventana y con su forma", lineas("google").length === 1 && lineas("google")[0].clave === clave, lineas("google"));
+h["maggi-google"]({ sender: win }, ""); await espera(100); ve("si la quita, llega vacía", lineas("google")[1].clave === "");
+buf = ""; visto.length = 0;
+const linea = Buffer.from(JSON.stringify({ tipo: "prospectos_guardar", id: "bb01", lista: [neg(1, { nombre: "Peñón Ñu 🚗", estado: "cerrado", id: "p1", notas: "no", lat: 37.7, lon: -3.7, web: "x".repeat(500) }), null] }) + "\n");
+const corte = linea.indexOf("Ñ") + 1; maggi.write(linea.subarray(0, corte)); await espera(60); maggi.write(linea.subarray(corte)); await espera(150);      // partida en mitad de una letra
+const d = (visto.find(x => x[0] === "maggi-prospectos") || [])[1];
+ve("llega entera aunque venga partida", d && d.lista[0].nombre === "Peñón Ñu 🚗" && d.lista[0].lat === 37.7, d);
+ve("solo sus campos y sus largos", d && Object.keys(d.lista[0]).sort().join() === "lat,lon,nombre,place_id,tipo,web" && d.lista[0].web.length === 200, d);
+maggi.write(JSON.stringify({ tipo: "prospectos_guardar", id: "cc02", lista: [neg(1)] }) + "\n"); await espera(100);
+ve("otra a la vez: espera su turno", lineas("prospectos_guardados").length === 1 && /los de antes/.test(lineas("prospectos_guardados")[0].error), buf);
+h["maggi-prospectos-va"]({ sender: win }, { id: "bb01", hechos: 1, de: 2 }); h["maggi-prospectos-va"]({ sender: win }, { id: "bb01", fin: true, nuevos: 1, ya: 0, fallos: [{ nombre: "x", error: "y" }] }); await espera(100);
+const f = lineas("prospectos_guardados")[1];
+ve("cómo va y el resumen", lineas("prospectos_van")[0].hechos === 1 && f.id === "bb01" && f.nuevos === 1 && f.fallos[0].error === "y", buf);
+visto.length = 0; maggi.write(["no es json", JSON.stringify({ tipo: "prospecto_borrar", id: "dd03", lista: [neg(1)] }), JSON.stringify({ tipo: "prospectos_guardar", id: "dd04", lista: Array(101).fill(neg(1)) }), JSON.stringify({ tipo: "prospectos_guardar", id: "../x", lista: [neg(1)] })].join("\n") + "\n"); await espera(150);
+ve("lo demás no pasa", !visto.length && lineas("prospectos_guardados").length === 3 && /entre 1 y 100/.test(lineas("prospectos_guardados")[2].error), [visto, buf]);
+console.log(mal ? mal + " MAL" : "TODO BIEN"); process.exit(mal ? 1 : 0);

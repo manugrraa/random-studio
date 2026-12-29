@@ -190,6 +190,9 @@ export async function ponerMdm(negocio, campos) {
   if (falsa()) return { id: "v" + campos.nuevo, titulo: campos.titulo, fase: campos.fase, fecha_subida: campos.fecha, hora: campos.hora, tipo: "video" };
   const v = (await pedirMdm("studio_video_poner", { negocio, ...campos })).video; cambioMdm(); return v;
 }
+/** (29-12) Para la app Maggi (src/maggi_prospectos.js): la clave de Google Maps de MDM y apuntar un negocio en Captación. */
+export const claveMapsMdm = async () => (await pedirMdm("studio_maps_clave", {})).clave || "";
+export const guardarProspectoMdm = (p, avisar) => pedirMdm("studio_prospecto_guardar", { ...p, ...(avisar ? { avisar: true } : {}) });
 /** (15-12) El gestor de ideas de RDeRandom (las de MDM Studio del nicho «rivals»). */
 export async function leerIdeasMdm(negocio) {
   if (falsa()) return falsa().ideas ? falsa().ideas(negocio) : { ideas: [], nicho: "rivals" };

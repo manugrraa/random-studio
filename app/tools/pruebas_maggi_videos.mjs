@@ -65,7 +65,7 @@ let buf = ""; const srv = net.createServer(s => { s.on("data", d => { buf += d; 
 req("../electron/maggi_enlace.cjs");
 const win = { isDestroyed: () => false, send: (c) => pedidas.push(c) }; h["maggi-videos-aqui"]({ sender: win });
 ve("sin Maggi no se pide nada", pedidas.length === 0);
-await new Promise(k => setTimeout(k, 4800)); ve("al conectar, los pide", pedidas.join() === "maggi-videos-pedir", pedidas);
+await new Promise(k => setTimeout(k, 4800)); ve("al conectar, los pide", pedidas.filter(x => x === "maggi-videos-pedir").length === 1, pedidas);
 h["maggi-videos"]({ sender: {} }, [{ perfil: "x", videos: [] }]);                                       // otra ventana: no vale
 h["maggi-videos"]({ sender: win }, [{ perfil: "reachit-carental", nombre: "Carental", clave: "SECRETO", videos: [{ id: "1", titulo: "Audi\ncon salto", fase: "montado", fecha: "2026-12-28", hora: "20:00", tipo: "video", notas: "SECRETO" }] }, { perfil: "rderandom", nombre: "R", error: "Error 403" }]);
 await new Promise(k => setTimeout(k, 300)); const ls = buf.trim().split("\n").map(x => JSON.parse(x)).filter(x => x.tipo === "videos");

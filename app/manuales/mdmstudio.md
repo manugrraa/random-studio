@@ -683,3 +683,13 @@ y luego por si salen poca investiga ideas de y ya pongo yo el tipo que yo quiera
 - En Mes: grabación = relleno con su hora; vídeo = borde con su título (en el móvil, punto lleno o aro).
 - `studio_calendario` acepta `sin_dia: true`, y `studio_video_poner { negocio, nuevo, titulo, fecha, hora, fase }` crea el vídeo que en el Studio
   ha recibido día (mismas reglas que `video_guardar`). Toda acción `studio_*` nueva tiene que estar en `COMO_DUENO`.
+
+## Maggi busca negocios y los apunta en Captación (29-12, Studio 4.201.0 + Worker)
+Él, a Maggi: «que me enseñes y apuntes y captes todas las empresas con redes sociales»; eligió hacerlo con su clave de Google y un tope.
+La búsqueda, el tope y la pantalla son de la app Maggi. El Studio pone dos cosas por la tubería local (`electron/maggi_enlace.cjs`):
+- `{"tipo":"google","clave"}`: la clave de Google Maps de MDM, al conectar y si cambia (se mira cada 30 min). Nunca a un archivo ni al registro.
+- `prospectos_guardar` (hasta 100): `src/maggi_prospectos.js` los guarda de uno en uno, 1 por segundo por OpenStreetMap; manda
+  `prospectos_van` y al final `prospectos_guardados`. Tres fallos de red seguidos o uno de sesión: para (15 rechazos bloquean la IP).
+- Servidor: `studio_maps_clave` y `studio_prospecto_guardar` (equipo aprobado + Google de MDM). Solo añade, siempre «sin contactar»; el que ya
+  está no se toca. Contesta sin la lista entera y con un timbre cada 20. **El Worker va antes que el Studio.**
+- Pruebas: `node tools/pruebas_maggi_prospectos.mjs`.

@@ -19,6 +19,7 @@ ponerRedMovil();
 import { iniciarActualizarWeb } from "./actualizar_web";
 import { iniciarRemotoEscritorio, iniciarTrabajador } from "./remoto";
 import { iniciarMaggiVideos } from "./maggi_videos";
+import { iniciarMaggiProspectos } from "./maggi_prospectos";   // (29-12) lo que Maggi encuentra en Google, a Captación de MDM
 import { iniciarCola } from "./cola_reachit";
 import { iniciarIdeasFondo } from "./ideas_nube";
 import { iniciarYtFondo } from "./programar_historias";   // (3-12) subir a YouTube lo pedido desde el móvil, avisos   // (1-12) las ideas con la nube también de fondo (para el móvil)
@@ -166,7 +167,7 @@ function Inicio() {
     comprobarAcceso().then(r => {
       // v3.40.1: las historias siguen en marcha en cualquier perfil (y en esta pantalla): el escritorio publica su estado,
       // recoge órdenes y coge pedidos desde que se abre, con la sesión de RandomHistorias
-      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash && !esFit) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); iniciarChecklists(); iniciarAgendaBuzon(); iniciarIdeasFondo(); iniciarYtFondo(); iniciarMovilPC(); iniciarConvertirPC(); if (!esSegundaVentana()) iniciarMaggiVideos(); }
+      if (!r.bloqueado && window.studioFS && !esEditor && !esChat && !esCash && !esFit) { iniciarRemotoEscritorio(); iniciarTrabajador(); iniciarCola(); iniciarSalida(); iniciarChecklists(); iniciarAgendaBuzon(); iniciarIdeasFondo(); iniciarYtFondo(); iniciarMovilPC(); iniciarConvertirPC(); if (!esSegundaVentana()) { iniciarMaggiProspectos(); iniciarMaggiVideos(); } }
       const auto = r.auto || (vueltaGoogle && (r.lista || []).find(p => p.activo && p.id === localStorage.getItem("rs_perfil")) || {}).id;
       if (!r.bloqueado && auto && !codigoEntrar) entrarEnPerfil(auto).then(() => { setPerfil(auto); setEstado(r); });
       else setEstado(r);

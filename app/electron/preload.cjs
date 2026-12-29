@@ -174,6 +174,10 @@ contextBridge.exposeInMainWorld("studioFS", {
   maggiVideos: (l) => ipcRenderer.send("maggi-videos", l),                            // (28-12) el estado de los vídeos, para sus tareas del día
   maggiVideosAqui: () => ipcRenderer.send("maggi-videos-aqui"),
   onMaggiVideosPedir: (cb) => { const f = () => cb(); ipcRenderer.on("maggi-videos-pedir", f); return () => ipcRenderer.removeListener("maggi-videos-pedir", f); },
+  maggiGoogle: (clave) => ipcRenderer.send("maggi-google", clave),                    // (29-12) la clave de Google Maps de MDM, para que Maggi busque negocios
+  onMaggiGooglePedir: (cb) => { const f = () => cb(); ipcRenderer.on("maggi-google-pedir", f); return () => ipcRenderer.removeListener("maggi-google-pedir", f); },
+  onMaggiProspectos: (cb) => { const f = (e, d) => cb(d); ipcRenderer.on("maggi-prospectos", f); return () => ipcRenderer.removeListener("maggi-prospectos", f); },
+  maggiProspectosVa: (d) => ipcRenderer.send("maggi-prospectos-va", d),               // cómo va la tanda que mandó Maggi, y al final el resumen
   maggiEstado: (d) => ipcRenderer.send("maggi-estado", d),                            // (27-12) cómo van los ordenadores, para la app Maggi
   mdmIdeasEntrada: () => ipcRenderer.invoke("mdm-ideas-entrada"),                     // (10-12) buzón de las ideas de MDM Studio
   mdmIdeasHechas: (archivo, resultado) => ipcRenderer.invoke("mdm-ideas-hechas", archivo, resultado),
