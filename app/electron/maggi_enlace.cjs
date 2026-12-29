@@ -35,7 +35,7 @@ function mirar() {
     const s = net.connect(j.tubo);
     s.on("error", () => {}); s.on("close", () => { if (socket === s) socket = null; });
     escuchar(s);
-    s.on("connect", () => { socket = s; mio = j.tubo; mandado = ""; claves(); if (google != null) mandar({ tipo: "google", clave: google }); pedirGoogle(); if (ultimo) mandar({ tipo: "estado", estado: ultimo }); pedirVideos(); });
+    s.on("connect", () => { socket = s; mio = j.tubo; mandado = ""; claves(); if (claveG != null) mandar({ tipo: "google", clave: claveG }); pedirGoogle(); if (ultimo) mandar({ tipo: "estado", estado: ultimo }); pedirVideos(); });
   } catch (e) {}
 }
 let ventana = null, pedido = 0;
@@ -44,11 +44,11 @@ function pedirVideos() { try { if (conMaggi() && ventana && !ventana.isDestroyed
 ipcMain.on("maggi-videos-aqui", (e) => { ventana = e.sender; pedirVideos(); pedirGoogle(); });
 const t = (x, n) => String(x == null ? "" : x).slice(0, n);
 /* ---- (29-12) la clave de Google Maps: al conectar y cada 30 min; a Maggi solo va si es otra. Nunca a un archivo ni al registro. */
-let google = null, pedidoG = 0;
+let claveG = null, pedidoG = 0;
 function pedirGoogle() { try { if (conMaggi() && ventana && !ventana.isDestroyed()) { pedidoG = Date.now(); ventana.send("maggi-google-pedir"); } } catch (e) {} }
 ipcMain.on("maggi-google", (e, c) => {
-  if (e.sender !== ventana || typeof c !== "string" || (c && !/^AIza[0-9A-Za-z_-]{30,45}$/.test(c)) || c === google) return;
-  google = c; mandar({ tipo: "google", clave: c });
+  if (e.sender !== ventana || typeof c !== "string" || (c && !/^AIza[0-9A-Za-z_-]{30,45}$/.test(c)) || c === claveG) return;
+  claveG = c; mandar({ tipo: "google", clave: c });
 });
 setInterval(() => { if (Date.now() - pedidoG > 30 * 60000 - 5000) pedirGoogle(); }, 60000).unref?.();
 /* ---- (29-12) lo que llega de Maggi: líneas de JSON; solo prospectos_guardar, con sus campos y sus largos. De una en una. */
