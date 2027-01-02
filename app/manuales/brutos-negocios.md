@@ -410,3 +410,7 @@ los has editado y luego lo que yo he corregido». Se compararon los 25 montajes 
 - Medir otra vez: `_ronda_opus56/carental/remontar.py` (monta en copias aparte) y `parecido.py` (compara con lo suyo).
 
 **Qué receta usa cada negocio (4.179.0):** manda el nicho que tenga en MDM Studio (`studio_fases` lo devuelve y viaja como `--tipo`): `compraventa` → coches, `hosteleria` → comida, `reformas` y `pisosvacacionales` igual. Si no tiene nicho, lo deduce del nombre; y si no, la receta general. Al crear un negocio nuevo basta con ponerle bien el nicho en MDM.
+
+**«list index out of range» al decidir el montaje (2-1):** no era el plan de Claude. `_partir_silencios` leía «el trozo siguiente» aunque
+fuera el último, y solo se notaba si ese último trozo sonaba 10 dB más bajo que el de al lado (una voz lejana). Arreglado, con su prueba
+en `probar_sistema.py`. Ahora, si un montaje falla, el final de la traza (archivo y línea) sale en el registro del Studio (`registro/AAAA-MM-DD.log`).
